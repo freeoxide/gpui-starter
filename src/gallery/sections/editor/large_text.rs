@@ -2,6 +2,8 @@
 //! ten-thousand-line document in a soft-wrapping textarea with a go-to-line
 //! dialog.
 
+use std::cell::Cell;
+
 use gpui_kit::component::{
     ActiveTheme as _, Selectable as _, Sizable as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
@@ -56,8 +58,15 @@ impl LargeTextSection {
     }
 
     fn go_to_line(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_go_to_line(window, cx);
+    }
+
+    fn open_go_to_line(&self, window: &mut Window, cx: &mut Context<Self>) {
         let editor = self.editor.clone();
         let input_state = self.go_to_line_state.clone();
+        // The builder re-runs on every layer rebuild; a repeat would pull
+        // focus back from the dialog's buttons.
+        let focus_on_open = Cell::new(true);
 
         window.open_dialog(cx, move |dialog, window, cx| {
             input_state.update(cx, |state, cx| {
@@ -69,7 +78,9 @@ impl LargeTextSection {
                     window,
                     cx,
                 );
-                state.focus(window, cx);
+                if focus_on_open.replace(false) {
+                    state.focus(window, cx);
+                }
             });
 
             dialog
@@ -155,3 +166,7 @@ pub fn register(sections: &mut Vec<GallerySection>, window: &mut Window, cx: &mu
         LargeTextSection::view(window, cx),
     ));
 }
+
+#[cfg(test)]
+#[path = "large_text.test.rs"]
+mod large_text_test;
