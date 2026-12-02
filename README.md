@@ -4,7 +4,7 @@ A desktop application boilerplate built on [GPUI](https://github.com/zed-industr
 
 ## Prerequisites
 
-- Rust stable, edition 2024 (nightly only for the wasm target)
+- Rust 1.100 or newer, edition 2024 (nightly only for the wasm target)
 - macOS is the primary target. Linux on X11/Wayland and Windows (MSVC) also build and run.
 
 ## Quick Start

@@ -40,7 +40,7 @@ env:
   # Same pinned nightly as ci.yml: a floating nightly lets an upstream
   # rustc regression fail unrelated PRs (2026-11-17's mono-check ICEs on
   # pathfinder_simd's llvm fabs shim on aarch64).
-  RUST_TOOLCHAIN: nightly-2026-08-16
+  RUST_TOOLCHAIN: nightly-2026-10-31
   CARGO_TERM_COLOR: always
   CARGO_BUILD_JOBS: "2"
   CARGO_INCREMENTAL: "0"

@@ -5,7 +5,7 @@ use gpui_kit::component::{
     button::{Button, DropdownButton},
     clipboard::Clipboard,
     h_flex,
-    slider::{Slider, SliderEvent, SliderScale, SliderState, SliderValue},
+    slider::{Slider, SliderEvent, SliderState, SliderValue, ValueMapping},
     v_flex,
 };
 use gpui_kit::{prelude::FluentBuilder as _, *};
@@ -87,7 +87,7 @@ impl SliderSection {
                 .max(4.0)
                 .default_value(1.0)
                 .step(0.05)
-                .scale(SliderScale::Logarithmic)
+                .mapping(ValueMapping::Logarithmic)
         });
 
         let slider_reverse = cx.new(|_| {

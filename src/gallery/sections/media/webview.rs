@@ -1,5 +1,5 @@
 //! WebView punt section: the upstream webview example embeds a native Wry
-//! web view through the gpui-wry crate, which this app does not depend on.
+//! web view through the gpui-webview crate, which this app does not depend on.
 
 use gpui_kit::component::IconName;
 use gpui_kit::*;
@@ -9,8 +9,8 @@ use crate::gallery::registry::GallerySection;
 
 const WEBVIEW_SHAPE: &str = "```rust
 let webview = cx.new(|cx| {
-    let native = wry::WebViewBuilder::new().build_as_child(&handle)?;
-    WebView::new(native, window, cx)
+    let builder = wry::WebViewBuilder::new();
+    WebView::build(builder, window, cx)
 });
 
 webview.update(cx, |view, _| view.load_url(&url));
@@ -29,17 +29,21 @@ impl Render for WebViewSection {
         punt_page(
             "webview-why-none",
             "Why there is no web view here",
-            "A native web view needs the gpui-wry, wry, and raw-window-handle \
-             crates, which this app does not depend on.",
+            "The upstream example embeds a native Wry web view through gpui-webview, \
+             which this app does not depend on.",
             IconName::Globe,
-            "On macOS and Windows the child view renders browser \
-             content inside the window.",
-            "The Linux hosting path is unfinished. The native view also sits above \
-             GPUI content in the same rectangle, including popovers, dialogs, and \
-             menus.",
+            "On gpui-pre, this app's backend, the native view attaches to the window \
+             directly, so it covers GPUI content in its bounds, including popovers, \
+             dialogs and menus.",
+            "It cannot be clipped either: a partly scrolled-out view keeps its full \
+             bounds and extends past its container.",
             "webview-shape",
             WEBVIEW_SHAPE,
             &[
+                "WebKitGTK embeds only into X11 windows, so a Wayland session needs \
+                 XWayland, and WebView::build returns an error on a Wayland window.",
+                "GPUI overlays above the page need the gpui-fast backend, on macOS and \
+                 Linux; on Windows the page still covers overlays.",
                 "For document content, the TextView HTML mode renders markup in place \
                  (see the HTML Render section). For an external page, open_url hands the \
                  link to the default browser.",
