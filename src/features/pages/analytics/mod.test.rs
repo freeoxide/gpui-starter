@@ -13,12 +13,12 @@ use super::model::{ChannelKey, Segment, WorkspaceData};
 type Page = (AnyWindowHandle, Entity<AnalyticsPage>);
 
 fn open_page(cx: &TestAppContext) -> Page {
-    let opened = cx.update(|cx| {
+    let opened = cx.foreground_executor().block_test(cx.update(|cx| {
         gpui_kit::init(cx);
         gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| AnalyticsPage::new(window, cx))
         })
-    });
+    }));
     opened.expect("test window must open")
 }
 
@@ -352,12 +352,12 @@ fn open_page_sized(cx: &TestAppContext, width: f32, height: f32) -> Page {
         })),
         ..WindowOptions::default()
     };
-    let opened = cx.update(|cx| {
+    let opened = cx.foreground_executor().block_test(cx.update(|cx| {
         gpui_kit::init(cx);
         gpui_kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| AnalyticsPage::new(window, cx))
         })
-    });
+    }));
     opened.expect("test window must open")
 }
 

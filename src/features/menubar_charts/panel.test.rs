@@ -13,7 +13,10 @@ fn boot(cx: &mut App) {
 
 fn open_root_window(cx: &TestAppContext) -> AnyWindowHandle {
     let (handle, _) = cx
-        .update(|cx| gpui_kit::open_window(WindowOptions::default(), cx, ChartsPanel::view))
+        .foreground_executor()
+        .block_test(
+            cx.update(|cx| gpui_kit::open_window(WindowOptions::default(), cx, ChartsPanel::view)),
+        )
         .expect("test window must open");
     cx.update(|cx| cx.set_global(RootWindow(handle)));
     handle
@@ -24,6 +27,7 @@ async fn panel_opens_in_a_window_and_samples_on_direct_tick(cx: &TestAppContext)
     cx.update(gpui_kit::init);
     let (_, panel) = cx
         .update(|cx| gpui_kit::open_window(WindowOptions::default(), cx, ChartsPanel::view))
+        .await
         .expect("test window must open");
     cx.update(|cx| {
         panel.update(cx, |panel, cx| {

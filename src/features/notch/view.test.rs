@@ -19,22 +19,24 @@ fn demo_view(cx: &mut Context<NotchFloaterView>) -> NotchFloaterView {
 }
 
 // 360x232 mirrors the demo float: big enough that the expanded stack and its
-// action buttons layout inside the window.
+// action buttons layout inside the window. The kit opens windows
+// asynchronously; block_test sees the open through.
 fn open_demo(cx: &TestAppContext) -> (AnyWindowHandle, Entity<NotchFloaterView>) {
-    cx.update(|cx| {
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    point(px(0.), px(0.)),
-                    size(px(360.), px(232.)),
-                ))),
-                ..Default::default()
-            },
-            cx,
-            |_, cx| cx.new(demo_view),
-        )
-    })
-    .unwrap()
+    cx.foreground_executor()
+        .block_test(cx.update(|cx| {
+            gpui_kit::open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                        point(px(0.), px(0.)),
+                        size(px(360.), px(232.)),
+                    ))),
+                    ..Default::default()
+                },
+                cx,
+                |_, cx| cx.new(demo_view),
+            )
+        }))
+        .unwrap()
 }
 
 #[gpui_kit::test]
@@ -42,6 +44,7 @@ async fn hover_and_pin_drive_expanded_state(cx: &TestAppContext) {
     cx.update(gpui_kit::init);
     let (window, view) = cx
         .update(|cx| gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(demo_view)))
+        .await
         .unwrap();
     cx.update(|cx| {
         window
@@ -78,6 +81,7 @@ async fn render_smoke_does_not_panic(cx: &TestAppContext) {
     cx.update(gpui_kit::init);
     let (_, view) = cx
         .update(|cx| gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(demo_view)))
+        .await
         .unwrap();
     let minute = cx.read(|cx| view.read(cx).minute.clone());
     assert_eq!(minute.len(), 5, "the clock seeds an HH:MM string");

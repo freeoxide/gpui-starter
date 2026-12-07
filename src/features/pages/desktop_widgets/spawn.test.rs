@@ -26,6 +26,7 @@ fn clock_entry() -> PersistedWidget {
 async fn enabling_a_widget_spawns_a_native_float_and_persists_it(cx: &mut TestAppContext) {
     boot(cx);
     assert!(cx.update(|cx| set_widget_enabled(WidgetKind::Clock, true, cx)));
+    cx.run_until_parked();
     let snapshot = cx.read(floating_snapshot);
     assert_eq!(snapshot.len(), 1);
     assert_eq!(snapshot[0].id.0.as_ref(), "widget-clock");
@@ -142,6 +143,7 @@ async fn setters_tolerate_a_closed_widget_and_reject_unknown_layers(cx: &mut Tes
 async fn a_spawned_widget_window_is_chromeless_but_esc_dismisses_it(cx: &mut TestAppContext) {
     boot(cx);
     assert!(cx.update(|cx| set_widget_enabled(WidgetKind::Clock, true, cx)));
+    cx.run_until_parked();
     let FloatingHandle::Native(window) = cx.read(floating_snapshot)[0].handle.clone() else {
         panic!("expected a native widget window");
     };

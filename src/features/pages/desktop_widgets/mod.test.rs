@@ -77,10 +77,12 @@ async fn init_respawns_enabled_widgets_exactly_once(cx: &mut TestAppContext) {
 async fn the_page_constructs_in_a_window(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
     cx.update(crate::ui::floating::init);
-    let opened = cx.update(|cx| {
-        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| DesktopWidgetsPage::new(window, cx))
+    let opened = cx
+        .update(|cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+                cx.new(|cx| DesktopWidgetsPage::new(window, cx))
+            })
         })
-    });
+        .await;
     assert!(opened.is_ok());
 }

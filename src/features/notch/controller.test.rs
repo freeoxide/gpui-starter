@@ -81,16 +81,16 @@ async fn external_float_close_clears_state(cx: &TestAppContext) {
 
 #[cfg(not(target_os = "macos"))]
 fn demo_window(cx: &TestAppContext) -> gpui_kit::AnyWindowHandle {
+    // The demo float opens its window asynchronously.
+    cx.run_until_parked();
     let handle = cx
         .read(|cx| crate::ui::floating::floating_snapshot(cx))
         .into_iter()
         .next()
         .expect("the demo float must be registered")
         .handle;
-    let crate::ui::floating::FloatingHandle::Native(window) = handle else {
-        panic!("the demo float must spawn as a native window");
-    };
-    window
+    cx.read(|cx| handle.native_window(cx))
+        .expect("the demo float must spawn as a native window")
 }
 
 #[gpui_kit::test]

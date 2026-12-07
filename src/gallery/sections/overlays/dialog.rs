@@ -618,7 +618,7 @@ impl DialogSection {
                                                 ),
                                         )
                                 })
-                        })
+                        });
                     }),
             )
     }
