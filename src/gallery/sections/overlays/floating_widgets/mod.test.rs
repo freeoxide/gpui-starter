@@ -2,8 +2,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, TestAppContext, VisualTestContext, Window, div, point, px, size};
 
 use crate::ui::floating::{
-    FloatAnchor, FloatLevel, FloatingHandle, FloatingSpec, FloatingWindowId, close_floating,
-    floating_snapshot, init,
+    FloatAnchor, FloatLevel, FloatingSpec, FloatingWindowId, close_floating, floating_snapshot,
+    init,
 };
 
 use super::{
@@ -78,11 +78,17 @@ fn variant_specs_are_chromeless_screen_floats() {
 }
 
 #[gpui_kit::test]
-fn spawn_independent_opens_an_idempotent_float_with_no_main_window(cx: &mut TestAppContext) {
+async fn spawn_independent_opens_an_idempotent_float_with_no_main_window(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
     cx.update(init);
-    let spawned = cx.update(|cx| spawn_independent(cx));
-    assert!(matches!(spawned, Ok(FloatingHandle::Native(_))));
+    let handle = cx
+        .update(|cx| spawn_independent(cx))
+        .expect("the float registers at once");
+    cx.run_until_parked();
+    assert!(
+        cx.read(|cx| handle.native_window(cx)).is_some(),
+        "and opens a native window"
+    );
     cx.update(|cx| {
         let entry = floating_snapshot(cx)
             .into_iter()
@@ -111,8 +117,14 @@ async fn the_off_window_float_lands_outside_the_main_window(cx: &mut TestAppCont
     cx.update(gpui_kit::init);
     cx.update(init);
     cx.open_window(size(px(800.), px(600.)), |_, _| Blank);
-    let spawned = cx.update(|cx| spawn_off_window(cx));
-    assert!(matches!(spawned, Ok(FloatingHandle::Native(_))));
+    let handle = cx
+        .update(|cx| spawn_off_window(cx))
+        .expect("the float registers at once");
+    cx.run_until_parked();
+    assert!(
+        cx.read(|cx| handle.native_window(cx)).is_some(),
+        "and opens a native window"
+    );
     cx.update(|cx| {
         let entry = floating_snapshot(cx)
             .into_iter()

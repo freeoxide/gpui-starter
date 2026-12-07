@@ -54,6 +54,7 @@ async fn toggle_popover_round_trips_the_registered_float(cx: &TestAppContext) {
                 super::super::panel::ChartsPanel::view,
             )
         })
+        .await
         .expect("test window must open");
     cx.update(|cx| cx.set_global(RootWindow(handle)));
 

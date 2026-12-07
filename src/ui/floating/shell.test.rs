@@ -11,7 +11,7 @@ use gpui_kit::{
 
 use super::FloatingShell;
 use crate::ui::floating::{
-    FloatingHandle, FloatingSpec, FloatingWindowId, floating_snapshot, init, spawn_floating,
+    FloatingSpec, FloatingWindowId, floating_snapshot, init, spawn_floating,
 };
 
 type ProbeSlot = Rc<RefCell<Option<Bounds<Pixels>>>>;
@@ -183,9 +183,11 @@ async fn escape_dismisses_a_chromeless_float_spawned_with_the_flag(cx: &mut Test
             )
         })
         .unwrap();
-    let FloatingHandle::Native(window) = handle else {
-        panic!("expected a native handle");
-    };
+    // The float opens its window asynchronously.
+    cx.run_until_parked();
+    let window = cx
+        .read(|cx| handle.native_window(cx))
+        .expect("the float opens a native window");
     let mut cx = VisualTestContext::from_window(window, cx);
     cx.simulate_keystrokes("escape");
     assert!(

@@ -3,7 +3,7 @@ use std::time::Duration;
 use gpui_kit::prelude::*;
 use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px, size};
 
-use crate::ui::floating::{FloatAnchor, FloatLevel, FloatingHandle, floating_snapshot, init};
+use crate::ui::floating::{FloatAnchor, FloatLevel, floating_snapshot, init};
 
 use super::{
     DICTATION_ID, DictationHud, SpeechSynth, dictation_spec, format_elapsed, spawn_dictation,
@@ -157,11 +157,19 @@ fn reduced_motion_freezes_the_displayed_spectrum(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn spawn_dictation_opens_an_idempotent_screen_float_without_a_main_window(cx: &mut TestAppContext) {
+async fn spawn_dictation_opens_an_idempotent_screen_float_without_a_main_window(
+    cx: &mut TestAppContext,
+) {
     cx.update(gpui_kit::init);
     cx.update(init);
-    let spawned = cx.update(|cx| spawn_dictation(cx));
-    assert!(matches!(spawned, Ok(FloatingHandle::Native(_))));
+    let handle = cx
+        .update(|cx| spawn_dictation(cx))
+        .expect("the float registers at once");
+    cx.run_until_parked();
+    assert!(
+        cx.read(|cx| handle.native_window(cx)).is_some(),
+        "and opens a native window"
+    );
     cx.update(|cx| {
         let entry = floating_snapshot(cx)
             .into_iter()

@@ -19,7 +19,7 @@ env:
   # One pinned nightly, reused by every job (dtolnay/rust-toolchain input):
   # a floating nightly lets an upstream rustc regression fail unrelated PRs
   # and makes runs irreproducible. Bump deliberately, with the local toolchain.
-  # Same date as gpui-kit's CI. The gpui-pre 0.3.15 snapshot needs the pattern
+  # Same date as gpui-kit's CI. The gpui-pre 0.3.16 snapshot needs the pattern
   # form of str::trim_prefix (Rust 1.100), which 2026-08-16 lacks; the kit
   # stays off nightlies from 2026-11-01 on (E0391 regression in GPUI).
   RUST_TOOLCHAIN: nightly-2026-10-31

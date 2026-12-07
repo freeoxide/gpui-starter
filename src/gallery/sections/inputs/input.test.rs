@@ -8,11 +8,12 @@ use super::InputSection;
 fn typing_in_the_name_field_updates_the_greeting(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
     let (window, section) = cx
-        .update(|cx| {
+        .foreground_executor()
+        .block_test(cx.update(|cx| {
             gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
                 cx.new(|cx| InputSection::new(window, cx))
             })
-        })
+        }))
         .expect("test window must open");
     cx.run_until_parked();
 

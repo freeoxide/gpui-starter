@@ -153,23 +153,22 @@ pub fn create_new_window(title: &str, cx: &mut App) {
 
         // gpui_kit::open_window needs &mut App, so from this async context it
         // runs inside cx.update per the kit contract; it hosts the Base Root.
-        let Some((window, _root_view)) = cx
-            .update(|cx| {
-                gpui_kit::open_window(options, cx, |window, cx| {
-                    window.on_window_should_close(cx, |_, cx| should_close_root_window(cx));
-                    let root_view =
-                        cx.new(|cx| crate::root::AppRoot::new(title.clone(), window, cx));
+        // The window opens asynchronously, so the task resolves once it exists.
+        let root_title = title.clone();
+        let opened = cx.update(|cx| {
+            gpui_kit::open_window(options, cx, move |window, cx| {
+                window.on_window_should_close(cx, |_, cx| should_close_root_window(cx));
+                let root_view = cx.new(|cx| crate::root::AppRoot::new(root_title, window, cx));
 
-                    let focus_handle = root_view.focus_handle(cx);
-                    window.defer(cx, move |window, cx| {
-                        focus_handle.focus(window, cx);
-                    });
+                let focus_handle = root_view.focus_handle(cx);
+                window.defer(cx, move |window, cx| {
+                    focus_handle.focus(window, cx);
+                });
 
-                    root_view
-                })
+                root_view
             })
-            .ok()
-        else {
+        });
+        let Ok((window, _root_view)) = opened.await else {
             tracing::error!("failed to open window");
             return Ok::<_, anyhow::Error>(());
         };

@@ -17,12 +17,31 @@ pub(crate) struct RegistryEntry {
     pub(crate) surface: FloatSurface,
 }
 
-/// How an open float is reached: an OS window handle on native platforms, or
-/// the registry id of an in-window overlay pane on wasm.
+/// How an open float is reached: an OS window handle, or the registry id of
+/// an overlay pane on wasm and of a native float still waiting for its window.
+/// A native spawn hands back that id; [`Self::native_window`] finds the window.
 #[derive(Clone, Debug)]
 pub enum FloatingHandle {
     Native(AnyWindowHandle),
     Overlay(FloatingWindowId),
+}
+
+impl FloatingHandle {
+    /// The float's OS window, once it has opened; `None` for an overlay
+    /// pane, a float still opening, or a closed one.
+    pub fn native_window(&self, cx: &App) -> Option<AnyWindowHandle> {
+        match self {
+            FloatingHandle::Native(window) => Some(*window),
+            FloatingHandle::Overlay(id) => cx
+                .try_global::<FloatingWindowRegistry>()?
+                .entries
+                .get(id)
+                .and_then(|entry| match &entry.handle {
+                    FloatingHandle::Native(window) => Some(*window),
+                    FloatingHandle::Overlay(_) => None,
+                }),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -49,10 +68,19 @@ pub(crate) struct OverlayPane {
 #[derive(Default)]
 pub struct FloatingWindowRegistry {
     entries: BTreeMap<FloatingWindowId, RegistryEntry>,
+    /// Native floats whose window has not opened yet, each tagged with its
+    /// spawn so a superseded open can tell it no longer stands.
+    #[cfg(not(target_family = "wasm"))]
+    opening: BTreeMap<FloatingWindowId, u64>,
+    #[cfg(not(target_family = "wasm"))]
+    last_open_tag: u64,
 }
 
 impl Global for FloatingWindowRegistry {}
 
+/// Puts an overlay pane's entry in place. Native floats enter through
+/// [`begin_open`] instead and get their window through [`land`].
+#[cfg(any(target_family = "wasm", test))]
 pub(crate) fn set_entry(entry: RegistryEntry, cx: &mut App) {
     let id = entry.spec.id().clone();
     cx.default_global::<FloatingWindowRegistry>()
@@ -60,28 +88,71 @@ pub(crate) fn set_entry(entry: RegistryEntry, cx: &mut App) {
         .insert(id, entry);
 }
 
+/// Forgets the float: its entry and, on native, the open it may still be
+/// waiting on.
 pub(crate) fn remove_entry(id: &FloatingWindowId, cx: &mut App) -> Option<RegistryEntry> {
-    cx.default_global::<FloatingWindowRegistry>()
-        .entries
-        .remove(id)
+    let registry = cx.default_global::<FloatingWindowRegistry>();
+    #[cfg(not(target_family = "wasm"))]
+    registry.opening.remove(id);
+    registry.entries.remove(id)
+}
+
+/// Registers a native float whose window is still opening and tags the
+/// spawn. The tag tells the finishing open whether it still stands: a float
+/// closed or respawned meanwhile loses it.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn begin_open(entry: RegistryEntry, cx: &mut App) -> u64 {
+    let id = entry.spec.id().clone();
+    let registry = cx.default_global::<FloatingWindowRegistry>();
+    registry.last_open_tag += 1;
+    let tag = registry.last_open_tag;
+    registry.opening.insert(id.clone(), tag);
+    registry.entries.insert(id, entry);
+    tag
+}
+
+/// Whether the open tagged `tag` is still `id`'s latest spawn.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn open_stands(id: &FloatingWindowId, tag: u64, cx: &App) -> bool {
+    cx.try_global::<FloatingWindowRegistry>()
+        .is_some_and(|registry| registry.opening.get(id) == Some(&tag))
+}
+
+/// Gives a registered float the window that just opened for it.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn land(
+    id: &FloatingWindowId,
+    window: AnyWindowHandle,
+    surface: FloatSurface,
+    cx: &mut App,
+) {
+    let registry = cx.default_global::<FloatingWindowRegistry>();
+    registry.opening.remove(id);
+    let Some(entry) = registry.entries.get_mut(id) else {
+        return;
+    };
+    entry.handle = FloatingHandle::Native(window);
+    entry.surface = surface;
+}
+
+/// Whether `handle` reaches `entry`: by window, or by the id a native
+/// spawn hands back before its window opens.
+fn reaches(entry: &RegistryEntry, handle: &FloatingHandle) -> bool {
+    match handle {
+        FloatingHandle::Native(window) => match &entry.handle {
+            FloatingHandle::Native(open) => open.window_id() == window.window_id(),
+            FloatingHandle::Overlay(_) => false,
+        },
+        FloatingHandle::Overlay(id) => entry.spec.id() == id,
+    }
 }
 
 pub(crate) fn set_entry_level(handle: &FloatingHandle, level: FloatLevel, cx: &mut App) {
     cx.default_global::<FloatingWindowRegistry>()
         .entries
         .values_mut()
-        .for_each(|entry| {
-            let same = match (&entry.handle, handle) {
-                (FloatingHandle::Native(a), FloatingHandle::Native(b)) => {
-                    a.window_id() == b.window_id()
-                }
-                (FloatingHandle::Overlay(a), FloatingHandle::Overlay(b)) => a == b,
-                _ => false,
-            };
-            if same {
-                entry.spec.set_level(level);
-            }
-        });
+        .filter(|entry| reaches(entry, handle))
+        .for_each(|entry| entry.spec.set_level(level));
 }
 
 pub(crate) fn overlay_panes(cx: &App) -> Vec<OverlayPane> {

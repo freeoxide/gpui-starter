@@ -1,13 +1,13 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    AnyView, App, Bounds, Context, IntoElement, Modifiers, ParentElement as _, Point, Render,
-    Styled as _, TestAppContext, VisualTestContext, Window, div, point, px, size,
+    AnyView, AnyWindowHandle, App, Bounds, Context, IntoElement, Modifiers, ParentElement as _,
+    Point, Render, Styled as _, TestAppContext, VisualTestContext, Window, div, point, px, size,
 };
 
 use super::*;
 use crate::app::window::{RootWindow, install_close_tracker, root_window};
-use crate::ui::floating::{FloatSurface, LayerShellSpec, Placement9, init};
+use crate::ui::floating::{FloatSurface, LayerShellSpec, Placement9, init, is_open};
 
 struct Blank;
 
@@ -19,6 +19,14 @@ impl Render for Blank {
 
 fn blank_view(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| Blank).into()
+}
+
+/// Lets a spawn's window open and returns it. A native float hands back its
+/// id until the open task resolves; one that opens no window fails here.
+fn opened_window(handle: &FloatingHandle, cx: &mut TestAppContext) -> AnyWindowHandle {
+    cx.run_until_parked();
+    cx.read(|cx| handle.native_window(cx))
+        .expect("the float opens a native window")
 }
 
 fn float_bounds() -> Bounds<Pixels> {
@@ -58,6 +66,123 @@ fn float_window_options_carry_no_native_chrome() {
 }
 
 #[gpui_kit::test]
+async fn a_spawn_registers_the_float_at_once_and_hands_it_its_window_later(
+    cx: &mut TestAppContext,
+) {
+    cx.update(gpui_kit::init);
+    cx.update(init);
+    let id = FloatingWindowId("opening".into());
+    let handle = cx
+        .update(|cx| {
+            spawn_floating(
+                FloatingSpec::new(id.clone(), size(px(120.), px(90.))),
+                blank_view,
+                cx,
+            )
+        })
+        .unwrap();
+    assert!(
+        cx.read(|cx| is_open(&id, cx)),
+        "the float registers before its window opens"
+    );
+    assert!(
+        cx.read(|cx| handle.native_window(cx)).is_none(),
+        "nothing has run the open yet"
+    );
+    assert!(matches!(
+        cx.read(floating_snapshot)[0].handle,
+        FloatingHandle::Overlay(_)
+    ));
+
+    let window = opened_window(&handle, cx);
+    let FloatingHandle::Native(registered) = cx.read(floating_snapshot)[0].handle.clone() else {
+        panic!("the registered float carries its window");
+    };
+    assert_eq!(registered.window_id(), window.window_id());
+    assert_eq!(
+        cx.read(|cx| handle.native_window(cx).map(|window| window.window_id())),
+        Some(window.window_id()),
+        "the handle a spawn returns reaches the window once it is open"
+    );
+}
+
+#[gpui_kit::test]
+async fn closing_a_float_while_its_window_opens_cancels_it(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(init);
+    let handle = cx
+        .update(|cx| {
+            spawn_floating(
+                FloatingSpec::new(
+                    FloatingWindowId("cancelled".into()),
+                    size(px(120.), px(90.)),
+                ),
+                blank_view,
+                cx,
+            )
+        })
+        .unwrap();
+    assert!(cx.update(|cx| close_floating(&handle, cx)));
+
+    cx.run_until_parked();
+    assert!(cx.read(floating_snapshot).is_empty());
+    assert_eq!(
+        cx.read(|cx| cx.windows().len()),
+        0,
+        "the window that was opening must close when it lands"
+    );
+}
+
+#[gpui_kit::test]
+async fn the_handle_a_spawn_returns_keeps_working_once_the_window_is_open(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(init);
+    let handle = cx
+        .update(|cx| {
+            spawn_floating(
+                FloatingSpec::new(FloatingWindowId("by-id".into()), size(px(120.), px(90.))),
+                blank_view,
+                cx,
+            )
+        })
+        .unwrap();
+    let window = opened_window(&handle, cx);
+
+    assert!(cx.update(|cx| close_floating(&handle, cx)));
+    assert!(cx.read(floating_snapshot).is_empty());
+    assert!(
+        !cx.read(|cx| cx.windows().contains(&window)),
+        "closing by the spawn handle removes the window, not only its entry"
+    );
+}
+
+#[gpui_kit::test]
+async fn respawning_a_float_while_its_window_opens_keeps_one_window(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(init);
+    let id = FloatingWindowId("respawn-opening".into());
+    cx.update(|cx| {
+        spawn_floating(
+            FloatingSpec::new(id.clone(), size(px(120.), px(90.))),
+            blank_view,
+            cx,
+        )
+    })
+    .unwrap();
+
+    assert!(cx.update(|cx| respawn_floating(&id, cx)));
+    cx.run_until_parked();
+    let snapshot = cx.read(floating_snapshot);
+    assert_eq!(snapshot.len(), 1, "respawn must not duplicate the entry");
+    assert!(matches!(snapshot[0].handle, FloatingHandle::Native(_)));
+    assert_eq!(
+        cx.read(|cx| cx.windows().len()),
+        1,
+        "the window the first spawn was opening must close when it lands"
+    );
+}
+
+#[gpui_kit::test]
 async fn a_spawned_float_still_carries_a_window_title_without_chrome(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
     cx.update(init);
@@ -71,10 +196,7 @@ async fn a_spawned_float_still_carries_a_window_title_without_chrome(cx: &mut Te
             )
         })
         .unwrap();
-    let FloatingHandle::Native(window) = handle else {
-        panic!("expected a native handle");
-    };
-    let mut cx = VisualTestContext::from_window(window, cx);
+    let mut cx = VisualTestContext::from_window(opened_window(&handle, cx), cx);
     assert_eq!(cx.window_title().as_deref(), Some("Weather"));
 }
 
@@ -91,10 +213,7 @@ async fn escape_dismisses_a_spawned_float_with_no_click_first(cx: &mut TestAppCo
             )
         })
         .unwrap();
-    let FloatingHandle::Native(window) = handle else {
-        panic!("expected a native handle");
-    };
-    let mut cx = VisualTestContext::from_window(window, cx);
+    let mut cx = VisualTestContext::from_window(opened_window(&handle, cx), cx);
     cx.simulate_keystrokes("escape");
     assert!(
         cx.read(floating_snapshot).is_empty(),
@@ -118,7 +237,7 @@ async fn spawns_a_screen_centered_native_float(cx: &mut TestAppContext) {
             )
         })
         .unwrap();
-    assert!(matches!(handle, FloatingHandle::Native(_)));
+    let _ = opened_window(&handle, cx);
     let snapshot = cx.read(floating_snapshot);
     assert_eq!(snapshot.len(), 1);
     assert_eq!(snapshot[0].id.0, "screen-center");
@@ -152,7 +271,7 @@ async fn spawns_a_window_anchored_float_at_the_anchor_placement(cx: &mut TestApp
             )
         })
         .unwrap();
-    assert!(matches!(handle, FloatingHandle::Native(_)));
+    let _ = opened_window(&handle, cx);
     let snapshot = cx.read(floating_snapshot);
     assert_eq!(snapshot.len(), 1);
     assert_eq!(snapshot[0].bounds.origin, point(px(708.), px(8.)));
@@ -195,6 +314,7 @@ async fn a_window_anchored_float_spawned_from_a_click_inside_the_anchor_window_o
     let window = cx.open_window(size(px(800.), px(600.)), |_, _| SpawnHost);
     let mut cx = VisualTestContext::from_window(window.into(), cx);
     cx.simulate_click(point(px(30.), px(12.)), Modifiers::none());
+    cx.run_until_parked();
     let snapshot = cx.read(floating_snapshot);
     assert_eq!(snapshot.len(), 1, "the deferred open must settle");
     assert_eq!(snapshot[0].id.0, "click-anchored");
@@ -243,7 +363,11 @@ async fn a_mid_dispatch_window_anchor_defers_until_the_cycle_settles(cx: &mut Te
     );
     let settled = cx.read(floating_snapshot);
     assert_eq!(settled.len(), 1, "the effect flush completes the open");
-    assert!(matches!(settled[0].handle, FloatingHandle::Native(_)));
+    let _ = opened_window(&handle, cx);
+    assert!(matches!(
+        cx.read(floating_snapshot)[0].handle,
+        FloatingHandle::Native(_)
+    ));
     assert_eq!(
         settled[0].bounds.origin,
         point(px(340.), px(255.)),
@@ -277,8 +401,12 @@ async fn a_mid_dispatch_screen_anchor_spawn_does_not_defer(cx: &mut TestAppConte
     let handle = handle
         .expect("the anchor window update itself must succeed")
         .expect("screen anchors resolve inside a dispatch");
-    assert!(matches!(handle, FloatingHandle::Native(_)));
-    assert_eq!(cx.read(floating_snapshot).len(), 1);
+    assert_eq!(
+        cx.read(floating_snapshot).len(),
+        1,
+        "a screen anchor registers the float inside the dispatch, with no deferral"
+    );
+    let _ = opened_window(&handle, cx);
 }
 
 #[gpui_kit::test]
@@ -424,21 +552,16 @@ async fn spawning_an_already_open_id_replaces_the_old_window(cx: &mut TestAppCon
         .unwrap()
     };
     let first = cx.update(spawn);
-    let second = cx.update(spawn);
-    let FloatingHandle::Native(first_window) = first else {
-        panic!("expected a native handle");
-    };
-    let FloatingHandle::Native(second_window) = second else {
-        panic!("expected a native handle");
-    };
+    cx.update(spawn);
+    let _ = opened_window(&first, cx);
     let snapshot = cx.read(floating_snapshot);
     assert_eq!(snapshot.len(), 1, "one id must mean one registry entry");
-    let windows = cx.read(|cx| cx.windows());
-    assert!(
-        !windows.contains(&first_window),
-        "the replaced window must close, not linger off the registry"
+    assert!(matches!(snapshot[0].handle, FloatingHandle::Native(_)));
+    assert_eq!(
+        cx.read(|cx| cx.windows().len()),
+        1,
+        "the replaced spawn's window must close when its open lands, not linger"
     );
-    assert!(windows.contains(&second_window));
 }
 
 #[gpui_kit::test]
@@ -454,9 +577,7 @@ async fn window_close_tracker_removes_native_entries(cx: &mut TestAppContext) {
             )
         })
         .unwrap();
-    let FloatingHandle::Native(window) = handle else {
-        panic!("expected a native handle");
-    };
+    let window = opened_window(&handle, cx);
     cx.update(|cx| {
         window
             .update(cx, |_, window, _| window.remove_window())
@@ -482,7 +603,7 @@ async fn spawning_with_click_through_succeeds_on_the_test_platform(cx: &mut Test
             )
         })
         .unwrap();
-    assert!(matches!(handle, FloatingHandle::Native(_)));
+    let _ = opened_window(&handle, cx);
     let snapshot = cx.read(floating_snapshot);
     assert_eq!(snapshot.len(), 1);
     assert_eq!(snapshot[0].id.0, "pass-through");
@@ -502,7 +623,7 @@ async fn a_layer_shell_spec_degrades_to_a_native_window_float(cx: &mut TestAppCo
             )
         })
         .unwrap();
-    assert!(matches!(handle, FloatingHandle::Native(_)));
+    let _ = opened_window(&handle, cx);
     let snapshot = cx.read(floating_snapshot);
     assert_eq!(snapshot.len(), 1);
     assert_eq!(snapshot[0].id.0, "layered");
@@ -522,6 +643,8 @@ async fn runtime_toggles_return_false_on_the_test_platform(cx: &mut TestAppConte
             )
         })
         .unwrap();
+    // The toggles need an open window: a float still opening has none.
+    let _ = opened_window(&handle, cx);
     let click_through = cx.update(|cx| set_floating_click_through(&handle, true, cx));
     assert!(!click_through);
     let topmost = cx.update(|cx| set_floating_always_on_top(&handle, true, cx));
@@ -589,7 +712,7 @@ async fn an_independent_float_spawns_with_no_main_window_ever_opened(cx: &mut Te
             )
         })
         .unwrap();
-    assert!(matches!(handle, FloatingHandle::Native(_)));
+    let _ = opened_window(&handle, cx);
     assert!(
         cx.read(root_window).is_none(),
         "the spawn path must never consult the root-window global"
@@ -616,9 +739,7 @@ async fn screen_floats_outlive_the_main_window_and_spawn_after_its_close(cx: &mu
             )
         })
         .unwrap();
-    let FloatingHandle::Native(float_window) = handle else {
-        panic!("expected a native handle");
-    };
+    let float_window = opened_window(&handle, cx);
     cx.update(|cx| {
         main.update(cx, |_, window, _| window.remove_window())
             .unwrap();
@@ -646,7 +767,7 @@ async fn screen_floats_outlive_the_main_window_and_spawn_after_its_close(cx: &mu
             )
         })
         .unwrap();
-    assert!(matches!(after, FloatingHandle::Native(_)));
+    let _ = opened_window(&after, cx);
 }
 
 #[gpui_kit::test]
@@ -704,7 +825,6 @@ async fn a_screen_anchored_float_clamps_to_the_display_not_the_main_window(
             )
         })
         .unwrap();
-    assert!(matches!(clamped, FloatingHandle::Native(_)));
     let snapshot = cx.read(floating_snapshot);
     assert_eq!(
         snapshot[0].bounds.origin,
@@ -728,11 +848,12 @@ async fn a_screen_anchored_float_clamps_to_the_display_not_the_main_window(
             )
         })
         .unwrap();
-    assert!(matches!(past_display, FloatingHandle::Native(_)));
     let snapshot = cx.read(floating_snapshot);
     assert_eq!(
         snapshot[1].bounds.origin,
         point(px(1800.), px(990.)),
         "display edge clamp, not the main-window clamp at (680, 510)"
     );
+    let _ = opened_window(&clamped, cx);
+    let _ = opened_window(&past_display, cx);
 }

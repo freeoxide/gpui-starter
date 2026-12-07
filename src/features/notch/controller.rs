@@ -17,6 +17,9 @@ const DEMO_FLOAT_ID: &str = "notch-floater-demo";
 pub(crate) enum NotchHandle {
     #[cfg(target_os = "macos")]
     Native(AnyWindowHandle),
+    /// The macOS window is still opening and has no handle to close yet.
+    #[cfg(target_os = "macos")]
+    Opening,
     #[cfg(not(target_os = "macos"))]
     Floating {
         id: FloatingWindowId,
@@ -33,6 +36,12 @@ impl Global for NotchFloaterWindow {}
 pub fn is_open(cx: &App) -> bool {
     cx.try_global::<NotchFloaterWindow>()
         .is_some_and(|g| g.0.is_some())
+}
+
+#[cfg(target_os = "macos")]
+fn is_opening(cx: &App) -> bool {
+    cx.try_global::<NotchFloaterWindow>()
+        .is_some_and(|open| matches!(open.0, Some(NotchHandle::Opening)))
 }
 
 #[cfg(target_os = "macos")]
@@ -69,19 +78,47 @@ fn open(cx: &mut App) -> anyhow::Result<()> {
         window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
-    let (handle, _) = gpui_kit::open_window(options, cx, |_, cx| {
+    let opening = gpui_kit::open_window(options, cx, move |_, cx| {
         cx.new(|cx| super::view::NotchFloaterView::new(layout, true, cx))
-    })?;
-    let pinned = handle
-        .update(cx, |_, window, _| {
-            window.set_window_title(&crate::i18n::localize("notch_window_title"));
-            super::macos::apply_notch_policy(window, &layout)
-        })
-        .unwrap_or(false);
-    if !pinned {
-        tracing::debug!(target: super::LOG, "notch policy not applied (no native window handle)");
-    }
-    cx.set_global(NotchFloaterWindow(Some(NotchHandle::Native(handle))));
+    });
+    // The window opens asynchronously: the state flips to opening at once,
+    // and the title and the notch policy follow once the open resolves.
+    cx.set_global(NotchFloaterWindow(Some(NotchHandle::Opening)));
+    cx.spawn(async move |cx| {
+        let (handle, _) = match opening.await {
+            Ok(opened) => opened,
+            Err(err) => {
+                tracing::warn!(target: super::LOG, error = %err, "notch floater open failed");
+                cx.update(|cx| {
+                    if is_opening(cx) {
+                        cx.set_global(NotchFloaterWindow(None));
+                    }
+                    crate::capabilities::set(
+                        Capability::NOTCH_FLOATER,
+                        crate::capabilities::CapabilityStatus::degraded(err),
+                        cx,
+                    );
+                });
+                return;
+            }
+        };
+        // A close or a reopen during the open leaves this window unclaimed.
+        if !cx.update(|cx| is_opening(cx)) {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+            return;
+        }
+        let pinned = handle
+            .update(cx, |_, window, _| {
+                window.set_window_title(&crate::i18n::localize("notch_window_title"));
+                super::macos::apply_notch_policy(window, &layout)
+            })
+            .unwrap_or(false);
+        if !pinned {
+            tracing::debug!(target: super::LOG, "notch policy not applied (no native window handle)");
+        }
+        cx.update(|cx| cx.set_global(NotchFloaterWindow(Some(NotchHandle::Native(handle)))));
+    })
+    .detach();
     Ok(())
 }
 

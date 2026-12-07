@@ -540,11 +540,13 @@ pub fn open_launcher(cx: &mut App) {
 
         // Manual Root, not gpui_kit::open_window: the WindowState plugin
         // paints an opaque root surface; only a post-plugin bg stays clear.
+        // The window opens asynchronously, so the task resolves once it exists.
         let Some(window) = cx
             .open_window(options, |window, cx| {
                 let launcher_root = cx.new(|cx| LauncherRoot::new(window, cx));
                 cx.new(|cx| Root::new(launcher_root, window, cx).bg(transparent_black()))
             })
+            .await
             .ok()
         else {
             tracing::error!("failed to open launcher window");
