@@ -1,14 +1,14 @@
 ---
 title: "GPUI vs OneFramework: sorting out the name, then the GPU story"
-description: "OneFramework is four different things. The only real UI framework among them is One at onestack.dev. Here is how its hybrid native and GPU model compares with GPUI's custom renderer."
-date: 2026-12-10T12:00:00Z
+description: "OneFramework is four different things. The only real UI framework among them is One at onestack.dev. This compares its hybrid native and GPU model with GPUI's custom renderer."
+date: 2026-12-10T23:00:00Z
 tags: [Rust, GPUI, comparison, One, React]
 draft: false
 ---
 
 "OneFramework" is not one thing. Search for it and you get a WordPress tech blog, an Ethical AI and agents project, a dormant 2019 Java test-automation repository, and One at [onestack.dev](https://onestack.dev). Only the last one is a current UI framework with a rendering story you can compare to GPUI. The other three do not render UI at all.
 
-So this is a comparison of GPUI and One. I am using "OneFramework" in the title because that is the name in the question, and "One" in the body because that is the framework's actual name. If you came here looking for oneframework.net, it is a blog about web development, not a framework you can install.
+This compares GPUI and One. The title keeps "OneFramework" because that is the name people search for; the body uses One, the framework's actual name. Oneframework.net is a web-development blog, not an installable framework.
 
 ## What One is
 
@@ -18,15 +18,26 @@ The current v3 is a significant pivot. One v1 and v2 were a Vite plugin for Reac
 
 The architecture is hybrid. On the web, React renders to the browser DOM. On native platforms, a shared C++20 scene core lays out a portable HTML/CSS subset, and the app mixes real platform controls (UIKit, SwiftUI, AppKit, Material 3, GTK) with Skia Canvas and WGSL shaders in the same tree. React and JavaScript run on the UI main thread in embedded Bun or JavaScriptCore, with heavy work pushed to C++ job pools and background workers. Release builds ahead-of-time compile the JavaScript.
 
-That is a different bet from GPUI. GPUI draws every pixel itself. One draws the native controls the platform already has, and adds its own GPU layers where they help.
+GPUI takes the opposite route and draws every pixel itself. One keeps platform-native controls, then adds GPU layers where custom drawing helps.
 
-## The GPU story
+## Latest features
 
-This is the part the phrase "OneFramework and GPU" is pointing at, so it is worth being precise.
+At v3.2.5, released December 10, 2026:
 
-GPUI's GPU story is the whole framework. The renderer batches a small primitive set (rounded rectangles, shadows, paths, glyphs, images) and draws through Metal on macOS, DirectX 11 on Windows, and wgpu on Linux and the web. Zed's stated 120 fps / 8 ms goal is the design target. There is no native control layer to fall back on. If GPUI does not draw it, it does not appear.
+- v3 ships a Bun-based `one` binary and drops the Vite, Metro, and Babel toolchain used by v1 and v2.
+- A C++20 scene core mixes real UIKit, AppKit, Material, and GTK controls with custom drawing in the same tree.
+- Skia Canvas and WGSL shaders provide opt-in GPU surfaces through `UI.Canvas` and `UI.Shader`.
+- `one/values` compiles fine-grained signals and motion expressions to a bytecode VM evaluated per display tick.
+- `one check` enforces the portable subset while writing, `one verify` audits accessibility and layout, and `one mcp` runs an MCP server for coding agents.
+- Targets cover web, iOS, macOS, Android, and Linux.
 
-One's GPU story is layered. The C++ core handles layout, hit testing, gestures, and compositing. GPU acceleration is used for filters, clips, shadows, and animations in the core. On top of that, you can opt into:
+## GPU rendering
+
+GPU coverage separates the frameworks on native platforms, and precision matters here.
+
+GPUI puts all rendering in its GPU pipeline. The renderer batches a small primitive set (rounded rectangles, shadows, paths, glyphs, images) and draws through Metal on macOS, DirectX 11 on Windows, and wgpu on Linux and the web. Zed's stated 120 fps / 8 ms goal is the design target. There is no native control layer to fall back on. If GPUI does not draw it, it does not appear.
+
+One layers GPU work over native controls. The C++ core handles layout, hit testing, gestures, and compositing. GPU acceleration is used for filters, clips, shadows, and animations in the core. On top of that, you can opt into:
 
 - `UI.Canvas` for Skia 2D drawing. It replays GPU pictures off the main thread on iOS and macOS, rasterizes on the CPU on Android's main thread, and is unavailable on Linux.
 - `UI.Shader` for WGSL shaders, using Metal on iOS and macOS, Vulkan on Android and Linux, and WebGPU with a fallback on the web.
@@ -43,7 +54,7 @@ One publishes detailed, dated benchmarks. The December 2026 tables include devic
 
 Those numbers are strong. They are also vendor-run, on self-selected fixtures, without independent replication. One's own tables show it losing in places: Native Shell beat One on ShopBench cold launch (102 ms versus 219 ms), and AppKit beat One on macOS Markdown scroll (59.9 versus 52.2 fps). The iOS release download in One's Everbloom fixture was about 32 MB, versus 6.2 MB for React Native. First-frame memory was competitive at about 44 MB, but download size is a real cost.
 
-There is no One-versus-GPUI benchmark. Do not infer one from the tables. GPUI's performance evidence is different in kind: years of Zed and Delta frames, a 120 fps design goal, and no public cross-framework benchmark suite. The honest comparison is architectural, not numerical.
+There is no One-versus-GPUI benchmark. Do not infer one from the tables. GPUI's performance evidence is different in kind: years of Zed and Delta frames, a 120 fps design goal, and no public cross-framework benchmark suite. Comparison therefore rests on architecture rather than cross-framework numbers.
 
 ## Architecture and developer experience
 
@@ -134,6 +145,6 @@ Pick One if you have a React or React Native team, you need web plus phone plus 
 
 Pick GPUI if you have a Rust team, you are building a desktop or web tool where frame latency and text throughput dominate, and you want one renderer with full pixel control. Accept the entity model, the absence of native controls, the pre-1.0 churn, and the smaller component ecosystem.
 
-Do not pick either based on a "fastest" headline. One's benchmarks are detailed but self-run; GPUI's 120 fps claim is a design goal backed by a shipped editor, not a cross-framework result. The more useful question is whether the product is mostly standard controls on many platforms or mostly custom drawing on the desktop. One optimizes for the first. GPUI optimizes for the second.
+Do not pick either based on a "fastest" headline. One's benchmarks are detailed but self-run; GPUI's 120 fps claim is a design goal backed by a shipped editor, not a cross-framework result. Product shape decides the pick. Mostly standard controls across many platforms favors One. Mostly custom drawing on the desktop favors GPUI, with one renderer carrying every pixel.
 
 For primary sources, read the [One documentation](https://onestack.dev/docs/introduction), the [runtime architecture](https://onestack.dev/docs/runtime), the [graphics docs](https://onestack.dev/docs/graphics), and the [GPUI repository](https://github.com/zed-industries/gpui). If you want to see the GPUI side in a real app, the [gpui-starter architecture docs](/docs/architecture/) walk through it.

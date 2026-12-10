@@ -8,15 +8,13 @@ draft: false
 
 "NSH GPUI" gets used for three different things, and the difference changes the answer. It can mean Native Shell's GPUI backend, an NSH app embedded inside a GPUI app, or NSH and GPUI compared as standalone frameworks. Only the third one is a fair fight between alternatives. The first two are integration stories.
 
-That distinction matters because the two projects share a lineage. Native Shell comes from Longbridge, the same company behind GPUI Kit and the GPUI Fast fork. NSH grew out of the GPUI work for Longbridge Pro, and its GPUI backend draws an NSH view tree through GPUI Fast. So "NSH GPUI" is less a competitor label and more a description of one deployment mode.
-
-Here is what each mode actually buys you.
+Lineage explains the blurred labels. Native Shell comes from Longbridge, the company behind GPUI Kit and GPUI Fast. NSH grew out of GPUI work for Longbridge Pro, and its GPUI backend draws an NSH view tree through GPUI Fast. "NSH GPUI" therefore describes one deployment mode more often than a competitor pairing. Each mode buys something different, detailed below.
 
 ## What Native Shell is
 
 NSH is an Apache-2.0 framework from Longbridge, first released in October 2026 and at v0.9.0 on December 9, 2026. It targets iOS, Android, macOS, Windows, Linux, the web, and the terminal with one component model. Apps are written in TSX running on QuickJS, in TSX plus Rust through `nshm` crates, or in pure Rust with no JavaScript VM.
 
-The engine is the interesting part. It uses a Solid-style fine-grained signal graph, a retained shadow tree, Taffy layout, and batched commits. Components run once. Only the bindings that read a changed signal re-run. Each JavaScript or Rust turn becomes one commit, and the platform main thread applies one batch. Text is shaped off the main thread with each platform's own text engine.
+Internals center on a Solid-style fine-grained signal graph, a retained shadow tree, Taffy layout, and batched commits. Components run once. Only the bindings that read a changed signal re-run. Each JavaScript or Rust turn becomes one commit, and the platform main thread applies one batch. Text is shaped off the main thread with each platform's own text engine.
 
 Standalone desktop NSH apps use AppKit on macOS, Win32 with Direct2D on Windows, and GTK 4 on Linux. They do not use GPUI. The GPUI backend is for embedding.
 
@@ -36,31 +34,42 @@ One Rust engine, one app model, a different native backend per platform. Compone
 
 `nsh-platform-gpui` provides an `AppView`, a GPUI entity view that hosts an NSH tree. The NSH tree is painted by a single GPUI element per surface using GPUI primitives. GPUI owns the window, menus, Dock, notifications, and compositing. NSH owns its content tree, layout, and text shaping. Each commit crosses from the NSH engine thread to the GPUI main thread once, as a single closure.
 
-This is the mode the docs lead with. A GPUI or GPUI Kit app can load a Rust root or a TSX bundle into a panel, pass host parameters and events, and keep the rest of the app in GPUI. It is a way to add TSX panels or delivered UI to an existing GPUI app, not a way to replace GPUI's renderer.
+Docs lead with this mode. A GPUI or GPUI Kit app can load a Rust root or a TSX bundle into a panel, pass host parameters and events, and keep the rest of the app in GPUI. It is a way to add TSX panels or delivered UI to an existing GPUI app, not a way to replace GPUI's renderer.
 
 ### 3. GPUI directly
 
 You write Rust, build the element tree, and own everything. There is no scripting VM, no engine thread, and no batch boundary. You get the shortest path from state change to pixels, and you take on text editing, focus, accessibility, and every platform integration yourself or through GPUI Kit.
 
+## Latest features
+
+At v0.9.0, released December 9, 2026:
+
+- One component model spans iOS, Android, desktop, web, and terminal, with a native backend per platform in standalone apps.
+- GPUI backend exposes `AppView`, a GPUI entity view hosting an NSH tree as a single GPUI surface per view.
+- Apps are written in TSX on QuickJS, in TSX plus Rust through `nshm` crates, or in pure Rust with no JavaScript VM.
+- Fine-grained signals pair with Taffy layout and batched commits: components run once, changed bindings re-run, and each turn becomes one commit.
+- Signed, sandboxed, capability-gated OTA UI delivery is available where the host allows it.
+- `nsh test` runs headless tests against the real runtime.
+
 ## Performance: what the numbers actually say
 
-The only direct NSH-versus-GPUI numbers published by NSH come from its own `nsh-perf-bench` on Linux with a 500-row quote table. At 1,000 updates per second, NSH (Rust, GTK 4 backend) used 18% of one core and GPUI Fast used 20%. That is a tie. At 20,000 updates per second, GPUI Fast used 25% and NSH used 73% to 78%. On a 1,000-boxes-per-frame animation, GPUI Fast used about a third of NSH's CPU.
+The only direct NSH-versus-GPUI numbers published by NSH come from its own `nsh-perf-bench` on Linux with a 500-row quote table. At 1,000 updates per second, NSH (Rust, GTK 4 backend) used 18% of one core and GPUI Fast used 20%. Call that a tie. At 20,000 updates per second, GPUI Fast used 25% and NSH used 73% to 78%. On a 1,000-boxes-per-frame animation, GPUI Fast used about a third of NSH's CPU.
 
-Those are vendor-run benchmarks on the GTK backend, not the GPUI backend. NSH's own comparison page says its other CPU observations come from different scenarios without a common device, workload, or method. The honest summary is: NSH is competitive for everyday screens and low idle cost, and GPUI Fast is the stronger choice for sustained dense updates.
+Those are vendor-run benchmarks on the GTK backend, not the GPUI backend. NSH's own comparison page says its other CPU observations come from different scenarios without a common device, workload, or method. Vendor numbers support a narrower claim: NSH stays competitive for everyday screens and low idle cost, while GPUI Fast leads on sustained dense updates.
 
-The GUI Bench run from December 4, 2026 is often cited in these discussions. It compared NSH 0.9.0 with gpui-kit 0.11.0 and GPUI Fast 0.1.19 on NSH's standalone GTK backend, not the GPUI backend. It measures standalone NSH on its Linux GTK backend against `gpui-kit`, tuned GPUI, and GPUI Fast. The startup numbers are close: 133 ms for NSH, 127 ms for NSH-Rust, 134 ms for GPUI, and 140 ms for GPUI Fast at 300 rows. Idle CPU and hover latency favor NSH. But in the app scenario NSH's default scroll culling builds about 32 rows out of 3,000 while the other frameworks build every element, so the large-list numbers are not measuring the same work. Many GPUI samples were also flagged noisy by the runner. Use the virtual-list scenario for like-for-like comparisons, and do not treat the app scenario as a clean win.
+The GUI Bench run from December 4, 2026 compared NSH 0.9.0 with gpui-kit 0.11.0 and GPUI Fast 0.1.19 on NSH's standalone GTK backend, not the GPUI backend. Startup numbers are close: 133 ms for NSH, 127 ms for NSH-Rust, 134 ms for GPUI, and 140 ms for GPUI Fast at 300 rows. Idle CPU and hover latency favor NSH. But in the app scenario NSH's default scroll culling builds about 32 rows out of 3,000 while the other frameworks build every element, so the large-list numbers are not measuring the same work. Many GPUI samples were also flagged noisy by the runner. Use the virtual-list scenario for like-for-like comparisons, and do not treat the app scenario as a clean win.
 
 ## Platform reach and language
 
-This is NSH's clearest advantage. GPUI is desktop and web first: macOS, Windows, Linux, and WebAssembly, plus experimental iOS. NSH ships iOS, Android, desktop, web, and terminal from one codebase, and its GPUI backend covers embedding on the three desktop platforms.
+Platform reach gives NSH its clearest advantage. GPUI is desktop and web first: macOS, Windows, Linux, and WebAssembly, plus experimental iOS. NSH ships iOS, Android, desktop, web, and terminal from one codebase, and its GPUI backend covers embedding on the three desktop platforms.
 
 The language tradeoff is real. NSH lets a team write TSX with hot reload and native signals, add Rust for hot paths, or stay in pure Rust. The QuickJS interpreter is slower than a JIT for heavy application code; NSH's own docs recommend keeping handlers light or moving work into Rust. GPUI is Rust all the way down, with no VM boundary and no scripting sandbox, which is simpler for a desktop-first team and harder for a team that wants mobile reach.
 
 ## The "one component model" tradeoff
 
-NSH's pitch is one component model, native everywhere. The shared part is behavior, state, layout, and API. The visuals are not shared. A menu is a desktop popup on macOS and a sheet on a phone. Layouts that assume one platform's idioms need platform checks. NSH provides platform props and per-backend difference lists, and its base components adapt presentation per device.
+One component model covers behavior, state, layout, and API; visuals diverge by platform. A menu renders as a desktop popup on macOS and a sheet on a phone, and layouts assuming one platform's idioms need platform checks. NSH provides platform props and per-backend difference lists, with base components adapting presentation per device.
 
-That is a deliberate trade. You get one codebase and one test suite. You give up pixel identity and accept per-backend gaps. GPUI makes the opposite trade: one renderer and the same drawing model on every desktop, at the cost of building every control and every platform integration yourself.
+Tradeoff accepted: one codebase and one test suite, without pixel identity and with per-backend gaps. GPUI reverses the bargain: one renderer and one drawing model on every desktop, at the cost of building every control and platform integration in-house.
 
 ## What the code looks like
 
@@ -156,6 +165,6 @@ Pick NSH when the product needs phones, desktop, web, or terminal from one codeb
 
 Pick NSH-on-GPUI when you already have a GPUI app and want to add TSX panels or a migration path one screen at a time. Do not treat it as a drop-in replacement for GPUI's renderer, and do not expect the GPUI backend to match NSH's native backends feature for feature. Among other documented differences, the docs list gaps around blur, backdrop filters, mix-blend modes, transformed text, and custom accessibility actions.
 
-Both projects are pre-1.0. NSH has shipped nine minor releases in under two months and removed old API names in 0.9. GPUI has breaking changes of its own. The decision is less about which framework is "faster" in the abstract and more about which set of tradeoffs your product can absorb for the next year.
+Absorbable tradeoffs matter more than abstract speed rankings. Both projects are pre-1.0: NSH shipped nine minor releases in under two months and removed old API names in 0.9, while GPUI carries breaking changes of its own.
 
 For the deeper background, start with the [NSH docs](https://nsh.dev/docs), the [GPUI backend page](https://nsh.dev/docs/gpui), and the [GPUI repository](https://github.com/zed-industries/gpui). If you want the GPUI side of this stack, the [gpui-starter docs](/docs/getting-started/) cover the architecture this site is built on.
