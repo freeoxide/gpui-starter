@@ -1,11 +1,16 @@
 //! Input section, ported from the upstream `InputStory` with the standalone
 //! `input` example folded in as its opening subsection.
 
+use std::{ops::Range, time::Duration};
+
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, Size, StyledExt as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
-    input::{Copy, Input, InputContentType, InputEvent, InputState, MaskPattern, Paste, SelectAll},
+    input::{
+        Copy, Input, InputContentType, InputEvent, InputState, MaskPattern, Paste, SelectAll,
+        Textarea, TextareaState,
+    },
     label::Label,
     v_flex,
 };
@@ -52,6 +57,10 @@ pub struct InputSection {
     custom_menu_input: Entity<InputState>,
     color_input: Entity<InputState>,
     content_type_inputs: Vec<ContentTypeInput>,
+    selection_input: Entity<InputState>,
+    saved_selections: Vec<(Range<usize>, bool)>,
+    tab_textarea: Entity<TextareaState>,
+    undo_textarea: Entity<TextareaState>,
     tokens: Entity<TokenComposer>,
     token_hover: Entity<TokenHover>,
     _subscriptions: Vec<Subscription>,
@@ -122,6 +131,25 @@ impl InputSection {
             InputState::new(window, cx)
                 .placeholder("Type something…")
                 .default_value("Custom text color input")
+        });
+
+        let selection_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value("The quick brown fox jumps over the lazy dog.")
+        });
+        let tab_textarea = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .indent_with_tab(false)
+                .auto_grow(3, 6)
+                .default_value("First line\nSecond line\nThird line")
+        });
+        let undo_textarea = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .undo_group_interval(Duration::from_millis(800))
+                .auto_grow(3, 6)
+                .default_value(
+                    "Type here, pause, then undo.\nEdits before the pause stay one step.",
+                )
         });
 
         let input_text_centered = cx.new(|cx| {
@@ -297,6 +325,10 @@ impl InputSection {
             custom_menu_input,
             color_input,
             content_type_inputs,
+            selection_input,
+            saved_selections: Vec::new(),
+            tab_textarea,
+            undo_textarea,
             tokens: TokenComposer::new("input", false, window, cx),
             token_hover: TokenHover::new(false, window, cx),
             _subscriptions,
@@ -639,6 +671,96 @@ impl Render for InputSection {
                         Input::new(&self.color_input)
                             .with_size(size)
                             .text_color(cx.theme().info),
+                    ),
+            )
+            .child(
+                section("input-state-apis", "State APIs")
+                    .description("Selections, Tab handling, and undo grouping on the state.")
+                    .w_128()
+                    .v_flex()
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .child(div().text_sm().child("Selection memory"))
+                            .child(Input::new(&self.selection_input).with_size(size))
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .flex_wrap()
+                                    .child(
+                                        Button::new("input-save-selection")
+                                            .outline()
+                                            .small()
+                                            .label("Save selection")
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.saved_selections =
+                                                    this.selection_input.read(cx).selections();
+                                                cx.notify();
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("input-replace-selection-text")
+                                            .outline()
+                                            .small()
+                                            .label("Replace text")
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.selection_input.update(cx, |state, cx| {
+                                                    state.set_value(
+                                                        "Replaced text takes the selection with it.",
+                                                        window,
+                                                        cx,
+                                                    );
+                                                });
+                                                cx.notify();
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("input-restore-selection")
+                                            .outline()
+                                            .small()
+                                            .label("Restore selection")
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                let saved = this.saved_selections.clone();
+                                                this.selection_input.update(cx, |state, cx| {
+                                                    state.set_selections(saved, cx);
+                                                    state.focus(window, cx);
+                                                });
+                                                cx.notify();
+                                            })),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(
+                                        "Save the selection before a programmatic value change, then restore it so the caret returns where the user left it.",
+                                    ),
+                            ),
+                    )
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .child(div().text_sm().child("Indent with Tab"))
+                            .child(Textarea::new(&self.tab_textarea).with_size(size))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child("Tab inserts a literal tab instead of indenting."),
+                            ),
+                    )
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .child(div().text_sm().child("Undo grouping"))
+                            .child(Textarea::new(&self.undo_textarea).with_size(size))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child("Edits group into one undo step until you pause."),
+                            ),
                     ),
             )
             .child(

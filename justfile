@@ -1,6 +1,9 @@
 default:
     @just --list
 
+# Pinned to CI's RUST_TOOLCHAIN; floating nightlies regress in gpui-pre-macros.
+nightly := "nightly-2026-10-31"
+
 mac *args='':
   ./scripts/run-macos-dev-app.sh {{args}}
 
@@ -20,13 +23,14 @@ check:
 # wasm_thread 0.3.3 (via the gpui web backend) uses
 # `#![feature(stdarch_wasm_atomic_wait)]`, rejected on stable.
 # Deps are manifest-gated per target in Cargo.toml; the lib source fences
-# are the platform-stubbing work's concern.
+# are the platform-stubbing work's concern. The env script supplies the
+# tree-sitter C headers and archiver.
 wasm-check:
-    cargo +nightly check --target wasm32-unknown-unknown -p gpui-starter --lib
+    bash -c 'source ./scripts/wasm-cc-env.sh && cargo +{{nightly}} check --target wasm32-unknown-unknown -p gpui-starter --lib'
 
 # Build the web artifact (lib cdylib) for wasm-bindgen post-processing.
 wasm-build:
-    cargo +nightly build --target wasm32-unknown-unknown --lib
+    bash -c 'source ./scripts/wasm-cc-env.sh && cargo +{{nightly}} build --target wasm32-unknown-unknown --lib'
 
 # Release web artifact + wasm-bindgen glue into wasm/pkg/ (small .wasm;
 # the full release build of the gpui graph takes tens of minutes).

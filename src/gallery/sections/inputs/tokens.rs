@@ -3,7 +3,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Sizable as _,
+    ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     checkbox::Checkbox,
     h_flex,
@@ -16,8 +16,9 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
-    Styled, Subscription, Window, div, prelude::FluentBuilder as _, rems,
+    App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, Styled, Subscription, Window, div,
+    prelude::FluentBuilder as _, rems,
 };
 
 /// What a token refers to, recovered from the prefix of its ID.
@@ -382,6 +383,48 @@ impl Render for TokenComposer {
                     ),
             )
             .child(self.readout(cx))
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap_1()
+                    .text_sm()
+                    .child(
+                        div()
+                            .text_color(cx.theme().muted_foreground)
+                            .child("Standalone labels"),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .flex_wrap()
+                            .items_center()
+                            .child(
+                                div().id(self.id("standalone-command")).child(
+                                    InputToken::label("command:commit-pr")
+                                        .icon(IconName::SquareTerminal),
+                                ),
+                            )
+                            .child(
+                                div().id(self.id("standalone-skill")).child(
+                                    InputToken::label("skill:gpui-kit")
+                                        .icon(IconName::Sparkles)
+                                        .selected(true),
+                                ),
+                            )
+                            .child(
+                                div().id(self.id("standalone-person")).child(
+                                    InputToken::label("person:alice")
+                                        .icon(IconName::AtSign)
+                                        .disabled(true),
+                                ),
+                            ),
+                    )
+                    .child(
+                        div().text_color(cx.theme().muted_foreground).child(
+                            "Outside an input, these draw the same chip as its inline tokens.",
+                        ),
+                    ),
+            )
     }
 }
 

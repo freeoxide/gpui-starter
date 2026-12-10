@@ -4337,6 +4337,7 @@ dependencies = [
  "koruma-collection",
  "libc",
  "libpulse-binding",
+ "lsp-types",
  "naga",
  "network-interface",
  "notify",

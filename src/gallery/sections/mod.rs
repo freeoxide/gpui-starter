@@ -5,6 +5,7 @@ pub mod buttons;
 pub mod charts;
 pub mod chrome;
 pub mod controls;
+pub mod diff;
 pub mod dock;
 pub mod editor;
 pub mod forms;

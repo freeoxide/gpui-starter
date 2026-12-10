@@ -251,6 +251,20 @@ This is paragraph of the heading 6.
 
 <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAeAAAAEOCAIAAADe+FMwAAADOElEQVR42u3UIRIBARiG4b2RLmiaIAn0HVXZJBr6Bs2MZCRRkjdLjiBJTuASf/jGPDPPCd7wNqPJAoBAjQQABg2AQQMYNAAGDWDQABg0AAYNYNAAGDSAQQNg0AAYNIBBA2DQAAYNgEEDGDQABg2AQQMYNACFgx7PWgACGTSAQQNg0AAGDYBBAxg0AAYNgEEDGDQABg1g0AAYNAAGDWDQABg0gEEDYNAABg2AQQNg0AAGDUDloKfLDoBABg1g0AAYNIBBA2DQAAYNgEEDYNAABg2AQQMYNAAGDYBBAxg0AAYNYNAAGDSAQQNg0AAYNIBBA1A56Pl6D0AggwYwaAAMGsCgATBoAIMGwKABMGgAgwbAoAEMGgCDBsCgAQwaAIMGMGgADBrAoAEwaAAMGsCgAagc9Ko7AhDIoAEMGgCDBjBoAAwawKABMGgADBrAoAEwaACDBsCgATBoAIMGwKABDBoAgwYwaAAMGgCDBjBoACoH3e4uAAQyaACDBsCgAQwaAIMGMGgADBoAgwYwaAAMGsCgATBoAAwawKABMGgAgwbAoAEMGgCDBsCgAQwagMpBb/o7AIEMGsCgATBoAIMGwKABDBoAgwbAoAEMGgCDBjBoAAwaAIMGMGgADBrAoAEwaACDBsCgATBoAIMGoHLQ2/MAQCCDBjBoAAwawKABMGgAgwbAoAEwaACDBsCgAQwaAIMGwKABDBoAgwYwaAAMGsCgATBoAAwawKABqBz04fYCIJBBAxg0AAYNYNAAGDSAQQNg0AAYNIBBA2DQAAYNgEEDYNAABg2AQQMYNAAGDWDQABg0AAYNYNAAVA66f7wBCGTQAAYNgEEDGDQABg1g0AAYNAAGDWDQABg0gEEDYNAAGDSAQQNg0AAGDYBBAxg0AAYNgEEDGDQAlYM+DR8AAhk0gEEDYNAABg2AQQMYNAAGDYBBAxg0AAYNYNAAGDQABg1g0AAYNIBBA2DQAAYNgEEDYNAABg1A5aCvzy8AgQwawKABMGgAgwbAoAEMGgCDBsCgAQwaAIMGMGgADBoAgwYwaAAMGsCgATBoAIMGwKABMGgAgwbAoAEMGgCDBsCgAQwaAIMG+DM/l82oUNHAiiEAAAAASUVORK5CYII=" alt="The Best Programming Languages to Learn in 2025" width="100%" />
 
+## HTML additions in 0.13
+
+Inline semantics: press <kbd>Ctrl</kbd> + <kbd>K</kbd> to open the palette, set <var>x</var> to the <ins>inserted</ins> value, and read the result from <samp>stdout</samp>.
+
+Subscripts and superscripts: H<sub>2</sub>O is water, and E = mc<sup>2</sup> relates mass and energy.
+
+<dl><dt>Term</dt><dd>Definition</dd></dl>
+
+<div align="center">This block is centered by its align attribute.</div>
+
+A broken image keeps its alt text as a placeholder:
+
+![Missing image](https://example.invalid/missing.png)
+
 ## Unsupported
 
 ### HTML

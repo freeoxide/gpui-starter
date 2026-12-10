@@ -1,7 +1,7 @@
 //! Data Table section, ported from the upstream `DataTableStory`, with the
 //! `table_in_scrollable` example folded in as a subsection.
 
-use std::{ops::Range, sync::LazyLock, sync::Mutex, time::Duration};
+use std::{cmp::Ordering, ops::Range, sync::LazyLock, sync::Mutex, time::Duration};
 
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _, Size, StyleSized as _, StyledExt as _,
@@ -943,11 +943,239 @@ impl TableDelegate for UsersTable {
     }
 }
 
+/// One row of the multi-sort demo table.
+#[derive(Debug, Clone)]
+struct Row {
+    symbol: &'static str,
+    price: f64,
+    change_pct: f64,
+    volume: f64,
+}
+
+/// Sorts `rows` by `keys` in priority order, dropping Default keys; ties
+/// fall back to symbol order, which is also what an empty key list restores.
+fn sort_multi_sort_rows(rows: &mut [Row], keys: &[(SharedString, ColumnSort)]) {
+    let keys: Vec<_> = keys
+        .iter()
+        .filter(|(_, sort)| *sort != ColumnSort::Default)
+        .collect();
+    rows.sort_by(|a, b| {
+        for (key, sort) in &keys {
+            let ordering = match key.as_ref() {
+                "symbol" => a.symbol.cmp(b.symbol),
+                "price" => a.price.total_cmp(&b.price),
+                "change_pct" => a.change_pct.total_cmp(&b.change_pct),
+                "volume" => a.volume.total_cmp(&b.volume),
+                _ => Ordering::Equal,
+            };
+            let ordering = match sort {
+                ColumnSort::Descending => ordering.reverse(),
+                _ => ordering,
+            };
+            if ordering != Ordering::Equal {
+                return ordering;
+            }
+        }
+        a.symbol.cmp(b.symbol)
+    });
+}
+
+/// The compact table behind the multi-sort demo, with tied volumes so a
+/// secondary sort key is visible in the row order.
+struct MultiSortDelegate {
+    rows: Vec<Row>,
+    columns: Vec<Column>,
+    sort_keys: Vec<(SharedString, ColumnSort)>,
+    tint_headers: bool,
+}
+
+impl MultiSortDelegate {
+    fn new() -> Self {
+        Self {
+            rows: vec![
+                Row {
+                    symbol: "AAPL",
+                    price: 227.48,
+                    change_pct: 1.24,
+                    volume: 52_000_000.,
+                },
+                Row {
+                    symbol: "AMZN",
+                    price: 205.74,
+                    change_pct: -0.62,
+                    volume: 41_000_000.,
+                },
+                Row {
+                    symbol: "GOOG",
+                    price: 176.33,
+                    change_pct: 0.48,
+                    volume: 24_000_000.,
+                },
+                Row {
+                    symbol: "META",
+                    price: 585.20,
+                    change_pct: -1.12,
+                    volume: 24_000_000.,
+                },
+                Row {
+                    symbol: "MSFT",
+                    price: 428.15,
+                    change_pct: 0.87,
+                    volume: 31_000_000.,
+                },
+                Row {
+                    symbol: "NVDA",
+                    price: 131.88,
+                    change_pct: 3.41,
+                    volume: 68_000_000.,
+                },
+                Row {
+                    symbol: "SHOP",
+                    price: 112.45,
+                    change_pct: -0.35,
+                    volume: 9_500_000.,
+                },
+                Row {
+                    symbol: "TSLA",
+                    price: 248.50,
+                    change_pct: 2.18,
+                    volume: 52_000_000.,
+                },
+                Row {
+                    symbol: "UBER",
+                    price: 74.62,
+                    change_pct: 0.15,
+                    volume: 18_000_000.,
+                },
+            ],
+            columns: vec![
+                Column::new("symbol", "Symbol").width(120.).sortable(),
+                Column::new("price", "Price")
+                    .width(120.)
+                    .sortable()
+                    .text_right(),
+                Column::new("change_pct", "Change %")
+                    .width(120.)
+                    .sortable()
+                    .text_right(),
+                Column::new("volume", "Volume")
+                    .width(140.)
+                    .sortable()
+                    .text_right(),
+            ],
+            sort_keys: Vec::new(),
+            tint_headers: true,
+        }
+    }
+
+    fn cell_string(row: &Row, key: &str) -> String {
+        match key {
+            "symbol" => row.symbol.to_string(),
+            "price" => format!("{:.2}", row.price),
+            "change_pct" => format!("{:+.2}%", row.change_pct),
+            "volume" => compact(row.volume),
+            _ => String::new(),
+        }
+    }
+}
+
+impl TableDelegate for MultiSortDelegate {
+    fn columns_count(&self, _: &App) -> usize {
+        self.columns.len()
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        self.rows.len()
+    }
+
+    fn column(&self, col_ix: usize, _: &App) -> Column {
+        self.columns[col_ix].clone()
+    }
+
+    fn move_column(
+        &mut self,
+        col_ix: usize,
+        to_ix: usize,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) {
+        if col_ix == to_ix || col_ix >= self.columns.len() {
+            return;
+        }
+        let column = self.columns.remove(col_ix);
+        self.columns.insert(to_ix.min(self.columns.len()), column);
+    }
+
+    fn perform_multi_sort(
+        &mut self,
+        columns: &[(SharedString, ColumnSort)],
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) {
+        self.sort_keys = columns
+            .iter()
+            .filter(|(_, sort)| *sort != ColumnSort::Default)
+            .cloned()
+            .collect();
+        sort_multi_sort_rows(&mut self.rows, columns);
+    }
+
+    fn th_bg(&self, col_ix: usize, cx: &App) -> Option<Background> {
+        if !self.tint_headers {
+            return None;
+        }
+        let key = &self.columns.get(col_ix)?.key;
+        self.sort_keys
+            .iter()
+            .any(|(sorted_key, sort)| sorted_key == key && *sort != ColumnSort::Default)
+            .then(|| cx.theme().accent.opacity(0.10).into())
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let Some(row) = self.rows.get(row_ix) else {
+            return String::new().into_any_element();
+        };
+        let Some(col) = self.columns.get(col_ix) else {
+            return String::new().into_any_element();
+        };
+        match col.key.as_ref() {
+            "symbol" => div().font_semibold().child(row.symbol).into_any_element(),
+            "change_pct" => h_flex()
+                .w_full()
+                .justify_end()
+                .when_some(change_colors(row.change_pct, cx), |this, (fg, _)| {
+                    this.text_color(fg)
+                })
+                .child(Self::cell_string(row, &col.key))
+                .into_any_element(),
+            _ => Self::cell_string(row, &col.key).into_any_element(),
+        }
+    }
+
+    fn cell_text(&self, row_ix: usize, col_ix: usize, _: &App) -> String {
+        let Some(row) = self.rows.get(row_ix) else {
+            return String::new();
+        };
+        let Some(col) = self.columns.get(col_ix) else {
+            return String::new();
+        };
+        Self::cell_string(row, &col.key)
+    }
+}
+
 pub struct DataTableSection {
     table: Entity<TableState<StockTableDelegate>>,
     scrollable_table: Entity<TableState<UsersTable>>,
+    multi_table: Entity<TableState<MultiSortDelegate>>,
     stripe: bool,
     refresh_data: bool,
+    frozen: bool,
     size: Size,
 
     _load_task: Task<()>,
@@ -963,12 +1191,19 @@ impl DataTableSection {
         let delegate = StockTableDelegate::new(5000);
         let table = cx.new(|cx| TableState::new(delegate, window, cx));
         let scrollable_table = cx.new(|cx| TableState::new(UsersTable::new(cx), window, cx));
+        let multi_table = cx.new(|cx| {
+            TableState::new(MultiSortDelegate::new(), window, cx)
+                .multi_sort(true)
+                .frozen_rows(2)
+        });
 
         Self {
             table,
             scrollable_table,
+            multi_table,
             stripe: false,
             refresh_data: false,
+            frozen: true,
             size: Size::default(),
             _load_task: Task::ready(()),
             _load_rows_task: Task::ready(()),
@@ -1081,6 +1316,8 @@ impl Render for DataTableSection {
         let selected_cell = table.selected_cell();
         let eof = delegate.eof;
         let extra_columns_count = delegate.extra_columns_count;
+        let frozen = self.frozen;
+        let tint_headers = self.multi_table.read(cx).delegate().tint_headers;
 
         v_flex()
             .on_action(cx.listener(|this, action: &DemoToggle, _, cx| {
@@ -1431,6 +1668,61 @@ impl Render for DataTableSection {
                                         this.child(format!("· clicked row {}", row))
                                     })
                                     .when(eof, |this| this.child("· complete")),
+                            ),
+                    ),
+            )
+            .child(
+                section("data-table-013", "Multi-sort and frozen rows")
+                    .description(
+                        "Shift-click column headers to add sort keys; the first two rows stay \
+                        pinned; sorted headers are tinted.",
+                    )
+                    .w_full()
+                    .v_flex()
+                    .child(
+                        div()
+                            .h(rems(15.))
+                            .w_full()
+                            .child(DataTable::new(&self.multi_table)),
+                    )
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .gap_2()
+                            .pt_3()
+                            .child(
+                                Button::new("data-table-013-freeze")
+                                    .toggled(frozen)
+                                    .label(if frozen {
+                                        "Freeze 2 rows: on"
+                                    } else {
+                                        "Freeze 2 rows: off"
+                                    })
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.frozen = !this.frozen;
+                                        let count = if this.frozen { 2 } else { 0 };
+                                        this.multi_table.update(cx, |table, cx| {
+                                            table.set_frozen_rows(count, cx)
+                                        });
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                Button::new("data-table-013-tint")
+                                    .toggled(tint_headers)
+                                    .label(if tint_headers {
+                                        "Tint headers: on"
+                                    } else {
+                                        "Tint headers: off"
+                                    })
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.multi_table.update(cx, |table, cx| {
+                                            let tint = !table.delegate().tint_headers;
+                                            table.delegate_mut().tint_headers = tint;
+                                            cx.notify();
+                                        });
+                                        cx.notify();
+                                    })),
                             ),
                     ),
             )
