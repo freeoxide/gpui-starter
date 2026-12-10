@@ -28,6 +28,11 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# tree-sitter grammars are C; this exports clang/ar and the wasm headers.
+source ./scripts/wasm-cc-env.sh
+
+TOOLCHAIN="${RUST_TOOLCHAIN:-nightly-2026-10-31}"
+
 PROFILE_DIR="debug"
 PROFILE_FLAG=""
 if [[ "${1:-}" == "--release" ]]; then
@@ -52,8 +57,8 @@ print(meta["target_directory"])
 ')"
 fi
 
-echo "==> cargo +nightly build --target wasm32-unknown-unknown --lib ${PROFILE_FLAG}"
-cargo +nightly build --target wasm32-unknown-unknown --lib ${PROFILE_FLAG}
+echo "==> cargo +${TOOLCHAIN} build --target wasm32-unknown-unknown --lib ${PROFILE_FLAG}"
+cargo +"${TOOLCHAIN}" build --target wasm32-unknown-unknown --lib ${PROFILE_FLAG}
 
 WASM="${TARGET_DIR}/wasm32-unknown-unknown/${PROFILE_DIR}/gpui_starter.wasm"
 if [[ ! -f "${WASM}" ]]; then

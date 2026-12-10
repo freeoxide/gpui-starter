@@ -6,7 +6,7 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     slider::{Slider, SliderEvent, SliderState},
-    text::{TextView, TextViewState},
+    text::{CaretAffinity, SourceHit, TextView, TextViewState},
     v_flex,
 };
 use gpui_kit::{prelude::FluentBuilder as _, *};
@@ -62,6 +62,7 @@ pub struct TextViewSection {
     slider: Entity<SliderState>,
     max_lines: usize,
     expanded: bool,
+    hit: Option<SourceHit>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -71,7 +72,7 @@ impl TextViewSection {
     }
 
     fn new(cx: &mut Context<Self>) -> Self {
-        let long = cx.new(|cx| TextViewState::markdown(LONG_MARKDOWN, cx));
+        let long = cx.new(|cx| TextViewState::markdown(LONG_MARKDOWN, cx).hit_testable(true));
         let short = cx.new(|cx| TextViewState::markdown(SHORT_MARKDOWN, cx));
         let slider = cx.new(|_| {
             SliderState::new()
@@ -99,9 +100,33 @@ impl TextViewSection {
             slider,
             max_lines: DEFAULT_MAX_LINES,
             expanded: false,
+            hit: None,
             _subscriptions,
         }
     }
+}
+
+fn describe_hit(hit: Option<&SourceHit>) -> String {
+    match hit {
+        Some(hit) => describe_hit_parts(hit.offset(), hit.affinity(), hit.atom()),
+        None => "Move the pointer over the text to hit-test the Markdown source.".into(),
+    }
+}
+
+fn describe_hit_parts(
+    offset: usize,
+    affinity: CaretAffinity,
+    atom: Option<std::ops::Range<usize>>,
+) -> String {
+    let side = match affinity {
+        CaretAffinity::Upstream => "upstream",
+        CaretAffinity::Downstream => "downstream",
+    };
+    let mut text = format!("Source offset: {offset} ({side})");
+    if let Some(range) = atom {
+        text.push_str(&format!(", object range: {}..{}", range.start, range.end));
+    }
+    text
 }
 
 /// Caption above a preview, then the preview itself on a hairline surface
@@ -164,9 +189,26 @@ impl Render for TextViewSection {
                 v_flex()
                     .gap_3()
                     .child(
-                        TextView::new(&self.long)
-                            .selectable(true)
-                            .when(!expanded, |this| this.max_lines(max_lines)),
+                        div()
+                            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                                let hit =
+                                    this.long.read(cx).source_offset_for_point(event.position);
+                                if hit != this.hit {
+                                    this.hit = hit;
+                                    cx.notify();
+                                }
+                            }))
+                            .child(
+                                TextView::new(&self.long)
+                                    .selectable(true)
+                                    .when(!expanded, |this| this.max_lines(max_lines)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(describe_hit(self.hit.as_ref())),
                     )
                     .when(clamped || expanded, |this| {
                         this.child(
@@ -208,4 +250,29 @@ pub fn register(sections: &mut Vec<GallerySection>, window: &mut Window, cx: &mu
         "Rendered Markdown bounded to a number of whole lines. Drag the slider, or resize the window to reflow the text.",
         TextViewSection::view(window, cx),
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CaretAffinity, describe_hit, describe_hit_parts};
+
+    #[test]
+    fn describe_hit_without_a_hit_prompts_for_pointer_movement() {
+        assert_eq!(
+            describe_hit(None),
+            "Move the pointer over the text to hit-test the Markdown source."
+        );
+    }
+
+    #[test]
+    fn describe_hit_parts_names_offset_side_and_object_range() {
+        assert_eq!(
+            describe_hit_parts(42, CaretAffinity::Upstream, None),
+            "Source offset: 42 (upstream)"
+        );
+        assert_eq!(
+            describe_hit_parts(7, CaretAffinity::Downstream, Some(3..9)),
+            "Source offset: 7 (downstream), object range: 3..9"
+        );
+    }
 }

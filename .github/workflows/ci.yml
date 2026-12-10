@@ -183,9 +183,9 @@ jobs:
   # ---------------------------------------------------------------------
   # Wasm lane: wasm32-unknown-unknown is a shipped target (the wasm/ web
   # harness), so it gates here instead of only via local `just wasm-check`.
-  # Same command as the justfile recipe; nightly is required (wasm_thread
-  # uses stdarch_wasm_atomic_wait). No wasm-bindgen CLI: `cargo check`
-  # never post-processes a .wasm — only wasm/build.sh needs it.
+  # Same env + command as the justfile recipe; nightly is required
+  # (wasm_thread uses stdarch_wasm_atomic_wait). No wasm-bindgen CLI:
+  # `cargo check` never post-processes a .wasm — only wasm/build.sh needs it.
   # ---------------------------------------------------------------------
   check-wasm:
     name: Check (wasm)
@@ -206,8 +206,11 @@ jobs:
           # Master-only saves; PRs restore only (see the check job note).
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
+      - name: Install wasm C toolchain
+        run: sudo apt-get update && sudo apt-get install -y clang jq
+
       - name: Cargo check (wasm)
-        run: cargo check --locked --target wasm32-unknown-unknown -p gpui-starter --lib
+        run: bash -c 'source ./scripts/wasm-cc-env.sh && cargo check --locked --target wasm32-unknown-unknown -p gpui-starter --lib'
 
   # ---------------------------------------------------------------------
   # Windows lane: compiles the cfg(target_os = "windows")-gated code paths

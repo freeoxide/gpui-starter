@@ -177,6 +177,7 @@ impl Render for Launcher {
                     })
             }))
             .placeholder(crate::i18n::localize("palette_placeholder"))
+            .aria_label(crate::i18n::localize("palette_placeholder"))
             .filterable(false)
             .empty(|_: &CommandState, _: &mut Window, cx: &mut App| render_no_results(cx))
             .footer(move |state: &CommandState, _: &mut Window, cx: &mut App| {

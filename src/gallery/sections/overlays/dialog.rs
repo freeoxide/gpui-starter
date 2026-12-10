@@ -1,12 +1,14 @@
 //! Dialog section, ported from the upstream `DialogStory` and the
 //! `dialog_overlay` example.
 
+use std::{cell::Cell, rc::Rc};
+
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, StyledExt as _, WindowExt as _,
     button::{Button, ButtonVariants as _, DropdownButton},
     date_picker::{DatePicker, DatePickerState},
     dialog::{
-        Dialog, DialogAction, DialogClose, DialogDescription, DialogFooter, DialogHeader,
+        Dialog, DialogAction, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogId,
         DialogTitle,
     },
     h_flex,
@@ -684,6 +686,77 @@ impl DialogSection {
             )
     }
 
+    fn render_dialog_ids(&self, _cx: &mut Context<Self>) -> impl IntoElement {
+        let dialog_overlay = self.dialog_overlay;
+        let overlay_closable = self.overlay_closable;
+        let close_button = self.close_button;
+        let keyboard = self.keyboard;
+
+        section("dialog-ids", "Close by id")
+            .description(
+                "`DialogId` addresses one dialog; close it even when a child is above it.",
+            )
+            .child(
+                Button::new("dialog-id-open-parent")
+                    .outline()
+                    .label("Open parent dialog")
+                    .on_click(move |_, window, cx| {
+                        let parent_id = Rc::new(Cell::new(None::<DialogId>));
+                        let parent_id_for_dialog = parent_id.clone();
+                        let id = window.open_dialog(cx, move |dialog, _, _| {
+                            let parent_id = parent_id_for_dialog.clone();
+                            dialog
+                                .title("Parent dialog")
+                                .overlay(dialog_overlay)
+                                .keyboard(keyboard)
+                                .close_button(close_button)
+                                .overlay_closable(overlay_closable)
+                                .child(
+                                    v_flex()
+                                        .gap_3()
+                                        .child("The parent dialog. Open a child dialog above it.")
+                                        .child(
+                                            Button::new("dialog-id-open-child")
+                                                .outline()
+                                                .label("Open child dialog")
+                                                .on_click(move |_, window, cx| {
+                                                    let parent_id = parent_id.clone();
+                                                    window.open_dialog(cx, move |dialog, _, _| {
+                                                        let parent_id = parent_id.clone();
+                                                        dialog
+                                                            .title("Child dialog")
+                                                            .overlay(dialog_overlay)
+                                                            .keyboard(keyboard)
+                                                            .close_button(close_button)
+                                                            .overlay_closable(overlay_closable)
+                                                            .child(
+                                                                v_flex()
+                                                                    .gap_3()
+                                                                    .child(
+                                                                        "A plain close would only dismiss this child, the topmost dialog. Closing by id dismisses the parent underneath, then this child closes itself.",
+                                                                    )
+                                                                    .child(
+                                                                        Button::new("dialog-id-close-parent")
+                                                                            .primary()
+                                                                            .label("Close parent by id")
+                                                                            .on_click(move |_, window, cx| {
+                                                                                if let Some(parent) = parent_id.get() {
+                                                                                    window.close_dialog_by_id(parent, cx);
+                                                                                }
+                                                                                window.close_dialog(cx);
+                                                                            }),
+                                                                    ),
+                                                            )
+                                                    });
+                                                }),
+                                        ),
+                                )
+                        });
+                        parent_id.set(Some(id));
+                    }),
+            )
+    }
+
     fn render_selection_isolation(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let dialog_overlay = self.dialog_overlay;
         let overlay_closable = self.overlay_closable;
@@ -841,6 +914,7 @@ impl Render for DialogSection {
             .child(self.render_custom_style(cx))
             .child(self.render_dialog_with_content(cx))
             .child(self.render_textview_dialog(cx))
+            .child(self.render_dialog_ids(cx))
             .child(self.render_selection_isolation(cx))
             .when(cfg!(not(target_family = "wasm")), |this| {
                 this.child(self.render_focus_return_check(cx))

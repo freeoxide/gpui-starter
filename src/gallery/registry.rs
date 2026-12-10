@@ -63,6 +63,7 @@ pub(crate) fn sections(window: &mut Window, cx: &mut App) -> Vec<GallerySection>
     super::sections::overlays::register(&mut sections, window, cx);
     super::sections::inputs::register(&mut sections, window, cx);
     super::sections::controls::register(&mut sections, window, cx);
+    super::sections::diff::register(&mut sections, window, cx);
     super::sections::pickers::register(&mut sections, window, cx);
     super::sections::text::register(&mut sections, window, cx);
     super::sections::selection::register(&mut sections, window, cx);

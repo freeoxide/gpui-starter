@@ -1,13 +1,15 @@
 //! Editor section, ported from the upstream `EditorStory`: a tabbed code
 //! editor with font controls plus the text and range decoration collections.
 
+use std::{ops::Range, rc::Rc};
+
 use gpui_kit::component::{
     ActiveTheme as _,
     button::{Button, DropdownButton},
     h_flex,
     input::{
-        Editor, EditorState, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle,
-        TabSize, TextDecoration, TextDecorationCollection,
+        Editor, EditorState, InlayHintProvider, RangeDecoration, RangeDecorationCollection,
+        RangeDecorationStyle, Rope, TabSize, TextDecoration, TextDecorationCollection,
     },
     menu::PopupMenuItem,
     tab::TabBar,
@@ -15,15 +17,116 @@ use gpui_kit::component::{
 };
 use gpui_kit::{prelude::FluentBuilder as _, *};
 
+use crate::gallery::demo::section;
 use crate::gallery::registry::GallerySection;
 
 const EXAMPLE_CODE: &str = include_str!("fixtures/editor_preview.rs");
 
+const INLAY_CODE: &str = r#"let count = 42;
+let name = "gpui";
+let ready = true;
+"#;
+
 const DECORATION_TEXT: &str = "Decoration styles\nColor highlights important text.\nItalic adds emphasis.\nUnderline marks review text.\n\nFill: marks a tracked range.\n\nFrame: outlines a tracked range.";
+
+/// Type hints for `let` bindings, inferred from the literal on the right.
+struct RustInlayHints;
+
+/// One hint per `let <name> =` line: the byte offset just after the name
+/// and a type label guessed from the literal that follows `=`.
+fn rust_inlay_hints(text: &str) -> Vec<(usize, &'static str)> {
+    let mut hints = Vec::new();
+    let mut line_start = 0usize;
+    for chunk in text.split_inclusive('\n') {
+        let line = chunk.trim_end_matches(['\n', '\r']);
+        line_start += chunk.len();
+        let trimmed = line.trim_start();
+        let Some(rest) = trimmed.strip_prefix("let ") else {
+            continue;
+        };
+        let rest = rest.strip_prefix("mut ").unwrap_or(rest);
+        let Some(name_end) = rest.find(|ch: char| !(ch.is_alphanumeric() || ch == '_')) else {
+            continue;
+        };
+        if name_end == 0 {
+            continue;
+        }
+        let after_name = &rest[name_end..];
+        let Some(eq) = after_name.find('=') else {
+            continue;
+        };
+        // A typed binding already carries its type, so it gets no hint.
+        if !after_name[..eq].trim().is_empty() {
+            continue;
+        }
+        let value = after_name[eq + 1..].trim_start();
+        let label = if value.starts_with('"') {
+            ": &str"
+        } else if value.starts_with("true") || value.starts_with("false") {
+            ": bool"
+        } else if value
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_digit() || ch == '-')
+        {
+            ": i32"
+        } else {
+            ": _"
+        };
+        let name_offset = line_start - chunk.len() + (line.len() - rest.len()) + name_end;
+        hints.push((name_offset, label));
+    }
+    hints
+}
+
+/// Convert a byte offset to an LSP position (UTF-16 columns) by scanning.
+fn offset_to_position(text: &str, offset: usize) -> lsp_types::Position {
+    let mut position = lsp_types::Position {
+        line: 0,
+        character: 0,
+    };
+    for ch in text[..offset.min(text.len())].chars() {
+        if ch == '\n' {
+            position.line += 1;
+            position.character = 0;
+        } else {
+            position.character += ch.len_utf16() as u32;
+        }
+    }
+    position
+}
+
+impl InlayHintProvider for RustInlayHints {
+    fn inlay_hints(
+        &self,
+        text: &Rope,
+        range: Range<usize>,
+        _window: &mut Window,
+        _cx: &mut App,
+    ) -> Task<anyhow::Result<Vec<lsp_types::InlayHint>>> {
+        let full = text.slice(0..text.len()).to_string();
+        let hints = rust_inlay_hints(&full)
+            .into_iter()
+            .filter(|(offset, _)| range.contains(offset))
+            .map(|(offset, label)| lsp_types::InlayHint {
+                position: offset_to_position(&full, offset),
+                label: lsp_types::InlayHintLabel::String(label.into()),
+                kind: Some(lsp_types::InlayHintKind::TYPE),
+                text_edits: None,
+                tooltip: None,
+                padding_left: Some(true),
+                padding_right: None,
+                data: None,
+            })
+            .collect();
+        Task::ready(Ok(hints))
+    }
+}
 
 pub struct EditorSection {
     editor_state: Entity<EditorState>,
     decorations_state: Entity<EditorState>,
+    inlay_state: Entity<EditorState>,
     _decorations: TextDecorationCollection,
     _range_decorations: RangeDecorationCollection,
     active_tab: usize,
@@ -53,6 +156,16 @@ impl EditorSection {
             EditorState::new(window, cx)
                 .language("text")
                 .default_value(DECORATION_TEXT)
+        });
+
+        let inlay_state = cx.new(|cx| {
+            EditorState::new(window, cx)
+                .language("rust")
+                .default_value(INLAY_CODE)
+        });
+        inlay_state.update(cx, |state, cx| {
+            state.lsp_mut().inlay_hint_provider = Some(Rc::new(RustInlayHints));
+            state.refresh(cx);
         });
 
         let marker = "Decoration styles";
@@ -134,6 +247,7 @@ impl EditorSection {
         Self {
             editor_state,
             decorations_state,
+            inlay_state,
             _decorations: decorations,
             _range_decorations: range_decorations,
             active_tab: 0,
@@ -217,9 +331,8 @@ impl Render for EditorSection {
                     )
                     .child(self.render_toolbar(cx)),
             )
-            // Native builds highlight via the kit's tree-sitter grammars; the
-            // wasm target compiles without them and renders plain. Gutter,
-            // decorations, and font controls are unaffected either way.
+            // Native builds highlight via tree-sitter; wasm carries the subset
+            // listed in Cargo.toml. Gutter and font controls work either way.
             .child(div().min_h_0().h(rems(30.)).child(if self.active_tab == 0 {
                 Editor::new(&self.editor_state)
                     .when_some(self.font_family.clone(), |this, family| {
@@ -239,6 +352,30 @@ impl Render for EditorSection {
                     .size_full()
                     .into_any_element()
             }))
+            .child(
+                section("editor-inlay-hints", "Inlay hints")
+                    .description(
+                        "A provider returns type hints for each let binding, drawn after the variable name.",
+                    )
+                    .child(
+                        div()
+                            .w(rems(40.))
+                            .h(rems(10.))
+                            .border_1()
+                            .border_color(cx.theme().border)
+                            .rounded(cx.theme().radius)
+                            .overflow_hidden()
+                            .child(
+                                Editor::new(&self.inlay_state)
+                                    .when_some(self.font_family.clone(), |this, family| {
+                                        this.font_family(family)
+                                    })
+                                    .text_size(self.font_size)
+                                    .readonly(self.readonly)
+                                    .size_full(),
+                            ),
+                    ),
+            )
     }
 }
 
@@ -246,7 +383,32 @@ pub fn register(sections: &mut Vec<GallerySection>, window: &mut Window, cx: &mu
     sections.push(GallerySection::new(
         "editor",
         "Editor",
-        "A code editor with gutter, readonly state, and font controls, plus a decorations tab showing styled text ranges and tracked fill and frame ranges. Syntax highlighting and folding come from the crate's tree-sitter grammars on native builds; the wasm target compiles without them and renders plain.",
+        "A code editor with gutter, readonly state, and font controls, plus a decorations tab showing styled text ranges and tracked fill and frame ranges. Syntax highlighting and folding come from the crate's tree-sitter grammars (a wasm-capable subset on wasm), and type labels come from an inlay hint provider.",
         EditorSection::view(window, cx),
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rust_inlay_hints;
+
+    #[test]
+    fn rust_inlay_hints_labels_let_bindings() {
+        let snippet = "fn main() {\n    let count = 42;\n    println!(\"{count}\");\n    let name = \"gpui\";\n}\n";
+        let hints = rust_inlay_hints(snippet);
+
+        assert_eq!(hints.len(), 2);
+        assert_eq!(hints[0].1, ": i32");
+        assert_eq!(hints[1].1, ": &str");
+        // Each offset sits just after the variable name, before the " =".
+        assert!(snippet[hints[0].0..].starts_with(" ="));
+        assert!(snippet[hints[1].0..].starts_with(" ="));
+    }
+
+    #[test]
+    fn rust_inlay_hints_skips_non_let_lines() {
+        let snippet = "let total: i32 = 1;\ncount = 42;\nletx = 1;\n";
+
+        assert!(rust_inlay_hints(snippet).is_empty());
+    }
 }

@@ -95,7 +95,7 @@ Docs at https://gpui-starter.freeoxide.com/docs/
 
 ## Blog
 
-75 posts at https://gpui-starter.freeoxide.com/blog/
+80 posts at https://gpui-starter.freeoxide.com/blog/
 
 ### Getting Started
 
@@ -177,6 +177,11 @@ Docs at https://gpui-starter.freeoxide.com/docs/
 - Rust vs C++ for GUI development: safety meets performance — `rust-vs-cpp-gui-development`
 - Rust vs Swift for desktop development: a practical comparison — `rust-vs-swift-desktop-development`
 - Rust GUI frameworks in 2026: the complete comparison guide — `rust-gui-frameworks-comparison-2026`
+- GPUI vs NSH: what "NSH GPUI" actually means — `gpui-vs-nsh-native-shell`
+- GPUI vs MyGo: Go's answer to a Rust GPU UI framework — `gpui-vs-mygo`
+- GPUI vs Rune: what the "Rune > GPUI" posts leave out — `gpui-vs-rune`
+- GPUI vs OneFramework: sorting out the name, then the GPU story — `gpui-vs-oneframework`
+- GPUI vs Expo Exact: agent-native apps vs a desktop renderer — `gpui-vs-expo-exact`
 
 ### Rust Desktop Deep Dives
 
