@@ -43,6 +43,7 @@ files = [
   "assets/icons/**",
   "themes/**",
   "locales/en.yml",
+  "src/services/streaming.rs",
 ]
 exclude = [
   "assets/icons/inspector.svg",
@@ -160,7 +161,7 @@ tests = [
   "src/ui/widgets/**/*.test.rs",
 ]
 removal = [
-  "Locked core base; cannot be removed. The generator always copies the net core set (files minus exclude, 233 files at authoring time) plus the [base] scaffolding lists.",
+  "Locked core base; cannot be removed. The generator always copies the net core set (files minus exclude, 234 files at authoring time) plus the [base] scaffolding lists.",
   "Excluded files are owned elsewhere: src/persistence/mod.rs and src/persistence/sqlite/** by storage-sqlite, src/platform/desktop_shell/**, src/platform/toast_identity.rs, src/platform/win_toast.rs and src/platform/deep_link_registration.rs by platform-pack, src/platform/system_controls/** by system-controls, src/shell/account_menu.rs and its test by the sign-in/auth seam, and the inspector/window icon SVGs by devtools and floating-ui (see their assets).",
   "Dependency seam: the status bar and app init read the updater snapshot, so updater is marked in requires; its files stay owned by the updater module and are not claimed here. Wiring seams the generator re-renders or prunes when optional modules are absent: src/lib.rs, src/shell/page.rs, src/shell/route.rs, src/services/mod.rs, src/features/mod.rs, src/app/init.rs module installs, the AppRoot floating/music wiring, and the floating_palettes and mic_ fields in src/state/config_store.rs.",
 ]
@@ -508,7 +509,7 @@ dep_features = [
   "gpui-kit/tree-sitter-zig",
 ]
 optional_features = []
-requires = ["canvas", "floating-ui", "waveform"]
+requires = ["canvas", "floating-ui", "menubar-charts", "notch", "tutorial", "waveform"]
 conflicts = []
 platforms = ["any"]
 pages = [
@@ -524,6 +525,7 @@ tests = ["src/gallery/**/*.test.rs"]
 removal = [
   "Delete src/gallery and revert the pub mod gallery line in src/lib.rs, the Page::Gallery arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the gallery targets in the tutorial tour, the page count in tests/e2e_navigation.rs, and the nav_gallery key in locales/en.yml and locales/zh-CN.yml. Remove the lsp-types dep and the gpui-kit tree-sitter features only if no other module uses them.",
   "Experimental: sections that need absent showcase deps (tree-sitter grammars, floating, canvas or waveform stories) may ship pruned.",
+  "Other gallery references checked against source: the markdown streaming section calls crate::services::streaming (core base service, always copied with [module.core], so no requires edge), and the overlays notch_floater section calls crate::features::notch while gallery/page.rs wraps targets with crate::features::tutorial::target (both now in requires). No other unclaimed-module references remain in src/gallery.",
 ]
 
 [module.canvas-showcase]
@@ -1314,6 +1316,87 @@ server = {}
 tests = []
 removal = [
   "Remove the gpui-query dep and the gpui-query patch entry from Cargo.toml, and revert the QueryClient global install in src/shell/root/app_root/state.rs. The query playground and query devtools pages require this module. Its code is the pinned external dep, so it owns no source files in this repo.",
+]
+
+[module.notch]
+id = "notch"
+label = "Notch floater"
+feature = "notch"
+tier = "experimental"
+experimental = true
+order = 380
+files = ["src/features/notch/**"]
+exclude = []
+deps = ["objc2", "objc2-app-kit", "objc2-foundation", "raw-window-handle"]
+dep_features = []
+optional_features = []
+requires = ["floating-ui"]
+conflicts = []
+platforms = ["native-only", "wasm-stub"]
+pages = []
+commands = []
+locales = ["notch_"]
+locale_files = ["locales/en.yml", "locales/zh-CN.yml"]
+assets = []
+migrations = []
+server = {}
+tests = ["src/features/notch/**/*.test.rs"]
+removal = [
+  "Delete src/features/notch, the pub mod notch line in src/features/mod.rs, the notch::init(cx) boot hook in src/app/init.rs, the gallery hooks in src/gallery/sections/overlays/mod.rs, and the notch_* keys in locales/en.yml and locales/zh-CN.yml. It spawns and probes through ui::floating (floating-ui module); the macOS notch anchoring in macos.rs is cfg(target_os = macos), other native platforms get the inset-anchored demo, and wasm shows the in-window overlay demo.",
+]
+
+[module.menubar-charts]
+id = "menubar-charts"
+label = "Menu-bar charts"
+feature = "menubar-charts"
+tier = "experimental"
+experimental = true
+order = 390
+files = ["src/features/menubar_charts/**"]
+exclude = []
+deps = ["sysinfo"]
+dep_features = ["sysinfo/system"]
+optional_features = []
+requires = ["floating-ui"]
+conflicts = []
+platforms = ["native-only", "wasm-stub"]
+pages = []
+commands = ["OpenMenubarCharts"]
+locales = ["menubar_charts_", "command_menubar_charts", "command_reason_menubar_charts_unavailable"]
+locale_files = ["locales/en.yml", "locales/zh-CN.yml"]
+assets = []
+migrations = []
+server = {}
+tests = ["src/features/menubar_charts/**/*.test.rs"]
+removal = [
+  "Delete src/features/menubar_charts, the pub mod menubar_charts line in src/features/mod.rs, the menubar_charts::init(cx) boot hook in src/app/init.rs, the OpenMenubarCharts command arms in src/services/commands.rs, the tray routing in src/platform/desktop_shell/tray/macos.rs and windows.rs and its Windows tests (platform-pack files, seamed when this module is absent), the menubar_charts_ and command_menubar_charts keys in locales/en.yml and locales/zh-CN.yml, and the sysinfo line in Cargo.toml (regenerate Cargo.lock). The popover is macOS-only with a sheet fallback on other native platforms; wasm reports the capability unsupported. It spawns through ui::floating (floating-ui module).",
+]
+
+[module.tutorial]
+id = "tutorial"
+label = "Guided tour"
+feature = "tutorial"
+tier = "supported"
+experimental = false
+order = 400
+files = ["src/features/tutorial/**"]
+exclude = []
+deps = []
+dep_features = []
+optional_features = []
+requires = []
+conflicts = []
+platforms = ["any"]
+pages = []
+commands = ["StartTour"]
+locales = ["tutorial_"]
+locale_files = ["locales/en.yml", "locales/zh-CN.yml"]
+assets = []
+migrations = []
+server = {}
+tests = ["src/features/tutorial/**/*.test.rs"]
+removal = [
+  "Delete src/features/tutorial and revert the pub mod tutorial line in src/features/mod.rs, the AppRoot wiring in src/shell/root/app_root/state.rs (field and TourHandle global) and render.rs (root wrap and Gallery row wrap), the home.rs and gallery/page.rs target wraps and tour button, the StartTour command in src/services/commands.rs, the tutorial::initialize call and tutorial capability in src/app/init.rs, the tutorial_* keys in locales/en.yml and locales/zh-CN.yml, and the tour bullet in docs/accessibility-checklist.md. The tour steps navigate through Page routes (core generated wiring) and the Gallery steps prune when gallery is absent, so tutorial deliberately does not require gallery (that would cycle with gallery requiring tutorial).",
 ]
 
 [base]
