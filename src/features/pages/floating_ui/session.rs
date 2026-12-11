@@ -48,8 +48,6 @@ struct SessionSlot {
     window_origin: Option<Point<Pixels>>,
 }
 
-/// Open/surface truth for the three palettes. `FloatingUiPage` owns the
-/// entity; the panel host holds a handle.
 pub struct PaletteSession {
     slots: BTreeMap<PaletteId, SessionSlot>,
     restored: bool,

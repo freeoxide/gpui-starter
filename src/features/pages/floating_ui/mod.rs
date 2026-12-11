@@ -1,16 +1,3 @@
-//! Removable floating-UI page: three tool palettes as always-on-top windows
-//! (plan 02) or in-window snap-to-edge panels, persisted in `AppConfig`.
-//! Removal: delete this directory and revert the seam touches: the
-//! `mod floating_ui;`/`pub use` lines in `src/features/pages/mod.rs`, the
-//! `Page::FloatingUi` arms + `all()` entry in `src/shell/page.rs`, the
-//! `VALID_HOSTS` entry in `src/shell/route.rs`, the `PaletteChanged` drain
-//! arm in `src/shell/root/app_root/state.rs`, the `PaletteChanged` variant in
-//! `src/runtime/events.rs`, the `floating_palettes` field in
-//! `src/state/config_store.rs` + the snapshot fixtures in
-//! `tests/snapshot_tests.rs`, the `floating_ui::init(cx)` line in
-//! `src/app/init.rs`, every `floating_ui*`/`nav_floating_ui` locale key, and
-//! the page count in `tests/e2e_navigation.rs`.
-
 mod geometry;
 mod panel_host;
 pub(crate) mod persistence;

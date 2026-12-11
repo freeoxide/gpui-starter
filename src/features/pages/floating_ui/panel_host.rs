@@ -37,7 +37,6 @@ impl Render for DragGhost {
     }
 }
 
-/// In-window draggable panel layer; `FloatingUiPage` renders it inside the page.
 pub struct PalettePanelHost {
     session: Entity<PaletteSession>,
     geoms: BTreeMap<PaletteId, PanelGeom>,
