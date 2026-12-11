@@ -13,12 +13,14 @@ use gpui_kit::{
 use crate::accessibility::A11yExt;
 use crate::app::{SelectFont, SelectRadius};
 use crate::menus;
+#[cfg(feature = "auth-core")]
 use crate::shell::account_menu::AccountMenu;
 
 pub struct AppTitleBar {
     title: SharedString,
     app_menu_bar: Entity<AppMenuBar>,
     settings: Entity<SettingsDropdown>,
+    #[cfg(feature = "auth-core")]
     account: Entity<AccountMenu>,
 }
 
@@ -27,12 +29,14 @@ impl AppTitleBar {
         let title: SharedString = title.into();
         let app_menu_bar = menus::init(title.clone(), cx);
         let settings = cx.new(SettingsDropdown::new);
+        #[cfg(feature = "auth-core")]
         let account = cx.new(AccountMenu::new);
 
         Self {
             title,
             app_menu_bar,
             settings,
+            #[cfg(feature = "auth-core")]
             account,
         }
     }
@@ -108,7 +112,16 @@ impl Render for AppTitleBar {
                                         );
                                     }),
                             )
-                            .child(self.account.clone()),
+                            .child({
+                                #[cfg(feature = "auth-core")]
+                                {
+                                    self.account.clone().into_any_element()
+                                }
+                                #[cfg(not(feature = "auth-core"))]
+                                {
+                                    div().into_any_element()
+                                }
+                            }),
                     ),
             )
     }

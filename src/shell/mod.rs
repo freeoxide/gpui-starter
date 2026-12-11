@@ -1,3 +1,4 @@
+#[cfg(feature = "auth-core")]
 pub mod account_menu;
 pub mod menus;
 pub mod page;

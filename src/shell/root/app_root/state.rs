@@ -68,6 +68,7 @@ pub struct AppRoot {
     pub(crate) floating_ui_session: Entity<crate::features::pages::floating_ui::PaletteSession>,
     #[cfg(feature = "floating-ui")]
     pub(crate) floating_ui_host: Entity<crate::features::pages::floating_ui::PalettePanelHost>,
+    #[cfg(feature = "tutorial")]
     pub(crate) tutorial: Entity<crate::features::tutorial::TourController>,
 
     /// When true, the error fallback view replaces the active page; set on a
@@ -108,7 +109,9 @@ impl AppRoot {
         if cx.try_global::<FloatingUiSessionHandle>().is_some() {
             cx.remove_global::<FloatingUiSessionHandle>();
         }
+        #[cfg(feature = "tutorial")]
         let tutorial = cx.new(|cx| crate::features::tutorial::TourController::new(window, cx));
+        #[cfg(feature = "tutorial")]
         cx.set_global(crate::features::tutorial::TourHandle(tutorial.clone()));
         #[cfg(feature = "floating-ui")]
         cx.observe_global::<crate::app::window::RootWindow>(|this, cx| {
@@ -117,6 +120,7 @@ impl AppRoot {
         })
         .detach();
 
+        #[cfg(feature = "gpui-query")]
         if !cx.has_global::<gpui_query::client::QueryClient>() {
             cx.set_global(gpui_query::client::QueryClient::new());
         }
@@ -217,12 +221,14 @@ impl AppRoot {
         .detach();
         // The remaining globals only need a `cx.notify()` on change; the
         // `notify_on` helper collapses that duplicated closure.
+        #[cfg(feature = "notifications")]
         notify_on::<crate::notifications::NativeNotificationState>(cx).detach();
+        #[cfg(feature = "notifications")]
         notify_on::<crate::notifications::inbox::NotificationInboxState>(cx).detach();
         notify_on::<crate::connectivity::ConnectivitySnapshot>(cx).detach();
+        #[cfg(feature = "auth-core")]
         notify_on::<crate::session::SessionSnapshot>(cx).detach();
-        // The status bar reads both, so AppRoot must repaint when either
-        // changes or its rows go stale until an unrelated notify.
+        #[cfg(feature = "updater")]
         notify_on::<crate::updater::UpdateSnapshot>(cx).detach();
         notify_on::<crate::error_surface::ErrorSurfaceState>(cx).detach();
         // update_config already debounces; hand it the latest bounds directly.
@@ -279,6 +285,7 @@ impl AppRoot {
             floating_ui_session,
             #[cfg(feature = "floating-ui")]
             floating_ui_host,
+            #[cfg(feature = "tutorial")]
             tutorial,
             render_error: false,
             error_page: None,
@@ -424,6 +431,7 @@ fn handle_deep_link(
     window: &mut Window,
     cx: &mut Context<AppRoot>,
 ) {
+    #[cfg(feature = "auth-core")]
     if crate::services::auth::handle_callback_link(link, cx) {
         return;
     }

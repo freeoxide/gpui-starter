@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui_kit::App;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 use gpui_kit::BorrowAppContext as _;
 use gpui_kit::{Global, Task};
 use serde::{Deserialize, Serialize};
@@ -292,7 +292,7 @@ pub fn detect_pending_reports(data_dir: &Path) -> Vec<CrashReport> {
 
 /// The uploader and the snapshot count work in bounded batches of this size;
 /// the count is the pending batch size, not a table total.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 const PENDING_REPORT_BATCH: usize = 50;
 
 /// Shutdown waits at most this long for the final upload flush before quitting.
@@ -301,7 +301,7 @@ const UPLOAD_SHUTDOWN_BUDGET: Duration = Duration::from_secs(5);
 /// Persist every on-disk report into the crash_reports table and delete each
 /// file once stored. Idempotent: INSERT OR IGNORE plus unlink keep concurrent
 /// runs harmless.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 async fn ingest_files(backend: &dyn crate::storage::StorageBackend, data_dir: &Path) {
     let mut persisted = 0;
     for report in detect_pending_reports(data_dir) {
@@ -331,7 +331,7 @@ async fn ingest_files(backend: &dyn crate::storage::StorageBackend, data_dir: &P
 
 /// Bridge the panic hook's on-disk reports into the sqlite table the uploader
 /// reads; nothing else ever connects the two.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 pub fn ingest_pending_reports(cx: &mut App) {
     let Some(storage_runtime) = cx.try_global::<crate::storage::StorageRuntime>() else {
         tracing::warn!(
@@ -373,7 +373,7 @@ pub fn ingest_pending_reports(cx: &mut App) {
 
 /// Wasm has no report producer and no sqlite files, so there is nothing to
 /// ingest.
-#[cfg(target_family = "wasm")]
+#[cfg(any(target_family = "wasm", not(feature = "storage-sqlite")))]
 pub fn ingest_pending_reports(_cx: &mut App) {
     tracing::debug!(
         target: "gpui_starter::crash_report",
@@ -383,7 +383,7 @@ pub fn ingest_pending_reports(_cx: &mut App) {
 
 /// (pending count, newest pending timestamp) for the current batch; callers
 /// must drive it on a background executor (synchronous sqlite behind it).
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 async fn load_pending_summary(
     backend: std::sync::Arc<dyn crate::storage::StorageBackend>,
 ) -> Result<(usize, Option<String>), crate::storage::StorageError> {
@@ -396,7 +396,7 @@ async fn load_pending_summary(
     ))
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 struct UploadOutcome {
     pending_count: usize,
     newest_pending: Option<String>,
@@ -405,7 +405,7 @@ struct UploadOutcome {
 
 /// One upload pass: ingest on-disk reports, POST each pending row on the
 /// tokio runtime (reqwest panics off-runtime), then recount what stayed.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 async fn run_upload(
     bg: gpui_kit::BackgroundExecutor,
     runtime: std::sync::Arc<tokio::runtime::Runtime>,
@@ -561,7 +561,7 @@ async fn run_upload(
 /// No-op without an endpoint or backend, and while another pass is running.
 /// Wasm has no report producer (the native panic hook owns that), so it
 /// degrades to a debug log.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 pub fn upload_pending_reports(cx: &mut App) {
     let snap = snapshot(cx);
     if snap.upload_endpoint.is_empty() {
@@ -621,7 +621,7 @@ pub fn upload_pending_reports(cx: &mut App) {
     .detach();
 }
 
-#[cfg(target_family = "wasm")]
+#[cfg(any(target_family = "wasm", not(feature = "storage-sqlite")))]
 pub fn upload_pending_reports(_cx: &mut App) {
     tracing::debug!(
         target: "gpui_starter::crash_report",
