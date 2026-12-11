@@ -95,44 +95,39 @@ The root workspace includes the root package, `crates/gpui-auth`, and the two
 collab crates under `demo/`. `demo/full`/`demo/simple`/the generator are
 excluded so a workspace build cannot unify their features into the starter.
 
-### 4.2 Page and command composition
+### 4.2 Page composition
 
-`modules.toml` is the source of truth for composition. A `just gen-wiring`
-step renders four files:
+The root build has three feature groups:
 
-- `src/shell/page.rs`: the 25-variant superset enum (kept for serde config
-  compatibility), but `Page::all()` is `#[cfg(feature)]` filtered. The five
-  data matches stay exhaustive; disabled variants still have stable
-  host/title/icon data.
-- `src/shell/registry.rs`: `create_page(page, window, cx) -> Option<AnyView>`.
-  The root match has one arm per enabled module and a `_ => None` fallback for
-  disabled variants. AppRoot redirects a disabled route to Home and reports a
-  notice. Generated projects have a pruned enum, so every arm is `Some` and no
-  fallback is emitted.
-- `src/services/command_table.rs`: command specs and availability, generated
-  from page rows and module commands.
-- `src/app/module_init.rs`: module init hooks in a stable order.
+- `minimal`: Home, Settings, About, Error Playground.
+- `standard` (default): minimal plus Form, Sign In, Notifications, Diagnostics,
+  Query Playground.
+- `full`: all 25 pages and the heavy stacks. `full` includes `standard`.
 
-`AppRoot` stops holding 25 named page fields. It holds a lazy
-`HashMap<Page, AnyView>` cache and constructs a page on first visit through
-`create_page(page, window, cx)`; `None` redirects to Home with an error
-notice. This removes eager construction, makes disabled pages impossible to
-construct, and lets add/remove work by regenerating the table.
+`Page` keeps all 25 variants for serde config compatibility. `Page::all()`
+returns one of three static arrays by cfg. `create_page(page, window, cx) ->
+Option<AnyView>` has core arms, standard arms under `feature = "standard"`, and
+full-only arms under `feature = "full"`; the fallback is `None`. AppRoot builds
+a `HashMap<Page, AnyView>` from `Page::all()` and falls back to Home when a
+saved or deep-linked page is disabled.
+
+The root does not need 21 per-page Cargo features. The generator is different:
+it copies only the selected module files and renders a pruned `Page` enum,
+`create_page`, and Cargo.toml with no cfg. One `modules.toml` drives both the
+generator's file/dep/locale selection and the QA claim walk.
 
 Config compatibility:
 
 - `Page` keeps all 25 variants in the root build, so old `active_route` values
   still deserialize.
-- A deep link or saved route for a disabled page resolves to Home and reports
-  an error-surface notice.
-- `state/migrations.rs` maps unknown/disabled page names to Home.
-- Generated projects get a pruned enum with only selected variants, so their
-  deep-link parser rejects removed hosts.
+- A deep link or saved route for a disabled page resolves to Home.
+- Generated projects get a pruned enum, so their deep-link parser rejects
+  removed hosts.
 
-`modules.toml` and the generated files are checked by `qa_manifest`:
-every page row has a feature, a source directory, a host, a title key, an icon,
-and a constructor; every file is claimed once; every locale key is owned once;
-every dependency is declared by a module; duplicates are errors.
+`modules.toml` is checked by `qa_manifest`: every page row has a source
+directory, host, title key, icon, and constructor; every file is claimed once;
+every locale key is owned once; every dependency is declared by a module;
+duplicates are errors.
 
 ### 4.3 Why not the alternatives
 
@@ -154,9 +149,11 @@ The lean claim must be measured, not assumed:
 - CI builds the root with `--no-default-features`, default features, and
   `--all-features` in separate cargo invocations.
 - `demo/full` and `demo/simple` are separate workspaces, built separately.
-- `cargo tree -p gpui-starter --no-default-features` must not contain `wgpu`,
+- `cargo tree -p gpui-starter --no-default-features` must not contain direct
   `cpal`, `symphonia`, `hound`, `rust_socketio`, `rusqlite`, tree-sitter, or
-  `collab-protocol`.
+  `collab-protocol`. A transitive `wgpu` from `gpui-pre-linux` is unavoidable
+  on Linux and is allowlisted by exact chain; the app must not depend on
+  `wgpu` directly in the lean build.
 - `cargo tree -p gpui-starter` (default standard) must not contain the
   addable-only stacks.
 - `cargo tree -p gpui-starter --all-features` is the showcase tree; it may.
@@ -389,8 +386,12 @@ Add/remove are transactions:
 1. Read state, verify hashes. A modified file that the operation would touch
    blocks with exit 3; `--force` discards the edit. Unlisted files are
    user-owned and never touched.
-2. Resolve closure/conflicts/platforms. `add` auto-adds requires; `remove`
-   refuses if dependents remain unless `--with-dependents`.
+2. Resolve closure/conflicts/platforms. `add` auto-adds requires and records
+   them as non-requested. `remove` recomputes the resolved closure from the
+   remaining requested set, so auto-added requires disappear when nothing else
+   needs them; explicitly requested modules stay. Reverse dependents still
+   require `--with-dependents`. Adding a selected module or removing an absent
+   one is an idempotent no-op, exit 0, byte-identical.
 3. Render to a sibling staging directory; back up affected files; write a
    journal; apply; write state last; delete staging. A killed apply recovers
    on the next run.
@@ -486,7 +487,8 @@ screen, and has no music bar.
 ### 9.3 Add/remove tests
 
 - Add each module to minimal; remove each from full; add then remove restores
-  bytes (except migration tombstones/state).
+  bytes (except migration tombstones/state), including pruning auto-added
+  requires.
 - Duplicate host/command/locale key/migration version refused pre-write.
 - Hand-edited generated file blocks with exit 3; `--force` rewrites only owned
   files. User files survive.
@@ -597,3 +599,24 @@ remove nightly lanes, a curated combination list, and a manifest gate. If an
 experimental module cannot meet the two-seam limit, it is not shipped in v1;
 the catalog is honest about that instead of pretending every page is equally
 cheap.
+
+### TLA+ orphan-state audit
+
+`docs/tla/StarterModules.tla` and `.cfg` model three modules with requires,
+conflicts, files, deps, locales, hosts, commands, assets, pages, servers, one
+migration, snapshots/journals, force/refusal, and rollback/recovery.
+
+TLC command:
+
+```sh
+java -cp /tmp/opencode/tla2tools.jar tlc2.TLC \
+  -config docs/tla/StarterModules.cfg -workers 4 docs/tla/StarterModules.tla
+```
+
+Result: 31,928 states generated, 15,113 distinct, depth 132; 22 invariants and
+2 temporal properties hold. The audit found one real gap: removing a module
+that was auto-added as a requirement did not restore the prior selection. The
+generator now tracks requested versus resolved modules and re-closes on
+removal; add-then-remove is byte-identical again. The spec's limits (hashes as
+booleans, migrations as tombstones, no OS/platform interleavings) are recorded
+in the final report.
