@@ -1,9 +1,8 @@
 # Features and modules
 
-Generated from `modules.toml`, the module manifest at the repo root. Edit
-the manifest and the module code when a module changes, then regenerate
-the wiring (`just gen-drift`). Do not edit this table by hand without the
-manifest entry to match.
+Built from `modules.toml`, the module manifest at the repo root. Edit the
+manifest and the module code when a module changes; the root wiring is
+cfg-driven in `src/shell/page.rs` and `src/shell/root/app_root/state.rs`.
 
 Tiers:
 

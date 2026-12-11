@@ -20,7 +20,6 @@ unified features across packages can hide a missing dependency.
 | Demo full | `gpui-starter-full` (`demo/full`, root workspace member) | wrapper selects full | 25 showcase | CI `Check (demo)` when present; `just demo-full` |
 | Demo simple | `gpui-starter-simple` (`demo/simple`, root workspace member) | wrapper selects minimal | 4 core | CI `Check (demo)` when present; `just demo-simple` |
 | Generator | `create-gpui-starter` (`tools/create-gpui-starter`, separate workspace) | n/a | n/a | `generated.yml` unit/CLI job; `just gen-check`, `just gen-test` |
-| Wiring drift | `modules.toml` plus generated shell/service tables | regen from manifest | n/a | `generated.yml` drift job; `just gen-drift` |
 | Generated minimal | new project, `--preset minimal` | pruned wiring, `en` only | 4 core | `generated.yml` on Linux (PR); nightly OS rows |
 | Generated standard | new project, `--preset standard` | pruned wiring | 9 | `generated.yml` on Linux (PR) |
 | Generated full | new project, `--preset full` | all modules | 25 | `generated.yml` nightly Linux row |

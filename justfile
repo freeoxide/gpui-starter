@@ -101,12 +101,6 @@ gen-check:
 gen-test:
     cargo test --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter
 
-gen-wiring:
-    cargo run --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter -- regen --project .
-
-gen-drift: gen-wiring
-    git diff --exit-code -- src/shell/page.rs src/shell/registry.rs src/services/command_table.rs src/app/module_init.rs
-
 # Regenerate THIRD-PARTY-NOTICES: crate licenses via cargo-about over
 # Cargo.lock plus the assets/ license texts, every input SHA-256-stamped
 # so a review shows which licenses ship. Requires cargo-about 0.9.3
