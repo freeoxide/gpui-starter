@@ -36,13 +36,15 @@ cannot unify into the starter.
 CI `Check (minimal)` runs both checks with
 `cargo tree -p gpui-starter --prefix none`:
 
-- Minimal (`--no-default-features`) must not contain: `wgpu`, `naga`,
-  `cpal`, `symphonia`, `hound`, `rtrb`, `rustfft`, `rust_socketio`,
-  `rusqlite`, any `tree-sitter` crate, or `collab-protocol`.
+- Minimal (`--no-default-features`) must not contain: `cpal`,
+  `symphonia`, `hound`, `rtrb`, `rustfft`, `rust_socketio`,
+  `rusqlite`, any `tree-sitter` crate, or `collab-protocol`. A transitive
+  `wgpu` from `gpui-pre-linux` is unavoidable; a direct `wgpu` dependency
+  is not allowed.
 - Standard (default features) must not contain the addable-only stacks:
-  `wgpu`, `naga`, `cpal`, `symphonia`, `hound`, `rust_socketio`, any
-  `tree-sitter` crate, or `collab-protocol`. SQLite storage is allowed in
-  standard.
+  `cpal`, `symphonia`, `hound`, `rust_socketio`, any `tree-sitter`
+  crate, or `collab-protocol`. SQLite storage is allowed in standard.
+  Transitive `wgpu` is allowlisted; a direct `wgpu` dependency is not.
 
 Run them locally with `just tree-minimal` and `just tree-standard`.
 `cargo tree -p gpui-starter --all-features` is the showcase tree and may

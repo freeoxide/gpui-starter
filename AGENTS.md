@@ -62,12 +62,14 @@ just check-minimal / just check-standard / just check-full
 Lean tree checks (`just tree-minimal`, `just tree-standard`):
 
 - `cargo tree -p gpui-starter --no-default-features` must not contain
-  `wgpu`, `naga`, `cpal`, `symphonia`, `hound`, `rtrb`, `rustfft`,
-  `rust_socketio`, `rusqlite`, any `tree-sitter` crate, or
-  `collab-protocol`.
+  `cpal`, `symphonia`, `hound`, `rtrb`, `rustfft`, `rust_socketio`,
+  `rusqlite`, any `tree-sitter` crate, or `collab-protocol`. A transitive
+  `wgpu` from `gpui-pre-linux` is unavoidable; a direct `wgpu` dependency
+  in the minimal tree is not allowed.
 - `cargo tree -p gpui-starter` (standard) must not contain the
-  addable-only stacks: `wgpu`, `naga`, `cpal`, `symphonia`, `hound`,
-  `rust_socketio`, any `tree-sitter` crate, or `collab-protocol`.
+  addable-only stacks: `cpal`, `symphonia`, `hound`, `rust_socketio`,
+  any `tree-sitter` crate, or `collab-protocol`. Transitive `wgpu` is
+  allowlisted; a direct `wgpu` dependency is not.
 
 Wasm gates: `just wasm-check` (root minimal and standard on
 wasm32-unknown-unknown) and `just wasm-check-showcase` (root
