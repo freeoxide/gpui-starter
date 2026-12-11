@@ -105,6 +105,9 @@ gen-test:
 # Cargo.lock plus the assets/ license texts, every input SHA-256-stamped
 # so a review shows which licenses ship. Requires cargo-about 0.9.3
 # (cargo install cargo-about --version 0.9.3 --locked).
+tla-audit:
+    ./scripts/tla-audit.sh
+
 notices:
     ./scripts/notices.sh
 
