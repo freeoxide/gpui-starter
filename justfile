@@ -108,6 +108,15 @@ gen-test:
 tla-audit:
     ./scripts/tla-audit.sh
 
+tla-mutants:
+    ./scripts/tla-mutants.sh
+
+tla-catalog:
+    python3 ./scripts/gen-tla-catalog.py
+
+tla-catalog-check:
+    python3 ./scripts/gen-tla-catalog.py --check
+
 notices:
     ./scripts/notices.sh
 
