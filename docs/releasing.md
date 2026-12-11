@@ -32,6 +32,29 @@ Of the 14 channels the project hosts none itself: GitHub Releases carries the
 artifacts, a gh-pages manifest feeds the in-app updater, the nix flake builds
 from any commit, and AUR and winget entries are documented follow-ups.
 
+## Package layout
+
+Release identity did not change in 0.3. The shipped binary is still
+`gpui-starter` from the root package, built with default features (the
+standard starter, 9 pages). App id `com.gpui-starter.app`, scheme
+`gpui-starter://`, and the 18 assets below are unchanged. Do not rename
+the release package to a demo wrapper.
+
+Every build job and packaging script names the package explicitly:
+
+- macOS, Linux, and Windows jobs in `release.yml` run
+  `cargo build --release -p gpui-starter` (plus their `--target`).
+- `scripts/build-deb.sh`, `build-rpm.sh`, `build-appimage.sh`,
+  `build-windows-portable.sh`, and `macos-dev-app.sh` do the same.
+- Flatpak adds `--features notifications-portal` on top of the default
+  selection in `packaging/flatpak/com.gpui-starter.app.yml`.
+- PR builds in `pr-builds.yml` run
+  `cargo build -p gpui-starter --features artifact`.
+
+The showcase is not shipped. It is the root package with `--all-features`
+or the `demo/full` wrapper (`gpui-starter-full`, 25 pages). `demo/simple`
+wraps the minimal selection. See `docs/demo-matrix.md`.
+
 ## The 18 release assets
 
 `<ver>` is the release version, for example `0.2.1`. macOS, AppImage, Flatpak
@@ -112,8 +135,9 @@ needed.
 
 ### Pipeline
 
-build-macos, build-linux and build-windows build with the nightly toolchain
-and share kache plus rust-cache caching. build-flatpak compiles inside the
+build-macos, build-linux and build-windows build the root `gpui-starter`
+package with default features (the standard starter) with the nightly
+toolchain and share kache plus rust-cache caching. build-flatpak compiles inside the
 sandbox with the runtime's rust-stable extension and caches only its flatpak
 user installation (actions/cache); publish-release builds nothing.
 

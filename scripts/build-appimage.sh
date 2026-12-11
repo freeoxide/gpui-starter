@@ -88,7 +88,7 @@ fetch_pinned "linuxdeploy-plugin-appimage-$ARCH.AppImage" \
     "https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/$PLUGIN_TAG/linuxdeploy-plugin-appimage-$ARCH.AppImage" \
     "$PLUGIN_SHA256"
 
-cargo build --release
+cargo build --release -p gpui-starter
 
 APPDIR="$ROOT_DIR/target/appimage-stage/AppDir"
 rm -rf "$ROOT_DIR/target/appimage-stage"
