@@ -559,17 +559,16 @@ fn render_cargo(
     }
     if features.contains("gpui-query") {
         let mut patched = false;
-        if let Some(bytes) = source.read_file("Cargo.toml")? {
-            if let Ok(document) = toml::from_str::<toml::Value>(&String::from_utf8_lossy(&bytes))
-                && let Some(patch) = document
-                    .get("patch")
-                    .and_then(|value| value.get("crates-io"))
-                    .and_then(|value| value.get("gpui-query"))
-            {
-                out.push_str("\n[patch.crates-io]\n");
-                out.push_str(&format!("gpui-query = {}\n", toml_inline(patch)));
-                patched = true;
-            }
+        if let Some(bytes) = source.read_file("Cargo.toml")?
+            && let Ok(document) = toml::from_str::<toml::Value>(&String::from_utf8_lossy(&bytes))
+            && let Some(patch) = document
+                .get("patch")
+                .and_then(|value| value.get("crates-io"))
+                .and_then(|value| value.get("gpui-query"))
+        {
+            out.push_str("\n[patch.crates-io]\n");
+            out.push_str(&format!("gpui-query = {}\n", toml_inline(patch)));
+            patched = true;
         }
         if !patched {
             warnings.push("gpui-query selected but the source Cargo.toml has no patch".to_string());
@@ -1442,12 +1441,12 @@ pub fn render_all(
             );
         }
     }
-    if let Some(main_rs) = files.get_mut("src/main.rs") {
-        if let Ok(text) = std::str::from_utf8(&main_rs.bytes) {
-            let lib_name = meta.crate_name.replace('-', "_");
-            let renamed = text.replace("gpui_starter::", &format!("{lib_name}::"));
-            main_rs.bytes = renamed.into_bytes();
-        }
+    if let Some(main_rs) = files.get_mut("src/main.rs")
+        && let Ok(text) = std::str::from_utf8(&main_rs.bytes)
+    {
+        let lib_name = meta.crate_name.replace('-', "_");
+        let renamed = text.replace("gpui_starter::", &format!("{lib_name}::"));
+        main_rs.bytes = renamed.into_bytes();
     }
     let insert_generated =
         |files: &mut BTreeMap<String, RenderedFile>, path: &str, bytes: Vec<u8>| {
