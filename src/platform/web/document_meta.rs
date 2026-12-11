@@ -7,12 +7,12 @@ use std::sync::Mutex;
 use gpui_kit::App;
 use wasm_bindgen::{JsCast as _, prelude::Closure};
 
+#[cfg(feature = "notifications")]
+use crate::notifications::inbox::NotificationInboxState;
 use crate::{
     connectivity::{ConnectivitySnapshot, ConnectivityState},
     routes::AppRoute,
 };
-#[cfg(feature = "notifications")]
-use crate::notifications::inbox::NotificationInboxState;
 
 const LOG: &str = "gpui_starter::web::document_meta";
 
