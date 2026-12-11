@@ -29,7 +29,8 @@ cargo run --all-features               # full showcase, 25 pages
 
 The first build takes a while because it compiles GPUI and all dependencies.
 
-**Demos and generator** are separate workspaces:
+**Demos** are root workspace members excluded from the default build
+(`default-members = ["."]`); the **generator** is its own workspace:
 
 ```sh
 just demo-full                         # demo/full, 25-page showcase
@@ -61,13 +62,13 @@ Run the gates for the package you touched:
 | Root clippy | `cargo clippy -p gpui-starter --all-features -- -D warnings` (`just clippy`) |
 | Root tests | `cargo test -p gpui-starter --all-features` (`just test`) |
 | Workspace crates | `cargo clippy -p gpui-auth -- -D warnings`, then the same for `collab-protocol` and `collab-server`; `cargo test -p gpui-auth`, `cargo test -p collab-protocol`, `cargo test -p collab-server` (all in `just clippy` / `just test`) |
-| Formatting (check) | `cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server --check`, plus `--manifest-path` checks for `demo/full`, `demo/simple`, and `tools/create-gpui-starter` when present (see `.github/workflows/ci.yml`) |
+| Formatting (check) | `cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple --check`, plus a `--manifest-path` check for `tools/create-gpui-starter` when present (see `.github/workflows/ci.yml`) |
 | Lean trees | `cargo tree -p gpui-starter --no-default-features` and `cargo tree -p gpui-starter` (`just tree-minimal`, `just tree-standard`); banned dependencies are listed in [docs/demo-matrix.md](docs/demo-matrix.md) |
 | Wasm, starter | `just wasm-check` (minimal and standard, `wasm32-unknown-unknown`) |
 | Wasm, showcase | `just wasm-check-showcase` (`--all-features`) |
 | Generator | `cargo check --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter` (`just gen-check`), `cargo test` on the same manifest (`just gen-test`) |
 | Wiring drift | `just gen-drift` |
-| Demo wrappers | `cargo check --manifest-path demo/full/Cargo.toml -p gpui-starter-full` and the `demo/simple` equivalent, when present (CI `Check (demo)`) |
+| Demo wrappers | `cargo check -p gpui-starter-full`, then in a separate invocation `cargo check -p gpui-starter-simple`, when present (CI `Check (demo)`) |
 
 `just fmt` is write-mode formatting (`cargo sort-derives`, per-package
 `cargo fmt`, `taplo fmt`, `rumdl fmt .`), not a check. `just check` runs the
@@ -119,8 +120,9 @@ When a module, page, command, dep, or locale key changes:
 The generator (`tools/create-gpui-starter`, binary
 `create-gpui-starter`) embeds the root source and `modules.toml` and
 prunes both for generated projects. Generated projects get pruned wiring
-only. `demo/full` and `demo/simple` are thin wrappers over the root lib
-in separate workspaces; page code stays in the root package.
+only. `demo/full` and `demo/simple` are thin wrappers over the root lib,
+root workspace members excluded from the default build; page code stays
+in the root package.
 
 ## Commit Messages
 

@@ -7,12 +7,12 @@ nightly := "nightly-2026-10-31"
 mac *args='':
   ./scripts/run-macos-dev-app.sh {{args}}
 
-# Write-mode formatting. Root workspace packages first, then the separate
-# demo/generator workspaces when present.
+# Write-mode formatting. Root workspace packages first, then the
+# generator workspace when present.
 fmt:
     cargo sort-derives
-    cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server
-    @for manifest in demo/full/Cargo.toml demo/simple/Cargo.toml tools/create-gpui-starter/Cargo.toml; do if [ -f "$$manifest" ]; then cargo fmt --manifest-path "$$manifest"; fi; done
+    cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple
+    @for manifest in tools/create-gpui-starter/Cargo.toml; do if [ -f "$$manifest" ]; then cargo fmt --manifest-path "$$manifest"; fi; done
     taplo fmt
     rumdl fmt .
 
@@ -86,10 +86,10 @@ test-publish:
     cargo publish --workspace --dry-run --allow-dirty
 
 demo-full:
-    cargo run --manifest-path demo/full/Cargo.toml -p gpui-starter-full
+    cargo run -p gpui-starter-full
 
 demo-simple:
-    cargo run --manifest-path demo/simple/Cargo.toml -p gpui-starter-simple
+    cargo run -p gpui-starter-simple
 
 # Showcase in the browser: root lib with --all-features through wasm/build.sh.
 demo-wasm:

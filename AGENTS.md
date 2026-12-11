@@ -31,13 +31,15 @@ personal defaults. Setup, workflow, and PR process live in CONTRIBUTING.md.
 ## Rust quality gates
 
 Per-package gates. Do not use `cargo --workspace --all-features` as the
-universal gate: feature unification hides missing dependencies, and the
-demo wrappers and generator are separate workspaces that a root build
-must not unify into the starter. CI runs clippy with `-D warnings` on the
-pinned `nightly-2026-10-31` toolchain and rejects anything less.
+universal gate: feature unification hides missing dependencies. The demo
+wrappers are root workspace members excluded from the default build
+(`default-members = ["."]`), and the generator is its own workspace;
+neither may be unified into the starter. CI runs clippy with
+`-D warnings` on the pinned `nightly-2026-10-31` toolchain and rejects
+anything less.
 
 ```sh
-cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server --check
+cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple --check
 cargo clippy -p gpui-starter --all-features -- -D warnings
 cargo clippy -p gpui-auth -- -D warnings
 cargo clippy -p collab-protocol -- -D warnings
@@ -76,8 +78,10 @@ Generator gates, when `tools/create-gpui-starter` is present:
 (`src/shell/page.rs`, `src/shell/registry.rs`,
 `src/services/command_table.rs`, `src/app/module_init.rs`) is checked by
 `just gen-drift`; edit the manifest and module code, then regenerate.
-Do not hand-edit the generated files. Demo wrappers are separate
-workspaces checked by manifest path in CI `Check (demo)`.
+Do not hand-edit the generated files. Demo wrappers are workspace
+members checked per package in CI `Check (demo)`:
+`cargo check -p gpui-starter-full`, then separately
+`cargo check -p gpui-starter-simple`.
 
 `just clippy` and `just test` run the per-package commands above. `just fmt`
 is write-mode formatting (sort-derives, per-package rustfmt, taplo, rumdl),
