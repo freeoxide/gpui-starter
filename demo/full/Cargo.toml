@@ -1,5 +1,3 @@
-[workspace]
-
 [package]
 name = "gpui-starter-full"
 version = "0.1.0"
