@@ -47,16 +47,18 @@ fn is_always_generated(path: &str) -> bool {
     false
 }
 
-fn fallback_render_set(source: &dyn Source, listing: &[String]) -> BTreeSet<String> {
+fn fallback_render_set(source: &dyn Source, _listing: &[String]) -> BTreeSet<String> {
     let cfg_driven = source
         .read_file("src/shell/page.rs")
         .ok()
         .flatten()
         .map(|bytes| String::from_utf8_lossy(&bytes).contains("#[cfg(feature"))
         .unwrap_or(false);
+    if cfg_driven {
+        return BTreeSet::new();
+    }
     FALLBACK_WIRING_PATHS
         .iter()
-        .filter(|path| !cfg_driven || !listing.iter().any(|candidate| candidate == *path))
         .map(|path| path.to_string())
         .collect()
 }

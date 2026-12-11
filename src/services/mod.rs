@@ -20,6 +20,7 @@ pub mod notifications;
 pub mod secure_storage;
 pub mod session;
 pub mod storage;
+#[cfg(feature = "gallery")]
 pub mod streaming;
 #[cfg(feature = "system-controls")]
 pub mod system_controls;
