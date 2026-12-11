@@ -413,7 +413,7 @@ feature = "collab-canvas"
 tier = "supported"
 experimental = false
 order = 140
-files = ["src/features/pages/multiuser_canvas/**", "collab-protocol/**", "collab-server/**"]
+files = ["src/features/pages/multiuser_canvas/**", "demo/collab-protocol/**", "demo/collab-server/**"]
 deps = ["collab-protocol", "futures-util", "rust_socketio", "tokio"]
 dep_features = ["rust_socketio/async", "tokio/io-util", "tokio/net", "tokio/rt-multi-thread"]
 optional_features = []
@@ -431,11 +431,11 @@ migrations = []
 server = { crate = "collab-server", recipe = "cargo run -p collab-server", port = 3001 }
 tests = [
   "src/features/pages/multiuser_canvas/**/*.test.rs",
-  "collab-protocol/**/*.test.rs",
-  "collab-server/**/*.test.rs",
+  "demo/collab-protocol/**/*.test.rs",
+  "demo/collab-server/**/*.test.rs",
 ]
 removal = [
-  "Delete src/features/pages/multiuser_canvas, collab-protocol and collab-server, and revert the Page::MultiuserCanvas arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the mod/pub use lines in src/features/pages/mod.rs, the multiuser_/nav_multiuser_canvas keys in locales/en.yml and locales/zh-CN.yml, the page count in tests/e2e_navigation.rs, the workspace members and the collab-protocol/rust_socketio dep lines in Cargo.toml, the collab-server recipe in justfile, and regenerate Cargo.lock. Native live sync is native-only; wasm uses fake peers.",
+  "Delete src/features/pages/multiuser_canvas, demo/collab-protocol and demo/collab-server, and revert the Page::MultiuserCanvas arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the mod/pub use lines in src/features/pages/mod.rs, the multiuser_/nav_multiuser_canvas keys in locales/en.yml and locales/zh-CN.yml, the page count in tests/e2e_navigation.rs, the workspace members and the collab-protocol/rust_socketio dep lines in Cargo.toml, the collab-server recipe in justfile, and regenerate Cargo.lock. Native live sync is native-only; wasm uses fake peers.",
 ]
 
 [module.floating-ui]
