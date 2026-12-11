@@ -64,10 +64,6 @@ pub struct AppRoot {
     pub(crate) pages: std::collections::HashMap<Page, AnyView>,
     #[cfg(feature = "floating-ui")]
     pub(crate) floating_host: Entity<crate::ui::floating::OverlayFloatHost>,
-    #[cfg(feature = "floating-ui")]
-    pub(crate) floating_ui_session: Entity<crate::features::pages::floating_ui::PaletteSession>,
-    #[cfg(feature = "floating-ui")]
-    pub(crate) floating_ui_host: Entity<crate::features::pages::floating_ui::PalettePanelHost>,
     #[cfg(feature = "tutorial")]
     pub(crate) tutorial: Entity<crate::features::tutorial::TourController>,
 
@@ -87,38 +83,16 @@ impl AppRoot {
         let title_bar = cx.new(|cx| AppTitleBar::new(title, cx));
         #[cfg(feature = "floating-ui")]
         let floating_host = cx.new(|cx| crate::ui::floating::OverlayFloatHost::new(window, cx));
-        #[cfg(feature = "floating-ui")]
-        let floating_ui_session = cx.new(crate::features::pages::floating_ui::PaletteSession::new);
-        #[cfg(feature = "floating-ui")]
-        cx.set_global(FloatingUiSessionHandle(floating_ui_session.clone()));
-        #[cfg(feature = "floating-ui")]
-        let floating_ui_host = cx.new(|cx| {
-            crate::features::pages::floating_ui::PalettePanelHost::new(
-                floating_ui_session.clone(),
-                window,
-                cx,
-            )
-        });
         let mut pages = std::collections::HashMap::new();
         for &page in Page::all() {
             if let Some(view) = create_page(page, window, cx) {
                 pages.insert(page, view);
             }
         }
-        #[cfg(feature = "floating-ui")]
-        if cx.try_global::<FloatingUiSessionHandle>().is_some() {
-            cx.remove_global::<FloatingUiSessionHandle>();
-        }
         #[cfg(feature = "tutorial")]
         let tutorial = cx.new(|cx| crate::features::tutorial::TourController::new(window, cx));
         #[cfg(feature = "tutorial")]
         cx.set_global(crate::features::tutorial::TourHandle(tutorial.clone()));
-        #[cfg(feature = "floating-ui")]
-        cx.observe_global::<crate::app::window::RootWindow>(|this, cx| {
-            this.floating_ui_session
-                .update(cx, |session, cx| session.restore_windows(cx));
-        })
-        .detach();
 
         #[cfg(feature = "gpui-query")]
         if !cx.has_global::<gpui_query::client::QueryClient>() {
@@ -281,10 +255,6 @@ impl AppRoot {
             pages,
             #[cfg(feature = "floating-ui")]
             floating_host,
-            #[cfg(feature = "floating-ui")]
-            floating_ui_session,
-            #[cfg(feature = "floating-ui")]
-            floating_ui_host,
             #[cfg(feature = "tutorial")]
             tutorial,
             render_error: false,
@@ -361,12 +331,6 @@ impl AppRoot {
     }
 }
 
-#[cfg(feature = "floating-ui")]
-struct FloatingUiSessionHandle(Entity<crate::features::pages::floating_ui::PaletteSession>);
-
-#[cfg(feature = "floating-ui")]
-impl Global for FloatingUiSessionHandle {}
-
 #[allow(unreachable_patterns)]
 fn create_page(page: Page, window: &mut Window, cx: &mut Context<AppRoot>) -> Option<AnyView> {
     match page {
@@ -395,10 +359,7 @@ fn create_page(page: Page, window: &mut Window, cx: &mut Context<AppRoot>) -> Op
         #[cfg(feature = "collab-canvas")]
         Page::MultiuserCanvas => Some(cx.new(|cx| MultiuserCanvasPage::new(window, cx)).into()),
         #[cfg(feature = "floating-ui")]
-        Page::FloatingUi => {
-            let session = cx.try_global::<FloatingUiSessionHandle>()?.0.clone();
-            Some(cx.new(|cx| FloatingUiPage::new(session, cx)).into())
-        }
+        Page::FloatingUi => Some(cx.new(|cx| FloatingUiPage::new(window, cx)).into()),
         #[cfg(feature = "image-editor")]
         Page::ImageEditor => Some(cx.new(|cx| ImageEditorPage::new(window, cx)).into()),
         #[cfg(feature = "microphone")]

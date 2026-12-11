@@ -1,11 +1,11 @@
 // No `use super::*`: gpui's `test` proc-macro glob would make bare `#[test]`
 // recurse infinitely. Import only what we need.
-use gpui_kit::prelude::*;
-use gpui_kit::{AnyView, Context, TestAppContext, Window, div, px, size};
+use std::{cell::RefCell, rc::Rc};
 
-use super::super::{
-    FloatingUiPage, PaletteId, PaletteSession, PaletteSyncState, apply_change, init,
-};
+use gpui_kit::prelude::*;
+use gpui_kit::{AnyView, Context, Entity, TestAppContext, Window, div, px, size};
+
+use super::super::{FloatingUiPage, PaletteId, PaletteSyncState, apply_change, init};
 use super::{emit_asset_change, emit_color_change, palette_view_factory};
 
 #[gpui_kit::test]
@@ -58,17 +58,20 @@ async fn all_three_views_construct_in_a_window(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-async fn page_constructs_with_a_seeded_session_and_reflects_sync_state(cx: &mut TestAppContext) {
+async fn page_constructs_and_reflects_sync_state(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
     cx.update(init);
     cx.update(|cx| apply_change("color", "#30A46C", cx));
-    let page = cx.update(|cx| {
-        let session = cx.new(PaletteSession::new);
-        cx.new(|cx| FloatingUiPage::new(session, cx))
-    });
-    let window = cx.open_window(size(px(400.), px(400.)), |_, _| PaletteHost {
-        view: page.clone().into(),
-    });
+    let page_slot = Rc::new(RefCell::new(None::<Entity<FloatingUiPage>>));
+    let window = {
+        let page_slot = page_slot.clone();
+        cx.open_window(size(px(400.), px(400.)), |window, cx| {
+            let page = cx.new(|cx| FloatingUiPage::new(window, cx));
+            *page_slot.borrow_mut() = Some(page.clone());
+            PaletteHost { view: page.into() }
+        })
+    };
+    let page = page_slot.borrow().clone().unwrap();
     cx.update(|cx| {
         window
             .update(cx, |_, window, app| {

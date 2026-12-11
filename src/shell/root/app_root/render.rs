@@ -292,8 +292,6 @@ impl Render for AppRoot {
         let root_column = root_column.child(crate::status_bar::render(&self.active_route, cx));
         #[cfg(feature = "floating-ui")]
         let root_column = root_column.child(self.floating_host.clone());
-        #[cfg(feature = "floating-ui")]
-        let root_column = root_column.child(self.floating_ui_host.clone());
         #[cfg(feature = "tutorial")]
         {
             crate::features::tutorial::target(

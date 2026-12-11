@@ -37,7 +37,7 @@ impl Render for DragGhost {
     }
 }
 
-/// In-window draggable panel layer; AppRoot renders it as the last child.
+/// In-window draggable panel layer; `FloatingUiPage` renders it inside the page.
 pub struct PalettePanelHost {
     session: Entity<PaletteSession>,
     geoms: BTreeMap<PaletteId, PanelGeom>,
