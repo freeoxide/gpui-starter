@@ -54,10 +54,6 @@ exclude = [
   "src/platform/deep_link_registration.test.rs",
   "src/platform/desktop_shell/**",
   "src/platform/system_controls/**",
-  "src/platform/toast_identity.rs",
-  "src/platform/toast_identity.test.rs",
-  "src/platform/win_toast.rs",
-  "src/platform/win_toast.test.rs",
   "src/shell/account_menu.rs",
   "src/shell/account_menu.test.rs",
 ]
@@ -161,7 +157,7 @@ tests = [
 ]
 removal = [
   "Locked core base; cannot be removed. The generator always copies the net core set (files minus exclude, 234 files at authoring time) plus the [base] scaffolding lists.",
-  "Excluded files are owned elsewhere: src/persistence/mod.rs and src/persistence/sqlite/** by storage-sqlite, src/platform/desktop_shell/**, src/platform/toast_identity.rs, src/platform/win_toast.rs and src/platform/deep_link_registration.rs by platform-pack, src/platform/system_controls/** by system-controls, src/shell/account_menu.rs and its test by the sign-in/auth seam, and the inspector/window icon SVGs by devtools and floating-ui (see their assets).",
+  "Excluded files are owned elsewhere: src/persistence/mod.rs and src/persistence/sqlite/** by storage-sqlite, src/platform/desktop_shell/** and src/platform/deep_link_registration.rs by platform-pack, src/platform/system_controls/** by system-controls, src/shell/account_menu.rs and its test by the sign-in/auth seam, and the inspector/window icon SVGs by devtools and floating-ui (see their assets). Windows toast identity and win_toast stay core.",
   "Dependency seam: the status bar and app init read the updater snapshot only when the updater feature is enabled; its files stay owned by the updater module and are not claimed here. Wiring seams the generator re-renders or prunes when optional modules are absent: src/lib.rs, src/shell/page.rs, src/shell/route.rs, src/services/mod.rs, src/features/mod.rs, src/app/init.rs module installs, the AppRoot floating/music wiring, and the floating_palettes and mic_ fields in src/state/config_store.rs.",
 ]
 
@@ -1118,7 +1114,7 @@ removal = [
 
 [module.platform-pack]
 id = "platform-pack"
-label = "Platform pack (tray and toasts)"
+label = "Platform pack (tray and deep links)"
 feature = "platform-pack"
 tier = "supported"
 experimental = false
@@ -1126,8 +1122,6 @@ order = 310
 files = [
   "src/platform/desktop_shell/**",
   "src/platform/deep_link_registration.rs",
-  "src/platform/toast_identity.rs",
-  "src/platform/win_toast.rs",
 ]
 exclude = []
 deps = ["crossbeam-channel", "flume", "quick-xml", "tray-icon", "windows", "windows-registry"]
@@ -1146,11 +1140,9 @@ server = {}
 tests = [
   "src/platform/desktop_shell/**/*.test.rs",
   "src/platform/deep_link_registration.test.rs",
-  "src/platform/toast_identity.test.rs",
-  "src/platform/win_toast.test.rs",
 ]
 removal = [
-  "Delete src/platform/desktop_shell, src/platform/toast_identity.rs, src/platform/win_toast.rs and src/platform/deep_link_registration.rs, and revert the desktop_shell/deep_link_registration/toast_identity/win_toast lines in src/platform/mod.rs, the cfg(macos or windows) tray re-export in src/lib.rs, the windows deep_link_registration startup step in src/app/init.rs, the tray menu items in src/shell/menus.rs, the tray_ keys in locales/en.yml and locales/zh-CN.yml, and the tray-icon/crossbeam-channel/quick-xml/windows-registry target deps in Cargo.toml. The tray itself is macos/windows and native-only.",
+  "Delete src/platform/desktop_shell and src/platform/deep_link_registration.rs, and revert the desktop_shell/deep_link_registration lines in src/platform/mod.rs, the cfg(macos or windows) tray re-export in src/lib.rs, the windows deep_link_registration startup step in src/app/init.rs, the tray menu items in src/shell/menus.rs, the tray_ keys in locales/en.yml and locales/zh-CN.yml, and the tray-icon/crossbeam-channel/quick-xml/windows-registry target deps in Cargo.toml. Windows toast identity and win_toast stay core.",
 ]
 
 [module.telemetry-otlp]

@@ -13,9 +13,9 @@ pub mod liquid_glass;
 pub mod process;
 #[cfg(all(not(target_family = "wasm"), feature = "system-controls"))]
 pub mod system_controls;
-#[cfg(all(target_os = "windows", feature = "platform-pack"))]
+#[cfg(target_os = "windows")]
 pub mod toast_identity;
 #[cfg(target_family = "wasm")]
 pub mod web;
-#[cfg(all(target_os = "windows", feature = "platform-pack"))]
+#[cfg(target_os = "windows")]
 pub mod win_toast;
