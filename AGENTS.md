@@ -74,11 +74,11 @@ wasm32-unknown-unknown) and `just wasm-check-showcase` (root
 `--all-features`).
 
 Generator gates, when `tools/create-gpui-starter` is present:
-`just gen-check`, `just gen-test`. Wiring generated from `modules.toml`
-(`src/shell/page.rs`, `src/shell/registry.rs`,
-`src/services/command_table.rs`, `src/app/module_init.rs`) is checked by
-`just gen-drift`; edit the manifest and module code, then regenerate.
-Do not hand-edit the generated files. Demo wrappers are workspace
+`just gen-check`, `just gen-test`. Module selection is driven by
+`modules.toml`; the root wiring is cfg-driven in `src/shell/page.rs` and
+`src/shell/root/app_root/state.rs`. Generated projects copy the core source
+and enable the selected per-module Cargo features. Edit the manifest and
+module code, then regenerate the project. Demo wrappers are workspace
 members checked per package in CI `Check (demo)`:
 `cargo check -p gpui-starter-full`, then separately
 `cargo check -p gpui-starter-simple`.
