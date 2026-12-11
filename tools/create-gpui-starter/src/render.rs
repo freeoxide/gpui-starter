@@ -1278,7 +1278,7 @@ pub fn render_all(
     let fallback_render = fallback_render_set(source, &listing);
     if fallback_render.is_empty() {
         warnings.push(
-            "source wiring is cfg-driven; copying page, registry, and AppRoot as-is".to_string(),
+            "source wiring is cfg-driven; copying page and AppRoot as-is".to_string(),
         );
     }
     let mut all_claimed: BTreeSet<String> = BTreeSet::new();

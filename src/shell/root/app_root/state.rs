@@ -389,7 +389,7 @@ fn create_page(page: Page, window: &mut Window, cx: &mut Context<AppRoot>) -> Op
         #[cfg(feature = "gallery")]
         Page::Gallery => Some(cx.new(|cx| GalleryPage::new(window, cx)).into()),
         #[cfg(feature = "canvas-showcase")]
-        Page::CanvasShowcase => Some(cx.new(|cx| CanvasShowcasePage::new(cx)).into()),
+        Page::CanvasShowcase => Some(cx.new(CanvasShowcasePage::new).into()),
         #[cfg(feature = "infinite-canvas")]
         Page::InfiniteCanvas => Some(cx.new(|cx| InfiniteCanvasPage::new(window, cx)).into()),
         #[cfg(feature = "collab-canvas")]

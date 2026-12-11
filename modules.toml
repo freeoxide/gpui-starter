@@ -495,7 +495,7 @@ experimental = true
 order = 110
 files = ["src/gallery/**", "src/services/streaming.rs"]
 exclude = []
-deps = ["anyhow", "futures-util", "lsp-types", "regex", "rust-embed", "serde", "serde_json"]
+deps = ["anyhow", "futures-util", "jiff", "lsp-types", "regex", "rust-embed", "serde", "serde_json"]
 dep_features = [
   "gpui-kit/tree-sitter-astro",
   "gpui-kit/tree-sitter-c",
