@@ -14,7 +14,7 @@ use crate::ui::widgets::{
 };
 
 use super::model::{AlbumId, PlaylistId, TrackId, format_time, move_within};
-use super::{Album, Library, PlayerEngine, Playlist};
+use super::{Album, Library, NowPlayingBar, PlayerEngine, Playlist};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DetailSource {
@@ -30,6 +30,7 @@ const TRACK_ROW_H: f32 = 40.0;
 /// for re-render; playback state itself lives in the engine.
 pub struct MusicPage {
     player: Entity<PlayerEngine>,
+    now_playing_bar: Entity<NowPlayingBar>,
     library: Arc<Library>,
     detail: Option<DetailSource>,
     orders: HashMap<PlaylistId, Vec<TrackId>>,
@@ -40,10 +41,13 @@ pub struct MusicPage {
 }
 
 impl MusicPage {
-    pub fn new(player: Entity<PlayerEngine>, _window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let player = cx.new(|cx| PlayerEngine::new(Library::catalog(), cx));
         let subscriptions = vec![cx.observe(&player, |_, _, cx| cx.notify())];
+        let now_playing_bar = cx.new(|cx| NowPlayingBar::new(player.clone(), window, cx));
         Self {
             player,
+            now_playing_bar,
             library: Library::catalog(),
             detail: None,
             orders: HashMap::new(),
@@ -115,17 +119,23 @@ impl Render for MusicPage {
             None => self.render_library(cx),
         };
 
-        h_flex()
+        v_flex()
             .id("music-page")
-            .items_stretch()
             .w_full()
             .min_h_full()
-            .p_6()
-            .gap_4()
-            .child(v_flex().flex_1().min_w_0().gap_6().child(content))
-            .when(self.queue_panel_open, |this| {
-                this.child(self.render_queue_panel(cx))
-            })
+            .child(
+                h_flex()
+                    .items_stretch()
+                    .w_full()
+                    .flex_1()
+                    .p_6()
+                    .gap_4()
+                    .child(v_flex().flex_1().min_w_0().gap_6().child(content))
+                    .when(self.queue_panel_open, |this| {
+                        this.child(self.render_queue_panel(cx))
+                    }),
+            )
+            .child(self.now_playing_bar.clone())
     }
 }
 

@@ -123,8 +123,8 @@ pub(super) fn spawn_event_drain(tx: flume::Sender<TrayAction>) -> Result<(), Str
 
 pub(super) fn apply_action(action: TrayAction, cx: &mut App) {
     let TrayAction::ToggleCharts { x } = action;
-    #[cfg(feature = "full")]
+    #[cfg(feature = "menubar-charts")]
     crate::features::menubar_charts::toggle_popover(x, cx);
-    #[cfg(not(feature = "full"))]
+    #[cfg(not(feature = "menubar-charts"))]
     let _ = x;
 }

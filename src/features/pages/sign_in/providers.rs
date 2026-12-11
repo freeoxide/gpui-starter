@@ -59,7 +59,7 @@ fn browser_configured(id: &str, cx: &App) -> bool {
         let _ = (id, cx);
         false
     }
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(all(not(target_family = "wasm"), feature = "auth-social"))]
     {
         crate::services::auth_social::snapshot(cx)
             .providers
@@ -67,14 +67,20 @@ fn browser_configured(id: &str, cx: &App) -> bool {
             .find(|(kind, _)| kind.id() == id)
             .is_some_and(|(_, status)| status.configured)
     }
+    #[cfg(all(not(target_family = "wasm"), not(feature = "auth-social")))]
+    {
+        let _ = (id, cx);
+        false
+    }
 }
 
 pub(crate) fn start_browser_flow(spec: &ProviderSpec, cx: &mut App) {
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(all(not(target_family = "wasm"), feature = "auth-social"))]
     if let Some(kind) = crate::services::auth_social::ProviderKind::parse(spec.id) {
         crate::services::auth_social::start(kind, cx);
         return;
     }
+    let _ = cx;
     tracing::warn!(
         target: "gpui_starter::sign_in",
         provider_id = spec.id,

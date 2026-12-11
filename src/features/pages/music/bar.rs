@@ -12,8 +12,6 @@ use crate::accessibility::A11yExt as _;
 use super::model::format_time;
 use super::{Library, PlayerEngine, TransportStatus};
 
-/// Persistent bottom-chrome transport row. `player` is observed for
-/// re-render; mount once at the shell level.
 pub struct NowPlayingBar {
     player: Entity<PlayerEngine>,
     seek: Entity<SliderState>,

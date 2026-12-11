@@ -96,7 +96,7 @@ pub struct AppConfig {
     pub last_update_check: Option<String>,
     #[serde(default = "default_show_frame_time")]
     pub show_frame_time: bool,
-    #[cfg(feature = "full")]
+    #[cfg(feature = "floating-ui")]
     #[serde(default)]
     pub floating_palettes: Vec<crate::features::pages::floating_ui::persistence::PersistedPalette>,
     #[serde(default)]
@@ -104,7 +104,7 @@ pub struct AppConfig {
     #[serde(default)]
     pub mic_gain_db: f32,
     #[serde(default)]
-    #[cfg(feature = "full")]
+    #[cfg(feature = "desktop-widgets")]
     pub widgets_layout: Vec<crate::features::pages::desktop_widgets::catalog::PersistedWidget>,
     /// Bluetooth monitoring opt-in: gates every platform Bluetooth read
     /// behind a per-launch handshake (TCC prompt fires on first access).
@@ -178,11 +178,11 @@ impl Default for AppConfig {
             update_channel: default_stable(),
             last_update_check: None,
             show_frame_time: default_show_frame_time(),
-            #[cfg(feature = "full")]
+            #[cfg(feature = "floating-ui")]
             floating_palettes: Vec::new(),
             mic_device_id: None,
             mic_gain_db: 0.0,
-            #[cfg(feature = "full")]
+            #[cfg(feature = "desktop-widgets")]
             widgets_layout: Vec::new(),
             bluetooth_monitoring_enabled: false,
             update_check_on_startup: false,

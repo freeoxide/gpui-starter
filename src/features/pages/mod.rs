@@ -1,91 +1,91 @@
 mod about;
 #[cfg(all(feature = "full", feature = "ai-chat"))]
 pub mod ai_chat;
-#[cfg(feature = "full")]
+#[cfg(feature = "analytics")]
 mod analytics;
-#[cfg(feature = "full")]
+#[cfg(feature = "audio")]
 mod audio;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas-showcase")]
 mod canvas_showcase;
-#[cfg(feature = "full")]
+#[cfg(feature = "desktop-widgets")]
 pub mod desktop_widgets;
-#[cfg(feature = "full")]
+#[cfg(feature = "diagnostics")]
 mod diagnostics;
 mod error_playground;
-#[cfg(feature = "full")]
+#[cfg(feature = "floating-ui")]
 pub mod floating_ui;
-#[cfg(feature = "full")]
+#[cfg(feature = "form")]
 mod form_page;
 mod home;
-#[cfg(feature = "full")]
+#[cfg(feature = "image-editor")]
 mod image_editor;
-#[cfg(feature = "full")]
+#[cfg(feature = "infinite-canvas")]
 mod infinite_canvas;
-#[cfg(feature = "full")]
+#[cfg(feature = "microphone")]
 mod microphone;
-#[cfg(feature = "full")]
+#[cfg(feature = "model-viewer")]
 mod model_viewer;
-#[cfg(feature = "full")]
+#[cfg(feature = "collab-canvas")]
 pub mod multiuser_canvas;
-#[cfg(feature = "full")]
+#[cfg(feature = "music")]
 pub mod music;
-#[cfg(feature = "full")]
+#[cfg(feature = "notifications")]
 mod notifications;
-#[cfg(feature = "full")]
+#[cfg(feature = "query-devtools")]
 mod query_devtools_v2;
-#[cfg(feature = "full")]
+#[cfg(feature = "query")]
 mod query_playground;
 mod render_error;
 mod settings;
-#[cfg(feature = "full")]
+#[cfg(feature = "shader-canvas")]
 mod shaders;
-#[cfg(feature = "full")]
+#[cfg(feature = "sign-in")]
 pub mod sign_in;
-#[cfg(feature = "full")]
+#[cfg(feature = "system-controls")]
 mod system_controls;
 
 pub use about::AboutPage;
-#[cfg(feature = "full")]
+#[cfg(feature = "analytics")]
 pub use analytics::AnalyticsPage;
-#[cfg(feature = "full")]
+#[cfg(feature = "audio")]
 pub use audio::AudioPage;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas-showcase")]
 pub use canvas_showcase::CanvasShowcasePage;
-#[cfg(feature = "full")]
+#[cfg(feature = "desktop-widgets")]
 pub use desktop_widgets::{DesktopWidgetsPage, WidgetKind};
-#[cfg(feature = "full")]
+#[cfg(feature = "diagnostics")]
 pub use diagnostics::DiagnosticsPage;
 pub use error_playground::ErrorPlaygroundPage;
-#[cfg(feature = "full")]
+#[cfg(feature = "floating-ui")]
 pub use floating_ui::FloatingUiPage;
-#[cfg(feature = "full")]
+#[cfg(feature = "form")]
 pub use form_page::FormPage;
 pub use home::HomePage;
-#[cfg(feature = "full")]
+#[cfg(feature = "image-editor")]
 pub use image_editor::ImageEditorPage;
-#[cfg(feature = "full")]
+#[cfg(feature = "infinite-canvas")]
 pub use infinite_canvas::InfiniteCanvasPage;
-#[cfg(feature = "full")]
+#[cfg(feature = "microphone")]
 pub use microphone::MicrophonePage;
-#[cfg(feature = "full")]
+#[cfg(feature = "model-viewer")]
 pub use model_viewer::ModelViewerPage;
-#[cfg(feature = "full")]
+#[cfg(feature = "collab-canvas")]
 pub use multiuser_canvas::MultiuserCanvasPage;
-#[cfg(feature = "full")]
+#[cfg(feature = "music")]
 pub use music::MusicPage;
-#[cfg(feature = "full")]
+#[cfg(feature = "notifications")]
 pub use notifications::NotificationsPage;
-#[cfg(feature = "full")]
+#[cfg(feature = "query-devtools")]
 pub use query_devtools_v2::QueryDevToolsV2Page;
-#[cfg(feature = "full")]
+#[cfg(feature = "query")]
 pub use query_playground::QueryPlaygroundPage;
 pub use render_error::ReloadCurrentPage;
 pub use render_error::RenderErrorPage;
 pub use render_error::TriggerRenderError;
 pub use settings::SettingsPage;
-#[cfg(feature = "full")]
+#[cfg(feature = "shader-canvas")]
 pub use shaders::ShaderCanvasPage;
-#[cfg(feature = "full")]
+#[cfg(feature = "sign-in")]
 pub use sign_in::SignInPage;
-#[cfg(feature = "full")]
+#[cfg(feature = "system-controls")]
 pub use system_controls::SystemControlsPage;

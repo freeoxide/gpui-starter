@@ -289,12 +289,10 @@ impl Render for AppRoot {
             .size_full()
             .child(self.title_bar.clone())
             .child(content_area);
-        #[cfg(feature = "full")]
-        let root_column = root_column.child(self.now_playing_bar.clone());
         let root_column = root_column.child(crate::status_bar::render(&self.active_route, cx));
-        #[cfg(feature = "full")]
+        #[cfg(feature = "floating-ui")]
         let root_column = root_column.child(self.floating_host.clone());
-        #[cfg(feature = "full")]
+        #[cfg(feature = "floating-ui")]
         let root_column = root_column.child(self.floating_ui_host.clone());
         crate::features::tutorial::target("tour-viewport", root_column.child(self.tutorial.clone()))
     }

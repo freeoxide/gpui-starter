@@ -134,26 +134,55 @@ assets = [
 crate-type = ["rlib", "cdylib"]
 
 [features]
-default = ["full"]
+default = ["standard"]
+standard = ["form", "sign-in", "notifications", "diagnostics", "query"]
 lean = []
 minimal = ["lean"]
 full = [
-    "gallery",
-    "canvas",
-    "collab-canvas",
-    "audio",
-    "microphone",
-    "wgpu",
+    "standard",
+    "query-devtools",
     "system-controls",
-    "sqlite",
+    "gallery",
+    "canvas-showcase",
+    "notch",
+    "menubar-charts",
+    "infinite-canvas",
+    "collab-canvas",
     "floating-ui",
     "image-editor",
+    "microphone",
+    "audio",
+    "analytics",
+    "music",
+    "desktop-widgets",
+    "wgpu",
     "model-viewer",
+    "shader-canvas",
+    "canvas",
+    "waveform",
+    "sqlite",
     "dep:sysinfo",
     "dep:oauth2",
     "dep:openidconnect",
 ]
+form = []
+sign-in = ["auth-social"]
+notifications = []
+diagnostics = []
+query = []
+query-devtools = []
+analytics = []
+music = []
+desktop-widgets = ["floating-ui", "system-controls", "menubar-charts"]
+shader-canvas = ["canvas", "wgpu"]
+auth-social = ["dep:oauth2", "dep:openidconnect"]
+notch = ["floating-ui"]
+menubar-charts = ["dep:sysinfo", "floating-ui"]
 gallery = [
+    "notch",
+    "canvas",
+    "floating-ui",
+    "waveform",
     "gpui-kit/tree-sitter-astro",
     "gpui-kit/tree-sitter-c",
     "gpui-kit/tree-sitter-go",
@@ -172,9 +201,12 @@ gallery = [
     "gpui-kit/tree-sitter-zig",
 ]
 canvas = []
-collab-canvas = ["dep:collab-protocol", "dep:rust_socketio"]
-audio = ["dep:cpal", "dep:hound", "dep:symphonia", "dep:rtrb", "dep:rustfft"]
-microphone = ["dep:cpal", "dep:objc2-av-foundation"]
+canvas-showcase = ["canvas"]
+infinite-canvas = ["canvas"]
+collab-canvas = ["canvas", "dep:collab-protocol", "dep:rust_socketio"]
+audio = ["waveform", "dep:cpal", "dep:hound", "dep:symphonia"]
+waveform = ["dep:rtrb", "dep:rustfft"]
+microphone = ["audio", "waveform", "dep:cpal", "dep:objc2-av-foundation"]
 wgpu = ["dep:wgpu"]
 system-controls = [
     "dep:zbus",
@@ -186,7 +218,7 @@ system-controls = [
 ]
 sqlite = ["dep:rusqlite"]
 floating-ui = ["dep:x11rb"]
-image-editor = []
+image-editor = ["canvas"]
 model-viewer = ["wgpu"]
 # Enable OTLP export over HTTP/Protobuf for the telemetry module.
 # See src/telemetry.rs for the full list of optional dependencies this pulls in.
