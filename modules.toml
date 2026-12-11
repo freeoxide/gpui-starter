@@ -107,7 +107,7 @@ deps = [
 ]
 dep_features = ["image/png", "tokio/io-util", "tokio/net", "tokio/rt-multi-thread"]
 optional_features = []
-requires = ["updater"]
+requires = []
 conflicts = []
 platforms = ["any"]
 pages = []
