@@ -61,7 +61,7 @@ fn render_lines(shared: &Shared) -> String {
             "[ ]"
         };
         let lock = if row.locked { " locked" } else { "" };
-        let exp = if row.experimental {
+        let exp = if row.experimental && row.tier != "experimental" {
             " experimental"
         } else {
             ""
@@ -103,7 +103,7 @@ fn WizardPage() -> impl IntoElement {
         tick.update(|value| *value += 1);
     });
     let toggle_shared = shared.clone();
-    on_key(" ", move |_| {
+    on_key("space", move |_| {
         if let Ok(mut guard) = toggle_shared.lock()
             && let Some(row) = guard.rows.get(guard.cursor).map(|row| row.id.clone())
         {
