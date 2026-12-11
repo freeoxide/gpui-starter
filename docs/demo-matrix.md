@@ -17,18 +17,20 @@ unified features across packages can hide a missing dependency.
 | Root full | `gpui-starter` | `--all-features` (`full`) | 25 plus heavy stacks | CI check/clippy/test lanes scoped to `-p gpui-starter --all-features`; `just check-full` |
 | Auth crate | `gpui-auth` (`crates/gpui-auth`) | default | n/a | Per-package clippy/test in CI and `just clippy` / `just test` |
 | Collab crates | `collab-protocol`, `collab-server` (`demo/collab-*`, root workspace members) | default | n/a | Per-package clippy/test in CI; `just collab-server` runs the server |
-| Demo full | `gpui-starter-full` (`demo/full`, separate workspace) | wrapper selects full | 25 showcase | CI `Check (demo)` when present; `just demo-full` |
-| Demo simple | `gpui-starter-simple` (`demo/simple`, separate workspace) | wrapper selects minimal | 4 core | CI `Check (demo)` when present; `just demo-simple` |
+| Demo full | `gpui-starter-full` (`demo/full`, root workspace member) | wrapper selects full | 25 showcase | CI `Check (demo)` when present; `just demo-full` |
+| Demo simple | `gpui-starter-simple` (`demo/simple`, root workspace member) | wrapper selects minimal | 4 core | CI `Check (demo)` when present; `just demo-simple` |
 | Generator | `create-gpui-starter` (`tools/create-gpui-starter`, separate workspace) | n/a | n/a | `generated.yml` unit/CLI job; `just gen-check`, `just gen-test` |
 | Wiring drift | `modules.toml` plus generated shell/service tables | regen from manifest | n/a | `generated.yml` drift job; `just gen-drift` |
 | Generated minimal | new project, `--preset minimal` | pruned wiring, `en` only | 4 core | `generated.yml` on Linux (PR); nightly OS rows |
 | Generated standard | new project, `--preset standard` | pruned wiring | 9 | `generated.yml` on Linux (PR) |
 | Generated full | new project, `--preset full` | all modules | 25 | `generated.yml` nightly Linux row |
 
-The root workspace holds the root package, `crates/gpui-auth`, and the two
-collab crates under `demo/`. `demo/full`, `demo/simple`, and the generator
-are separate workspaces so a root build cannot unify their features into
-the starter.
+The root workspace holds the root package, `crates/gpui-auth`, the two
+collab crates under `demo/`, and `demo/full`/`demo/simple`. The demos are
+excluded from the default build by `default-members = ["."]`, so plain
+`cargo run` builds only the starter. The generator
+(`tools/create-gpui-starter`) is a separate workspace, so its features
+cannot unify into the starter.
 
 ## Lean tree gates
 

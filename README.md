@@ -47,8 +47,8 @@ Run this repo directly:
 cargo run                                      # standard starter, 9 pages
 cargo run --no-default-features                # minimal starter, 4 core pages
 cargo run --all-features                       # full showcase tree, 25 pages
-cargo run --manifest-path demo/full/Cargo.toml -p gpui-starter-full     # demo/full showcase, 25 pages
-cargo run --manifest-path demo/simple/Cargo.toml -p gpui-starter-simple # demo/simple, 4 core pages
+cargo run -p gpui-starter-full                       # demo/full showcase, 25 pages
+cargo run -p gpui-starter-simple                     # demo/simple, 4 core pages
 ```
 
 `just demo-full`, `just demo-simple`, and `just demo-wasm` run the same
@@ -184,7 +184,8 @@ the standard-tier pages (Form, Sign In, Notifications, Diagnostics, and
 Query Playground) plus their services. The remaining page modules are
 the table below. `demo/full` (package `gpui-starter-full`) wraps the full
 selection and `demo/simple` (package `gpui-starter-simple`) wraps minimal;
-both are separate workspaces under `demo/` and share the root library.
+both are root workspace members under `demo/`, excluded from the default
+build by `default-members = ["."]`, and share the root library.
 
 ## Modules
 
