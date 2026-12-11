@@ -203,7 +203,7 @@ fn gpui_form_pins_migrated_freeoxide_repo() {
         "gpui-form-collection has no counterpart in the migrated repo"
     );
     assert!(
-        manifest.contains("gpui-query = { version = \"0.3\", features = [\"hook\"] }"),
+        manifest.contains("gpui-query = { version = \"0.3\", features = [\"hook\"], optional = true }"),
         "the gpui-query requirement must keep matching the bridge's stamped version"
     );
     assert!(

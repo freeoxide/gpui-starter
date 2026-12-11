@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the web (wasm32-unknown-unknown) artifact into wasm/pkg/.
 #
-#   wasm/build.sh                  showcase: -p gpui-starter --all-features (default)
+#   wasm/build.sh                  showcase: -p gpui-starter --features full (default)
 #   wasm/build.sh --standard       starter: -p gpui-starter (default features, 9 pages)
 #   wasm/build.sh --minimal        starter: -p gpui-starter --no-default-features (4 pages)
 #   wasm/build.sh --features <csv> starter/showcase plus extra Cargo features
@@ -47,7 +47,7 @@ PROFILE_DIR="debug"
 PROFILE_FLAG=""
 PACKAGE="gpui-starter"
 MANIFEST_PATH=""
-FEATURE_ARGS=(--all-features)
+FEATURE_ARGS=(--features full)
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --release)

@@ -65,7 +65,7 @@ Run the gates for the package you touched:
 | Formatting (check) | `cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple --check`, plus a `--manifest-path` check for `tools/create-gpui-starter` when present (see `.github/workflows/ci.yml`) |
 | Lean trees | `cargo tree -p gpui-starter --no-default-features` and `cargo tree -p gpui-starter` (`just tree-minimal`, `just tree-standard`); banned dependencies are listed in [docs/demo-matrix.md](docs/demo-matrix.md) |
 | Wasm, starter | `just wasm-check` (minimal and standard, `wasm32-unknown-unknown`) |
-| Wasm, showcase | `just wasm-check-showcase` (`--all-features`) |
+| Wasm, showcase | `just wasm-check-showcase` (`--features full`) |
 | Generator | `cargo check --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter` (`just gen-check`), `cargo test` on the same manifest (`just gen-test`) |
 | Demo wrappers | `cargo check -p gpui-starter-full`, then in a separate invocation `cargo check -p gpui-starter-simple`, when present (CI `Check (demo)`) |
 

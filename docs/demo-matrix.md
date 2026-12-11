@@ -56,7 +56,7 @@ contain all of the above.
 |---|---|---|
 | Root starter, minimal | `-p gpui-starter --lib --no-default-features` on `wasm32-unknown-unknown` | CI `Check (wasm)`; `just wasm-check` |
 | Root starter, standard | `-p gpui-starter --lib` (default features) | CI `Check (wasm)`; `just wasm-check` |
-| Root showcase | `-p gpui-starter --lib --all-features` | `just wasm-check-showcase`; `generated.yml` nightly wasm row |
+| Root showcase | `-p gpui-starter --lib --features full` | `just wasm-check-showcase`; `generated.yml` nightly wasm row |
 | Generated minimal | generated project `--lib` on wasm32 | `generated.yml` nightly wasm row |
 
 Production wasm artifacts come from `wasm/build.sh`. Its default is the

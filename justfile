@@ -54,11 +54,11 @@ wasm-check:
     bash -c 'source ./scripts/wasm-cc-env.sh && cargo +{{nightly}} check --target wasm32-unknown-unknown -p gpui-starter --lib'
 
 wasm-check-showcase:
-    bash -c 'source ./scripts/wasm-cc-env.sh && cargo +{{nightly}} check --target wasm32-unknown-unknown -p gpui-starter --lib --all-features'
+    bash -c 'source ./scripts/wasm-cc-env.sh && cargo +{{nightly}} check --target wasm32-unknown-unknown -p gpui-starter --lib --features full'
 
-# Showcase build (root --all-features) for wasm-bindgen post-processing.
+# Showcase build (root full feature) for wasm-bindgen post-processing.
 wasm-build:
-    bash -c 'source ./scripts/wasm-cc-env.sh && cargo +{{nightly}} build --target wasm32-unknown-unknown -p gpui-starter --lib --all-features'
+    bash -c 'source ./scripts/wasm-cc-env.sh && cargo +{{nightly}} build --target wasm32-unknown-unknown -p gpui-starter --lib --features full'
 
 # Release web artifact + wasm-bindgen glue into wasm/pkg/ (showcase default
 # in wasm/build.sh). wasm-opt runs inside build.sh when present.
@@ -91,9 +91,9 @@ demo-full:
 demo-simple:
     cargo run -p gpui-starter-simple
 
-# Showcase in the browser: root lib with --all-features through wasm/build.sh.
+# Showcase in the browser: root lib with the full feature through wasm/build.sh.
 demo-wasm:
-    ./wasm/build.sh --all-features && ./wasm/serve.sh
+    ./wasm/build.sh --features full && ./wasm/serve.sh
 
 gen-check:
     cargo check --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter

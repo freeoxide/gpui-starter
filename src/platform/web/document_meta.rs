@@ -9,9 +9,10 @@ use wasm_bindgen::{JsCast as _, prelude::Closure};
 
 use crate::{
     connectivity::{ConnectivitySnapshot, ConnectivityState},
-    notifications::inbox::NotificationInboxState,
     routes::AppRoute,
 };
+#[cfg(feature = "notifications")]
+use crate::notifications::inbox::NotificationInboxState;
 
 const LOG: &str = "gpui_starter::web::document_meta";
 
@@ -39,6 +40,7 @@ thread_local! {
 pub fn install(cx: &mut App) {
     load_base_image(cx);
     update(cx);
+    #[cfg(feature = "notifications")]
     cx.observe_global::<NotificationInboxState>(|cx| update(cx))
         .detach();
     cx.observe_global::<ConnectivitySnapshot>(|cx| update(cx))

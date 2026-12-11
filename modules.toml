@@ -1260,7 +1260,7 @@ files = [
   "src/features/pages/settings/session_section.rs",
 ]
 exclude = []
-deps = ["gpui-auth", "keyring"]
+deps = ["async-trait", "gpui-auth", "keyring"]
 dep_features = ["gpui-auth/mock-provider"]
 optional_features = []
 requires = []

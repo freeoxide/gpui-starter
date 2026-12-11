@@ -72,8 +72,8 @@ Lean tree checks (`just tree-minimal`, `just tree-standard`):
   allowlisted; a direct `wgpu` dependency is not.
 
 Wasm gates: `just wasm-check` (root minimal and standard on
-wasm32-unknown-unknown) and `just wasm-check-showcase` (root
-`--all-features`).
+wasm32-unknown-unknown) and `just wasm-check-showcase` (root `full`
+feature, without native-only `otlp`).
 
 Generator gates, when `tools/create-gpui-starter` is present:
 `just gen-check`, `just gen-test`. Module selection is driven by
