@@ -7,8 +7,8 @@
 #   wasm/build.sh --features <csv> starter/showcase plus extra Cargo features
 #   wasm/build.sh --release        release build (slow: 30-60 min for the gpui graph)
 #   wasm/build.sh -p <package> [--manifest-path <path>]
-#                                  build another package (demo wrappers are separate
-#                                  workspaces; their lib must be a cdylib)
+#                                  build another package (demo wrappers are workspace
+#                                  members; their lib must be a cdylib)
 #
 # Steps: (1) cargo +nightly build of the lib cdylib (NIGHTLY is mandatory:
 # wasm_thread uses `#![feature(stdarch_wasm_atomic_wait)]`), (2) wasm-bindgen

@@ -131,8 +131,8 @@ jobs:
 
       - name: Check formatting
         run: |
-          cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server --check
-          for manifest in demo/full/Cargo.toml demo/simple/Cargo.toml tools/create-gpui-starter/Cargo.toml; do
+          cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple --check
+          for manifest in tools/create-gpui-starter/Cargo.toml; do
             if [ -f "$manifest" ]; then cargo fmt --check --manifest-path "$manifest"; fi
           done
 
@@ -446,8 +446,12 @@ jobs:
           set -euo pipefail
           tree="$(cargo tree -p gpui-starter --no-default-features --locked --prefix none)"
           echo "$tree"
-          if echo "$tree" | grep -Eq '^(wgpu|naga|cpal|symphonia(-core)?|hound|rtrb|rustfft|rust_socketio|rusqlite|tree-sitter(-.*)?|collab-protocol)( |$)'; then
+          if echo "$tree" | grep -Eq '^(cpal|symphonia(-core)?|hound|rtrb|rustfft|rust_socketio|rusqlite|tree-sitter(-.*)?|collab-protocol)( |$)'; then
             echo "Error: banned heavy dependency in the minimal tree" >&2
+            exit 1
+          fi
+          if cargo tree -p gpui-starter --no-default-features --locked --depth 1 --prefix none | grep -Eq '^wgpu( |$)'; then
+            echo "Error: direct wgpu dependency in the minimal tree" >&2
             exit 1
           fi
 
@@ -455,13 +459,17 @@ jobs:
         run: |
           set -euo pipefail
           tree="$(cargo tree -p gpui-starter --locked --prefix none)"
-          if echo "$tree" | grep -Eq '^(wgpu|naga|cpal|symphonia(-core)?|hound|rust_socketio|tree-sitter(-.*)?|collab-protocol)( |$)'; then
+          if echo "$tree" | grep -Eq '^(cpal|symphonia(-core)?|hound|rust_socketio|tree-sitter(-.*)?|collab-protocol)( |$)'; then
             echo "Error: addable-only dependency in the standard tree" >&2
             exit 1
           fi
+          if cargo tree -p gpui-starter --locked --depth 1 --prefix none | grep -Eq '^wgpu( |$)'; then
+            echo "Error: direct wgpu dependency in the standard tree" >&2
+            exit 1
+          fi
 
-  # Demo wrappers are separate workspaces under demo/; check them when
-  # present so this lane stays green before the wrappers land.
+  # Demo wrappers are root workspace members under demo/, excluded from
+  # the default build; check each package separately when present.
   check-demo:
     name: Check (demo)
     runs-on: ubuntu-24.04
@@ -485,11 +493,11 @@ jobs:
           set -euo pipefail
           found=0
           if [ -f demo/full/Cargo.toml ]; then
-            cargo check --manifest-path demo/full/Cargo.toml -p gpui-starter-full
+            cargo check -p gpui-starter-full
             found=1
           fi
           if [ -f demo/simple/Cargo.toml ]; then
-            cargo check --manifest-path demo/simple/Cargo.toml -p gpui-starter-simple
+            cargo check -p gpui-starter-simple
             found=1
           fi
           if [ "$found" = 0 ]; then

@@ -1,6 +1,13 @@
 [workspace]
-members = ["demo/collab-protocol", "demo/collab-server", "crates/gpui-auth"]
-exclude = ["tools/create-gpui-starter", "demo/full", "demo/simple"]
+members = [
+    "demo/collab-protocol",
+    "demo/collab-server",
+    "demo/full",
+    "demo/simple",
+    "crates/gpui-auth",
+]
+default-members = ["."]
+exclude = ["tools/create-gpui-starter"]
 
 [workspace.dependencies]
 # gpui-form from the freeoxide fork (package freeoxide-gpui-form, lib name

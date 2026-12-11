@@ -29,7 +29,8 @@ cargo run --all-features               # full showcase, 25 pages
 
 The first build takes a while because it compiles GPUI and all dependencies.
 
-**Demos and generator** are separate workspaces:
+**Demos** are root workspace members excluded from the default build
+(`default-members = ["."]`); the **generator** is its own workspace:
 
 ```sh
 just demo-full                         # demo/full, 25-page showcase
@@ -61,13 +62,12 @@ Run the gates for the package you touched:
 | Root clippy | `cargo clippy -p gpui-starter --all-features -- -D warnings` (`just clippy`) |
 | Root tests | `cargo test -p gpui-starter --all-features` (`just test`) |
 | Workspace crates | `cargo clippy -p gpui-auth -- -D warnings`, then the same for `collab-protocol` and `collab-server`; `cargo test -p gpui-auth`, `cargo test -p collab-protocol`, `cargo test -p collab-server` (all in `just clippy` / `just test`) |
-| Formatting (check) | `cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server --check`, plus `--manifest-path` checks for `demo/full`, `demo/simple`, and `tools/create-gpui-starter` when present (see `.github/workflows/ci.yml`) |
+| Formatting (check) | `cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple --check`, plus a `--manifest-path` check for `tools/create-gpui-starter` when present (see `.github/workflows/ci.yml`) |
 | Lean trees | `cargo tree -p gpui-starter --no-default-features` and `cargo tree -p gpui-starter` (`just tree-minimal`, `just tree-standard`); banned dependencies are listed in [docs/demo-matrix.md](docs/demo-matrix.md) |
 | Wasm, starter | `just wasm-check` (minimal and standard, `wasm32-unknown-unknown`) |
 | Wasm, showcase | `just wasm-check-showcase` (`--all-features`) |
 | Generator | `cargo check --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter` (`just gen-check`), `cargo test` on the same manifest (`just gen-test`) |
-| Wiring drift | `just gen-drift` |
-| Demo wrappers | `cargo check --manifest-path demo/full/Cargo.toml -p gpui-starter-full` and the `demo/simple` equivalent, when present (CI `Check (demo)`) |
+| Demo wrappers | `cargo check -p gpui-starter-full`, then in a separate invocation `cargo check -p gpui-starter-simple`, when present (CI `Check (demo)`) |
 
 `just fmt` is write-mode formatting (`cargo sort-derives`, per-package
 `cargo fmt`, `taplo fmt`, `rumdl fmt .`), not a check. `just check` runs the
@@ -102,25 +102,26 @@ feature, tier (`core`, `standard`, `supported`, `experimental`), deps,
 required modules, pages, commands, locales, assets, and removal notes.
 The full table is in [docs/features.md](docs/features.md).
 
-Generated wiring is rendered from the manifest, not hand-edited:
+The root wiring is cfg-driven, not generated:
 
-- `src/shell/page.rs`
-- `src/shell/registry.rs`
-- `src/services/command_table.rs`
-- `src/app/module_init.rs`
+- `src/shell/page.rs` has one per-page feature arm and one `Page::all` entry.
+- `src/shell/root/app_root/state.rs` has one per-page `create_page` arm.
+- `src/features/pages/mod.rs`, `src/services/mod.rs`, and `src/lib.rs` gate
+  the module and its services on the same feature.
 
 When a module, page, command, dep, or locale key changes:
 
-1. Edit `modules.toml` and the module code.
-2. Run `just gen-wiring` to regenerate the tables.
-3. Run `just gen-drift` and commit the regenerated files with the change.
-   CI regenerates and diffs them.
+1. Edit `modules.toml`, the module code, and the matching cfg arm.
+2. Add the per-page feature to `Cargo.toml`.
+3. Run the root checks for the selections that include the module and test a
+   generated project with `create-gpui-starter add <module>`.
 
 The generator (`tools/create-gpui-starter`, binary
 `create-gpui-starter`) embeds the root source and `modules.toml` and
 prunes both for generated projects. Generated projects get pruned wiring
-only. `demo/full` and `demo/simple` are thin wrappers over the root lib
-in separate workspaces; page code stays in the root package.
+only. `demo/full` and `demo/simple` are thin wrappers over the root lib,
+root workspace members excluded from the default build; page code stays
+in the root package.
 
 ## Commit Messages
 
@@ -150,8 +151,8 @@ needs explanation beyond the diff.
    existing pages such as `home.rs` or `settings/mod.rs`. Core pages are
    locked; `standard`, `supported`, and `experimental` pages are
    addable and removable.
-3. Run `just gen-wiring`. The generated page table, registry, and command
-   table pick the module up. Do not hand-edit the generated files.
+3. Add the feature to `Cargo.toml`, gate the module/service imports, and add
+   the page arm to `page.rs`, `state.rs`, and `features/pages/mod.rs`.
 4. Run the per-package gates for the selections that include the module:
    `just check-minimal` if it is core, `just check-standard` or
    `just check-full` otherwise. For a generated project, verify with
@@ -159,8 +160,7 @@ needs explanation beyond the diff.
 
 ### New Command
 
-1. Add the command id to the module's `commands` list in `modules.toml`
-   and regenerate with `just gen-wiring`.
+1. Add the command id to the module's `commands` list in `modules.toml`.
 2. Handle it in the existing command dispatch (`ExecuteCommand` in
    `src/app/init.rs`). Bind an in-app shortcut with `KeyBinding` there
    (shared keystroke constants live in `src/app/keys.rs`), or an OS-global
@@ -199,8 +199,8 @@ needs explanation beyond the diff.
 2. **Commit** your changes with a conventional commit message.
 3. **Push** to your fork and open a pull request against `master`.
 4. Ensure the per-package gates above pass locally before pushing. If you
-   touched `modules.toml`, include the regenerated wiring and a clean
-   `just gen-drift`.
+   touched `modules.toml`, include the matching cfg arms and a clean
+   generated-project check.
 5. Describe what the PR does and why in the description. Link any related issues.
 
 Maintainers will review and merge. Small, focused PRs are easier to review

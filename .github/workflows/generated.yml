@@ -92,7 +92,7 @@ jobs:
           workspaces: tools/create-gpui-starter
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
-      - name: Regen wiring and diff (when generator and manifest present)
+      - name: Validate manifest and generator (when present)
         run: |
           set -euo pipefail
           manifest="tools/create-gpui-starter/Cargo.toml"
@@ -100,8 +100,8 @@ jobs:
             echo "Generator or modules.toml not present; skipping"
             exit 0
           fi
-          cargo run --manifest-path "$manifest" -p create-gpui-starter -- regen --project .
-          git diff --exit-code -- src/shell/page.rs src/shell/registry.rs src/services/command_table.rs src/app/module_init.rs
+          cargo run --manifest-path "$manifest" -p create-gpui-starter -- list --source . --json > /tmp/modules.json
+          test -s /tmp/modules.json
 
   generated-linux:
     name: Generated (minimal/standard, Linux)
