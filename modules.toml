@@ -71,6 +71,7 @@ deps = [
   "interprocess",
   "js-sys",
   "libc",
+  "quick-xml",
   "network-interface",
   "notify",
   "objc2",
@@ -1124,7 +1125,7 @@ files = [
   "src/platform/deep_link_registration.rs",
 ]
 exclude = []
-deps = ["crossbeam-channel", "flume", "quick-xml", "tray-icon", "windows", "windows-registry"]
+deps = ["crossbeam-channel", "flume", "tray-icon", "windows", "windows-registry"]
 dep_features = []
 optional_features = []
 requires = []
@@ -1142,7 +1143,7 @@ tests = [
   "src/platform/deep_link_registration.test.rs",
 ]
 removal = [
-  "Delete src/platform/desktop_shell and src/platform/deep_link_registration.rs, and revert the desktop_shell/deep_link_registration lines in src/platform/mod.rs, the cfg(macos or windows) tray re-export in src/lib.rs, the windows deep_link_registration startup step in src/app/init.rs, the tray menu items in src/shell/menus.rs, the tray_ keys in locales/en.yml and locales/zh-CN.yml, and the tray-icon/crossbeam-channel/quick-xml/windows-registry target deps in Cargo.toml. Windows toast identity and win_toast stay core.",
+  "Delete src/platform/desktop_shell and src/platform/deep_link_registration.rs, and revert the desktop_shell/deep_link_registration lines in src/platform/mod.rs, the cfg(macos or windows) tray re-export in src/lib.rs, the windows deep_link_registration startup step in src/app/init.rs, the tray menu items in src/shell/menus.rs, the tray_ keys in locales/en.yml and locales/zh-CN.yml, and the tray-icon/crossbeam-channel/windows-registry target deps in Cargo.toml. Windows toast identity and win_toast stay core.",
 ]
 
 [module.telemetry-otlp]
@@ -1428,6 +1429,7 @@ cargo_deps = [
   "interprocess",
   "js-sys",
   "libc",
+  "quick-xml",
   "network-interface",
   "notify",
   "objc2",

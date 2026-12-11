@@ -27,7 +27,7 @@ requires them, or selected directly as a Cargo feature on the root package.
 
 | Module | Label | Cargo feature | Tier | Page (`variant` / host) | Requires | Dependencies |
 |---|---|---|---|---|---|---|
-| `core` | Core starter | `core` | core | - | - | anyhow, arboard, atomic-write-file, chrono, directories, flume, futures-util, fuzzy-matcher, global-hotkey, image, interprocess, js-sys, libc, network-interface, notify, objc2, objc2-app-kit, objc2-foundation, open, opentelemetry, rust-embed, rust-i18n, serde, serde_json, single-instance, sys-locale, tempfile, thiserror, tokio, tracing, tracing-appender, tracing-subscriber, unic-langid, url, uuid, wasm-bindgen, web-sys, web-time, windows |
+| `core` | Core starter | `core` | core | - | - | anyhow, arboard, atomic-write-file, chrono, directories, flume, futures-util, fuzzy-matcher, global-hotkey, image, interprocess, js-sys, libc, quick-xml, network-interface, notify, objc2, objc2-app-kit, objc2-foundation, open, opentelemetry, rust-embed, rust-i18n, serde, serde_json, single-instance, sys-locale, tempfile, thiserror, tokio, tracing, tracing-appender, tracing-subscriber, unic-langid, url, uuid, wasm-bindgen, web-sys, web-time, windows |
 | `home` | Home | `home` | core | Home (`home`) | - | - |
 | `form` | Form | `form` | standard | Form (`form`) | gpui-form | gpui-form, koruma, koruma-collection |
 | `settings` | Settings | `settings` | core | Settings (`settings`) | - | - |
@@ -58,7 +58,7 @@ requires them, or selected directly as a Cargo feature on the root package.
 | `locale-zh` | Simplified Chinese locale | `locale-zh` | standard | - | - | - |
 | `auth-social` | Social auth providers | `auth-social` | supported | - | auth-core | base64, chrono, ed25519-dalek, oauth2, openidconnect, reqwest, serde, serde_json, tempfile, tokio, url |
 | `updater` | Updater | `updater` | supported | - | - | base64, ed25519-dalek, semver, serde, serde_json, sha2 |
-| `platform-pack` | Platform pack (tray and deep links) | `platform-pack` | supported | - | - | crossbeam-channel, flume, quick-xml, tray-icon, windows, windows-registry |
+| `platform-pack` | Platform pack (tray and deep links) | `platform-pack` | supported | - | - | crossbeam-channel, flume, tray-icon, windows, windows-registry |
 | `telemetry-otlp` | Telemetry OTLP export | `otlp` | supported | - | - | opentelemetry, opentelemetry-otlp, opentelemetry_sdk |
 | `devtools` | Element inspector devtools | `devtools` | supported | - | - | gpui-devtools |
 | `storage-sqlite` | Storage (SQLite and OPFS) | `storage-sqlite` | standard | - | - | async-trait, js-sys, rusqlite, serde, serde_json, wasm-bindgen, web-sys |

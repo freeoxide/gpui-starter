@@ -193,7 +193,6 @@ storage-sqlite = ["dep:rusqlite"]
 platform-pack = [
     "dep:tray-icon",
     "dep:crossbeam-channel",
-    "dep:quick-xml",
     "dep:windows-registry",
 ]
 tutorial = []
@@ -490,7 +489,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # gpui-tray-events drain thread.
 crossbeam-channel = { version = "0.5", optional = true }
 global-hotkey = "0.8"
-quick-xml = { version = "0.37", optional = true }
+quick-xml = { version = "0.37" }
 # Thin safe HKCU wrapper for the gpui-starter:// protocol registration in
 # src/platform/deep_link_registration.rs (already locked at 0.6 transitively).
 windows-registry = { version = "0.6", optional = true }
