@@ -15,8 +15,9 @@ static ROOT_LOCALES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../loca
 static ROOT_THEMES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../themes");
 static ROOT_AUTH: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../crates/gpui-auth");
 static ROOT_COLLAB_PROTOCOL: Dir<'static> =
-    include_dir!("$CARGO_MANIFEST_DIR/../../collab-protocol");
-static ROOT_COLLAB_SERVER: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../collab-server");
+    include_dir!("$CARGO_MANIFEST_DIR/../../demo/collab-protocol");
+static ROOT_COLLAB_SERVER: Dir<'static> =
+    include_dir!("$CARGO_MANIFEST_DIR/../../demo/collab-server");
 
 #[derive(Debug, Clone)]
 pub struct FoundDep {

@@ -513,7 +513,7 @@ nightly. Do not run `cargo --workspace --all-features` as the universal gate.
 
 ## 10. Acceptance
 
-- Default root starter boots 10 pages, not 25; minimal 4; demo/full 25.
+- Default root starter boots 9 pages, not 25; minimal 4; demo/full 25.
 - Minimal tree has no heavy/demo deps; i18n and error screen present.
 - Music transport only on Music; no global bar.
 - `create-gpui-starter` adds/removes all 21 non-core page modules; the 8
@@ -529,7 +529,7 @@ nightly. Do not run `cargo --workspace --all-features` as the universal gate.
 1. **Addable modules:** all 25 page modules. Four core pages are locked; the
    other 21 are addable. Eight supported adds and eight experimental adds keep
    the tested surface bounded. The full preset enables all 25.
-2. **Root default:** standard, 10 pages. The release uses this. Minimal remains
+2. **Root default:** standard, 9 pages. The release uses this. Minimal remains
    `--no-default-features`; `demo/simple` uses it.
 3. **Collab:** `add collab-canvas` writes the protocol and server crates plus
    the just recipe. The generator never starts the server. Loopback-only and
