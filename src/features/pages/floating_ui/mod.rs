@@ -21,10 +21,6 @@ use crate::accessibility::A11yExt as _;
 use crate::capabilities::Capability;
 use state::{COLOR_PRESETS, rgba_to_hex};
 
-/// Seeds `PaletteSyncState` (first color preset) and writes the
-/// `floating_ui_palettes` capability entry. Call once from `app::init`, after
-/// `crate::ui::floating::init`. Boot restore of open windows lives in
-/// `FloatingUiPage`'s RootWindow observer.
 pub fn init(cx: &mut App) {
     if cx.try_global::<PaletteSyncState>().is_none() {
         cx.set_global(PaletteSyncState {
