@@ -62,7 +62,7 @@ requires them, or selected directly as a Cargo feature on the root package.
 | `telemetry-otlp` | Telemetry OTLP export | `otlp` | supported | - | - | opentelemetry, opentelemetry-otlp, opentelemetry_sdk |
 | `devtools` | Element inspector devtools | `devtools` | supported | - | - | gpui-devtools |
 | `storage-sqlite` | Storage (SQLite and OPFS) | `storage-sqlite` | standard | - | - | async-trait, js-sys, rusqlite, serde, serde_json, wasm-bindgen, web-sys |
-| `auth-core` | Auth core (gpui-auth) | `auth-core` | standard | - | - | gpui-auth, keyring |
+| `auth-core` | Auth core (gpui-auth) | `auth-core` | standard | - | - | async-trait, gpui-auth, keyring |
 | `gpui-form` | gpui-form | `gpui-form` | standard | - | - | gpui-form |
 | `gpui-query` | gpui-query | `gpui-query` | standard | - | - | gpui-query |
 | `notch` | Notch floater | `notch` | experimental | - | floating-ui | objc2, objc2-app-kit, objc2-foundation, raw-window-handle |
