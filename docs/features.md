@@ -27,18 +27,18 @@ requires them, or selected directly as a Cargo feature on the root package.
 
 | Module | Label | Cargo feature | Tier | Page (`variant` / host) | Requires | Dependencies |
 |---|---|---|---|---|---|---|
-| `core` | Core starter | `core` | core | - | updater | anyhow, arboard, atomic-write-file, chrono, directories, flume, futures-util, fuzzy-matcher, global-hotkey, image, interprocess, js-sys, libc, network-interface, notify, objc2, objc2-app-kit, objc2-foundation, open, opentelemetry, rust-embed, rust-i18n, serde, serde_json, single-instance, sys-locale, tempfile, thiserror, tokio, tracing, tracing-appender, tracing-subscriber, unic-langid, url, uuid, wasm-bindgen, web-sys, web-time, windows |
+| `core` | Core starter | `core` | core | - | - | anyhow, arboard, atomic-write-file, chrono, directories, flume, futures-util, fuzzy-matcher, global-hotkey, image, interprocess, js-sys, libc, network-interface, notify, objc2, objc2-app-kit, objc2-foundation, open, opentelemetry, rust-embed, rust-i18n, serde, serde_json, single-instance, sys-locale, tempfile, thiserror, tokio, tracing, tracing-appender, tracing-subscriber, unic-langid, url, uuid, wasm-bindgen, web-sys, web-time, windows |
 | `home` | Home | `home` | core | Home (`home`) | - | - |
 | `form` | Form | `form` | standard | Form (`form`) | gpui-form | gpui-form, koruma, koruma-collection |
 | `settings` | Settings | `settings` | core | Settings (`settings`) | - | - |
-| `notifications` | Notifications | `notifications` | standard | Notifications (`notifications`) | - | ashpd, notify-rust, user-notify, wasm-bindgen, web-sys |
-| `diagnostics` | Diagnostics | `diagnostics` | standard | Diagnostics (`diagnostics`) | - | - |
-| `query-playground` | Query Playground | `query-playground` | standard | QueryPlayground (`query-playground`) | gpui-query | gpui-query, reqwest, serde_json, tokio |
-| `query-devtools-v2` | Query DevTools V2 | `query-devtools-v2` | supported | QueryDevToolsV2 (`query-devtools-v2`) | gpui-query | gpui-query |
+| `notifications` | Notifications | `notifications` | standard | Notifications (`notifications`) | - | ashpd, async-trait, notify-rust, user-notify, wasm-bindgen, web-sys |
+| `diagnostics` | Diagnostics | `diagnostics` | standard | Diagnostics (`diagnostics`) | auth-core, notifications, storage-sqlite | - |
+| `query-playground` | Query Playground | `query` | standard | QueryPlayground (`query-playground`) | gpui-query | gpui-query, reqwest, serde_json, tokio |
+| `query-devtools-v2` | Query DevTools V2 | `query-devtools` | supported | QueryDevToolsV2 (`query-devtools-v2`) | gpui-query | gpui-query |
 | `error-playground` | Error Playground | `error-playground` | core | ErrorPlayground (`error-playground`) | - | reqwest, tokio |
 | `about` | About | `about` | core | About (`about`) | - | - |
 | `system-controls` | System Controls | `system-controls` | experimental | SystemControls (`system-controls`) | - | brightness, libpulse-binding, objc2-core-audio, objc2-foundation, objc2-io-bluetooth, starship-battery, windows, zbus |
-| `gallery` | Gallery | `gallery` | experimental | Gallery (`gallery`) | canvas, floating-ui, menubar-charts, notch, tutorial, waveform | anyhow, futures-util, lsp-types, regex, rust-embed, serde, serde_json |
+| `gallery` | Gallery | `gallery` | experimental | Gallery (`gallery`) | canvas, floating-ui, menubar-charts, notch, tutorial, waveform | anyhow, futures-util, jiff, lsp-types, regex, rust-embed, serde, serde_json |
 | `canvas-showcase` | Canvas Showcase | `canvas-showcase` | supported | CanvasShowcase (`canvas-showcase`) | canvas | image |
 | `infinite-canvas` | Infinite Canvas | `infinite-canvas` | supported | InfiniteCanvas (`infinite-canvas`) | canvas | image |
 | `collab-canvas` | Shared Canvas | `collab-canvas` | supported | MultiuserCanvas (`multiuser-canvas`) | canvas | collab-protocol, futures-util, rust_socketio, tokio |
@@ -49,15 +49,15 @@ requires them, or selected directly as a Cargo feature on the root package.
 | `analytics` | Analytics | `analytics` | experimental | Analytics (`analytics`) | - | serde, serde_json |
 | `music` | Music | `music` | supported | Music (`music`) | - | - |
 | `sign-in` | Sign In | `sign-in` | standard | SignIn (`sign-in`) | auth-core, auth-social, gpui-form | gpui-auth, gpui-form, koruma, koruma-collection |
-| `desktop-widgets` | Desktop Widgets | `desktop-widgets` | experimental | DesktopWidgets (`desktop-widgets`) | floating-ui, system-controls | - |
-| `wgpu` | WGPU | `wgpu` | experimental | Wgpu (`wgpu`) | - | anyhow, naga, wgpu |
-| `shader-canvas` | Shader Canvas | `shader-canvas` | experimental | ShaderCanvas (`shader-canvas`) | canvas, wgpu | anyhow, naga, wgpu |
-| `model-viewer` | Model Viewer | `model-viewer` | experimental | ModelViewer (`model-viewer`) | wgpu | anyhow, naga, wgpu |
+| `desktop-widgets` | Desktop Widgets | `desktop-widgets` | experimental | DesktopWidgets (`desktop-widgets`) | floating-ui, menubar-charts, system-controls, tutorial | - |
+| `wgpu` | WGPU | `wgpu` | experimental | Wgpu (`wgpu`) | - | anyhow, wgpu |
+| `shader-canvas` | Shader Canvas | `shader-canvas` | experimental | ShaderCanvas (`shader-canvas`) | canvas, wgpu | anyhow, wgpu |
+| `model-viewer` | Model Viewer | `model-viewer` | experimental | ModelViewer (`model-viewer`) | wgpu | anyhow, wgpu |
 | `canvas` | Canvas element | `canvas` | supported | - | - | - |
 | `waveform` | Waveform | `waveform` | supported | - | - | rtrb, rustfft |
 | `locale-zh` | Simplified Chinese locale | `locale-zh` | standard | - | - | - |
 | `auth-social` | Social auth providers | `auth-social` | supported | - | auth-core | base64, chrono, ed25519-dalek, oauth2, openidconnect, reqwest, serde, serde_json, tempfile, tokio, url |
-| `updater` | Updater | `updater` | standard | - | - | base64, ed25519-dalek, semver, serde, serde_json, sha2 |
+| `updater` | Updater | `updater` | supported | - | - | base64, ed25519-dalek, semver, serde, serde_json, sha2 |
 | `platform-pack` | Platform pack (tray and toasts) | `platform-pack` | supported | - | - | crossbeam-channel, flume, quick-xml, tray-icon, windows, windows-registry |
 | `telemetry-otlp` | Telemetry OTLP export | `otlp` | supported | - | - | opentelemetry, opentelemetry-otlp, opentelemetry_sdk |
 | `devtools` | Element inspector devtools | `devtools` | supported | - | - | gpui-devtools |
