@@ -9,7 +9,7 @@ APP_DIR="$TARGET_DIR/$APP_NAME.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 
-cargo build --manifest-path "$ROOT_DIR/Cargo.toml"
+cargo build --manifest-path "$ROOT_DIR/Cargo.toml" -p gpui-starter
 
 rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR"

@@ -91,7 +91,7 @@ jobs:
       - name: Build debug binary
         # --features artifact: the binary leaves this runner, and rust-embed
         # only embeds at compile time in release or with debug-embed.
-        run: cargo build --features artifact
+        run: cargo build -p gpui-starter --features artifact
 
       - name: Relink rpath and bundle shared libraries
         run: |
@@ -186,7 +186,7 @@ jobs:
       - name: Build debug binary
         # --features artifact: the binary leaves this runner, and rust-embed
         # only embeds at compile time in release or with debug-embed.
-        run: cargo build --features artifact
+        run: cargo build -p gpui-starter --features artifact
 
       # The icon is embedded by build.rs for every Windows build; the AUMID
       # shortcut is self-registered at app start (src/platform/toast_identity.rs),
@@ -243,7 +243,7 @@ jobs:
       - name: Build debug binary
         # --features artifact: the binary leaves this runner, and rust-embed
         # only embeds at compile time in release or with debug-embed.
-        run: cargo build --features artifact
+        run: cargo build -p gpui-starter --features artifact
 
       # A bare binary has no NSBundle identifier, so the notifications
       # backend refuses it (src/services/notifications/backend/user_notify.rs).

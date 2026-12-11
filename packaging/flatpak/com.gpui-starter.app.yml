@@ -25,7 +25,7 @@ modules:
     build-commands:
       # notifications-portal routes notifications via the ashpd portal backend;
       # native builds keep the feature off (Cargo.toml Linux target table).
-      - cargo build --offline --locked --release --features notifications-portal
+      - cargo build --offline --locked --release -p gpui-starter --features notifications-portal
       - install -Dm755 target/release/gpui-starter /app/bin/gpui-starter
       - install -Dm644 resources/com.gpui-starter.app.desktop /app/share/applications/com.gpui-starter.app.desktop
       - install -Dm644 resources/com.gpui-starter.app.metainfo.xml /app/share/metainfo/com.gpui-starter.app.metainfo.xml
