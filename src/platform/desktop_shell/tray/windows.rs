@@ -133,6 +133,7 @@ pub(super) fn apply_action(action: TrayAction, cx: &mut App) {
         TrayAction::OpenLauncher => crate::features::command_palette::open_launcher(cx),
         TrayAction::ShowWindow => show_window(cx),
         TrayAction::OpenCharts => {
+            #[cfg(feature = "menubar-charts")]
             crate::features::menubar_charts::open_sheet(cx);
         }
         TrayAction::OpenSettings => crate::events::emit(

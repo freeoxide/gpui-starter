@@ -8,33 +8,54 @@ use gpui_starter::routes::AppRoute;
 fn test_sidebar_pages_exist() {
     // Every page variant that AppRoot::active_page_view matches on must be
     // present in the canonical list.
-    let expected = [
+    let mut expected = vec![
         Page::Home,
-        Page::Form,
         Page::Settings,
-        Page::Notifications,
-        Page::Diagnostics,
-        Page::QueryPlayground,
-        Page::QueryDevToolsV2,
         Page::ErrorPlayground,
         Page::About,
-        Page::SystemControls,
-        Page::Gallery,
-        Page::CanvasShowcase,
-        Page::InfiniteCanvas,
-        Page::MultiuserCanvas,
-        Page::FloatingUi,
-        Page::ImageEditor,
-        Page::Microphone,
-        Page::Audio,
-        Page::Analytics,
-        Page::Music,
-        Page::SignIn,
-        Page::DesktopWidgets,
-        Page::Wgpu,
-        Page::ShaderCanvas,
-        Page::ModelViewer,
     ];
+    #[cfg(feature = "form")]
+    expected.push(Page::Form);
+    #[cfg(feature = "notifications")]
+    expected.push(Page::Notifications);
+    #[cfg(feature = "diagnostics")]
+    expected.push(Page::Diagnostics);
+    #[cfg(feature = "query")]
+    expected.push(Page::QueryPlayground);
+    #[cfg(feature = "query-devtools")]
+    expected.push(Page::QueryDevToolsV2);
+    #[cfg(feature = "system-controls")]
+    expected.push(Page::SystemControls);
+    #[cfg(feature = "gallery")]
+    expected.push(Page::Gallery);
+    #[cfg(feature = "canvas-showcase")]
+    expected.push(Page::CanvasShowcase);
+    #[cfg(feature = "infinite-canvas")]
+    expected.push(Page::InfiniteCanvas);
+    #[cfg(feature = "collab-canvas")]
+    expected.push(Page::MultiuserCanvas);
+    #[cfg(feature = "floating-ui")]
+    expected.push(Page::FloatingUi);
+    #[cfg(feature = "image-editor")]
+    expected.push(Page::ImageEditor);
+    #[cfg(feature = "microphone")]
+    expected.push(Page::Microphone);
+    #[cfg(feature = "audio")]
+    expected.push(Page::Audio);
+    #[cfg(feature = "analytics")]
+    expected.push(Page::Analytics);
+    #[cfg(feature = "music")]
+    expected.push(Page::Music);
+    #[cfg(feature = "sign-in")]
+    expected.push(Page::SignIn);
+    #[cfg(feature = "desktop-widgets")]
+    expected.push(Page::DesktopWidgets);
+    #[cfg(feature = "wgpu")]
+    expected.push(Page::Wgpu);
+    #[cfg(feature = "shader-canvas")]
+    expected.push(Page::ShaderCanvas);
+    #[cfg(feature = "model-viewer")]
+    expected.push(Page::ModelViewer);
 
     let all = Page::all();
     // Length equality plus membership: dropping a variant from Page::all()
@@ -115,8 +136,16 @@ fn test_route_parsing() {
             AppRoute::Page(Page::Home),
         ),
     ];
+    let cases: Vec<_> = cases
+        .iter()
+        .filter(|(_, expected)| {
+            matches!(expected, AppRoute::SettingsNotifications)
+                || Page::all().contains(&expected.page_for_render())
+        })
+        .cloned()
+        .collect();
 
-    for (url, expected) in cases {
+    for (url, expected) in &cases {
         let parsed =
             AppRoute::parse_deep_link(url).unwrap_or_else(|e| panic!("failed to parse {url}: {e}"));
         assert_eq!(
@@ -126,7 +155,7 @@ fn test_route_parsing() {
     }
 
     // Round-trip: parse → to_url → parse
-    for (url, _expected) in cases {
+    for (url, _expected) in &cases {
         let route = AppRoute::parse_deep_link(url).unwrap();
         let serialized = route.to_url();
         let reparsed = AppRoute::parse_deep_link(&serialized).unwrap();

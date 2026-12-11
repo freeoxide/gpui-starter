@@ -285,20 +285,16 @@ impl Render for AppRoot {
             );
         }
 
-        crate::features::tutorial::target(
-            "tour-viewport",
-            v_flex()
-                .size_full()
-                .child(self.title_bar.clone())
-                .child(content_area)
-                .child(self.now_playing_bar.clone())
-                .child(crate::status_bar::render(&self.active_route, cx))
-                .child(self.floating_host.clone())
-                .child(self.floating_ui_host.clone())
-                // Last subtree: the tour overlay must paint above every other
-                // child of the root (tree order is the stacking order here).
-                .child(self.tutorial.clone()),
-        )
+        let root_column = v_flex()
+            .size_full()
+            .child(self.title_bar.clone())
+            .child(content_area);
+        let root_column = root_column.child(crate::status_bar::render(&self.active_route, cx));
+        #[cfg(feature = "floating-ui")]
+        let root_column = root_column.child(self.floating_host.clone());
+        #[cfg(feature = "floating-ui")]
+        let root_column = root_column.child(self.floating_ui_host.clone());
+        crate::features::tutorial::target("tour-viewport", root_column.child(self.tutorial.clone()))
     }
 }
 

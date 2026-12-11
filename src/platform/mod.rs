@@ -10,7 +10,7 @@ pub mod ipc;
 #[cfg(target_os = "macos")]
 pub mod liquid_glass;
 pub mod process;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "system-controls"))]
 pub mod system_controls;
 #[cfg(target_os = "windows")]
 pub mod toast_identity;

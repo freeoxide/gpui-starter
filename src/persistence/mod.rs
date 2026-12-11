@@ -1,4 +1,4 @@
 // SQLite (bundled C libsqlite3-sys) has no wasm32-unknown-unknown support —
 // the whole sqlite module tree is native-only.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "sqlite"))]
 pub mod sqlite;

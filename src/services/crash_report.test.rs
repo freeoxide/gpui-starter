@@ -236,6 +236,7 @@ fn timestamps_sort_lexicographically_in_write_order() {
 
 /// file -> detect -> persist -> mark uploaded: the startup ingest leg plus the
 /// uploader's storage steps, minus the network POST (no endpoint in tests).
+#[cfg(feature = "sqlite")]
 #[test]
 fn file_to_storage_to_uploaded_pipeline() {
     use crate::storage::{StorageBackend as _, init_db};
@@ -298,6 +299,7 @@ fn file_to_storage_to_uploaded_pipeline() {
 }
 
 /// Local 200-OK stand-in for the crash endpoint; records every request body.
+#[cfg(all(feature = "sqlite", feature = "full"))]
 fn upload_sink(runtime: &Arc<tokio::runtime::Runtime>) -> (String, Arc<Mutex<Vec<String>>>) {
     use tokio::io::AsyncWriteExt as _;
 
@@ -331,6 +333,7 @@ fn upload_sink(runtime: &Arc<tokio::runtime::Runtime>) -> (String, Arc<Mutex<Vec
 /// file -> persist -> upload through the real code: ingest_files stores and
 /// deletes the file, then the upload pass POSTs the stored row. The pipeline
 /// test above covers the storage steps; this one adds the network POST leg.
+#[cfg(all(feature = "sqlite", feature = "full"))]
 #[gpui_kit::test]
 async fn run_upload_ingests_persists_and_posts_the_file(cx: &TestAppContext) {
     // Real tokio/reqwest I/O completes off the deterministic scheduler's threads.

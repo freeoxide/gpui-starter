@@ -1,7 +1,7 @@
 use gpui_kit::component::IconName;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Page {
     Home,
     Form,
@@ -176,29 +176,50 @@ impl Page {
     pub fn all() -> &'static [Page] {
         &[
             Page::Home,
+            #[cfg(feature = "form")]
             Page::Form,
             Page::Settings,
+            #[cfg(feature = "notifications")]
             Page::Notifications,
+            #[cfg(feature = "diagnostics")]
             Page::Diagnostics,
+            #[cfg(feature = "query")]
             Page::QueryPlayground,
+            #[cfg(feature = "query-devtools")]
             Page::QueryDevToolsV2,
             Page::ErrorPlayground,
             Page::About,
+            #[cfg(feature = "system-controls")]
             Page::SystemControls,
+            #[cfg(feature = "gallery")]
             Page::Gallery,
+            #[cfg(feature = "canvas-showcase")]
             Page::CanvasShowcase,
+            #[cfg(feature = "infinite-canvas")]
             Page::InfiniteCanvas,
+            #[cfg(feature = "collab-canvas")]
             Page::MultiuserCanvas,
+            #[cfg(feature = "floating-ui")]
             Page::FloatingUi,
+            #[cfg(feature = "image-editor")]
             Page::ImageEditor,
+            #[cfg(feature = "microphone")]
             Page::Microphone,
+            #[cfg(feature = "audio")]
             Page::Audio,
+            #[cfg(feature = "analytics")]
             Page::Analytics,
+            #[cfg(feature = "music")]
             Page::Music,
+            #[cfg(feature = "sign-in")]
             Page::SignIn,
+            #[cfg(feature = "desktop-widgets")]
             Page::DesktopWidgets,
+            #[cfg(feature = "wgpu")]
             Page::Wgpu,
+            #[cfg(feature = "shader-canvas")]
             Page::ShaderCanvas,
+            #[cfg(feature = "model-viewer")]
             Page::ModelViewer,
         ]
     }
