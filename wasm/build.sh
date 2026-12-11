@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 # Build the web (wasm32-unknown-unknown) artifact into wasm/pkg/.
 #
-#   wasm/build.sh            debug build (fast, huge, fine for development)
-#   wasm/build.sh --release  release build (slow: 30-60 min for the gpui graph;
-#                            run when a smaller artifact is needed)
+#   wasm/build.sh                  showcase: -p gpui-starter --all-features (default)
+#   wasm/build.sh --standard       starter: -p gpui-starter (default features, 9 pages)
+#   wasm/build.sh --minimal        starter: -p gpui-starter --no-default-features (4 pages)
+#   wasm/build.sh --features <csv> starter/showcase plus extra Cargo features
+#   wasm/build.sh --release        release build (slow: 30-60 min for the gpui graph)
+#   wasm/build.sh -p <package> [--manifest-path <path>]
+#                                  build another package (demo wrappers are separate
+#                                  workspaces; their lib must be a cdylib)
 #
 # Steps: (1) cargo +nightly build of the lib cdylib (NIGHTLY is mandatory:
 # wasm_thread uses `#![feature(stdarch_wasm_atomic_wait)]`), (2) wasm-bindgen
 # --target web post-processing into wasm/pkg/ next to index.html.
+# Serving needs the COOP/COEP headers in wasm/serve.sh, not this script.
 #
 # The wasm-bindgen CLI version MUST match the crate's wasm-bindgen pin
 # (=0.2.129 in Cargo.toml) or the post-process fails with schema errors.
@@ -33,15 +39,60 @@ source ./scripts/wasm-cc-env.sh
 
 TOOLCHAIN="${RUST_TOOLCHAIN:-nightly-2026-10-31}"
 
+usage() {
+    echo "usage: $0 [--release] [--all-features | --standard | --minimal | --no-default-features | --features <csv>] [-p <package>] [--manifest-path <path>]" >&2
+}
+
 PROFILE_DIR="debug"
 PROFILE_FLAG=""
-if [[ "${1:-}" == "--release" ]]; then
-    PROFILE_DIR="release"
-    PROFILE_FLAG="--release"
-elif [[ -n "${1:-}" ]]; then
-    echo "usage: $0 [--release]" >&2
-    exit 2
+PACKAGE="gpui-starter"
+MANIFEST_PATH=""
+FEATURE_ARGS=(--all-features)
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --release)
+            PROFILE_DIR="release"
+            PROFILE_FLAG="--release"
+            ;;
+        --all-features|--standard|--minimal|--no-default-features)
+            case "$1" in
+                --all-features) FEATURE_ARGS=(--all-features) ;;
+                --standard) FEATURE_ARGS=(--default-features) ;;
+                --minimal|--no-default-features) FEATURE_ARGS=(--no-default-features) ;;
+            esac
+            ;;
+        --features)
+            [[ $# -ge 2 ]] || { usage; exit 2; }
+            FEATURE_ARGS=(--features "$2")
+            shift
+            ;;
+        -p|--package)
+            [[ $# -ge 2 ]] || { usage; exit 2; }
+            PACKAGE="$2"
+            shift
+            ;;
+        --manifest-path)
+            [[ $# -ge 2 ]] || { usage; exit 2; }
+            MANIFEST_PATH="$2"
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            usage
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+CARGO_PACKAGE_ARGS=(-p "${PACKAGE}")
+if [[ -n "${MANIFEST_PATH}" ]]; then
+    CARGO_PACKAGE_ARGS=(--manifest-path "${MANIFEST_PATH}" -p "${PACKAGE}")
 fi
+MANIFEST_ARG="${MANIFEST_PATH:-Cargo.toml}"
 
 # Resolve cargo's target directory the way cargo itself does: the global
 # ~/.cargo/config.toml redirects it to ~/.cache/cargo-target, so the artifact
@@ -49,18 +100,19 @@ fi
 if [[ -n "${CARGO_TARGET_DIR:-}" ]]; then
     TARGET_DIR="${CARGO_TARGET_DIR}"
 else
-    TARGET_DIR="$(python3 -c '
-import json, subprocess
+    TARGET_DIR="$(GPMANIFEST="${MANIFEST_ARG}" python3 -c '
+import json, os, subprocess
 meta = json.loads(subprocess.check_output(
-    ["cargo", "+nightly", "metadata", "--format-version", "1", "--no-deps"]))
+    ["cargo", "+nightly", "metadata", "--format-version", "1", "--no-deps",
+     "--manifest-path", os.environ["GPMANIFEST"]]))
 print(meta["target_directory"])
 ')"
 fi
 
-echo "==> cargo +${TOOLCHAIN} build --target wasm32-unknown-unknown --lib ${PROFILE_FLAG}"
-cargo +"${TOOLCHAIN}" build --target wasm32-unknown-unknown --lib ${PROFILE_FLAG}
+echo "==> cargo +${TOOLCHAIN} build --target wasm32-unknown-unknown --lib ${PROFILE_FLAG} ${FEATURE_ARGS[*]:-} ${CARGO_PACKAGE_ARGS[*]}"
+cargo +"${TOOLCHAIN}" build --target wasm32-unknown-unknown --lib ${PROFILE_FLAG} "${FEATURE_ARGS[@]}" "${CARGO_PACKAGE_ARGS[@]}"
 
-WASM="${TARGET_DIR}/wasm32-unknown-unknown/${PROFILE_DIR}/gpui_starter.wasm"
+WASM="${TARGET_DIR}/wasm32-unknown-unknown/${PROFILE_DIR}/${PACKAGE//-/_}.wasm"
 if [[ ! -f "${WASM}" ]]; then
     echo "error: cdylib artifact not found at ${WASM}" >&2
     exit 1

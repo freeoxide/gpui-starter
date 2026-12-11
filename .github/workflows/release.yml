@@ -15,6 +15,8 @@ permissions:
   contents: write
 
 jobs:
+  # Release builds ship the root gpui-starter package with default features
+  # (standard starter). The showcase (--all-features / demo/full) is not shipped.
   # -----------------------------------------------------------------------
   # Build the macOS .app bundle, optionally codesign + notarize, create DMG.
   # -----------------------------------------------------------------------
@@ -87,8 +89,8 @@ jobs:
 
       - name: Build universal release binaries (arm64 + x86_64)
         run: |
-          cargo build --release --target aarch64-apple-darwin
-          cargo build --release --target x86_64-apple-darwin
+          cargo build --release -p gpui-starter --target aarch64-apple-darwin
+          cargo build --release -p gpui-starter --target x86_64-apple-darwin
 
       - name: Free disk space for DMG staging
         # Two release arches (~4 GB of target/) plus the runner image leave the
@@ -311,7 +313,7 @@ jobs:
           echo "value=$VALUE" >> "$GITHUB_OUTPUT"
 
       - name: Build release binary
-        run: cargo build --release
+        run: cargo build --release -p gpui-starter
 
       - name: Relink rpath and bundle shared libraries
         run: |
@@ -504,7 +506,7 @@ jobs:
       # job-level env -> identical fingerprints), so no linker ever runs
       # inside bash.
       - name: Build release binary (x86_64-pc-windows-msvc)
-        run: cargo build --release --target x86_64-pc-windows-msvc
+        run: cargo build --release -p gpui-starter --target x86_64-pc-windows-msvc
 
       - name: Build portable artifacts (bare exe + zip)
         shell: bash

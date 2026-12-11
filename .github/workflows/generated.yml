@@ -1,0 +1,277 @@
+name: Generated
+
+# Bounded generator lane: unit/CLI checks plus generated minimal/standard
+# projects on PRs; full, wasm and OS rows run on the nightly schedule only.
+on:
+  push:
+    branches: [master]
+    paths:
+      - "tools/create-gpui-starter/**"
+      - "modules.toml"
+      - "docs/plans/28-lean-starter-and-scaffold.md"
+      - ".github/workflows/generated.yml"
+      - "justfile"
+  pull_request:
+    branches: [master]
+    paths:
+      - "tools/create-gpui-starter/**"
+      - "modules.toml"
+      - "docs/plans/28-lean-starter-and-scaffold.md"
+      - ".github/workflows/generated.yml"
+      - "justfile"
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: generated-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_TOOLCHAIN: nightly-2026-10-31
+  CARGO_TERM_COLOR: always
+  CARGO_BUILD_JOBS: "2"
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_CODEGEN_UNITS: "256"
+  CARGO_PROFILE_DEV_DEBUG: none
+  CARGO_PROFILE_TEST_CODEGEN_UNITS: "256"
+  CARGO_PROFILE_TEST_DEBUG: none
+  RUST_BACKTRACE: "1"
+
+jobs:
+  generator:
+    name: Generator (unit and CLI)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        if: hashFiles('tools/create-gpui-starter/Cargo.toml') != ''
+        with:
+          prefix-key: "v2-linux-generator"
+          workspaces: tools/create-gpui-starter
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Generator checks (when present)
+        run: |
+          set -euo pipefail
+          manifest="tools/create-gpui-starter/Cargo.toml"
+          if [ ! -f "$manifest" ]; then
+            echo "Generator not present; skipping"
+            exit 0
+          fi
+          cargo fmt --check --manifest-path "$manifest"
+          cargo clippy --manifest-path "$manifest" -p create-gpui-starter -- -D warnings
+          cargo test --manifest-path "$manifest" -p create-gpui-starter
+          cargo run --manifest-path "$manifest" -p create-gpui-starter -- --help
+
+  drift:
+    name: Generated wiring drift
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@v2
+        if: hashFiles('tools/create-gpui-starter/Cargo.toml') != ''
+        with:
+          prefix-key: "v2-linux-generator-drift"
+          workspaces: tools/create-gpui-starter
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Regen wiring and diff (when generator and manifest present)
+        run: |
+          set -euo pipefail
+          manifest="tools/create-gpui-starter/Cargo.toml"
+          if [ ! -f "$manifest" ] || [ ! -f modules.toml ]; then
+            echo "Generator or modules.toml not present; skipping"
+            exit 0
+          fi
+          cargo run --manifest-path "$manifest" -p create-gpui-starter -- regen --project .
+          git diff --exit-code -- src/shell/page.rs src/shell/registry.rs src/services/command_table.rs src/app/module_init.rs
+
+  generated-linux:
+    name: Generated (minimal/standard, Linux)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux build dependencies
+        run: ./scripts/install-linux-deps.sh
+
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: "v2-linux-generated"
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Generate and check minimal and standard (when present)
+        run: |
+          set -euo pipefail
+          manifest="$GITHUB_WORKSPACE/tools/create-gpui-starter/Cargo.toml"
+          if [ ! -f "$manifest" ]; then
+            echo "Generator not present; skipping"
+            exit 0
+          fi
+          work="$RUNNER_TEMP/generated"
+          mkdir -p "$work"
+          cd "$work"
+          cargo run --manifest-path "$manifest" -p create-gpui-starter -- new minimal-app --preset minimal --yes
+          cargo check --manifest-path minimal-app/Cargo.toml
+          cargo run --manifest-path "$manifest" -p create-gpui-starter -- new standard-app --preset standard --yes
+          cargo check --manifest-path standard-app/Cargo.toml
+
+  generated-full:
+    name: Generated (full, nightly)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux build dependencies
+        run: ./scripts/install-linux-deps.sh
+
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: "v2-linux-generated-full"
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Generate and check full (when present)
+        run: |
+          set -euo pipefail
+          manifest="$GITHUB_WORKSPACE/tools/create-gpui-starter/Cargo.toml"
+          if [ ! -f "$manifest" ]; then
+            echo "Generator not present; skipping"
+            exit 0
+          fi
+          work="$RUNNER_TEMP/generated-full"
+          mkdir -p "$work"
+          cd "$work"
+          cargo run --manifest-path "$manifest" -p create-gpui-starter -- new full-app --preset full --yes
+          cargo check --manifest-path full-app/Cargo.toml
+
+  generated-wasm:
+    name: Generated (wasm, nightly)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: "v2-linux-generated-wasm"
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Install wasm C toolchain
+        run: sudo apt-get update && sudo apt-get install -y clang jq
+
+      - name: Check generated minimal wasm (when present)
+        run: |
+          set -euo pipefail
+          manifest="$GITHUB_WORKSPACE/tools/create-gpui-starter/Cargo.toml"
+          if [ ! -f "$manifest" ]; then
+            echo "Generator not present; skipping"
+            exit 0
+          fi
+          work="$RUNNER_TEMP/generated-wasm"
+          mkdir -p "$work"
+          cd "$work"
+          cargo run --manifest-path "$manifest" -p create-gpui-starter -- new minimal-app --preset minimal --yes
+          bash -c 'source "$GITHUB_WORKSPACE/scripts/wasm-cc-env.sh" && cargo +${{ env.RUST_TOOLCHAIN }} check --target wasm32-unknown-unknown --manifest-path minimal-app/Cargo.toml --lib'
+
+      - name: Check showcase wasm (root --all-features, when full exists)
+        run: |
+          set -euo pipefail
+          if ! grep -q '^full =' Cargo.toml; then
+            echo "Root full feature not present yet; skipping showcase wasm"
+            exit 0
+          fi
+          bash -c 'source ./scripts/wasm-cc-env.sh && cargo +${{ env.RUST_TOOLCHAIN }} check --target wasm32-unknown-unknown -p gpui-starter --lib --all-features'
+
+  generated-os:
+    name: Generated (minimal, OS nightly)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: ./scripts/install-linux-deps.sh
+
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: "v2-generated-os-${{ matrix.os }}"
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Generate and check minimal (POSIX, when present)
+        if: runner.os != 'Windows'
+        run: |
+          set -euo pipefail
+          manifest="$GITHUB_WORKSPACE/tools/create-gpui-starter/Cargo.toml"
+          if [ ! -f "$manifest" ]; then
+            echo "Generator not present; skipping"
+            exit 0
+          fi
+          work="$RUNNER_TEMP/generated-os"
+          mkdir -p "$work"
+          cd "$work"
+          cargo run --manifest-path "$manifest" -p create-gpui-starter -- new minimal-app --preset minimal --yes
+          cargo check --manifest-path minimal-app/Cargo.toml
+
+      - name: Generate and check minimal (Windows, when present)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CARGO_HOME: 'C:\cargo'
+        run: |
+          $manifest = Join-Path $env:GITHUB_WORKSPACE "tools/create-gpui-starter/Cargo.toml"
+          if (-not (Test-Path $manifest)) {
+            "Generator not present; skipping"
+            exit 0
+          }
+          $work = Join-Path $env:RUNNER_TEMP "generated-os"
+          New-Item -ItemType Directory -Force $work | Out-Null
+          Push-Location $work
+          cargo run --manifest-path $manifest -p create-gpui-starter -- new minimal-app --preset minimal --yes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo check --manifest-path minimal-app/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

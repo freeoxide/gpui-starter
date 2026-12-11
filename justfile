@@ -7,35 +7,61 @@ nightly := "nightly-2026-10-31"
 mac *args='':
   ./scripts/run-macos-dev-app.sh {{args}}
 
+# Write-mode formatting. Root workspace packages first, then the separate
+# demo/generator workspaces when present.
 fmt:
     cargo sort-derives
-    cargo fmt
+    cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server
+    @for manifest in demo/full/Cargo.toml demo/simple/Cargo.toml tools/create-gpui-starter/Cargo.toml; do if [ -f "$$manifest" ]; then cargo fmt --manifest-path "$$manifest"; fi; done
     taplo fmt
     rumdl fmt .
 
-clippy:
-    cargo clippy --workspace --all-features
-
+# Per-package checks in separate invocations, so feature unification cannot
+# hide a missing dependency in another package.
 check:
-    cargo check --workspace --all-features
+    cargo check -p gpui-starter
+    cargo check -p gpui-auth
+    cargo check -p collab-protocol
+    cargo check -p collab-server
 
-# Web (wasm32-unknown-unknown) support. NIGHTLY is required: the locked
-# wasm_thread 0.3.3 (via the gpui web backend) uses
-# `#![feature(stdarch_wasm_atomic_wait)]`, rejected on stable.
-# Deps are manifest-gated per target in Cargo.toml; the lib source fences
-# are the platform-stubbing work's concern. The env script supplies the
-# tree-sitter C headers and archiver.
+check-minimal:
+    cargo check -p gpui-starter --no-default-features
+
+check-standard:
+    cargo check -p gpui-starter
+
+check-full:
+    cargo check -p gpui-starter --all-features
+
+clippy:
+    cargo clippy -p gpui-starter --all-features -- -D warnings
+    cargo clippy -p gpui-auth -- -D warnings
+    cargo clippy -p collab-protocol -- -D warnings
+    cargo clippy -p collab-server -- -D warnings
+
+# Lean tree gates. Minimal excludes the heavy stacks; standard excludes the
+# addable-only stacks. See docs/demo-matrix.md for the banned lists.
+tree-minimal:
+    cargo tree -p gpui-starter --no-default-features
+
+tree-standard:
+    cargo tree -p gpui-starter
+
+# Pinned nightly is required on wasm: wasm_thread uses a nightly-only feature.
+# Deps are manifest-gated per target in Cargo.toml.
 wasm-check:
+    bash -c 'source ./scripts/wasm-cc-env.sh && cargo +{{nightly}} check --target wasm32-unknown-unknown -p gpui-starter --lib --no-default-features'
     bash -c 'source ./scripts/wasm-cc-env.sh && cargo +{{nightly}} check --target wasm32-unknown-unknown -p gpui-starter --lib'
 
-# Build the web artifact (lib cdylib) for wasm-bindgen post-processing.
-wasm-build:
-    bash -c 'source ./scripts/wasm-cc-env.sh && cargo +{{nightly}} build --target wasm32-unknown-unknown --lib'
+wasm-check-showcase:
+    bash -c 'source ./scripts/wasm-cc-env.sh && cargo +{{nightly}} check --target wasm32-unknown-unknown -p gpui-starter --lib --all-features'
 
-# Release web artifact + wasm-bindgen glue into wasm/pkg/ (small .wasm;
-# the full release build of the gpui graph takes tens of minutes).
-# wasm-opt (binaryen) runs inside build.sh when present; precompress then
-# writes .gz/.br siblings + pkg/version.json (drives the SW update cycle).
+# Showcase build (root --all-features) for wasm-bindgen post-processing.
+wasm-build:
+    bash -c 'source ./scripts/wasm-cc-env.sh && cargo +{{nightly}} build --target wasm32-unknown-unknown -p gpui-starter --lib --all-features'
+
+# Release web artifact + wasm-bindgen glue into wasm/pkg/ (showcase default
+# in wasm/build.sh). wasm-opt runs inside build.sh when present.
 wasm-release:
     ./wasm/build.sh --release
     node wasm/precompress.mjs
@@ -46,15 +72,40 @@ wasm-serve:
     ./wasm/build.sh && ./wasm/serve.sh
 
 test:
-    cargo test --workspace --all-features
+    cargo test -p gpui-starter --all-features
+    cargo test -p gpui-auth
+    cargo test -p collab-protocol
+    cargo test -p collab-server
 
 # Opt-in wall-clock perf lane: the pan-frame budget test is #[ignore]d in the
 # default gates because loaded runners fail it on timing, not on code bugs.
 perf:
-    cargo test -p gpui-starter --lib infinite_canvas::perf -- --ignored --nocapture
+    cargo test -p gpui-starter --all-features --lib infinite_canvas::perf -- --ignored --nocapture
 
 test-publish:
     cargo publish --workspace --dry-run --allow-dirty
+
+demo-full:
+    cargo run --manifest-path demo/full/Cargo.toml -p gpui-starter-full
+
+demo-simple:
+    cargo run --manifest-path demo/simple/Cargo.toml -p gpui-starter-simple
+
+# Showcase in the browser: root lib with --all-features through wasm/build.sh.
+demo-wasm:
+    ./wasm/build.sh --all-features && ./wasm/serve.sh
+
+gen-check:
+    cargo check --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter
+
+gen-test:
+    cargo test --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter
+
+gen-wiring:
+    cargo run --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter -- regen --project .
+
+gen-drift: gen-wiring
+    git diff --exit-code -- src/shell/page.rs src/shell/registry.rs src/services/command_table.rs src/app/module_init.rs
 
 # Regenerate THIRD-PARTY-NOTICES: crate licenses via cargo-about over
 # Cargo.lock plus the assets/ license texts, every input SHA-256-stamped
@@ -183,6 +234,6 @@ win-portable:
 win-installer:
     ./scripts/build-windows-installer.sh
 
-# Run the socket.io relay the Shared Canvas page connects to.
+# Run the socket.io relay the Shared Canvas page connects to (demo/collab-server).
 collab-server:
-    cargo run -p collab-server
+    cargo run --manifest-path demo/collab-server/Cargo.toml -p collab-server

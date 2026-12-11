@@ -30,18 +30,59 @@ personal defaults. Setup, workflow, and PR process live in CONTRIBUTING.md.
 
 ## Rust quality gates
 
-All three must pass before you call the work done. CI runs clippy with
-`-D warnings` and rejects anything less.
+Per-package gates. Do not use `cargo --workspace --all-features` as the
+universal gate: feature unification hides missing dependencies, and the
+demo wrappers and generator are separate workspaces that a root build
+must not unify into the starter. CI runs clippy with `-D warnings` on the
+pinned `nightly-2026-10-31` toolchain and rejects anything less.
 
 ```sh
-cargo fmt --all -- --check
-cargo clippy --workspace --all-features
-cargo test --workspace --all-features
+cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server --check
+cargo clippy -p gpui-starter --all-features -- -D warnings
+cargo clippy -p gpui-auth -- -D warnings
+cargo clippy -p collab-protocol -- -D warnings
+cargo clippy -p collab-server -- -D warnings
+cargo test -p gpui-starter --all-features
+cargo test -p gpui-auth
+cargo test -p collab-protocol
+cargo test -p collab-server
 ```
 
-`just clippy` and `just test` run those commands verbatim. `just fmt` is
-write-mode formatting (sort-derives, rustfmt, taplo, rumdl), not a check;
-`just check` is a separate cargo check pass. Wasm gates on `just wasm-check`.
+Feature selections on the root package, in separate invocations:
+
+```sh
+cargo check -p gpui-starter --no-default-features   # minimal, 4 core pages
+cargo check -p gpui-starter                          # standard (default), 9 pages
+cargo check -p gpui-starter --all-features           # full showcase, 25 pages
+just check-minimal / just check-standard / just check-full
+```
+
+Lean tree checks (`just tree-minimal`, `just tree-standard`):
+
+- `cargo tree -p gpui-starter --no-default-features` must not contain
+  `wgpu`, `naga`, `cpal`, `symphonia`, `hound`, `rtrb`, `rustfft`,
+  `rust_socketio`, `rusqlite`, any `tree-sitter` crate, or
+  `collab-protocol`.
+- `cargo tree -p gpui-starter` (standard) must not contain the
+  addable-only stacks: `wgpu`, `naga`, `cpal`, `symphonia`, `hound`,
+  `rust_socketio`, any `tree-sitter` crate, or `collab-protocol`.
+
+Wasm gates: `just wasm-check` (root minimal and standard on
+wasm32-unknown-unknown) and `just wasm-check-showcase` (root
+`--all-features`).
+
+Generator gates, when `tools/create-gpui-starter` is present:
+`just gen-check`, `just gen-test`. Wiring generated from `modules.toml`
+(`src/shell/page.rs`, `src/shell/registry.rs`,
+`src/services/command_table.rs`, `src/app/module_init.rs`) is checked by
+`just gen-drift`; edit the manifest and module code, then regenerate.
+Do not hand-edit the generated files. Demo wrappers are separate
+workspaces checked by manifest path in CI `Check (demo)`.
+
+`just clippy` and `just test` run the per-package commands above. `just fmt`
+is write-mode formatting (sort-derives, per-package rustfmt, taplo, rumdl),
+not a check; `just check` is the standard check for the root package plus
+the three workspace crates, each as its own invocation.
 
 - Match existing patterns: imports, module layout, error handling, naming.
   Read the neighboring files first.
