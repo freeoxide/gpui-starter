@@ -87,13 +87,15 @@ crates/gpui-auth/           shared auth crate
 wasm/                       starter/lean harness; full build via --all-features
 ```
 
-`demo/full` and `demo/simple` are separate workspaces with a path dependency
-on the root lib. They contain a `main.rs`, a README, and screenshots, not page
-code. The app code lives once in the root.
+`demo/full` and `demo/simple` are root workspace members with a path
+dependency on the root lib, but `default-members = ["."]` keeps them out of a
+plain root build. They contain a `main.rs` and a README, not page code. The app
+code lives once in the root.
 
-The root workspace includes the root package, `crates/gpui-auth`, and the two
-collab crates under `demo/`. `demo/full`/`demo/simple`/the generator are
-excluded so a workspace build cannot unify their features into the starter.
+The root workspace includes the root package, `crates/gpui-auth`, the two
+collab crates under `demo/`, and the two demo wrappers. The generator is a
+separate workspace. CI builds each package in its own invocation so feature
+unification cannot turn the starter into the full app.
 
 ### 4.2 Page composition
 
