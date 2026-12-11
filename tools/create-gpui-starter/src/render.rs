@@ -560,8 +560,7 @@ fn render_cargo(
     if features.contains("gpui-query") {
         let mut patched = false;
         if let Some(bytes) = source.read_file("Cargo.toml")? {
-            if let Ok(document) =
-                toml::from_str::<toml::Value>(&String::from_utf8_lossy(&bytes))
+            if let Ok(document) = toml::from_str::<toml::Value>(&String::from_utf8_lossy(&bytes))
                 && let Some(patch) = document
                     .get("patch")
                     .and_then(|value| value.get("crates-io"))
@@ -1315,9 +1314,7 @@ pub fn render_all(
     let listing = source.list_files()?;
     let fallback_render = fallback_render_set(source, &listing);
     if fallback_render.is_empty() {
-        warnings.push(
-            "source wiring is cfg-driven; copying page and AppRoot as-is".to_string(),
-        );
+        warnings.push("source wiring is cfg-driven; copying page and AppRoot as-is".to_string());
     }
     let mut all_claimed: BTreeSet<String> = BTreeSet::new();
     for module in manifest.modules.values() {
