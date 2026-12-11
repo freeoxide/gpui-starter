@@ -27,8 +27,6 @@ files = [
   "src/services/first_run.rs",
   "src/services/i18n.rs",
   "src/services/logging.rs",
-  "src/services/secure_storage.rs",
-  "src/services/session.rs",
   "src/services/tasks.rs",
   "src/services/telemetry/**",
   "src/services/tokio_runtime.rs",
@@ -105,9 +103,9 @@ deps = [
   "web-time",
   "windows",
 ]
-dep_features = ["image/png", "tokio/io-util", "tokio/net", "tokio/rt-multi-thread"]
+dep_features = ["chrono/serde", "image/png", "tokio/io-util", "tokio/net", "tokio/rt-multi-thread"]
 optional_features = []
-requires = ["updater"]
+requires = []
 conflicts = []
 platforms = ["any"]
 pages = []
@@ -165,7 +163,7 @@ tests = [
 removal = [
   "Locked core base; cannot be removed. The generator always copies the net core set (files minus exclude, 234 files at authoring time) plus the [base] scaffolding lists.",
   "Excluded files are owned elsewhere: src/persistence/mod.rs and src/persistence/sqlite/** by storage-sqlite, src/platform/desktop_shell/**, src/platform/toast_identity.rs, src/platform/win_toast.rs and src/platform/deep_link_registration.rs by platform-pack, src/platform/system_controls/** by system-controls, src/shell/account_menu.rs and its test by the sign-in/auth seam, and the inspector/window icon SVGs by devtools and floating-ui (see their assets).",
-  "Dependency seam: the status bar and app init read the updater snapshot, so updater is marked in requires; its files stay owned by the updater module and are not claimed here. Wiring seams the generator re-renders or prunes when optional modules are absent: src/lib.rs, src/shell/page.rs, src/shell/route.rs, src/services/mod.rs, src/features/mod.rs, src/app/init.rs module installs, the AppRoot floating/music wiring, and the floating_palettes and mic_ fields in src/state/config_store.rs.",
+  "Dependency seam: the status bar and app init read the updater snapshot only when the updater feature is enabled; its files stay owned by the updater module and are not claimed here. Wiring seams the generator re-renders or prunes when optional modules are absent: src/lib.rs, src/shell/page.rs, src/shell/route.rs, src/services/mod.rs, src/features/mod.rs, src/app/init.rs module installs, the AppRoot floating/music wiring, and the floating_palettes and mic_ fields in src/state/config_store.rs.",
 ]
 
 [module.home]
@@ -234,7 +232,10 @@ tier = "core"
 experimental = false
 order = 30
 files = ["src/features/pages/settings/**"]
-exclude = []
+exclude = [
+  "src/features/pages/settings/notifications_section.rs",
+  "src/features/pages/settings/session_section.rs",
+]
 deps = []
 dep_features = []
 optional_features = []
@@ -262,7 +263,11 @@ feature = "notifications"
 tier = "standard"
 experimental = false
 order = 40
-files = ["src/features/pages/notifications.rs", "src/services/notifications/**"]
+files = [
+  "src/features/pages/notifications.rs",
+  "src/services/notifications/**",
+  "src/features/pages/settings/notifications_section.rs",
+]
 exclude = []
 deps = ["ashpd", "notify-rust", "user-notify", "wasm-bindgen", "web-sys"]
 dep_features = ["ashpd/async-io", "ashpd/notification"]
@@ -1089,7 +1094,7 @@ removal = [
 id = "updater"
 label = "Updater"
 feature = "updater"
-tier = "standard"
+tier = "supported"
 experimental = false
 order = 300
 files = ["src/services/updater/**"]
@@ -1246,7 +1251,15 @@ feature = "auth-core"
 tier = "standard"
 experimental = false
 order = 350
-files = ["crates/gpui-auth/**", "src/services/auth.rs", "src/services/auth_ui.rs"]
+files = [
+  "crates/gpui-auth/**",
+  "src/services/auth.rs",
+  "src/services/auth_ui.rs",
+  "src/services/secure_storage.rs",
+  "src/services/session.rs",
+  "src/shell/account_menu.rs",
+  "src/features/pages/settings/session_section.rs",
+]
 exclude = []
 deps = ["gpui-auth", "keyring"]
 dep_features = ["gpui-auth/mock-provider"]
@@ -1261,7 +1274,12 @@ locale_files = ["locales/en.yml", "locales/zh-CN.yml"]
 assets = []
 migrations = []
 server = {}
-tests = ["crates/gpui-auth/**/*.test.rs", "src/services/auth.test.rs", "src/services/auth_ui.test.rs"]
+tests = [
+  "crates/gpui-auth/**/*.test.rs",
+  "src/services/auth.test.rs",
+  "src/services/auth_ui.test.rs",
+  "src/shell/account_menu.test.rs",
+]
 removal = [
   "Delete crates/gpui-auth, src/services/auth.rs and src/services/auth_ui.rs, and revert the gpui-auth workspace member and root dep line in Cargo.toml, the pub mod auth/auth_ui lines in src/services/mod.rs, the auth/auth_ui names in the lib.rs services re-export, the auth_ui::initialize call in src/app/init.rs, the account menu seam in src/shell, the settings session section and diagnostics auth rows, and the auth_ keys in locales/en.yml and locales/zh-CN.yml. Sign-in must be removed first (it requires this module).",
 ]
@@ -1447,7 +1465,7 @@ cargo_deps = [
   "windows",
 ]
 cargo_features = ["core"]
-cargo_dep_features = ["image/png", "tokio/io-util", "tokio/net", "tokio/rt-multi-thread"]
+cargo_dep_features = ["chrono/serde", "image/png", "tokio/io-util", "tokio/net", "tokio/rt-multi-thread"]
 license_files = ["LICENSE", "assets/fonts/OFL.txt", "assets/icons/LICENSE-LUCIDE"]
 packaging_files = [
   "packaging/**",

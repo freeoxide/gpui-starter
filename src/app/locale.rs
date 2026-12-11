@@ -1,4 +1,5 @@
 use gpui_kit::{App, Global, SharedString};
+#[cfg(feature = "gpui-form")]
 use unic_langid::LanguageIdentifier;
 
 pub const LOCALE_EN: &str = "en";
@@ -15,9 +16,11 @@ pub fn current_locale(cx: &App) -> SharedString {
 
 pub fn set_locale(locale: &str, cx: &mut App) {
     rust_i18n::set_locale(locale);
+    #[cfg(feature = "gpui-form")]
     let language = locale
         .parse::<LanguageIdentifier>()
         .unwrap_or_else(|_| "en".parse().expect("en is a valid language identifier"));
+    #[cfg(feature = "gpui-form")]
     let _ = gpui_form::i18n::change_locale(cx, language);
     cx.set_global::<LocaleState>(LocaleState(SharedString::from(locale.to_string())));
     crate::app_state::update_config(cx, |config| {

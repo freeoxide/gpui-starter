@@ -1405,6 +1405,13 @@ pub fn render_all(
             );
         }
     }
+    if let Some(main_rs) = files.get_mut("src/main.rs") {
+        if let Ok(text) = std::str::from_utf8(&main_rs.bytes) {
+            let lib_name = meta.crate_name.replace('-', "_");
+            let renamed = text.replace("gpui_starter::", &format!("{lib_name}::"));
+            main_rs.bytes = renamed.into_bytes();
+        }
+    }
     let insert_generated =
         |files: &mut BTreeMap<String, RenderedFile>, path: &str, bytes: Vec<u8>| {
             files.insert(

@@ -294,7 +294,18 @@ impl Render for AppRoot {
         let root_column = root_column.child(self.floating_host.clone());
         #[cfg(feature = "floating-ui")]
         let root_column = root_column.child(self.floating_ui_host.clone());
-        crate::features::tutorial::target("tour-viewport", root_column.child(self.tutorial.clone()))
+        #[cfg(feature = "tutorial")]
+        {
+            crate::features::tutorial::target(
+                "tour-viewport",
+                root_column.child(self.tutorial.clone()),
+            )
+            .into_any_element()
+        }
+        #[cfg(not(feature = "tutorial"))]
+        {
+            root_column.into_any_element()
+        }
     }
 }
 
@@ -353,7 +364,14 @@ impl SidebarItem for NavItem {
             .child(item.render(id, window, cx));
 
         if matches!(self.page, Page::Gallery) {
-            crate::features::tutorial::target("sidebar-gallery", row).into_any_element()
+            #[cfg(feature = "tutorial")]
+            {
+                crate::features::tutorial::target("sidebar-gallery", row).into_any_element()
+            }
+            #[cfg(not(feature = "tutorial"))]
+            {
+                row.into_any_element()
+            }
         } else {
             row.into_any_element()
         }

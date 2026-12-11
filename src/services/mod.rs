@@ -1,9 +1,11 @@
 pub mod accessibility;
 #[cfg(feature = "audio")]
 pub mod audio;
+#[cfg(feature = "auth-core")]
 pub mod auth;
 #[cfg(all(not(target_family = "wasm"), feature = "auth-social"))]
 pub mod auth_social;
+#[cfg(feature = "auth-core")]
 pub mod auth_ui;
 pub mod commands;
 pub mod connectivity;
@@ -15,10 +17,13 @@ pub mod i18n;
 pub mod logging;
 #[cfg(feature = "microphone")]
 pub mod microphone;
+#[cfg(feature = "notifications")]
 pub mod notifications;
-// query module is provided by the gpui_query (v2) crate
+#[cfg(feature = "auth-core")]
 pub mod secure_storage;
+#[cfg(feature = "auth-core")]
 pub mod session;
+#[cfg(feature = "storage-sqlite")]
 pub mod storage;
 pub mod streaming;
 #[cfg(feature = "system-controls")]
@@ -27,6 +32,7 @@ pub mod tasks;
 pub mod telemetry;
 pub mod tokio_runtime;
 pub mod undo_stack;
+#[cfg(feature = "updater")]
 pub mod updater;
 
 #[cfg(test)]

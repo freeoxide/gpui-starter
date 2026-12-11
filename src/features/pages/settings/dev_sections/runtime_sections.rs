@@ -1,8 +1,11 @@
-use gpui_kit::component::{WindowExt as _, button::Button};
+#[cfg(feature = "auth-core")]
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::button::Button;
 use gpui_kit::{prelude::*, *};
 
 use crate::connectivity;
 use crate::desktop_actions;
+#[cfg(feature = "auth-core")]
 use crate::secure_storage;
 
 pub fn render_desktop_actions_section(
@@ -155,13 +158,13 @@ pub fn render_runtime_boundaries_section(
                     Button::new("secure-storage-write-demo")
                         .outline()
                         .label(crate::i18n::localize("settings_write_secure_value_demo"))
-                        .on_click(|_, window, cx| {
-                            #[cfg(not(target_family = "wasm"))]
+                        .on_click(|_, _window, _cx| {
+                            #[cfg(all(not(target_family = "wasm"), feature = "auth-core"))]
                             {
                                 let written =
                                     crate::i18n::localize("settings_secure_value_written");
                                 let failed = crate::i18n::localize("settings_secure_write_failed");
-                                spawn_keyring_demo(window, cx, move || {
+                                spawn_keyring_demo(_window, _cx, move || {
                                     match secure_storage::set_secret_blocking(
                                         "gpui-starter",
                                         "demo-token",
@@ -175,13 +178,13 @@ pub fn render_runtime_boundaries_section(
                                     }
                                 });
                             }
-                            #[cfg(target_family = "wasm")]
+                            #[cfg(all(target_family = "wasm", feature = "auth-core"))]
                             {
                                 let message = match secure_storage::set_secret(
                                     "gpui-starter",
                                     "demo-token",
                                     "demo-value",
-                                    cx,
+                                    _cx,
                                 ) {
                                     Ok(()) => {
                                         crate::i18n::localize("settings_secure_value_written")
@@ -191,7 +194,7 @@ pub fn render_runtime_boundaries_section(
                                         crate::i18n::localize("settings_secure_write_failed")
                                     ),
                                 };
-                                window.push_notification(message, cx);
+                                _window.push_notification(message, _cx);
                             }
                         }),
                 )
@@ -199,13 +202,13 @@ pub fn render_runtime_boundaries_section(
                     Button::new("secure-storage-delete-demo")
                         .outline()
                         .label(crate::i18n::localize("settings_delete_secure_value_demo"))
-                        .on_click(|_, window, cx| {
-                            #[cfg(not(target_family = "wasm"))]
+                        .on_click(|_, _window, _cx| {
+                            #[cfg(all(not(target_family = "wasm"), feature = "auth-core"))]
                             {
                                 let deleted =
                                     crate::i18n::localize("settings_secure_value_deleted");
                                 let failed = crate::i18n::localize("settings_secure_delete_failed");
-                                spawn_keyring_demo(window, cx, move || {
+                                spawn_keyring_demo(_window, _cx, move || {
                                     match secure_storage::delete_secret_blocking(
                                         "gpui-starter",
                                         "demo-token",
@@ -218,12 +221,12 @@ pub fn render_runtime_boundaries_section(
                                     }
                                 });
                             }
-                            #[cfg(target_family = "wasm")]
+                            #[cfg(all(target_family = "wasm", feature = "auth-core"))]
                             {
                                 let message = match secure_storage::delete_secret(
                                     "gpui-starter",
                                     "demo-token",
-                                    cx,
+                                    _cx,
                                 ) {
                                     Ok(()) => {
                                         crate::i18n::localize("settings_secure_value_deleted")
@@ -233,7 +236,7 @@ pub fn render_runtime_boundaries_section(
                                         crate::i18n::localize("settings_secure_delete_failed")
                                     ),
                                 };
-                                window.push_notification(message, cx);
+                                _window.push_notification(message, _cx);
                             }
                         }),
                 ),
@@ -242,13 +245,13 @@ pub fn render_runtime_boundaries_section(
             Button::new("secure-storage-read-demo")
                 .outline()
                 .label(crate::i18n::localize("settings_read_secure_value_demo"))
-                .on_click(|_, window, cx| {
-                    #[cfg(not(target_family = "wasm"))]
+                .on_click(|_, _window, _cx| {
+                    #[cfg(all(not(target_family = "wasm"), feature = "auth-core"))]
                     {
                         let exists = crate::i18n::localize("settings_secure_value_exists");
                         let missing = crate::i18n::localize("settings_secure_value_missing");
                         let failed = crate::i18n::localize("settings_secure_read_failed");
-                        spawn_keyring_demo(window, cx, move || {
+                        spawn_keyring_demo(_window, _cx, move || {
                             match secure_storage::get_secret_blocking("gpui-starter", "demo-token")
                             {
                                 Ok(Some(_)) => (Some(None), exists),
@@ -258,10 +261,10 @@ pub fn render_runtime_boundaries_section(
                             }
                         });
                     }
-                    #[cfg(target_family = "wasm")]
+                    #[cfg(all(target_family = "wasm", feature = "auth-core"))]
                     {
                         let message =
-                            match secure_storage::get_secret("gpui-starter", "demo-token", cx) {
+                            match secure_storage::get_secret("gpui-starter", "demo-token", _cx) {
                                 Ok(Some(_)) => {
                                     crate::i18n::localize("settings_secure_value_exists")
                                 }
@@ -271,7 +274,7 @@ pub fn render_runtime_boundaries_section(
                                     crate::i18n::localize("settings_secure_read_failed")
                                 ),
                             };
-                        window.push_notification(message, cx);
+                        _window.push_notification(message, _cx);
                     }
                 }),
         )
@@ -279,7 +282,7 @@ pub fn render_runtime_boundaries_section(
 
 /// Runs a blocking keyring op off the UI thread and reports from the update
 /// turn; the snapshot write's outer Option means "leave last_error untouched".
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "auth-core"))]
 fn spawn_keyring_demo(
     window: &mut Window,
     cx: &mut App,
@@ -293,8 +296,8 @@ fn spawn_keyring_demo(
             if let Some(last_error) = snapshot_write {
                 secure_storage::update_last_error(last_error, cx);
             }
-            if let Err(err) = cx.update_window(window_handle, |_, window, cx| {
-                window.push_notification(message, cx);
+            if let Err(err) = cx.update_window(window_handle, |_, _window, _cx| {
+                _window.push_notification(message, _cx);
             }) {
                 tracing::warn!(
                     target: "gpui_starter::settings",

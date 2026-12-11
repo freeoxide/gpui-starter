@@ -51,22 +51,32 @@ pub struct CommandSpec {
 pub fn availability(id: CommandId, cx: &App) -> CommandAvailability {
     match id {
         CommandId::OpenHome
-        | CommandId::OpenForm
         | CommandId::OpenSettings
-        | CommandId::OpenNotifications
-        | CommandId::OpenDiagnostics
         | CommandId::OpenAbout
-        | CommandId::OpenSystemControls
         | CommandId::ThemeLight
         | CommandId::ThemeDark
         | CommandId::StartDemoTask
-        | CommandId::CheckConnectivity
-        | CommandId::StartTour
-        | CommandId::SignIn
-        | CommandId::OpenDesktopWidgets => CommandAvailability {
+        | CommandId::CheckConnectivity => CommandAvailability {
             enabled: true,
             disabled_reason: None,
         },
+        CommandId::OpenForm => feature_availability(cfg!(feature = "form"), "command_form"),
+        CommandId::OpenNotifications => {
+            feature_availability(cfg!(feature = "notifications"), "command_notifications")
+        }
+        CommandId::OpenDiagnostics => {
+            feature_availability(cfg!(feature = "diagnostics"), "command_diagnostics")
+        }
+        CommandId::OpenSystemControls => {
+            feature_availability(cfg!(feature = "system-controls"), "command_system_controls")
+        }
+        CommandId::StartTour => {
+            feature_availability(cfg!(feature = "tutorial"), "tutorial_command")
+        }
+        CommandId::SignIn => feature_availability(cfg!(feature = "sign-in"), "command_sign_in"),
+        CommandId::OpenDesktopWidgets => {
+            feature_availability(cfg!(feature = "desktop-widgets"), "command_desktop_widgets")
+        }
         CommandId::CopyDiagnostics => {
             let desktop = crate::desktop_actions::snapshot(cx);
             CommandAvailability {
@@ -116,13 +126,20 @@ pub fn availability(id: CommandId, cx: &App) -> CommandAvailability {
             ),
         },
         CommandId::SignOut => {
-            let signed_in = matches!(
-                crate::auth_ui::snapshot(cx).state,
-                gpui_auth::AuthState::SignedIn { .. }
-            );
-            CommandAvailability {
-                enabled: signed_in,
-                disabled_reason: disabled_reason("command_reason_signed_out", !signed_in),
+            #[cfg(feature = "auth-core")]
+            {
+                let signed_in = matches!(
+                    crate::auth_ui::snapshot(cx).state,
+                    gpui_auth::AuthState::SignedIn { .. }
+                );
+                CommandAvailability {
+                    enabled: signed_in,
+                    disabled_reason: disabled_reason("command_reason_signed_out", !signed_in),
+                }
+            }
+            #[cfg(not(feature = "auth-core"))]
+            {
+                feature_availability(false, "command_reason_signed_out")
             }
         }
     }
@@ -328,21 +345,26 @@ pub fn execute(id: CommandId, cx: &mut App) {
             crate::features::menubar_charts::open_sheet(cx);
         }
         CommandId::StartTour => {
+            #[cfg(feature = "tutorial")]
             crate::features::tutorial::start(cx);
         }
         CommandId::SignIn => navigate(Page::SignIn, cx),
         CommandId::OpenDesktopWidgets => navigate(Page::DesktopWidgets, cx),
-        CommandId::SignOut => match crate::services::auth::controller(cx) {
-            Some(entity) => {
-                entity.update(cx, |controller, cx| controller.sign_out(cx));
+        CommandId::SignOut =>
+        {
+            #[cfg(feature = "auth-core")]
+            match crate::services::auth::controller(cx) {
+                Some(entity) => {
+                    entity.update(cx, |controller, cx| controller.sign_out(cx));
+                }
+                None => {
+                    tracing::warn!(
+                        target: "gpui_starter::commands",
+                        "sign-out requested without an auth controller"
+                    );
+                }
             }
-            None => {
-                tracing::warn!(
-                    target: "gpui_starter::commands",
-                    "sign-out requested without an auth controller"
-                );
-            }
-        },
+        }
     }
 }
 
@@ -361,6 +383,13 @@ const fn command(
         title_key,
         subtitle_key,
         icon,
+    }
+}
+
+fn feature_availability(enabled: bool, reason_key: &'static str) -> CommandAvailability {
+    CommandAvailability {
+        enabled,
+        disabled_reason: disabled_reason(reason_key, !enabled),
     }
 }
 

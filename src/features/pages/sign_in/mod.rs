@@ -235,7 +235,7 @@ impl SignInPage {
                     .aria_level(2)
                     .child(heading.clone()),
             )
-            .child(crate::features::tutorial::target(
+            .child(target(
                 "signin-providers",
                 v_flex()
                     .id("sign-in-provider-list")
@@ -475,34 +475,32 @@ impl SignInPage {
                     .child(self.render_field(SignInField::Email, danger))
                     .child(self.render_field(SignInField::Password, danger))
                     .child(
-                        field()
-                            .label_indent(false)
-                            .child(crate::features::tutorial::target(
-                                "signin-submit",
-                                h_flex()
-                                    .gap_3()
-                                    .pt_2()
-                                    .child(
-                                        Button::new("auth-submit")
-                                            .primary()
-                                            .label(crate::i18n::localize("sign_in_submit"))
-                                            .loading(signing_in)
-                                            .disabled(signing_in)
-                                            .on_click(
-                                                cx.listener(|this, _, _, cx| this.try_submit(cx)),
-                                            ),
-                                    )
-                                    .child(
-                                        Button::new("auth-use-another")
-                                            .ghost()
-                                            .label(crate::i18n::localize("sign_in_back"))
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                this.clear_credentials(window, cx);
-                                                this.mode = Mode::Choose;
-                                                cx.notify();
-                                            })),
-                                    ),
-                            )),
+                        field().label_indent(false).child(target(
+                            "signin-submit",
+                            h_flex()
+                                .gap_3()
+                                .pt_2()
+                                .child(
+                                    Button::new("auth-submit")
+                                        .primary()
+                                        .label(crate::i18n::localize("sign_in_submit"))
+                                        .loading(signing_in)
+                                        .disabled(signing_in)
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| this.try_submit(cx)),
+                                        ),
+                                )
+                                .child(
+                                    Button::new("auth-use-another")
+                                        .ghost()
+                                        .label(crate::i18n::localize("sign_in_back"))
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.clear_credentials(window, cx);
+                                            this.mode = Mode::Choose;
+                                            cx.notify();
+                                        })),
+                                ),
+                        )),
                     ),
             )
             .when(show_demo, |this| {
@@ -551,7 +549,7 @@ impl Render for SignInPage {
                 this.mode = Mode::Choose;
                 cx.notify();
             }))
-            .child(crate::features::tutorial::target(
+            .child(target(
                 "signin-title",
                 div()
                     .id("sign-in-title")
@@ -578,6 +576,17 @@ impl Render for SignInPage {
                     Mode::Email => self.render_form(&snapshot, cx).into_any_element(),
                 },
             })
+    }
+}
+
+fn target(_key: &'static str, child: impl IntoElement) -> AnyElement {
+    #[cfg(feature = "tutorial")]
+    {
+        crate::features::tutorial::target(_key, child).into_any_element()
+    }
+    #[cfg(not(feature = "tutorial"))]
+    {
+        child.into_any_element()
     }
 }
 

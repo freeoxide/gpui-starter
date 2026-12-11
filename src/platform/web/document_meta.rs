@@ -123,7 +123,10 @@ fn update(cx: &App) {
     let route_title = crate::app_state::config_handle(cx)
         .map(|config| config.active_route.localized_title())
         .unwrap_or_else(|| AppRoute::default().localized_title());
+    #[cfg(feature = "notifications")]
     let unread = crate::notifications::inbox::unread_count(cx);
+    #[cfg(not(feature = "notifications"))]
+    let unread = 0;
     let state = crate::connectivity::snapshot(cx).state;
 
     let title = compose_title(&route_title, unread, &state);

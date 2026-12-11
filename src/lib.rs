@@ -31,6 +31,7 @@ pub mod features;
 pub mod foundation;
 #[cfg(feature = "gallery")]
 pub mod gallery;
+#[cfg(feature = "storage-sqlite")]
 pub mod persistence;
 pub mod platform;
 pub mod runtime;
@@ -43,9 +44,12 @@ pub mod web;
 pub use app::lifecycle;
 pub use foundation::{errors, ids, time};
 // SQLite migrations are native-only (no rusqlite on wasm).
-#[cfg(all(not(target_family = "wasm"), feature = "sqlite"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 pub use persistence::sqlite::db_migrations;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(all(
+    any(target_os = "macos", target_os = "windows"),
+    feature = "platform-pack"
+))]
 pub use platform::desktop_shell::tray;
 pub use platform::filesystem::paths;
 pub use platform::input::shortcuts;
@@ -58,13 +62,20 @@ pub use services::audio;
 pub use services::auth_social;
 #[cfg(feature = "microphone")]
 pub use services::microphone;
+#[cfg(feature = "notifications")]
+pub use services::notifications;
+#[cfg(feature = "storage-sqlite")]
+pub use services::storage;
 #[cfg(feature = "system-controls")]
 pub use services::system_controls;
+#[cfg(feature = "updater")]
+pub use services::updater;
 pub use services::{
-    accessibility, auth, auth_ui, commands, connectivity, crash_report, desktop_actions,
-    error_surface, first_run, i18n, logging, notifications, secure_storage, session, storage,
-    tasks, telemetry, undo_stack, updater,
+    accessibility, commands, connectivity, crash_report, desktop_actions, error_surface, first_run,
+    i18n, logging, tasks, telemetry, undo_stack,
 };
+#[cfg(feature = "auth-core")]
+pub use services::{auth, auth_ui, secure_storage, session};
 pub use shell::route as routes;
 pub use shell::{menus, page, root, status_bar, title_bar};
 pub use state::config_store as app_state;

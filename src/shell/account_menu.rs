@@ -46,7 +46,7 @@ impl AccountMenu {
 impl Render for AccountMenu {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let snapshot = crate::auth_ui::snapshot(cx);
-        crate::features::tutorial::target(
+        target(
             "titlebar-account",
             div()
                 .id("account-menu")
@@ -67,6 +67,17 @@ impl Render for AccountMenu {
                 }))
                 .child(render_trigger(&snapshot)),
         )
+    }
+}
+
+fn target(key: &'static str, child: impl IntoElement) -> AnyElement {
+    #[cfg(feature = "tutorial")]
+    {
+        crate::features::tutorial::target(key, child).into_any_element()
+    }
+    #[cfg(not(feature = "tutorial"))]
+    {
+        child.into_any_element()
     }
 }
 

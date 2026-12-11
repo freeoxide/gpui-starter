@@ -1,6 +1,8 @@
 mod dev_sections;
+#[cfg(feature = "notifications")]
 mod notifications_section;
 pub(super) mod rows;
+#[cfg(feature = "auth-core")]
 mod session_section;
 
 use gpui_kit::component::{
@@ -13,11 +15,13 @@ use crate::accessibility::A11yExt as _;
 use crate::app::{self, LOCALE_EN, LOCALE_ZH_CN, LocaleState};
 use crate::app_state;
 use crate::ids::EventId;
+#[cfg(feature = "notifications")]
 use crate::notifications::{self, NativeNotificationState, NotificationRuntimeSnapshot};
 
 pub struct SettingsPage {
     dark_mode: bool,
     locale: SharedString,
+    #[cfg(feature = "notifications")]
     notifications: NotificationRuntimeSnapshot,
     /// (event id, rendered description); the id is the row's stable identity,
     /// which the description string alone cannot provide.
@@ -27,7 +31,7 @@ pub struct SettingsPage {
 
 impl SettingsPage {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let _subscriptions = vec![
+        let mut _subscriptions = vec![
             cx.observe_global_in::<Theme>(window, |this, _, cx| {
                 let dark_mode = cx.theme().mode.is_dark();
                 if this.dark_mode != dark_mode {
@@ -41,13 +45,6 @@ impl SettingsPage {
                     this.locale = locale;
                     cx.notify();
                 }
-            }),
-            cx.observe_global_in::<NativeNotificationState>(window, |this, _, cx| {
-                this.notifications = notifications::snapshot(cx);
-                cx.notify();
-            }),
-            cx.observe_global_in::<crate::services::auth_ui::AuthUiState>(window, |_, _, cx| {
-                cx.notify();
             }),
             // Config saves mutate AppState; the storage card's error banners
             // must appear without leaving the page.
@@ -80,10 +77,25 @@ impl SettingsPage {
                 }
             }),
         ];
+        #[cfg(feature = "notifications")]
+        _subscriptions.push(cx.observe_global_in::<NativeNotificationState>(
+            window,
+            |this, _, cx| {
+                this.notifications = notifications::snapshot(cx);
+                cx.notify();
+            },
+        ));
+        #[cfg(feature = "auth-core")]
+        _subscriptions.push(
+            cx.observe_global_in::<crate::services::auth_ui::AuthUiState>(window, |_, _, cx| {
+                cx.notify();
+            }),
+        );
 
         Self {
             dark_mode: cx.theme().mode.is_dark(),
             locale: app::current_locale(cx),
+            #[cfg(feature = "notifications")]
             notifications: notifications::snapshot(cx),
             event_log: Vec::new(),
             _subscriptions,
@@ -99,7 +111,7 @@ impl Render for SettingsPage {
         let dark_mode_label = crate::i18n::localize("settings_dark_mode");
         let language_label = crate::i18n::localize("settings_language");
 
-        v_flex()
+        let page = v_flex()
             .min_h_full()
             .p_6()
             .gap_6()
@@ -168,13 +180,15 @@ impl Render for SettingsPage {
                                     }),
                             ),
                     ),
-            )
-            .child(session_section::render_session_section(cx))
-            .child(notifications_section::render_notifications_section(
-                &self.notifications,
-                cx,
-            ))
-            .child(dev_sections::render_shortcuts_section(cx))
+            );
+        #[cfg(feature = "auth-core")]
+        let page = page.child(session_section::render_session_section(cx));
+        #[cfg(feature = "notifications")]
+        let page = page.child(notifications_section::render_notifications_section(
+            &self.notifications,
+            cx,
+        ));
+        page.child(dev_sections::render_shortcuts_section(cx))
             .child(dev_sections::render_storage_section(cx))
             .child(dev_sections::render_developer_section(cx))
             .child(dev_sections::render_desktop_actions_section(cx))
