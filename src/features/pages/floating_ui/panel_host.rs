@@ -37,7 +37,6 @@ impl Render for DragGhost {
     }
 }
 
-/// In-window draggable panel layer; AppRoot renders it as the last child.
 pub struct PalettePanelHost {
     session: Entity<PaletteSession>,
     geoms: BTreeMap<PaletteId, PanelGeom>,

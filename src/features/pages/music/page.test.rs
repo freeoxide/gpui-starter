@@ -1,7 +1,7 @@
 use gpui_kit::{TestAppContext, Window, prelude::*};
 
 use super::DetailSource;
-use crate::features::pages::music::{AlbumId, Library, MusicPage, PlayerEngine, PlaylistId};
+use crate::features::pages::music::{AlbumId, MusicPage, PlaylistId};
 
 struct PageHost {
     page: gpui_kit::Entity<MusicPage>,
@@ -16,8 +16,7 @@ impl Render for PageHost {
 fn open_page_window(cx: &mut TestAppContext) -> gpui_kit::Entity<MusicPage> {
     let mut page = None;
     cx.add_window(|window, cx| {
-        let engine = cx.new(|cx| PlayerEngine::new(Library::catalog(), cx));
-        let entity = cx.new(|cx| MusicPage::new(engine, window, cx));
+        let entity = cx.new(|cx| MusicPage::new(window, cx));
         page = Some(entity.clone());
         PageHost { page: entity }
     });

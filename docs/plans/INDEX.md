@@ -630,3 +630,14 @@ Contract-stability notes:
 - Survey/plan doc-only scope: no cargo gate was run during any planning
   session; every Verification section lists the exact commands (survey, 01,
   and each plan).
+
+## 9. Post-showcase program
+
+`28-lean-starter-and-scaffold.md` is a proposed follow-up, not part of the 27
+showcase plans: keep the current kit as a modular monolith, make the default
+build lean and feature-gated, add `demo/full`/`demo/simple` wrappers, move the
+collab crates under `demo/`, and add `create-gpui-starter` (CLI + NSH TUI)
+with add/remove for all 25 page modules (4 core locked, 5 standard, 8 supported
+add, 8 experimental add).
+Status: proposed; product decisions are recorded in its section 11; planning
+audit in section 13.

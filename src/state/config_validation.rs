@@ -55,6 +55,7 @@ impl ConfigLint {
     }
 }
 
+#[cfg(feature = "updater")]
 const KNOWN_UPDATE_CHANNELS: &[&str] = &["stable", "beta", "nightly"];
 
 /// Locales the app ships translations for. Mirrors the two constants the rest
@@ -75,6 +76,7 @@ pub fn validate_config(cfg: &AppConfig) -> Vec<ConfigLint> {
     let mut lints = Vec::new();
 
     lints.extend(validate_window_bounds(cfg.window_bounds.as_ref()));
+    #[cfg(feature = "updater")]
     lints.extend(validate_update_channel(&cfg.update_channel));
     if let Some(locale) = cfg.locale.as_deref() {
         lints.extend(validate_locale(locale));
@@ -178,6 +180,7 @@ fn validate_window_bounds(bounds: Option<&PersistedWindowBounds>) -> Vec<ConfigL
     out
 }
 
+#[cfg(feature = "updater")]
 fn validate_update_channel(channel: &str) -> Vec<ConfigLint> {
     if channel.is_empty() {
         return vec![ConfigLint::new(

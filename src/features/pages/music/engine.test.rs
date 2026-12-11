@@ -421,16 +421,3 @@ fn mutators_notify_exactly_once_and_noops_stay_silent(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(notifications.get(), 12);
 }
-
-#[gpui_kit::test]
-fn global_handle_round_trips_the_entity(cx: &mut TestAppContext) {
-    cx.read(|cx| assert!(crate::features::pages::music::player(cx).is_none()));
-    let engine = engine(cx);
-    cx.update(|cx| {
-        cx.set_global(super::super::MusicPlayerGlobal(engine.clone()));
-    });
-    cx.read(|cx| {
-        let stored = crate::features::pages::music::player(cx).unwrap();
-        assert!(stored == engine);
-    });
-}

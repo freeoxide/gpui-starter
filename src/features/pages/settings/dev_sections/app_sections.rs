@@ -64,16 +64,18 @@ pub fn render_storage_section(cx: &mut Context<super::super::SettingsPage>) -> i
                     Button::new("storage-health-check")
                         .outline()
                         .label(crate::i18n::localize("settings_run_health_check"))
-                        .on_click(|_, _, cx| {
-                            crate::storage::run_health_check(cx);
+                        .on_click(|_, _, _cx| {
+                            #[cfg(feature = "storage-sqlite")]
+                            crate::storage::run_health_check(_cx);
                         }),
                 )
                 .child(
                     Button::new("storage-maintenance")
                         .outline()
                         .label(crate::i18n::localize("settings_run_maintenance"))
-                        .on_click(|_, _, cx| {
-                            crate::storage::run_maintenance(cx);
+                        .on_click(|_, _, _cx| {
+                            #[cfg(feature = "storage-sqlite")]
+                            crate::storage::run_maintenance(_cx);
                         }),
                 ),
         )

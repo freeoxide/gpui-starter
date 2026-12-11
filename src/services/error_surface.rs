@@ -57,6 +57,7 @@ pub fn report(
         actions,
     };
     let id = record.id;
+    #[cfg(feature = "storage-sqlite")]
     let record_clone = record.clone();
 
     // The panic handler attaches recent messages to crash reports.
@@ -66,8 +67,7 @@ pub fn report(
         state.records.insert(0, record);
         state.records.truncate(MAX_RECORDS);
 
-        // The in-memory mutation stays synchronous; the INSERT is dispatched so
-        // the UI thread never blocks on database I/O (native: bg executor, wasm: OPFS).
+        #[cfg(feature = "storage-sqlite")]
         if let Some(runtime) = _cx.try_global::<crate::storage::StorageRuntime>() {
             let backend = runtime.backend.clone();
             #[cfg(not(target_family = "wasm"))]
@@ -125,6 +125,7 @@ pub fn dismiss(id: EventId, cx: &mut App) {
 
 /// Persist a single error record to the `error_log` table. If the table does
 /// not exist yet this fails and the in-memory store remains authoritative.
+#[cfg(feature = "storage-sqlite")]
 async fn persist_error(
     db: &dyn crate::storage::StorageBackend,
     error: &ErrorRecord,

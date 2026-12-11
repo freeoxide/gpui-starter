@@ -85,7 +85,7 @@ pub fn init(cx: &mut App) {
     crate::lifecycle::write_crash_marker();
 
     // Best-effort per-user gpui-starter:// registration; never block startup.
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", feature = "platform-pack"))]
     startup_step!(cx, "deep_link_registration", {
         if let Err(reason) = crate::platform::deep_link_registration::ensure_deep_link_registered()
         {
@@ -106,18 +106,24 @@ pub fn init(cx: &mut App) {
         Capability::APP_STATE,
         Capability::DEEP_LINKS,
         Capability::DIAGNOSTICS,
+        #[cfg(feature = "notifications")]
         Capability::NOTIFICATION_INBOX,
         Capability::BACKGROUND_TASKS,
         Capability::STATUS_BAR,
         Capability::CONNECTIVITY,
+        #[cfg(feature = "auth-core")]
         Capability::SESSION,
         Capability::FIRST_RUN,
         Capability::LAUNCHER,
         Capability::APP_MENU,
         Capability::COMMAND_REGISTRY,
+        #[cfg(feature = "wgpu")]
         Capability::WGPU_EMBED,
+        #[cfg(feature = "shader-canvas")]
         Capability::CANVAS_SHADERS,
+        #[cfg(feature = "music")]
         Capability::MUSIC_PLAYBACK,
+        #[cfg(feature = "tutorial")]
         Capability::TUTORIAL,
     ];
     for capability in DEFAULT_ENABLED_CAPABILITIES {
@@ -127,6 +133,7 @@ pub fn init(cx: &mut App) {
             cx,
         );
     }
+    #[cfg(feature = "menubar-charts")]
     crate::features::menubar_charts::init(cx);
 
     // Offscreen wgpu is native-only; the wasm page renders a reason panel.
@@ -167,6 +174,7 @@ pub fn init(cx: &mut App) {
         system_locale = %system_locale,
         "detected system locale"
     );
+    #[cfg(feature = "gpui-form")]
     gpui_form::i18n::init(cx);
 
     let persisted = crate::app_state::config(cx);
@@ -267,25 +275,31 @@ pub fn init(cx: &mut App) {
             crate::services::tokio_runtime::TokioRuntime::new(),
         ));
         crate::connectivity::initialize(cx);
+        #[cfg(feature = "system-controls")]
         crate::system_controls::initialize(cx);
         // Probe once at startup so the status bar and the update checker see
         // a real state instead of Unknown (the updater refuses while Unknown).
         crate::connectivity::check_now(cx);
         crate::desktop_actions::initialize(cx);
         crate::accessibility::initialize(cx);
+        #[cfg(feature = "auth-core")]
         crate::secure_storage::initialize(cx);
+        #[cfg(feature = "auth-core")]
         crate::session::initialize(cx);
+        #[cfg(feature = "storage-sqlite")]
         crate::storage::initialize(cx);
+        #[cfg(feature = "auth-core")]
         crate::services::auth::install(cx);
-        #[cfg(not(target_family = "wasm"))]
+        #[cfg(all(not(target_family = "wasm"), feature = "auth-social"))]
         crate::services::auth_social::install(cx);
+        #[cfg(feature = "auth-core")]
         crate::services::auth_ui::initialize(cx);
+        #[cfg(feature = "audio")]
         crate::audio::initialize(cx);
+        #[cfg(feature = "tutorial")]
         crate::features::tutorial::initialize(cx);
 
-        // SQLite is native-only; storage::initialize migrates on a background
-        // task and reports its own outcome and startup errors.
-        #[cfg(not(target_family = "wasm"))]
+        #[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
         crate::lifecycle::set_startup_step("db_migrations", cx);
 
         crate::telemetry::initialize(cx);
@@ -298,7 +312,7 @@ pub fn init(cx: &mut App) {
     crate::crash_report::initialize(cx);
     // The panic hook writes files; only the sqlite table feeds the uploader.
     // Native storage boots in the background, so these wait for its global.
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
     {
         let had_previous_crash = previous_crash.is_some();
         cx.observe_global::<crate::storage::StorageRuntime>(move |cx| {
@@ -317,14 +331,23 @@ pub fn init(cx: &mut App) {
         }
     }
     crate::telemetry::record_event("app_runtime_initialized", cx);
+    #[cfg(feature = "notifications")]
     crate::notifications::inbox::initialize(cx);
+    #[cfg(feature = "notifications")]
     crate::notifications::initialize(cx);
+    #[cfg(feature = "microphone")]
     crate::microphone::initialize(cx);
+    #[cfg(feature = "floating-ui")]
     crate::ui::floating::init(cx);
+    #[cfg(feature = "desktop-widgets")]
     crate::features::pages::desktop_widgets::init(cx);
+    #[cfg(feature = "notch")]
     crate::features::notch::init(cx);
+    #[cfg(feature = "floating-ui")]
     crate::features::pages::floating_ui::init(cx);
+    #[cfg(feature = "updater")]
     crate::services::updater::initialize(cx);
+    #[cfg(feature = "updater")]
     crate::services::updater::check_pending_swap(cx);
 
     // Wasm bridges (hash router, favicon/title, connectivity) install after
@@ -373,6 +396,7 @@ pub fn init(cx: &mut App) {
         crate::lifecycle::set_shutdown_step("flush_config", cx);
         crate::app_state::force_save(cx);
         crate::lifecycle::set_shutdown_step("flush_storage", cx);
+        #[cfg(feature = "storage-sqlite")]
         crate::storage::shutdown(cx);
         crate::lifecycle::set_shutdown_step("flush_telemetry", cx);
         crate::telemetry::record_event("app_shutdown_requested", cx);

@@ -15,11 +15,11 @@ use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use tempfile::tempdir;
 
+#[cfg(feature = "notifications")]
+use crate::notifications::inbox::NotificationInboxItem;
 use crate::{
     app::{LOCALE_EN, LOCALE_ZH_CN},
     errors::AppError,
-    features::pages::desktop_widgets::catalog::PersistedWidget,
-    notifications::inbox::NotificationInboxItem,
     paths::AppPaths,
     routes::AppRoute,
     services::telemetry::TelemetryMode,
@@ -81,22 +81,29 @@ pub struct AppConfig {
     pub locale: Option<String>,
     pub active_route: AppRoute,
     pub sidebar_collapsed: bool,
+    #[cfg(feature = "notifications")]
+    #[serde(default = "default_true")]
     pub native_notifications_enabled: bool,
     #[serde(default = "default_true")]
     pub global_shortcut_enabled: bool,
     pub first_run_completed: bool,
+    #[cfg(feature = "notifications")]
+    #[serde(default)]
     pub notification_inbox: Vec<NotificationInboxItem>,
     pub window_bounds: Option<PersistedWindowBounds>,
     #[serde(default)]
     pub granted_permissions: HashSet<String>,
     #[serde(default)]
     pub denied_permissions: HashSet<String>,
+    #[cfg(feature = "updater")]
     #[serde(default = "default_stable")]
     pub update_channel: String,
+    #[cfg(feature = "updater")]
     #[serde(default)]
     pub last_update_check: Option<String>,
     #[serde(default = "default_show_frame_time")]
     pub show_frame_time: bool,
+    #[cfg(feature = "floating-ui")]
     #[serde(default)]
     pub floating_palettes: Vec<crate::features::pages::floating_ui::persistence::PersistedPalette>,
     #[serde(default)]
@@ -104,12 +111,13 @@ pub struct AppConfig {
     #[serde(default)]
     pub mic_gain_db: f32,
     #[serde(default)]
-    pub widgets_layout: Vec<PersistedWidget>,
+    #[cfg(feature = "desktop-widgets")]
+    pub widgets_layout: Vec<crate::features::pages::desktop_widgets::catalog::PersistedWidget>,
     /// Bluetooth monitoring opt-in: gates every platform Bluetooth read
     /// behind a per-launch handshake (TCC prompt fires on first access).
     #[serde(default)]
     pub bluetooth_monitoring_enabled: bool,
-    /// Automatic update checks (startup + periodic) opt-in.
+    #[cfg(feature = "updater")]
     #[serde(default)]
     pub update_check_on_startup: bool,
     /// Telemetry consent: the persisted mode (Disabled default) re-applied at
@@ -167,21 +175,28 @@ impl Default for AppConfig {
             locale: None,
             active_route: AppRoute::default(),
             sidebar_collapsed: false,
+            #[cfg(feature = "notifications")]
             native_notifications_enabled: true,
             global_shortcut_enabled: true,
             first_run_completed: false,
+            #[cfg(feature = "notifications")]
             notification_inbox: Vec::new(),
             window_bounds: None,
             granted_permissions: HashSet::new(),
             denied_permissions: HashSet::new(),
+            #[cfg(feature = "updater")]
             update_channel: default_stable(),
+            #[cfg(feature = "updater")]
             last_update_check: None,
             show_frame_time: default_show_frame_time(),
+            #[cfg(feature = "floating-ui")]
             floating_palettes: Vec::new(),
             mic_device_id: None,
             mic_gain_db: 0.0,
+            #[cfg(feature = "desktop-widgets")]
             widgets_layout: Vec::new(),
             bluetooth_monitoring_enabled: false,
+            #[cfg(feature = "updater")]
             update_check_on_startup: false,
             telemetry_mode: TelemetryMode::default(),
         }
@@ -211,6 +226,7 @@ fn default_true() -> bool {
     true
 }
 
+#[cfg(feature = "updater")]
 fn default_stable() -> String {
     "stable".to_string()
 }
@@ -287,7 +303,7 @@ pub fn with_config<R>(cx: &App, f: impl FnOnce(&AppConfig) -> R) -> R {
     }
 }
 
-/// Convenience getter cloning just the update channel instead of the config.
+#[cfg(feature = "updater")]
 pub fn update_channel(cx: &App) -> String {
     with_config(cx, |c| c.update_channel.clone())
 }

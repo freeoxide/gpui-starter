@@ -27,7 +27,10 @@ impl Render for HomePage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let first_run_pending = crate::first_run::is_pending(cx);
         let locale = crate::app::current_locale(cx);
+        #[cfg(feature = "notifications")]
         let notifications_enabled = crate::notifications::snapshot(cx).enabled_by_user;
+        #[cfg(not(feature = "notifications"))]
+        let notifications_enabled = false;
         let title = crate::i18n::localize("home_title");
         let subtitle = crate::i18n::localize("home_subtitle");
 
@@ -36,7 +39,7 @@ impl Render for HomePage {
             .items_center()
             .justify_center()
             .gap_6()
-            .child(crate::features::tutorial::target(
+            .child(target(
                 "home-heading",
                 div()
                     .id("home-title")
@@ -53,7 +56,7 @@ impl Render for HomePage {
                     .text_color(cx.theme().muted_foreground)
                     .child(subtitle),
             )
-            .child(crate::features::tutorial::target(
+            .child(target(
                 "home-cta",
                 Button::new("get-started")
                     .primary()
@@ -79,7 +82,10 @@ impl Render for HomePage {
                 Button::new("home-start-tour")
                     .outline()
                     .label(crate::i18n::localize("tutorial_button_start"))
-                    .on_click(cx.listener(|_, _, _, cx| crate::features::tutorial::start(cx))),
+                    .on_click(cx.listener(|_, _, _, _cx| {
+                        #[cfg(feature = "tutorial")]
+                        crate::features::tutorial::start(_cx);
+                    })),
             )
             .when(first_run_pending, |this| {
                 let first_run_title = crate::i18n::localize("first_run_title");
@@ -161,10 +167,13 @@ impl Render for HomePage {
                                     Switch::new("first-run-notifications")
                                         .accessibility_label(native_notifications)
                                         .checked(notifications_enabled)
-                                        .on_click(|checked, _, cx| {
+                                        .on_click(|checked, _, _cx| {
+                                            #[cfg(feature = "notifications")]
                                             crate::notifications::set_native_notifications_enabled(
-                                                *checked, cx,
+                                                *checked, _cx,
                                             );
+                                            #[cfg(not(feature = "notifications"))]
+                                            let _ = checked;
                                         }),
                                 ),
                         )
@@ -180,5 +189,15 @@ impl Render for HomePage {
                         ),
                 )
             })
+    }
+}
+fn target(_key: &'static str, child: impl IntoElement) -> AnyElement {
+    #[cfg(feature = "tutorial")]
+    {
+        crate::features::tutorial::target(_key, child).into_any_element()
+    }
+    #[cfg(not(feature = "tutorial"))]
+    {
+        child.into_any_element()
     }
 }

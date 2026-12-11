@@ -7,9 +7,10 @@ use std::sync::Mutex;
 use gpui_kit::App;
 use wasm_bindgen::{JsCast as _, prelude::Closure};
 
+#[cfg(feature = "notifications")]
+use crate::notifications::inbox::NotificationInboxState;
 use crate::{
     connectivity::{ConnectivitySnapshot, ConnectivityState},
-    notifications::inbox::NotificationInboxState,
     routes::AppRoute,
 };
 
@@ -39,6 +40,7 @@ thread_local! {
 pub fn install(cx: &mut App) {
     load_base_image(cx);
     update(cx);
+    #[cfg(feature = "notifications")]
     cx.observe_global::<NotificationInboxState>(|cx| update(cx))
         .detach();
     cx.observe_global::<ConnectivitySnapshot>(|cx| update(cx))
@@ -123,7 +125,10 @@ fn update(cx: &App) {
     let route_title = crate::app_state::config_handle(cx)
         .map(|config| config.active_route.localized_title())
         .unwrap_or_else(|| AppRoute::default().localized_title());
+    #[cfg(feature = "notifications")]
     let unread = crate::notifications::inbox::unread_count(cx);
+    #[cfg(not(feature = "notifications"))]
+    let unread = 0;
     let state = crate::connectivity::snapshot(cx).state;
 
     let title = compose_title(&route_title, unread, &state);

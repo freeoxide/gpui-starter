@@ -4,10 +4,10 @@ use gpui_kit::{App, BorrowAppContext as _, Global};
 
 use super::{StorageBackend, StorageSnapshot};
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 use super::StorageError;
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 use std::path::{Path, PathBuf};
 
 /// Native: the SQLite backend (`backend::SqliteStorage`). Wasm: the
@@ -20,7 +20,7 @@ pub struct StorageRuntime {
 
 impl Global for StorageRuntime {}
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 pub fn initialize(cx: &mut App) {
     use super::backend::SqliteStorage;
 
@@ -88,6 +88,22 @@ pub fn initialize(cx: &mut App) {
         }
     })
     .detach();
+}
+
+#[cfg(all(not(target_family = "wasm"), not(feature = "storage-sqlite")))]
+pub fn initialize(cx: &mut App) {
+    let snapshot = StorageSnapshot {
+        db_path: ":memory: (lean, no sqlite)".to_string(),
+        available: true,
+        healthy: true,
+        last_migration_result: Some("in-memory storage (lean)".to_string()),
+        ..StorageSnapshot::default()
+    };
+    set_capabilities(true, &snapshot, cx);
+    cx.set_global(snapshot);
+    cx.set_global(StorageRuntime {
+        backend: Arc::new(super::memory::MemoryStorage::new()),
+    });
 }
 
 /// Wasm: boot the OPFS sqlite worker backend (`wasm/sqlite/worker.js`).
@@ -208,7 +224,7 @@ pub(super) fn capability_status(
 
 /// Fold a health-check outcome into a snapshot (native boot task; the wasm
 /// boot task folds health + schema version together instead).
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 pub(super) fn record_health_result(
     snapshot: &mut StorageSnapshot,
     result: Result<(), StorageError>,
@@ -322,7 +338,7 @@ pub fn shutdown(cx: &mut App) {
     );
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 fn db_path(cx: &App) -> PathBuf {
     crate::app_state::paths(cx).data_dir.join("app.db")
 }
@@ -330,7 +346,7 @@ fn db_path(cx: &App) -> PathBuf {
 /// Open (or create) the database and apply migrations from `persistence` —
 /// the single source of truth for the schema. The returned connection is the
 /// long-lived one the storage backend answers on.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 pub(crate) fn init_db(path: &Path) -> anyhow::Result<(rusqlite::Connection, i64)> {
     let conn = open_storage_db(path)?;
     let version = crate::db_migrations::run_migrations(&conn)? as i64;
@@ -340,7 +356,7 @@ pub(crate) fn init_db(path: &Path) -> anyhow::Result<(rusqlite::Connection, i64)
 /// WAL persists in the database file; `busy_timeout` is per-connection, so a
 /// second app instance on the same data dir queues instead of failing every
 /// write with SQLITE_BUSY.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 pub(crate) fn open_storage_db(path: &Path) -> anyhow::Result<rusqlite::Connection> {
     let conn = rusqlite::Connection::open(path)?;
     conn.execute_batch("PRAGMA journal_mode = WAL;\nPRAGMA busy_timeout = 5000;")?;

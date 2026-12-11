@@ -5,66 +5,87 @@ use gpui_kit::{
 };
 
 use crate::accessibility::A11yExt;
-use crate::{connectivity, notifications, routes::AppRoute, services::updater, session, tasks};
+use crate::{connectivity, routes::AppRoute, tasks};
 
 pub fn render(route: &AppRoute, cx: &App) -> impl IntoElement {
     let tasks_active = tasks::active_count(cx);
-    let unread = notifications::inbox::unread_count(cx);
+    #[cfg(feature = "notifications")]
+    let unread = crate::notifications::inbox::unread_count(cx);
+    #[cfg(not(feature = "notifications"))]
+    let unread = 0;
 
     // Borrow globals directly instead of cloning snapshot structs.
     let connectivity_state = cx
         .try_global::<connectivity::ConnectivitySnapshot>()
         .map(|s| &s.state);
+    #[cfg(feature = "notifications")]
     let degraded = cx
-        .try_global::<notifications::NativeNotificationState>()
+        .try_global::<crate::notifications::NativeNotificationState>()
         .and_then(|s| s.snapshot.degraded_reason.as_deref())
         .map(|reason| reason.to_string())
         .unwrap_or_else(|| crate::i18n::localize("status_no"));
+    #[cfg(not(feature = "notifications"))]
+    let degraded = crate::i18n::localize("status_no");
+    #[cfg(feature = "notifications")]
     let active_backend = cx
-        .try_global::<notifications::NativeNotificationState>()
-        .map(|s| s.snapshot.active_backend)
-        .unwrap_or(notifications::NotificationBackendKind::UiOnly);
-    let session_state = cx
-        .try_global::<session::SessionSnapshot>()
-        .map(|s| &s.state);
+        .try_global::<crate::notifications::NativeNotificationState>()
+        .map(|s| s.snapshot.active_backend.to_string())
+        .unwrap_or_else(|| "in-app only".to_string());
+    #[cfg(not(feature = "notifications"))]
+    let active_backend = "in-app only".to_string();
     let latest_error = crate::error_surface::latest_message(cx)
         .unwrap_or_else(|| crate::i18n::localize("status_none"));
 
-    let updater_status = cx
-        .try_global::<updater::UpdateSnapshot>()
-        .map(|s| &s.status);
-    let updater_detail = match updater_status {
-        Some(updater::UpdateStatus::Available { version, .. }) => Some(format!(
-            "{version} {}",
-            crate::i18n::localize("status_update_available")
-        )),
-        Some(updater::UpdateStatus::Error(err)) => Some(format!(
-            "{} ({})",
-            crate::i18n::localize("status_update_error"),
-            truncate_error(err, 30)
-        )),
-        Some(updater::UpdateStatus::Checking) => {
-            Some(crate::i18n::localize("status_update_checking"))
+    #[cfg(feature = "updater")]
+    let updater_detail = {
+        use crate::services::updater;
+        match cx
+            .try_global::<updater::UpdateSnapshot>()
+            .map(|s| &s.status)
+        {
+            Some(updater::UpdateStatus::Available { version, .. }) => Some(format!(
+                "{version} {}",
+                crate::i18n::localize("status_update_available")
+            )),
+            Some(updater::UpdateStatus::Error(err)) => Some(format!(
+                "{} ({})",
+                crate::i18n::localize("status_update_error"),
+                truncate_error(err, 30)
+            )),
+            Some(updater::UpdateStatus::Checking) => {
+                Some(crate::i18n::localize("status_update_checking"))
+            }
+            _ => None,
         }
-        _ => None,
     };
+    #[cfg(not(feature = "updater"))]
+    let updater_detail: Option<String> = None;
 
-    let session_label = match session_state {
-        Some(session::SessionState::SignedOut) => {
-            crate::i18n::localize("status_session_signed_out")
+    #[cfg(feature = "auth-core")]
+    let session_label = {
+        use crate::session;
+        match cx
+            .try_global::<session::SessionSnapshot>()
+            .map(|s| &s.state)
+        {
+            Some(session::SessionState::SignedOut) => {
+                crate::i18n::localize("status_session_signed_out")
+            }
+            Some(session::SessionState::SigningIn) => {
+                crate::i18n::localize("status_session_signing_in")
+            }
+            Some(session::SessionState::SignedIn { account_label }) => format!(
+                "{}({account_label})",
+                crate::i18n::localize("status_session_signed_in")
+            ),
+            Some(session::SessionState::Error(error)) => {
+                format!("{}({error})", crate::i18n::localize("status_session_error"))
+            }
+            None => crate::i18n::localize("status_unknown"),
         }
-        Some(session::SessionState::SigningIn) => {
-            crate::i18n::localize("status_session_signing_in")
-        }
-        Some(session::SessionState::SignedIn { account_label }) => format!(
-            "{}({account_label})",
-            crate::i18n::localize("status_session_signed_in")
-        ),
-        Some(session::SessionState::Error(error)) => {
-            format!("{}({error})", crate::i18n::localize("status_session_error"))
-        }
-        None => crate::i18n::localize("status_unknown"),
     };
+    #[cfg(not(feature = "auth-core"))]
+    let session_label = crate::i18n::localize("status_unknown");
 
     let frame_time_el = render_frame_time(cx);
 
@@ -202,6 +223,7 @@ fn connectivity_label(state: &connectivity::ConnectivityState) -> String {
     }
 }
 
+#[cfg(feature = "updater")]
 fn truncate_error(s: &str, max_len: usize) -> &str {
     if s.len() <= max_len {
         s

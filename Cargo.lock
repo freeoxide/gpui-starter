@@ -4399,6 +4399,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "gpui-starter-full"
+version = "0.1.0"
+dependencies = [
+ "gpui-starter",
+]
+
+[[package]]
+name = "gpui-starter-simple"
+version = "0.1.0"
+dependencies = [
+ "gpui-starter",
+]
+
+[[package]]
 name = "granit-parser"
 version = "0.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

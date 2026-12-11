@@ -38,7 +38,7 @@ fi
 
 # aarch64-pc-windows-msvc is a later addition (icons-and-windows.md B2).
 TARGET="x86_64-pc-windows-msvc"
-cargo build --release --target "$TARGET"
+cargo build --release -p gpui-starter --target "$TARGET"
 
 EXE="target/$TARGET/release/gpui-starter.exe"
 [ -f "$EXE" ] || { echo "Error: no exe at $EXE" >&2; exit 1; }

@@ -27,7 +27,7 @@ fi
 command -v patchelf >/dev/null 2>&1 || need patchelf "apt install patchelf | brew install patchelf"
 cargo generate-rpm --version >/dev/null 2>&1 || need cargo-generate-rpm "cargo install cargo-generate-rpm --locked"
 
-cargo build --release
+cargo build --release -p gpui-starter
 
 STAGE="$ROOT_DIR/target/rpm-stage"
 rm -rf "$STAGE"

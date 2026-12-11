@@ -1,6 +1,7 @@
 pub mod clock;
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "platform-pack"))]
 pub mod deep_link_registration;
+#[cfg(feature = "platform-pack")]
 pub mod desktop_shell;
 #[cfg(target_os = "linux")]
 pub mod environment;
@@ -10,13 +11,11 @@ pub mod ipc;
 #[cfg(target_os = "macos")]
 pub mod liquid_glass;
 pub mod process;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "system-controls"))]
 pub mod system_controls;
 #[cfg(target_os = "windows")]
 pub mod toast_identity;
-#[cfg(target_os = "windows")]
-pub mod win_toast;
-// Browser API bridges (clipboard, hash deep links, favicon/title,
-// connectivity events) — wasm32-unknown-unknown only.
 #[cfg(target_family = "wasm")]
 pub mod web;
+#[cfg(target_os = "windows")]
+pub mod win_toast;

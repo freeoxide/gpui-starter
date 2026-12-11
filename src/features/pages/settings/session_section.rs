@@ -79,43 +79,48 @@ pub(super) fn render_session_section(cx: &mut Context<super::SettingsPage>) -> i
     let expiry = crate::auth_ui::format_expiry(snapshot.expires_at)
         .unwrap_or_else(|| crate::i18n::localize("auth_no_expiry"));
 
-    crate::features::tutorial::target(
-        "settings-account",
-        super::rows::settings_card_base(cx)
-            .child(super::rows::section_heading(
-                "settings-account-title",
-                crate::i18n::localize("settings_auth_title"),
-            ))
-            .child(state_row)
-            .child(super::rows::status_row(
-                "settings-status",
-                "auth-provider",
-                crate::i18n::localize("settings_auth_provider"),
-                snapshot.provider_id,
-            ))
-            .child(super::rows::status_row(
-                "settings-status",
-                "auth-store",
-                crate::i18n::localize("settings_auth_store"),
-                snapshot.store_backend,
-            ))
-            .child(super::rows::status_row(
-                "settings-status",
-                "auth-expires",
-                crate::i18n::localize("settings_auth_expires"),
-                expiry,
-            ))
-            .when(signed_in, |this| {
-                this.child(
-                    Button::new("settings-auth-sign-out")
-                        .outline()
-                        .label(crate::i18n::localize("settings_auth_sign_out"))
-                        .on_click(|_, _, cx| {
-                            if let Some(entity) = crate::services::auth::controller(cx) {
-                                entity.update(cx, |controller, cx| controller.sign_out(cx));
-                            }
-                        }),
-                )
-            }),
-    )
+    let card = super::rows::settings_card_base(cx)
+        .child(super::rows::section_heading(
+            "settings-account-title",
+            crate::i18n::localize("settings_auth_title"),
+        ))
+        .child(state_row)
+        .child(super::rows::status_row(
+            "settings-status",
+            "auth-provider",
+            crate::i18n::localize("settings_auth_provider"),
+            snapshot.provider_id,
+        ))
+        .child(super::rows::status_row(
+            "settings-status",
+            "auth-store",
+            crate::i18n::localize("settings_auth_store"),
+            snapshot.store_backend,
+        ))
+        .child(super::rows::status_row(
+            "settings-status",
+            "auth-expires",
+            crate::i18n::localize("settings_auth_expires"),
+            expiry,
+        ))
+        .when(signed_in, |this| {
+            this.child(
+                Button::new("settings-auth-sign-out")
+                    .outline()
+                    .label(crate::i18n::localize("settings_auth_sign_out"))
+                    .on_click(|_, _, cx| {
+                        if let Some(entity) = crate::services::auth::controller(cx) {
+                            entity.update(cx, |controller, cx| controller.sign_out(cx));
+                        }
+                    }),
+            )
+        });
+    #[cfg(feature = "tutorial")]
+    {
+        crate::features::tutorial::target("settings-account", card).into_any_element()
+    }
+    #[cfg(not(feature = "tutorial"))]
+    {
+        card.into_any_element()
+    }
 }

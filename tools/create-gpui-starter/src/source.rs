@@ -1,0 +1,388 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use include_dir::{Dir, DirEntry, include_dir};
+
+use crate::error::{GenError, GenResult};
+use crate::paths::validate_relative_path;
+
+static EMBEDDED_MANIFEST: &str = include_str!("../../../modules.toml");
+static EMBEDDED_CARGO: &str = include_str!("../../../Cargo.toml");
+static EMBEDDED_LOCK: &str = include_str!("../../../Cargo.lock");
+static EMBEDDED_LICENSE: &str = include_str!("../../../LICENSE");
+static ROOT_SRC: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../src");
+static ROOT_ASSETS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../assets");
+static ROOT_LOCALES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../locales");
+static ROOT_THEMES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../themes");
+static ROOT_AUTH: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../crates/gpui-auth");
+static ROOT_COLLAB_PROTOCOL: Dir<'static> =
+    include_dir!("$CARGO_MANIFEST_DIR/../../demo/collab-protocol");
+static ROOT_COLLAB_SERVER: Dir<'static> =
+    include_dir!("$CARGO_MANIFEST_DIR/../../demo/collab-server");
+
+#[derive(Debug, Clone)]
+pub struct FoundDep {
+    pub name: String,
+    pub spec: toml::Value,
+    pub target: Option<String>,
+}
+
+pub trait Source: Send + Sync {
+    fn manifest_bytes(&self) -> GenResult<Vec<u8>>;
+    fn read_file(&self, rel: &str) -> GenResult<Option<Vec<u8>>>;
+    fn list_files(&self) -> GenResult<Vec<String>>;
+    fn dep_specs(&self) -> GenResult<BTreeMap<String, Vec<FoundDep>>> {
+        let mut out: BTreeMap<String, Vec<FoundDep>> = BTreeMap::new();
+        let Some(bytes) = self.read_file("Cargo.toml")? else {
+            return Ok(out);
+        };
+        let Ok(text) = std::str::from_utf8(&bytes) else {
+            return Ok(out);
+        };
+        let Ok(value) = toml::from_str::<toml::Value>(text) else {
+            return Ok(out);
+        };
+        collect_deps(&value, &mut out);
+        Ok(out)
+    }
+}
+
+fn collect_from_table(
+    table: &toml::value::Table,
+    target: Option<String>,
+    out: &mut BTreeMap<String, Vec<FoundDep>>,
+) {
+    for (name, spec) in table.iter() {
+        out.entry(name.clone()).or_default().push(FoundDep {
+            name: name.clone(),
+            spec: spec.clone(),
+            target: target.clone(),
+        });
+    }
+}
+
+fn collect_deps(value: &toml::Value, out: &mut BTreeMap<String, Vec<FoundDep>>) {
+    let Some(root) = value.as_table() else { return };
+    if let Some(ws) = root
+        .get("workspace")
+        .and_then(|v| v.get("dependencies"))
+        .and_then(|v| v.as_table())
+    {
+        collect_from_table(ws, None, out);
+    }
+    if let Some(deps) = root.get("dependencies").and_then(|v| v.as_table()) {
+        collect_from_table(deps, None, out);
+    }
+    if let Some(targets) = root.get("target").and_then(|v| v.as_table()) {
+        for (cfg_name, cfg_value) in targets.iter() {
+            if let Some(deps) = cfg_value.get("dependencies").and_then(|v| v.as_table()) {
+                collect_from_table(deps, Some(cfg_name.clone()), out);
+            }
+        }
+    }
+}
+
+pub struct FsSource {
+    pub root: PathBuf,
+}
+
+impl FsSource {
+    pub fn new(root: PathBuf) -> Self {
+        Self { root }
+    }
+    fn check_symlink_ancestors(&self, rel: &Path) -> GenResult<()> {
+        let mut current = self.root.clone();
+        for component in rel.components() {
+            current.push(component.as_os_str());
+            if let Ok(meta) = std::fs::symlink_metadata(&current) {
+                if meta.file_type().is_symlink() {
+                    return Err(GenError::resolution(format!(
+                        "symlink in source path: {}",
+                        current.display()
+                    )));
+                }
+            } else {
+                return Ok(());
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Source for FsSource {
+    fn manifest_bytes(&self) -> GenResult<Vec<u8>> {
+        let path = self.root.join("modules.toml");
+        std::fs::read(&path)
+            .map_err(|e| GenError::resolution(format!("read {}: {e}", path.display())))
+    }
+    fn read_file(&self, rel: &str) -> GenResult<Option<Vec<u8>>> {
+        let rel_path = validate_relative_path(rel)?;
+        self.check_symlink_ancestors(&rel_path)?;
+        let full = self.root.join(&rel_path);
+        match std::fs::read(&full) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(GenError::io(format!("read {}: {e}", full.display()))),
+        }
+    }
+    fn list_files(&self) -> GenResult<Vec<String>> {
+        if !self.root.is_dir() {
+            return Err(GenError::resolution(format!(
+                "source directory not found: {}",
+                self.root.display()
+            )));
+        }
+        let mut out: Vec<String> = Vec::new();
+        let mut stack: Vec<PathBuf> = vec![self.root.clone()];
+        while let Some(dir) = stack.pop() {
+            let entries = std::fs::read_dir(&dir)
+                .map_err(|e| GenError::io(format!("read {}: {e}", dir.display())))?;
+            for entry in entries {
+                let entry = entry?;
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name == "target" || name == ".git" || name == "node_modules" {
+                    continue;
+                }
+                let path = entry.path();
+                let meta = std::fs::symlink_metadata(&path)?;
+                let rel = path.strip_prefix(&self.root).unwrap_or(&path).to_path_buf();
+                let rel_posix = crate::paths::to_posix(&rel);
+                if rel_posix == crate::state::STATE_FILE || rel_posix == crate::state::JOURNAL_FILE
+                {
+                    continue;
+                }
+                if meta.file_type().is_symlink() {
+                    out.push(rel_posix);
+                } else if meta.is_dir() {
+                    stack.push(path);
+                } else if meta.is_file() {
+                    out.push(rel_posix);
+                }
+            }
+        }
+        out.sort();
+        Ok(out)
+    }
+}
+
+pub struct EmbeddedSource;
+
+fn embedded_walk(dir: &Dir<'static>, prefix: &str, out: &mut Vec<String>) {
+    for entry in dir.entries() {
+        match entry {
+            DirEntry::File(file) => {
+                let name = file
+                    .path()
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let full = if prefix.is_empty() {
+                    name
+                } else {
+                    format!("{prefix}/{name}")
+                };
+                out.push(full);
+            }
+            DirEntry::Dir(sub) => {
+                let name = sub
+                    .path()
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let full = if prefix.is_empty() {
+                    name
+                } else {
+                    format!("{prefix}/{name}")
+                };
+                embedded_walk(sub, &full, out);
+            }
+        }
+    }
+}
+
+fn embedded_trees() -> Vec<(&'static Dir<'static>, &'static str)> {
+    vec![
+        (&ROOT_SRC, "src"),
+        (&ROOT_ASSETS, "assets"),
+        (&ROOT_LOCALES, "locales"),
+        (&ROOT_THEMES, "themes"),
+        (&ROOT_AUTH, "crates/gpui-auth"),
+        (&ROOT_COLLAB_PROTOCOL, "collab-protocol"),
+        (&ROOT_COLLAB_SERVER, "collab-server"),
+    ]
+}
+
+impl Source for EmbeddedSource {
+    fn manifest_bytes(&self) -> GenResult<Vec<u8>> {
+        Ok(EMBEDDED_MANIFEST.as_bytes().to_vec())
+    }
+    fn read_file(&self, rel: &str) -> GenResult<Option<Vec<u8>>> {
+        let rel_path = validate_relative_path(rel)?;
+        let posix = crate::paths::to_posix(&rel_path);
+        if posix == "modules.toml" {
+            return Ok(Some(EMBEDDED_MANIFEST.as_bytes().to_vec()));
+        }
+        if posix == "Cargo.toml" {
+            return Ok(Some(EMBEDDED_CARGO.as_bytes().to_vec()));
+        }
+        if posix == "Cargo.lock" {
+            return Ok(Some(EMBEDDED_LOCK.as_bytes().to_vec()));
+        }
+        if posix == "LICENSE" {
+            return Ok(Some(EMBEDDED_LICENSE.as_bytes().to_vec()));
+        }
+        let demo_protocol = "demo/collab-protocol/";
+        let demo_server = "demo/collab-server/";
+        for (dir, prefix) in embedded_trees() {
+            if let Some(rest) = posix.strip_prefix(&format!("{prefix}/")) {
+                return Ok(dir.get_file(rest).map(|file| file.contents().to_vec()));
+            }
+            if prefix == "collab-protocol"
+                && let Some(rest) = posix.strip_prefix(demo_protocol)
+            {
+                return Ok(dir.get_file(rest).map(|file| file.contents().to_vec()));
+            }
+            if prefix == "collab-server"
+                && let Some(rest) = posix.strip_prefix(demo_server)
+            {
+                return Ok(dir.get_file(rest).map(|file| file.contents().to_vec()));
+            }
+        }
+        Ok(None)
+    }
+    fn list_files(&self) -> GenResult<Vec<String>> {
+        let mut out = Vec::new();
+        for (dir, prefix) in embedded_trees() {
+            embedded_walk(dir, prefix, &mut out);
+        }
+        out.push("Cargo.toml".to_string());
+        out.push("Cargo.lock".to_string());
+        out.push("LICENSE".to_string());
+        out.push("modules.toml".to_string());
+        out.sort();
+        Ok(out)
+    }
+}
+
+pub fn open_explicit_source(path: &Path) -> GenResult<std::sync::Arc<dyn Source>> {
+    let root = if path.is_file() {
+        if path.file_name().and_then(|n| n.to_str()) == Some("modules.toml") {
+            path.parent()
+                .map(|p| p.to_path_buf())
+                .unwrap_or_else(|| PathBuf::from("."))
+        } else {
+            return Err(GenError::usage(format!(
+                "--source file must be modules.toml: {}",
+                path.display()
+            )));
+        }
+    } else {
+        path.to_path_buf()
+    };
+    let manifest = root.join("modules.toml");
+    if !manifest.is_file() {
+        return Err(GenError::resolution(format!(
+            "source {} has no modules.toml",
+            root.display()
+        )));
+    }
+    Ok(std::sync::Arc::new(FsSource::new(root)))
+}
+
+pub fn discover_source(start: &Path) -> Option<PathBuf> {
+    let mut current = if start.is_absolute() {
+        start.to_path_buf()
+    } else {
+        std::env::current_dir().ok()?.join(start)
+    };
+    loop {
+        if current.join("modules.toml").is_file()
+            && current.join("src").is_dir()
+            && !current.join(crate::state::STATE_FILE).exists()
+        {
+            return Some(current);
+        }
+        if !current.pop() {
+            return None;
+        }
+    }
+}
+
+pub fn resolve_source(explicit: Option<&Path>) -> GenResult<std::sync::Arc<dyn Source>> {
+    if let Some(path) = explicit {
+        return open_explicit_source(path);
+    }
+    if let Ok(cwd) = std::env::current_dir()
+        && let Some(found) = discover_source(&cwd)
+    {
+        let manifest_path = found.join("modules.toml");
+        if std::fs::read(&manifest_path).is_ok() {
+            return Ok(std::sync::Arc::new(FsSource::new(found)));
+        }
+    }
+    Ok(std::sync::Arc::new(EmbeddedSource))
+}
+
+pub fn glob_match(pattern: &str, path: &str) -> bool {
+    let pattern_parts: Vec<&str> = pattern.split('/').collect();
+    let path_parts: Vec<&str> = path.split('/').collect();
+    glob_parts(&pattern_parts, &path_parts)
+}
+
+fn glob_parts(pattern: &[&str], path: &[&str]) -> bool {
+    if pattern.is_empty() {
+        return path.is_empty();
+    }
+    if pattern[0] == "**" {
+        if glob_parts(&pattern[1..], path) {
+            return true;
+        }
+        if path.is_empty() {
+            return false;
+        }
+        return glob_parts(pattern, &path[1..]);
+    }
+    if path.is_empty() {
+        return false;
+    }
+    if !segment_match(pattern[0], path[0]) {
+        return false;
+    }
+    glob_parts(&pattern[1..], &path[1..])
+}
+
+fn segment_match(pattern: &str, value: &str) -> bool {
+    let p: Vec<char> = pattern.chars().collect();
+    let v: Vec<char> = value.chars().collect();
+    segment_match_inner(&p, &v)
+}
+
+fn segment_match_inner(pattern: &[char], value: &[char]) -> bool {
+    if pattern.is_empty() {
+        return value.is_empty();
+    }
+    match pattern[0] {
+        '*' => {
+            for skip in 0..=value.len() {
+                if segment_match_inner(&pattern[1..], &value[skip..]) {
+                    return true;
+                }
+            }
+            false
+        }
+        '?' => {
+            if value.is_empty() {
+                false
+            } else {
+                segment_match_inner(&pattern[1..], &value[1..])
+            }
+        }
+        expected => {
+            if value.is_empty() || value[0] != expected {
+                false
+            } else {
+                segment_match_inner(&pattern[1..], &value[1..])
+            }
+        }
+    }
+}

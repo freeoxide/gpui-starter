@@ -40,7 +40,10 @@ pub fn bootstrap() {
             crate::events::emit(crate::events::AppEventKind::DeepLinkReceived(link), cx);
         }
 
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(all(
+            any(target_os = "macos", target_os = "windows"),
+            feature = "platform-pack"
+        ))]
         crate::tray::setup(cx);
 
         cx.activate(true);

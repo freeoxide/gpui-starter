@@ -2,18 +2,57 @@
 
 A desktop application boilerplate built on [GPUI](https://github.com/zed-industries/zed), the UI framework from Zed.
 
+The root package `gpui-starter` is the starter. Its default build opens
+9 pages. The full 25-page showcase and the 4-page minimal app are
+feature selections on the same code, not separate codebases. Modules are
+declared in `modules.toml` and can be added to or removed from a
+generated project with `create-gpui-starter`. See
+[docs/features.md](docs/features.md) for the full module table and
+[docs/demo-matrix.md](docs/demo-matrix.md) for which lane checks each
+selection.
+
 ## Prerequisites
 
-- Rust 1.100 or newer, edition 2024 (nightly only for the wasm target)
-- macOS is the primary target. Linux on X11/Wayland and Windows (MSVC) also build and run.
-- The wasm target also needs `clang`, `jq`, and an archiver (`llvm-ar` or GNU `ar`); `scripts/wasm-cc-env.sh` wires them up.
+- Pinned toolchain `nightly-2026-10-31` (the version CI and the justfile
+  use; floating nightlies regress in gpui-pre-macros):
+
+  ```sh
+  rustup toolchain install nightly-2026-10-31
+  rustup default nightly-2026-10-31
+  ```
+
+- Edition 2024. macOS is the primary target. Linux on X11/Wayland and
+  Windows (MSVC) also build and run.
+- The wasm target also needs `clang`, `jq`, and an archiver (`llvm-ar`
+  or GNU `ar`); `scripts/wasm-cc-env.sh` wires them up.
 
 ## Quick Start
 
+Generate a new project with the scaffold generator:
+
 ```sh
-cargo build
+cargo run --manifest-path tools/create-gpui-starter/Cargo.toml \
+  -p create-gpui-starter -- new my-app --preset standard
+cd my-app
 cargo run
 ```
+
+Once installed, the binary is `create-gpui-starter` and the same command
+is `create-gpui-starter new my-app --preset standard`. Presets are
+`minimal`, `standard`, and `full`.
+
+Run this repo directly:
+
+```sh
+cargo run                                      # standard starter, 9 pages
+cargo run --no-default-features                # minimal starter, 4 core pages
+cargo run --all-features                       # full showcase tree, 25 pages
+cargo run -p gpui-starter-full                       # demo/full showcase, 25 pages
+cargo run -p gpui-starter-simple                     # demo/simple, 4 core pages
+```
+
+`just demo-full`, `just demo-simple`, and `just demo-wasm` run the same
+selections. Generated projects build with their own `cargo run`.
 
 To inspect the running UI's element tree, build with the devtools feature
 and press ctrl-alt-i (cmd-alt-i on macOS):
@@ -27,6 +66,36 @@ On macOS you can also build a signed `.app` bundle for local use:
 ```sh
 bash scripts/macos-dev-app.sh
 open "$(bash scripts/macos-dev-app.sh)"
+```
+
+### Add and remove modules
+
+Generated projects only. Core pages (Home, Settings, About, Error
+Playground) are locked. `add` pulls in required modules automatically;
+`remove` refuses while dependents remain unless `--with-dependents` is
+given. A hand-edited generated file blocks the change (exit 3); `--force`
+rewrites generator-owned files only.
+
+```sh
+create-gpui-starter list
+create-gpui-starter add music
+create-gpui-starter add canvas infinite-canvas
+create-gpui-starter add collab-canvas
+create-gpui-starter remove music
+create-gpui-starter status
+```
+
+`add collab-canvas` vendors the collab protocol and server crates into
+the project and adds a `collab-server` just recipe. Run the server
+yourself with `just collab-server` in the generated project; it binds
+loopback only and has no auth. The app opens in demo mode with the server
+down.
+
+On the root package, module features compose directly:
+
+```sh
+cargo run --features music            # standard starter plus Music
+cargo run --no-default-features       # core pages only
 ```
 
 ### Linux Development
@@ -93,60 +162,108 @@ cargo run
 Every release publishes 18 assets: macOS DMGs (universal, aarch64, x86_64),
 Linux x86_64/aarch64 tarballs, `.deb`, `.rpm`, AppImage (plus `.zsync`), an
 x86_64 Flatpak bundle, Windows setup exe, portable zip, and bare exe, plus
-`SHA256SUMS.txt`. Get them from the [releases page](../../releases), or build
-a format locally with the `deb`, `rpm`, `appimage`, `flatpak`,
-`win-portable`, or `win-installer` justfile recipes. Per-format install
-one-liners and the full format matrix: [docs/releasing.md](docs/releasing.md).
+`SHA256SUMS.txt`. Release binaries are the root `gpui-starter` package
+built with default features (the standard starter), binary name
+`gpui-starter`, app id `com.gpui-starter.app`. Get them from the
+[releases page](../../releases), or build a format locally with the `deb`,
+`rpm`, `appimage`, `flatpak`, `win-portable`, or `win-installer` justfile
+recipes. Per-format install one-liners and the full format matrix:
+[docs/releasing.md](docs/releasing.md). Upgrading from 0.2:
+[docs/migration-0.2-to-0.3.md](docs/migration-0.2-to-0.3.md).
 
-## Features
+## Feature selections
 
-### Core
+| Selection | Cargo feature | Pages | Use |
+|---|---|---|---|
+| Minimal | `--no-default-features` | 4 core | Smallest starter; no heavy stacks |
+| Standard | default features (`standard`) | 9 | Shipped starter and release build |
+| Full | `--all-features` (`full`) | 25 | Showcase, including heavy stacks |
 
-- Lifecycle state machine covering startup, shutdown, crash handling, and first-run detection
-- Single-instance guard over IPC that forwards deep links to the running process
-- Custom title bar with drag regions and native traffic-light buttons
+Core pages are Home, Settings, About, and Error Playground. Standard adds
+the standard-tier pages (Form, Sign In, Notifications, Diagnostics, and
+Query Playground) plus their services. The remaining page modules are
+the table below. `demo/full` (package `gpui-starter-full`) wraps the full
+selection and `demo/simple` (package `gpui-starter-simple`) wraps minimal;
+both are root workspace members under `demo/`, excluded from the default
+build by `default-members = ["."]`, and share the root library.
 
-### UI
+## Modules
 
-- Collapsible sidebar with page routing
-- Status bar
-- Cmd+K command palette with fuzzy search over app actions
-- Undo/redo stack bound to Cmd+Z / Cmd+Y
+Page modules from `modules.toml`. Non-page modules (canvas element,
+waveform, storage, auth core, updater, platform pack, and others) are in
+[docs/features.md](docs/features.md).
 
-### Accessibility
+| Module | Cargo feature | Tier | Page host |
+|---|---|---|---|
+| Home | `home` | core | `home` |
+| Settings | `settings` | core | `settings` |
+| About | `about` | core | `about` |
+| Error Playground | `error-playground` | core | `error-playground` |
+| Form | `form` | standard | `form` |
+| Sign In | `sign-in` | standard | `sign-in` |
+| Notifications | `notifications` | standard | `notifications` |
+| Diagnostics | `diagnostics` | standard | `diagnostics` |
+| Query Playground | `query-playground` | standard | `query-playground` |
+| Query DevTools V2 | `query-devtools-v2` | supported | `query-devtools-v2` |
+| Canvas Showcase | `canvas-showcase` | supported | `canvas-showcase` |
+| Infinite Canvas | `infinite-canvas` | supported | `infinite-canvas` |
+| Shared Canvas | `collab-canvas` | supported | `multiuser-canvas` |
+| Image Editor | `image-editor` | supported | `image-editor` |
+| Microphone | `microphone` | supported | `microphone` |
+| Audio | `audio` | supported | `audio` |
+| Music | `music` | supported | `music` |
+| System Controls | `system-controls` | experimental | `system-controls` |
+| Gallery | `gallery` | experimental | `gallery` |
+| Floating UI | `floating-ui` | experimental | `floating-ui` |
+| Analytics | `analytics` | experimental | `analytics` |
+| Desktop Widgets | `desktop-widgets` | experimental | `desktop-widgets` |
+| WGPU | `wgpu` | experimental | `wgpu` |
+| Shader Canvas | `shader-canvas` | experimental | `shader-canvas` |
+| Model Viewer | `model-viewer` | experimental | `model-viewer` |
 
-- AccessKit bridge via gpui: screen readers on macOS, Linux, and Windows get labeled landmarks, headings, lists, and controls
-- Live regions announce command palette selection and result count, form outcomes, and errors as they change
-- Diagnostics reports bridge state and active window counts; the wasm build has no bridge, so accessibility is inactive there
+Supported modules are generator-tested on pull requests. Experimental
+modules carry a generator warning, may ship reduced sections, and run
+nightly single-add/remove checks. Every non-core page can be removed
+from a generated project and re-added.
 
-### Data
+## What the selections include
 
-- SQLite persistence via `rusqlite`
-- JSON config with schema migrations
-- Secure storage through the OS keyring (macOS Keychain, Windows Credential Manager, Linux Secret Service)
+### Core (minimal and every generated project)
 
-### System
+- Lifecycle, single-instance guard with deep-link forwarding, custom title bar
+- Collapsible sidebar, status bar, Cmd+K command palette, undo/redo
+- Error types, error surface, panic hook, render-error boundary, Error Playground
+- i18n via `rust-i18n` (`locales/en.yml`; the root starter also ships `zh-CN`)
+- File-based logging, tasks, accessibility, connectivity, diagnostics mechanism
+- AccessKit bridge where the platform supports it; the wasm build has no bridge
 
-- macOS tray icon and quick-access menu
-- Native notifications with an in-app toast fallback and a persistent inbox
-- Global hotkey (Alt+Space) plus app-level keybindings
-- Deep link handling with single-instance forwarding
+### Standard (root default, shipped starter)
 
-### Internationalization
+Adds the standard pages above, plus:
 
-- Translations via `rust-i18n` (`locales/*.yml` message catalogs), the same backend gpui-kit and gpui-form use
-- English (`en`) and Chinese Simplified (`zh-CN`) locales
-
-### Developer Experience
-
-- File-based logging via `tracing-appender`
+- SQLite persistence via `rusqlite` (storage module; absent from minimal)
+- JSON config with schema migrations, secure storage through the OS keyring
+- Auth mock provider and session handling, notifications with in-app inbox
 - Telemetry with off / local / remote modes behind a consent gate
-- Diagnostics page showing live app state and subsystem status
-- Integration test harness under `#[cfg(test)]`
+- Native notifications with an in-app toast fallback, tray and global hotkey
+  through the platform pack
+
+### Addable modules
+
+Canvas, infinite and shared canvas, image editor, audio, microphone,
+music, gallery, floating UI, system controls, widgets, wgpu, shader
+canvas, model viewer, and analytics. Music transport is page-local
+(simulated playback); real audio output is the `audio` module. Heavy
+stacks (`wgpu`, `cpal`, `symphonia`, `hound`, tree-sitter grammars,
+`rust_socketio`) compile only when their module is enabled. Check your
+tree with `just tree-minimal` or `just tree-standard`.
 
 ## Architecture
 
-See [docs/architecture.md](docs/architecture.md) for the module layout and data flow.
+See [docs/architecture.md](docs/architecture.md) for the module layout and
+data flow, [docs/features.md](docs/features.md) for the manifest table, and
+the plan in
+[docs/plans/28-lean-starter-and-scaffold.md](docs/plans/28-lean-starter-and-scaffold.md).
 
 ## Marketing Site
 

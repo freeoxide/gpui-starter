@@ -48,8 +48,6 @@ struct SessionSlot {
     window_origin: Option<Point<Pixels>>,
 }
 
-/// Open/surface truth for the three palettes. AppRoot owns the entity; the
-/// page and panel host hold handles.
 pub struct PaletteSession {
     slots: BTreeMap<PaletteId, SessionSlot>,
     restored: bool,
