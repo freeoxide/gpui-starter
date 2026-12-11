@@ -391,6 +391,17 @@ impl Wizard {
         for file in &rendered {
             let full = self.project_dir.join(&file.path);
             let metadata = std::fs::symlink_metadata(&full);
+            if file.owner == "user" {
+                let present = metadata
+                    .as_ref()
+                    .map(|meta| meta.is_file() && !meta.file_type().is_symlink())
+                    .unwrap_or(false);
+                if present {
+                    continue;
+                }
+                writes.push(file.clone());
+                continue;
+            }
             let unchanged = match &metadata {
                 Ok(meta) if meta.is_file() && !meta.file_type().is_symlink() => {
                     match std::fs::read(&full) {
@@ -421,6 +432,9 @@ impl Wizard {
         }
         let mut new_files: BTreeMap<String, FileEntry> = BTreeMap::new();
         for file in &rendered {
+            if file.owner == "user" {
+                continue;
+            }
             new_files.insert(
                 file.path.clone(),
                 FileEntry {

@@ -268,7 +268,7 @@ files = [
   "src/features/pages/settings/notifications_section.rs",
 ]
 exclude = []
-deps = ["ashpd", "notify-rust", "user-notify", "wasm-bindgen", "web-sys"]
+deps = ["ashpd", "async-trait", "notify-rust", "user-notify", "wasm-bindgen", "web-sys"]
 dep_features = ["ashpd/async-io", "ashpd/notification"]
 optional_features = ["notifications-portal"]
 requires = []
@@ -300,7 +300,7 @@ exclude = []
 deps = []
 dep_features = []
 optional_features = []
-requires = []
+requires = ["auth-core", "notifications", "storage-sqlite"]
 conflicts = []
 platforms = ["any"]
 pages = [
@@ -327,7 +327,7 @@ removal = [
 [module.query-playground]
 id = "query-playground"
 label = "Query Playground"
-feature = "query-playground"
+feature = "query"
 tier = "standard"
 experimental = false
 order = 60
@@ -356,7 +356,7 @@ removal = [
 [module.query-devtools-v2]
 id = "query-devtools-v2"
 label = "Query DevTools V2"
-feature = "query-devtools-v2"
+feature = "query-devtools"
 tier = "supported"
 experimental = false
 order = 70
@@ -865,7 +865,7 @@ exclude = []
 deps = []
 dep_features = []
 optional_features = []
-requires = ["floating-ui", "system-controls"]
+requires = ["floating-ui", "menubar-charts", "system-controls", "tutorial"]
 conflicts = []
 platforms = ["native-only", "wasm-stub"]
 pages = [
@@ -891,8 +891,8 @@ experimental = true
 order = 230
 files = ["src/features/wgpu/**"]
 exclude = []
-deps = ["anyhow", "naga", "wgpu"]
-dep_features = ["naga/wgsl-in"]
+deps = ["anyhow", "wgpu"]
+dep_features = []
 optional_features = []
 requires = []
 conflicts = []
@@ -920,8 +920,8 @@ experimental = true
 order = 240
 files = ["src/features/pages/shaders/**"]
 exclude = []
-deps = ["anyhow", "naga", "wgpu"]
-dep_features = ["naga/wgsl-in"]
+deps = ["anyhow", "wgpu"]
+dep_features = []
 optional_features = []
 requires = ["canvas", "wgpu"]
 conflicts = []
@@ -949,8 +949,8 @@ experimental = true
 order = 250
 files = ["src/features/pages/model_viewer/**"]
 exclude = []
-deps = ["anyhow", "naga", "wgpu"]
-dep_features = ["naga/wgsl-in"]
+deps = ["anyhow", "wgpu"]
+dep_features = []
 optional_features = []
 requires = ["wgpu"]
 conflicts = []
@@ -1488,6 +1488,7 @@ packaging_files = [
 required_files = [
   "build.rs",
   "Cargo.toml",
+  "Cargo.lock",
   "LICENSE",
   "README.md",
   "justfile",

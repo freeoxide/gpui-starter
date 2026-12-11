@@ -30,7 +30,11 @@ pub(crate) fn section_heading(id: &'static str, title: impl Into<SharedString>) 
 /// Label/value read-out row. `scope` + `id` key the element id; the label is
 /// localized and would re-key the row on every locale switch. The combined
 /// "label: value" text is the accessible label.
-#[cfg(any(feature = "auth-core", feature = "notifications"))]
+#[cfg(any(
+    feature = "auth-core",
+    feature = "microphone",
+    feature = "notifications"
+))]
 pub(crate) fn status_row(
     scope: &'static str,
     id: &'static str,

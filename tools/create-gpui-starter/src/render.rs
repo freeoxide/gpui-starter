@@ -22,6 +22,7 @@ pub struct ProjectMeta {
 
 const ALWAYS_GENERATED_PATHS: &[&str] = &[
     "Cargo.toml",
+    "Cargo.lock",
     "README.md",
     "justfile",
     ".gitignore",
@@ -476,6 +477,24 @@ fn render_cargo(
             }
         }
     }
+    for module in manifest.sorted_modules() {
+        if !resolved.contains(&module.id) {
+            continue;
+        }
+        let Some(feature) = &module.feature else {
+            continue;
+        };
+        for required in &module.requires {
+            if let Some(required_module) = manifest.modules.get(required)
+                && let Some(required_feature) = &required_module.feature
+            {
+                feature_deps
+                    .entry(feature.clone())
+                    .or_default()
+                    .insert(required_feature.clone());
+            }
+        }
+    }
     out.push_str("[features]\n");
     let default_features: Vec<String> = features.iter().map(|f| toml_str(f)).collect();
     out.push_str(&format!("default = [{}]\n", default_features.join(", ")));
@@ -536,6 +555,25 @@ fn render_cargo(
                 toml_key(&dep.name),
                 toml_inline(&dep.spec)
             ));
+        }
+    }
+    if features.contains("gpui-query") {
+        let mut patched = false;
+        if let Some(bytes) = source.read_file("Cargo.toml")? {
+            if let Ok(document) =
+                toml::from_str::<toml::Value>(&String::from_utf8_lossy(&bytes))
+                && let Some(patch) = document
+                    .get("patch")
+                    .and_then(|value| value.get("crates-io"))
+                    .and_then(|value| value.get("gpui-query"))
+            {
+                out.push_str("\n[patch.crates-io]\n");
+                out.push_str(&format!("gpui-query = {}\n", toml_inline(patch)));
+                patched = true;
+            }
+        }
+        if !patched {
+            warnings.push("gpui-query selected but the source Cargo.toml has no patch".to_string());
         }
     }
     let _ = specs;
@@ -1488,6 +1526,9 @@ pub fn render_all(
         b"/target\n.create-gpui-starter.journal.json\n".to_vec(),
     ));
     generated.push(("modules.toml".to_string(), manifest_bytes.to_vec()));
+    if let Some(bytes) = source.read_file("Cargo.lock")? {
+        generated.push(("Cargo.lock".to_string(), bytes));
+    }
     let en_bytes = source
         .read_file("locales/en.yml")?
         .ok_or_else(|| GenError::resolution("source locales/en.yml missing"))?;
@@ -1526,6 +1567,9 @@ pub fn render_all(
     }
     for (path, bytes) in generated {
         insert_generated(&mut files, &path, bytes);
+    }
+    if let Some(lock) = files.get_mut("Cargo.lock") {
+        lock.owner = "user".to_string();
     }
     if let Some(bytes) = source.read_file("LICENSE")? {
         insert_generated(&mut files, "LICENSE", bytes);

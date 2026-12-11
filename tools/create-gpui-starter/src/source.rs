@@ -8,6 +8,7 @@ use crate::paths::validate_relative_path;
 
 static EMBEDDED_MANIFEST: &str = include_str!("../../../modules.toml");
 static EMBEDDED_CARGO: &str = include_str!("../../../Cargo.toml");
+static EMBEDDED_LOCK: &str = include_str!("../../../Cargo.lock");
 static EMBEDDED_LICENSE: &str = include_str!("../../../LICENSE");
 static ROOT_SRC: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../src");
 static ROOT_ASSETS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../assets");
@@ -224,6 +225,9 @@ impl Source for EmbeddedSource {
         if posix == "Cargo.toml" {
             return Ok(Some(EMBEDDED_CARGO.as_bytes().to_vec()));
         }
+        if posix == "Cargo.lock" {
+            return Ok(Some(EMBEDDED_LOCK.as_bytes().to_vec()));
+        }
         if posix == "LICENSE" {
             return Ok(Some(EMBEDDED_LICENSE.as_bytes().to_vec()));
         }
@@ -252,6 +256,7 @@ impl Source for EmbeddedSource {
             embedded_walk(dir, prefix, &mut out);
         }
         out.push("Cargo.toml".to_string());
+        out.push("Cargo.lock".to_string());
         out.push("LICENSE".to_string());
         out.push("modules.toml".to_string());
         out.sort();
