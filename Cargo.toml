@@ -1,5 +1,5 @@
 [workspace]
-members = ["collab-protocol", "collab-server", "crates/gpui-auth"]
+members = ["demo/collab-protocol", "demo/collab-server", "crates/gpui-auth"]
 
 [workspace.dependencies]
 # gpui-form from the freeoxide fork (package freeoxide-gpui-form, lib name
@@ -244,7 +244,7 @@ symphonia = { version = "0.6.1", default-features = false, features = [
     "alac",
 ] }
 # Shared wire types for the multiuser-canvas page and collab-server.
-collab-protocol = { path = "collab-protocol" }
+collab-protocol = { path = "demo/collab-protocol" }
 # Auth foundation (plan 21): token model, PKCE, provider trait, controller
 # entity; the app adapter is src/services/auth.rs. mock stays dev/demo-only
 # until plan 22 registers real providers.
