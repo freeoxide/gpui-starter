@@ -1,3 +1,170 @@
+[module.core]
+id = "core"
+label = "Core starter"
+feature = "core"
+tier = "core"
+experimental = false
+order = 0
+files = [
+  "src/app/**",
+  "src/shell/**",
+  "src/state/**",
+  "src/foundation/**",
+  "src/runtime/**",
+  "src/platform/**",
+  "src/persistence/**",
+  "src/features/mod.rs",
+  "src/features/pages/mod.rs",
+  "src/features/command_palette.rs",
+  "src/features/palette/**",
+  "src/services/mod.rs",
+  "src/services/accessibility.rs",
+  "src/services/commands.rs",
+  "src/services/connectivity.rs",
+  "src/services/crash_report.rs",
+  "src/services/desktop_actions.rs",
+  "src/services/error_surface.rs",
+  "src/services/first_run.rs",
+  "src/services/i18n.rs",
+  "src/services/logging.rs",
+  "src/services/secure_storage.rs",
+  "src/services/session.rs",
+  "src/services/tasks.rs",
+  "src/services/telemetry/**",
+  "src/services/tokio_runtime.rs",
+  "src/services/undo_stack.rs",
+  "src/ui/mod.rs",
+  "src/ui/widgets/**",
+  "src/lib.rs",
+  "src/main.rs",
+  "src/web.rs",
+  "assets/app-icon/**",
+  "assets/fonts/**",
+  "assets/icons/**",
+  "themes/**",
+  "locales/en.yml",
+]
+exclude = [
+  "assets/icons/inspector.svg",
+  "assets/icons/window-close.svg",
+  "assets/icons/window-maximize.svg",
+  "assets/icons/window-minimize.svg",
+  "assets/icons/window-restore.svg",
+  "src/persistence/mod.rs",
+  "src/persistence/sqlite/**",
+  "src/platform/deep_link_registration.rs",
+  "src/platform/deep_link_registration.test.rs",
+  "src/platform/desktop_shell/**",
+  "src/platform/system_controls/**",
+  "src/platform/toast_identity.rs",
+  "src/platform/toast_identity.test.rs",
+  "src/platform/win_toast.rs",
+  "src/platform/win_toast.test.rs",
+  "src/shell/account_menu.rs",
+  "src/shell/account_menu.test.rs",
+]
+deps = [
+  "anyhow",
+  "arboard",
+  "atomic-write-file",
+  "chrono",
+  "directories",
+  "flume",
+  "fuzzy-matcher",
+  "global-hotkey",
+  "image",
+  "interprocess",
+  "js-sys",
+  "keyring",
+  "network-interface",
+  "notify",
+  "objc2",
+  "objc2-app-kit",
+  "objc2-foundation",
+  "open",
+  "opentelemetry",
+  "rust-i18n",
+  "serde",
+  "serde_json",
+  "single-instance",
+  "sys-locale",
+  "tempfile",
+  "thiserror",
+  "tokio",
+  "tracing",
+  "tracing-appender",
+  "tracing-subscriber",
+  "unic-langid",
+  "url",
+  "uuid",
+  "wasm-bindgen",
+  "web-sys",
+  "web-time",
+  "windows",
+]
+dep_features = ["image/png", "tokio/io-util", "tokio/net", "tokio/rt-multi-thread"]
+optional_features = []
+requires = ["updater"]
+conflicts = []
+platforms = ["any"]
+pages = []
+commands = ["ThemeLight", "ThemeDark", "StartDemoTask", "CheckConnectivity", "Undo", "Redo", "Restart"]
+locales = [
+  "sidebar_",
+  "status_",
+  "menu_",
+  "titlebar_",
+  "palette_",
+  "first_run_",
+  "tab_title_",
+  "tasks_",
+  "desktop_action_failed",
+  "command_light_mode",
+  "command_dark_mode",
+  "command_start_demo_task",
+  "command_check_connectivity",
+  "command_undo",
+  "command_redo",
+  "command_restart",
+  "command_reason_clipboard_unavailable",
+  "command_reason_opener_unavailable",
+  "command_reason_no_undo",
+  "command_reason_no_redo",
+  "command_reason_restart_unavailable",
+  "command_copy_diagnostics_failed",
+  "command_open_logs_failed",
+]
+locale_files = ["locales/en.yml"]
+assets = []
+migrations = []
+server = {}
+tests = [
+  "src/app/**/*.test.rs",
+  "src/shell/route.test.rs",
+  "src/shell/root.test.rs",
+  "src/state/*.test.rs",
+  "src/state/config_validation.tests.rs",
+  "src/runtime/**/*.test.rs",
+  "src/platform/input/shortcuts.test.rs",
+  "src/platform/process/single_instance.test.rs",
+  "src/features/command_palette.test.rs",
+  "src/services/accessibility.test.rs",
+  "src/services/commands.test.rs",
+  "src/services/connectivity.test.rs",
+  "src/services/crash_report.test.rs",
+  "src/services/error_surface.test.rs",
+  "src/services/globals_budget.test.rs",
+  "src/services/i18n.test.rs",
+  "src/services/telemetry.test.rs",
+  "src/services/undo_stack.test.rs",
+  "src/ui/widgets/**/*.test.rs",
+]
+removal = [
+  "Locked core base; cannot be removed. The generator always copies the net core set (files minus exclude, 233 files at authoring time) plus the [base] scaffolding lists.",
+  "Excluded files are owned elsewhere: src/persistence/mod.rs and src/persistence/sqlite/** by storage-sqlite, src/platform/desktop_shell/**, src/platform/toast_identity.rs, src/platform/win_toast.rs and src/platform/deep_link_registration.rs by platform-pack, src/platform/system_controls/** by system-controls, src/shell/account_menu.rs and its test by the sign-in/auth seam, and the inspector/window icon SVGs by devtools and floating-ui (see their assets).",
+  "Dependency seam: the status bar and app init read the updater snapshot, so updater is marked in requires; its files stay owned by the updater module and are not claimed here. Wiring seams the generator re-renders or prunes when optional modules are absent: src/lib.rs, src/shell/page.rs, src/shell/route.rs, src/services/mod.rs, src/features/mod.rs, src/app/init.rs module installs, the AppRoot floating/music wiring, and the floating_palettes and mic_ fields in src/state/config_store.rs.",
+]
+
 [module.home]
 id = "home"
 label = "Home"
@@ -6,6 +173,7 @@ tier = "core"
 experimental = false
 order = 10
 files = ["src/features/pages/home.rs"]
+exclude = []
 deps = []
 dep_features = []
 optional_features = []
@@ -34,6 +202,7 @@ tier = "standard"
 experimental = false
 order = 20
 files = ["src/features/pages/form_page.rs"]
+exclude = []
 deps = ["gpui-form", "koruma", "koruma-collection"]
 dep_features = ["koruma-collection/email", "koruma-collection/phone-number", "koruma-collection/url"]
 optional_features = []
@@ -62,6 +231,7 @@ tier = "core"
 experimental = false
 order = 30
 files = ["src/features/pages/settings/**"]
+exclude = []
 deps = []
 dep_features = []
 optional_features = []
@@ -90,6 +260,7 @@ tier = "standard"
 experimental = false
 order = 40
 files = ["src/features/pages/notifications.rs", "src/services/notifications/**"]
+exclude = []
 deps = ["ashpd", "notify-rust", "user-notify", "wasm-bindgen", "web-sys"]
 dep_features = ["ashpd/async-io", "ashpd/notification"]
 optional_features = ["notifications-portal"]
@@ -118,6 +289,7 @@ tier = "standard"
 experimental = false
 order = 50
 files = ["src/features/pages/diagnostics/**"]
+exclude = []
 deps = []
 dep_features = []
 optional_features = []
@@ -153,6 +325,7 @@ tier = "standard"
 experimental = false
 order = 60
 files = ["src/features/pages/query_playground/**"]
+exclude = []
 deps = ["gpui-query", "reqwest", "serde_json", "tokio"]
 dep_features = ["gpui-query/hook"]
 optional_features = []
@@ -181,6 +354,7 @@ tier = "supported"
 experimental = false
 order = 70
 files = ["src/features/pages/query_devtools_v2/**"]
+exclude = []
 deps = ["gpui-query"]
 dep_features = ["gpui-query/hook"]
 optional_features = []
@@ -209,6 +383,7 @@ tier = "core"
 experimental = false
 order = 80
 files = ["src/features/pages/error_playground/**", "src/features/pages/render_error.rs"]
+exclude = []
 deps = ["reqwest", "tokio"]
 dep_features = []
 optional_features = []
@@ -224,9 +399,7 @@ locale_files = ["locales/en.yml", "locales/zh-CN.yml"]
 assets = []
 migrations = []
 server = {}
-tests = [
-  "src/features/pages/error_playground.test.rs",
-]
+tests = ["src/features/pages/error_playground.test.rs"]
 removal = [
   "Locked core page and error boundary; remove only by deleting src/features/pages/error_playground and src/features/pages/render_error.rs and reverting the Page::ErrorPlayground arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the mod/pub use lines in src/features/pages/mod.rs, the AppRoot wiring and render-error boundary in src/shell/root/app_root/state.rs and render.rs, and the error_playground_/render_error_/nav_error_playground keys in locales/en.yml and locales/zh-CN.yml.",
 ]
@@ -239,6 +412,7 @@ tier = "core"
 experimental = false
 order = 90
 files = ["src/features/pages/about.rs"]
+exclude = []
 deps = []
 dep_features = []
 optional_features = []
@@ -271,6 +445,7 @@ files = [
   "src/services/system_controls/**",
   "src/platform/system_controls/**",
 ]
+exclude = []
 deps = [
   "brightness",
   "libpulse-binding",
@@ -312,6 +487,7 @@ tier = "experimental"
 experimental = true
 order = 110
 files = ["src/gallery/**"]
+exclude = []
 deps = ["anyhow", "futures-util", "lsp-types", "regex", "rust-embed", "serde", "serde_json"]
 dep_features = [
   "gpui-kit/tree-sitter-astro",
@@ -358,6 +534,7 @@ tier = "supported"
 experimental = false
 order = 120
 files = ["src/features/pages/canvas_showcase/**"]
+exclude = []
 deps = ["image"]
 dep_features = ["image/jpeg", "image/png"]
 optional_features = []
@@ -386,6 +563,7 @@ tier = "supported"
 experimental = false
 order = 130
 files = ["src/features/pages/infinite_canvas/**"]
+exclude = []
 deps = ["image"]
 dep_features = ["image/jpeg", "image/png"]
 optional_features = []
@@ -413,7 +591,8 @@ feature = "collab-canvas"
 tier = "supported"
 experimental = false
 order = 140
-files = ["src/features/pages/multiuser_canvas/**", "collab-protocol/**", "collab-server/**"]
+files = ["src/features/pages/multiuser_canvas/**", "demo/collab-protocol/**", "demo/collab-server/**"]
+exclude = []
 deps = ["collab-protocol", "futures-util", "rust_socketio", "tokio"]
 dep_features = ["rust_socketio/async", "tokio/io-util", "tokio/net", "tokio/rt-multi-thread"]
 optional_features = []
@@ -431,11 +610,11 @@ migrations = []
 server = { crate = "collab-server", recipe = "cargo run -p collab-server", port = 3001 }
 tests = [
   "src/features/pages/multiuser_canvas/**/*.test.rs",
-  "collab-protocol/**/*.test.rs",
-  "collab-server/**/*.test.rs",
+  "demo/collab-protocol/**/*.test.rs",
+  "demo/collab-server/**/*.test.rs",
 ]
 removal = [
-  "Delete src/features/pages/multiuser_canvas, collab-protocol and collab-server, and revert the Page::MultiuserCanvas arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the mod/pub use lines in src/features/pages/mod.rs, the multiuser_/nav_multiuser_canvas keys in locales/en.yml and locales/zh-CN.yml, the page count in tests/e2e_navigation.rs, the workspace members and the collab-protocol/rust_socketio dep lines in Cargo.toml, the collab-server recipe in justfile, and regenerate Cargo.lock. Native live sync is native-only; wasm uses fake peers.",
+  "Delete src/features/pages/multiuser_canvas, demo/collab-protocol and demo/collab-server, and revert the Page::MultiuserCanvas arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the mod/pub use lines in src/features/pages/mod.rs, the multiuser_/nav_multiuser_canvas keys in locales/en.yml and locales/zh-CN.yml, the page count in tests/e2e_navigation.rs, the workspace members and the collab-protocol/rust_socketio dep lines in Cargo.toml, the collab-server recipe in justfile, and regenerate Cargo.lock. Native live sync is native-only; wasm uses fake peers.",
 ]
 
 [module.floating-ui]
@@ -446,6 +625,7 @@ tier = "experimental"
 experimental = true
 order = 150
 files = ["src/features/pages/floating_ui/**", "src/ui/floating/**"]
+exclude = []
 deps = ["anyhow", "objc2", "objc2-app-kit", "raw-window-handle", "serde", "windows", "x11rb"]
 dep_features = ["x11rb/allow-unsafe-code", "x11rb/shape"]
 optional_features = []
@@ -453,17 +633,23 @@ requires = []
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "FloatingUi", host = "floating-ui", title = "Floating UI", title_key = "nav_floating_ui", icon = "PanelLeft", ctor = "FloatingUiPage::new(session, cx)", sidebar = true },
+  { variant = "FloatingUi", host = "floating-ui", title = "Floating UI", title_key = "nav_floating_ui", icon = "PanelLeft", ctor = "FloatingUiPage::new(window, cx)", sidebar = true },
 ]
 commands = []
 locales = ["floating_ui_", "nav_floating_ui"]
 locale_files = ["locales/en.yml", "locales/zh-CN.yml"]
-assets = []
+assets = [
+  "assets/icons/window-close.svg",
+  "assets/icons/window-maximize.svg",
+  "assets/icons/window-minimize.svg",
+  "assets/icons/window-restore.svg",
+]
 migrations = []
 server = {}
 tests = ["src/features/pages/floating_ui/**/*.test.rs", "src/ui/floating/**/*.test.rs"]
 removal = [
   "Delete src/features/pages/floating_ui and src/ui/floating, and revert the mod floating_ui/pub use lines in src/features/pages/mod.rs, the Page::FloatingUi arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the floating_ui_session/floating_ui_host fields, constructor lines, RootWindow restore observer and PaletteChanged drain arm in src/shell/root/app_root/state.rs, the host child in src/shell/root/app_root/render.rs, the PaletteChanged variant in src/runtime/events.rs, the floating_palettes field in src/state/config_store.rs and the snapshot fixtures in tests/snapshot_tests.rs, the floating_ui::init and ui::floating::init lines in src/app/init.rs, the floating_ui_/nav_floating_ui keys in locales/en.yml and locales/zh-CN.yml, and the page count in tests/e2e_navigation.rs. Gallery and desktop-widgets consume src/ui/floating and must be removed or seamed first.",
+  "Constructor seam: the page owns its PaletteSession and PalettePanelHost, created by module init from window and cx; the generated registry calls FloatingUiPage::new(window, cx) with no AppRoot-held session.",
 ]
 
 [module.image-editor]
@@ -474,6 +660,7 @@ tier = "supported"
 experimental = false
 order = 160
 files = ["src/features/pages/image_editor/**"]
+exclude = []
 deps = ["anyhow", "image"]
 dep_features = ["image/jpeg", "image/png"]
 optional_features = []
@@ -502,6 +689,7 @@ tier = "supported"
 experimental = false
 order = 170
 files = ["src/features/pages/microphone.rs", "src/services/microphone/**"]
+exclude = []
 deps = ["block2", "cpal", "objc2", "objc2-av-foundation", "objc2-foundation", "open", "tokio"]
 dep_features = []
 optional_features = []
@@ -530,6 +718,7 @@ tier = "supported"
 experimental = false
 order = 180
 files = ["src/features/pages/audio.rs", "src/services/audio/**"]
+exclude = []
 deps = ["cpal", "hound", "symphonia"]
 dep_features = [
   "symphonia/aac",
@@ -568,6 +757,7 @@ tier = "experimental"
 experimental = true
 order = 190
 files = ["src/features/pages/analytics/**"]
+exclude = []
 deps = ["serde", "serde_json"]
 dep_features = []
 optional_features = []
@@ -599,6 +789,7 @@ tier = "supported"
 experimental = false
 order = 200
 files = ["src/features/pages/music/**"]
+exclude = []
 deps = []
 dep_features = []
 optional_features = []
@@ -617,6 +808,7 @@ server = {}
 tests = ["src/features/pages/music/**/*.test.rs"]
 removal = [
   "Delete src/features/pages/music and revert the pub mod music/pub use lines in src/features/pages/mod.rs, the Page::Music arms and all() entry in src/shell/page.rs, the AppRoot wiring and bar child in src/shell/root/app_root/state.rs and render.rs, the Page::Music entry in tests/e2e_navigation.rs, the music_/nav_music keys in locales/en.yml and locales/zh-CN.yml, and the music_playback capability line in src/app/init.rs. Playback is simulated in-page; there is no audio dep.",
+  "Constructor seam: MusicPage::new(window, cx) creates its own PlayerEngine and page-local NowPlayingBar; no AppRoot bar child and no global player.",
 ]
 
 [module.sign-in]
@@ -627,6 +819,7 @@ tier = "standard"
 experimental = false
 order = 210
 files = ["src/features/pages/sign_in/**"]
+exclude = []
 deps = ["gpui-auth", "gpui-form", "koruma", "koruma-collection"]
 dep_features = [
   "gpui-auth/mock-provider",
@@ -660,6 +853,7 @@ tier = "experimental"
 experimental = true
 order = 220
 files = ["src/features/pages/desktop_widgets/**"]
+exclude = []
 deps = []
 dep_features = []
 optional_features = []
@@ -688,6 +882,7 @@ tier = "experimental"
 experimental = true
 order = 230
 files = ["src/features/wgpu/**"]
+exclude = []
 deps = ["anyhow", "naga", "wgpu"]
 dep_features = ["naga/wgsl-in"]
 optional_features = []
@@ -716,6 +911,7 @@ tier = "experimental"
 experimental = true
 order = 240
 files = ["src/features/pages/shaders/**"]
+exclude = []
 deps = ["anyhow", "naga", "wgpu"]
 dep_features = ["naga/wgsl-in"]
 optional_features = []
@@ -744,6 +940,7 @@ tier = "experimental"
 experimental = true
 order = 250
 files = ["src/features/pages/model_viewer/**"]
+exclude = []
 deps = ["anyhow", "naga", "wgpu"]
 dep_features = ["naga/wgsl-in"]
 optional_features = []
@@ -772,6 +969,7 @@ tier = "supported"
 experimental = false
 order = 260
 files = ["src/ui/canvas/**"]
+exclude = []
 deps = []
 dep_features = []
 optional_features = []
@@ -798,6 +996,7 @@ tier = "supported"
 experimental = false
 order = 270
 files = ["src/ui/waveform/**"]
+exclude = []
 deps = ["rtrb", "rustfft"]
 dep_features = []
 optional_features = []
@@ -824,6 +1023,7 @@ tier = "standard"
 experimental = false
 order = 280
 files = ["locales/zh-CN.yml"]
+exclude = []
 deps = []
 dep_features = []
 optional_features = []
@@ -850,6 +1050,7 @@ tier = "supported"
 experimental = false
 order = 290
 files = ["src/services/auth_social/**"]
+exclude = []
 deps = [
   "base64",
   "chrono",
@@ -888,6 +1089,7 @@ tier = "standard"
 experimental = false
 order = 300
 files = ["src/services/updater/**"]
+exclude = []
 deps = ["base64", "ed25519-dalek", "semver", "serde", "serde_json", "sha2"]
 dep_features = []
 optional_features = []
@@ -898,10 +1100,10 @@ pages = []
 commands = []
 locales = ["updates_"]
 locale_files = ["locales/en.yml", "locales/zh-CN.yml"]
-assets = []
+assets = ["src/services/updater_public_key.bin"]
 migrations = []
 server = {}
-tests = []
+tests = ["src/services/updater.test.rs"]
 removal = [
   "Delete src/services/updater and revert the pub mod updater line in src/services/mod.rs, the updater name in the lib.rs services re-export, the updater::initialize and check_pending_swap calls in src/app/init.rs, the UpdateSnapshot observer in src/shell/root/app_root/state.rs, the status-bar update rows in src/shell/status_bar.rs, and the updates_ keys in locales/en.yml and locales/zh-CN.yml. The update loops are native-only.",
 ]
@@ -919,6 +1121,7 @@ files = [
   "src/platform/toast_identity.rs",
   "src/platform/win_toast.rs",
 ]
+exclude = []
 deps = ["crossbeam-channel", "flume", "quick-xml", "tray-icon", "windows", "windows-registry"]
 dep_features = []
 optional_features = []
@@ -950,6 +1153,7 @@ tier = "supported"
 experimental = false
 order = 320
 files = []
+exclude = []
 deps = ["opentelemetry", "opentelemetry-otlp", "opentelemetry_sdk"]
 dep_features = [
   "opentelemetry-otlp/http-proto",
@@ -981,6 +1185,7 @@ tier = "supported"
 experimental = false
 order = 330
 files = []
+exclude = []
 deps = ["gpui-devtools"]
 dep_features = ["gpui/inspector"]
 optional_features = []
@@ -991,7 +1196,7 @@ pages = []
 commands = []
 locales = []
 locale_files = []
-assets = []
+assets = ["assets/icons/inspector.svg"]
 migrations = []
 server = {}
 tests = []
@@ -1007,6 +1212,7 @@ tier = "standard"
 experimental = false
 order = 340
 files = ["src/services/storage/**", "src/persistence/**"]
+exclude = []
 deps = ["async-trait", "js-sys", "rusqlite", "serde", "serde_json", "wasm-bindgen", "web-sys"]
 dep_features = ["rusqlite/bundled"]
 optional_features = []
@@ -1024,7 +1230,7 @@ migrations = [
   { version = 3, name = "crash_reports" },
 ]
 server = {}
-tests = ["src/persistence/**/*.test.rs"]
+tests = ["src/persistence/**/*.test.rs", "src/services/storage.test.rs"]
 removal = [
   "Delete src/services/storage and src/persistence, and revert the pub mod storage line in src/services/mod.rs, the cfg(not(target_family = wasm)) db_migrations re-export in src/lib.rs, the storage::initialize call and db_migrations startup step in src/app/init.rs, and the rusqlite dep (plus wasm-bindgen/web-sys/js-sys only if no other wasm module uses them) in Cargo.toml. Applied migration rows stay as tombstones and the runner refuses a database newer than the newest migration; do not delete user data.",
 ]
@@ -1037,6 +1243,7 @@ tier = "standard"
 experimental = false
 order = 350
 files = ["crates/gpui-auth/**", "src/services/auth.rs", "src/services/auth_ui.rs"]
+exclude = []
 deps = ["gpui-auth"]
 dep_features = ["gpui-auth/mock-provider"]
 optional_features = []
@@ -1063,6 +1270,7 @@ tier = "standard"
 experimental = false
 order = 360
 files = []
+exclude = []
 deps = ["gpui-form"]
 dep_features = []
 optional_features = []
@@ -1089,6 +1297,7 @@ tier = "standard"
 experimental = false
 order = 370
 files = []
+exclude = []
 deps = ["gpui-query"]
 dep_features = ["gpui-query/hook"]
 optional_features = []
@@ -1105,4 +1314,85 @@ server = {}
 tests = []
 removal = [
   "Remove the gpui-query dep and the gpui-query patch entry from Cargo.toml, and revert the QueryClient global install in src/shell/root/app_root/state.rs. The query playground and query devtools pages require this module. Its code is the pinned external dep, so it owns no source files in this repo.",
+]
+
+[base]
+core = "core"
+cargo_deps = [
+  "gpui",
+  "gpui-kit",
+  "anyhow",
+  "arboard",
+  "atomic-write-file",
+  "chrono",
+  "directories",
+  "flume",
+  "fuzzy-matcher",
+  "global-hotkey",
+  "image",
+  "interprocess",
+  "js-sys",
+  "keyring",
+  "network-interface",
+  "notify",
+  "objc2",
+  "objc2-app-kit",
+  "objc2-foundation",
+  "open",
+  "opentelemetry",
+  "rust-i18n",
+  "serde",
+  "serde_json",
+  "single-instance",
+  "sys-locale",
+  "tempfile",
+  "thiserror",
+  "tokio",
+  "tracing",
+  "tracing-appender",
+  "tracing-subscriber",
+  "unic-langid",
+  "url",
+  "uuid",
+  "wasm-bindgen",
+  "web-sys",
+  "web-time",
+  "windows",
+]
+cargo_features = ["core"]
+cargo_dep_features = ["image/png", "tokio/io-util", "tokio/net", "tokio/rt-multi-thread"]
+license_files = ["LICENSE", "assets/fonts/OFL.txt", "assets/icons/LICENSE-LUCIDE"]
+packaging_files = [
+  "packaging/**",
+  "resources/**",
+  "assets/app-icon/**",
+  "scripts/build-appimage.sh",
+  "scripts/build-deb.sh",
+  "scripts/build-flatpak.sh",
+  "scripts/build-rpm.sh",
+  "scripts/build-windows-installer.sh",
+  "scripts/build-windows-portable.sh",
+  "scripts/create-dmg.sh",
+  "scripts/create-release-app.sh",
+  "scripts/gen-pkgbuild.sh",
+  "scripts/install-linux-deps.sh",
+  "scripts/macos-dev-app.sh",
+  "scripts/notices.hbs",
+  "scripts/notices.sh",
+  "scripts/wasm-cc-env.sh",
+]
+required_files = [
+  "build.rs",
+  "Cargo.toml",
+  "LICENSE",
+  "README.md",
+  "justfile",
+  "about.toml",
+  "modules.toml",
+  "src/lib.rs",
+  "src/main.rs",
+  "src/web.rs",
+  "locales/en.yml",
+  "themes/**",
+  "assets/fonts/**",
 ]
