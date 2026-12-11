@@ -324,6 +324,7 @@ pub fn execute(id: CommandId, cx: &mut App) {
             cx.dispatch_action(&crate::app::Restart);
         }
         CommandId::OpenMenubarCharts => {
+            #[cfg(feature = "full")]
             crate::features::menubar_charts::open_sheet(cx);
         }
         CommandId::StartTour => {

@@ -9,10 +9,12 @@ fn parses_supported_deep_links() {
         AppRoute::parse_deep_link("gpui-starter://settings/notifications").unwrap(),
         AppRoute::SettingsNotifications
     );
+    #[cfg(feature = "full")]
     assert_eq!(
         AppRoute::parse_deep_link("gpui-starter://diagnostics").unwrap(),
         AppRoute::Page(Page::Diagnostics)
     );
+    #[cfg(feature = "full")]
     assert_eq!(
         AppRoute::parse_deep_link("gpui-starter://notifications").unwrap(),
         AppRoute::Page(Page::Notifications)
@@ -133,6 +135,7 @@ fn parses_hash_deep_links() {
         AppRoute::from_hash("#/settings/notifications").unwrap(),
         AppRoute::SettingsNotifications
     );
+    #[cfg(feature = "full")]
     assert_eq!(
         AppRoute::from_hash("#/diagnostics").unwrap(),
         AppRoute::Page(Page::Diagnostics)

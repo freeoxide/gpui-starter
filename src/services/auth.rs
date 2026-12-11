@@ -257,7 +257,7 @@ pub fn controller(cx: &App) -> Option<Entity<AuthController>> {
 /// Consume `gpui-starter://auth/callback` links. Returns true when the link
 /// was routed to the controller (caller skips route parsing).
 pub fn handle_callback_link(link: &str, cx: &mut App) -> bool {
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(all(not(target_family = "wasm"), feature = "full"))]
     if crate::services::auth_social::route_callback(link, cx) {
         return true;
     }

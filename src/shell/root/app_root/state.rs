@@ -1,13 +1,18 @@
 use gpui_kit::{prelude::*, *};
 
 use crate::features::pages::{
-    AboutPage, AnalyticsPage, AudioPage, CanvasShowcasePage, DesktopWidgetsPage, DiagnosticsPage,
-    ErrorPlaygroundPage, FloatingUiPage, FormPage, HomePage, ImageEditorPage, InfiniteCanvasPage,
-    MicrophonePage, ModelViewerPage, MultiuserCanvasPage, MusicPage, NotificationsPage,
-    QueryDevToolsV2Page, QueryPlaygroundPage, RenderErrorPage, SettingsPage, ShaderCanvasPage,
-    SignInPage, SystemControlsPage,
+    AboutPage, ErrorPlaygroundPage, HomePage, RenderErrorPage, SettingsPage,
 };
+#[cfg(feature = "full")]
+use crate::features::pages::{
+    AnalyticsPage, AudioPage, CanvasShowcasePage, DesktopWidgetsPage, DiagnosticsPage,
+    FloatingUiPage, FormPage, ImageEditorPage, InfiniteCanvasPage, MicrophonePage, ModelViewerPage,
+    MultiuserCanvasPage, MusicPage, NotificationsPage, QueryDevToolsV2Page, QueryPlaygroundPage,
+    ShaderCanvasPage, SignInPage, SystemControlsPage,
+};
+#[cfg(feature = "full")]
 use crate::features::wgpu::WgpuPage;
+#[cfg(feature = "full")]
 use crate::gallery::GalleryPage;
 use crate::page::Page;
 use crate::title_bar::AppTitleBar;
@@ -26,33 +31,58 @@ pub struct AppRoot {
     /// Last active-task count the TaskRegistry observer has seen.
     last_active_tasks: usize,
     pub(crate) home_page: Entity<HomePage>,
+    #[cfg(feature = "full")]
     pub(crate) form_page: Entity<FormPage>,
     pub(crate) settings_page: Entity<SettingsPage>,
+    #[cfg(feature = "full")]
     pub(crate) notifications_page: Entity<NotificationsPage>,
+    #[cfg(feature = "full")]
     pub(crate) diagnostics_page: Entity<DiagnosticsPage>,
     pub(crate) error_playground_page: Entity<ErrorPlaygroundPage>,
+    #[cfg(feature = "full")]
     pub(crate) query_playground_page: Entity<QueryPlaygroundPage>,
+    #[cfg(feature = "full")]
     pub(crate) query_devtools_v2_page: Entity<QueryDevToolsV2Page>,
     pub(crate) about_page: Entity<AboutPage>,
+    #[cfg(feature = "full")]
     pub(crate) system_controls_page: Entity<SystemControlsPage>,
+    #[cfg(feature = "full")]
     pub(crate) gallery_page: Entity<GalleryPage>,
+    #[cfg(feature = "full")]
     pub(crate) canvas_showcase_page: Entity<CanvasShowcasePage>,
+    #[cfg(feature = "full")]
     pub(crate) infinite_canvas_page: Entity<InfiniteCanvasPage>,
+    #[cfg(feature = "full")]
     pub(crate) multiuser_canvas_page: Entity<MultiuserCanvasPage>,
+    #[cfg(feature = "full")]
     pub(crate) floating_ui_page: Entity<FloatingUiPage>,
+    #[cfg(feature = "full")]
     pub(crate) image_editor_page: Entity<ImageEditorPage>,
+    #[cfg(feature = "full")]
     pub(crate) microphone_page: Entity<MicrophonePage>,
+    #[cfg(feature = "full")]
     pub(crate) audio_page: Entity<AudioPage>,
+    #[cfg(feature = "full")]
     pub(crate) analytics_page: Entity<AnalyticsPage>,
+    #[cfg(feature = "full")]
     pub(crate) music_page: Entity<MusicPage>,
+    #[cfg(feature = "full")]
     pub(crate) sign_in_page: Entity<SignInPage>,
+    #[cfg(feature = "full")]
     pub(crate) desktop_widgets_page: Entity<DesktopWidgetsPage>,
+    #[cfg(feature = "full")]
     pub(crate) now_playing_bar: Entity<crate::features::pages::music::NowPlayingBar>,
+    #[cfg(feature = "full")]
     pub(crate) wgpu_page: Entity<WgpuPage>,
+    #[cfg(feature = "full")]
     pub(crate) model_viewer_page: Entity<ModelViewerPage>,
+    #[cfg(feature = "full")]
     pub(crate) shader_canvas_page: Entity<ShaderCanvasPage>,
+    #[cfg(feature = "full")]
     pub(crate) floating_host: Entity<crate::ui::floating::OverlayFloatHost>,
+    #[cfg(feature = "full")]
     pub(crate) floating_ui_session: Entity<crate::features::pages::floating_ui::PaletteSession>,
+    #[cfg(feature = "full")]
     pub(crate) floating_ui_host: Entity<crate::features::pages::floating_ui::PalettePanelHost>,
     pub(crate) tutorial: Entity<crate::features::tutorial::TourController>,
 
@@ -71,24 +101,40 @@ impl AppRoot {
     ) -> Self {
         let title_bar = cx.new(|cx| AppTitleBar::new(title, cx));
         let home_page = cx.new(|_| HomePage::new());
+        #[cfg(feature = "full")]
         let form_page = cx.new(|cx| FormPage::new(window, cx));
         let settings_page = cx.new(|cx| SettingsPage::new(window, cx));
+        #[cfg(feature = "full")]
         let notifications_page = cx.new(|cx| NotificationsPage::new(window, cx));
+        #[cfg(feature = "full")]
         let diagnostics_page = cx.new(|cx| DiagnosticsPage::new(window, cx));
         let error_playground_page = cx.new(|_| ErrorPlaygroundPage::new());
+        #[cfg(feature = "full")]
         let query_playground_page = cx.new(|cx| QueryPlaygroundPage::new(window, cx));
+        #[cfg(feature = "full")]
         let query_devtools_v2_page = cx.new(|cx| QueryDevToolsV2Page::new(window, cx));
         let about_page = cx.new(|_| AboutPage::new());
+        #[cfg(feature = "full")]
         let system_controls_page = cx.new(|cx| SystemControlsPage::new(window, cx));
+        #[cfg(feature = "full")]
         let gallery_page = cx.new(|cx| GalleryPage::new(window, cx));
+        #[cfg(feature = "full")]
         let canvas_showcase_page = cx.new(CanvasShowcasePage::new);
+        #[cfg(feature = "full")]
         let infinite_canvas_page = cx.new(|cx| InfiniteCanvasPage::new(window, cx));
+        #[cfg(feature = "full")]
         let multiuser_canvas_page = cx.new(|cx| MultiuserCanvasPage::new(window, cx));
+        #[cfg(feature = "full")]
         let wgpu_page = cx.new(|cx| WgpuPage::new(window, cx));
+        #[cfg(feature = "full")]
         let model_viewer_page = cx.new(|cx| ModelViewerPage::new(window, cx));
+        #[cfg(feature = "full")]
         let shader_canvas_page = cx.new(|cx| ShaderCanvasPage::new(window, cx));
+        #[cfg(feature = "full")]
         let floating_host = cx.new(|cx| crate::ui::floating::OverlayFloatHost::new(window, cx));
+        #[cfg(feature = "full")]
         let floating_ui_session = cx.new(crate::features::pages::floating_ui::PaletteSession::new);
+        #[cfg(feature = "full")]
         let floating_ui_host = cx.new(|cx| {
             crate::features::pages::floating_ui::PalettePanelHost::new(
                 floating_ui_session.clone(),
@@ -96,16 +142,25 @@ impl AppRoot {
                 cx,
             )
         });
+        #[cfg(feature = "full")]
         let floating_ui_page = cx.new(|cx| FloatingUiPage::new(floating_ui_session.clone(), cx));
+        #[cfg(feature = "full")]
         let image_editor_page = cx.new(|cx| ImageEditorPage::new(window, cx));
+        #[cfg(feature = "full")]
         let microphone_page = cx.new(|cx| MicrophonePage::new(window, cx));
+        #[cfg(feature = "full")]
         let audio_page = cx.new(|cx| AudioPage::new(window, cx));
+        #[cfg(feature = "full")]
         let analytics_page = cx.new(|cx| AnalyticsPage::new(window, cx));
+        #[cfg(feature = "full")]
         let (music_page, now_playing_bar) = crate::features::pages::music::init(window, cx);
+        #[cfg(feature = "full")]
         let sign_in_page = cx.new(|cx| SignInPage::new(window, cx));
+        #[cfg(feature = "full")]
         let desktop_widgets_page = cx.new(|cx| DesktopWidgetsPage::new(window, cx));
         let tutorial = cx.new(|cx| crate::features::tutorial::TourController::new(window, cx));
         cx.set_global(crate::features::tutorial::TourHandle(tutorial.clone()));
+        #[cfg(feature = "full")]
         cx.observe_global::<crate::app::window::RootWindow>(|this, cx| {
             this.floating_ui_session
                 .update(cx, |session, cx| session.restore_windows(cx));
@@ -143,9 +198,12 @@ impl AppRoot {
                         cx.notify();
                     }
                     AppEventKind::DiagnosticsChanged => {}
+                    #[cfg(feature = "full")]
                     AppEventKind::PaletteChanged { palette, value } => {
                         crate::features::pages::floating_ui::apply_change(&palette, &value, cx);
                     }
+                    #[cfg(not(feature = "full"))]
+                    AppEventKind::PaletteChanged { .. } => {}
                     AppEventKind::Test { message } => {
                         tracing::info!(target: "gpui_starter::root", message, "test event received");
                     }
@@ -265,33 +323,58 @@ impl AppRoot {
             collapsed,
             last_active_tasks,
             home_page,
+            #[cfg(feature = "full")]
             form_page,
             settings_page,
+            #[cfg(feature = "full")]
             notifications_page,
+            #[cfg(feature = "full")]
             diagnostics_page,
             error_playground_page,
+            #[cfg(feature = "full")]
             query_playground_page,
+            #[cfg(feature = "full")]
             query_devtools_v2_page,
             about_page,
+            #[cfg(feature = "full")]
             system_controls_page,
+            #[cfg(feature = "full")]
             gallery_page,
+            #[cfg(feature = "full")]
             canvas_showcase_page,
+            #[cfg(feature = "full")]
             infinite_canvas_page,
+            #[cfg(feature = "full")]
             multiuser_canvas_page,
+            #[cfg(feature = "full")]
             wgpu_page,
+            #[cfg(feature = "full")]
             model_viewer_page,
+            #[cfg(feature = "full")]
             shader_canvas_page,
+            #[cfg(feature = "full")]
             floating_host,
+            #[cfg(feature = "full")]
             floating_ui_session,
+            #[cfg(feature = "full")]
             floating_ui_host,
+            #[cfg(feature = "full")]
             floating_ui_page,
+            #[cfg(feature = "full")]
             image_editor_page,
+            #[cfg(feature = "full")]
             microphone_page,
+            #[cfg(feature = "full")]
             audio_page,
+            #[cfg(feature = "full")]
             analytics_page,
+            #[cfg(feature = "full")]
             music_page,
+            #[cfg(feature = "full")]
             sign_in_page,
+            #[cfg(feature = "full")]
             desktop_widgets_page,
+            #[cfg(feature = "full")]
             now_playing_bar,
             tutorial,
             render_error: false,
@@ -322,6 +405,7 @@ impl AppRoot {
         self.unchecked_active_page_view()
     }
 
+    #[cfg(feature = "full")]
     pub(crate) fn unchecked_active_page_view(&self) -> AnyView {
         match self.active_route.page_for_render() {
             Page::Home => self.home_page.clone().into(),
@@ -349,6 +433,16 @@ impl AppRoot {
             Page::Wgpu => self.wgpu_page.clone().into(),
             Page::ModelViewer => self.model_viewer_page.clone().into(),
             Page::ShaderCanvas => self.shader_canvas_page.clone().into(),
+        }
+    }
+
+    #[cfg(not(feature = "full"))]
+    pub(crate) fn unchecked_active_page_view(&self) -> AnyView {
+        match self.active_route.page_for_render() {
+            Page::Settings => self.settings_page.clone().into(),
+            Page::ErrorPlayground => self.error_playground_page.clone().into(),
+            Page::About => self.about_page.clone().into(),
+            _ => self.home_page.clone().into(),
         }
     }
 

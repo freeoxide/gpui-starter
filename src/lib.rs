@@ -29,6 +29,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 pub mod app;
 pub mod features;
 pub mod foundation;
+#[cfg(feature = "full")]
 pub mod gallery;
 pub mod persistence;
 pub mod platform;
@@ -42,7 +43,7 @@ pub mod web;
 pub use app::lifecycle;
 pub use foundation::{errors, ids, time};
 // SQLite migrations are native-only (no rusqlite on wasm).
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "sqlite"))]
 pub use persistence::sqlite::db_migrations;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub use platform::desktop_shell::tray;
@@ -51,13 +52,15 @@ pub use platform::input::shortcuts;
 pub use platform::ipc;
 pub use platform::process::single_instance;
 pub use runtime::{capabilities, events};
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "full"))]
 pub use services::auth_social;
 pub use services::{
-    accessibility, audio, auth, auth_ui, commands, connectivity, crash_report, desktop_actions,
-    error_surface, first_run, i18n, logging, microphone, notifications, secure_storage, session,
-    storage, system_controls, tasks, telemetry, undo_stack, updater,
+    accessibility, auth, auth_ui, commands, connectivity, crash_report, desktop_actions,
+    error_surface, first_run, i18n, logging, notifications, secure_storage, session, storage,
+    tasks, telemetry, undo_stack, updater,
 };
+#[cfg(feature = "full")]
+pub use services::{audio, microphone, system_controls};
 pub use shell::route as routes;
 pub use shell::{menus, page, root, status_bar, title_bar};
 pub use state::config_store as app_state;

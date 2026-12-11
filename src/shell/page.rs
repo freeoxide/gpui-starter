@@ -173,6 +173,7 @@ impl Page {
         }
     }
 
+    #[cfg(feature = "full")]
     pub fn all() -> &'static [Page] {
         &[
             Page::Home,
@@ -200,6 +201,16 @@ impl Page {
             Page::Wgpu,
             Page::ShaderCanvas,
             Page::ModelViewer,
+        ]
+    }
+
+    #[cfg(not(feature = "full"))]
+    pub fn all() -> &'static [Page] {
+        &[
+            Page::Home,
+            Page::Settings,
+            Page::ErrorPlayground,
+            Page::About,
         ]
     }
 }

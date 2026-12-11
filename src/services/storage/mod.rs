@@ -4,8 +4,10 @@
 //! unavailable-snapshot behavior when OPFS or the Worker API is missing.
 //! The trait is async ([`async_trait`]) because the wasm backend can only
 //! answer via worker round-trips; native bodies stay synchronous internally.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "sqlite"))]
 mod backend;
+#[cfg(all(not(target_family = "wasm"), not(feature = "sqlite")))]
+mod memory;
 // Target-neutral so the protocol tests run natively; the wasm-only web
 // backend consumes it, and the test cfg keeps native builds warning-free.
 #[cfg(any(target_family = "wasm", test))]
@@ -14,7 +16,7 @@ mod runtime;
 #[cfg(target_family = "wasm")]
 mod web;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "sqlite"))]
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use backend::SqliteStorage;
 pub use runtime::*;
@@ -42,7 +44,7 @@ impl Global for StorageSnapshot {}
 pub enum StorageError {
     /// The named storage operation failed; `op` rides along so logs and
     /// surfaced records name the call site that failed.
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(all(not(target_family = "wasm"), feature = "sqlite"))]
     Sqlite {
         op: &'static str,
         source: rusqlite::Error,
@@ -57,7 +59,7 @@ pub enum StorageError {
 impl std::fmt::Display for StorageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            #[cfg(not(target_family = "wasm"))]
+            #[cfg(all(not(target_family = "wasm"), feature = "sqlite"))]
             Self::Sqlite { op, source } => write!(f, "{op}: {source}"),
             Self::Decode(message) => write!(f, "decode failed: {message}"),
             Self::Web(message) => write!(f, "{message}"),
@@ -68,14 +70,14 @@ impl std::fmt::Display for StorageError {
 impl std::error::Error for StorageError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            #[cfg(not(target_family = "wasm"))]
+            #[cfg(all(not(target_family = "wasm"), feature = "sqlite"))]
             Self::Sqlite { source, .. } => Some(source),
             Self::Decode(_) | Self::Web(_) => None,
         }
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), feature = "sqlite"))]
 impl StorageError {
     /// Attach the failing operation name; every sqlite error carries one.
     pub(crate) fn sqlite(op: &'static str, source: rusqlite::Error) -> Self {
@@ -114,6 +116,6 @@ pub trait StorageBackend: Send + Sync {
     ) -> Result<(), StorageError>;
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "sqlite"))]
 #[path = "../storage.test.rs"]
 mod storage_test;

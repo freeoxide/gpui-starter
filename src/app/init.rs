@@ -127,6 +127,7 @@ pub fn init(cx: &mut App) {
             cx,
         );
     }
+    #[cfg(feature = "full")]
     crate::features::menubar_charts::init(cx);
 
     // Offscreen wgpu is native-only; the wasm page renders a reason panel.
@@ -267,6 +268,7 @@ pub fn init(cx: &mut App) {
             crate::services::tokio_runtime::TokioRuntime::new(),
         ));
         crate::connectivity::initialize(cx);
+        #[cfg(feature = "full")]
         crate::system_controls::initialize(cx);
         // Probe once at startup so the status bar and the update checker see
         // a real state instead of Unknown (the updater refuses while Unknown).
@@ -277,9 +279,10 @@ pub fn init(cx: &mut App) {
         crate::session::initialize(cx);
         crate::storage::initialize(cx);
         crate::services::auth::install(cx);
-        #[cfg(not(target_family = "wasm"))]
+        #[cfg(all(not(target_family = "wasm"), feature = "full"))]
         crate::services::auth_social::install(cx);
         crate::services::auth_ui::initialize(cx);
+        #[cfg(feature = "full")]
         crate::audio::initialize(cx);
         crate::features::tutorial::initialize(cx);
 
@@ -319,10 +322,15 @@ pub fn init(cx: &mut App) {
     crate::telemetry::record_event("app_runtime_initialized", cx);
     crate::notifications::inbox::initialize(cx);
     crate::notifications::initialize(cx);
+    #[cfg(feature = "full")]
     crate::microphone::initialize(cx);
+    #[cfg(feature = "full")]
     crate::ui::floating::init(cx);
+    #[cfg(feature = "full")]
     crate::features::pages::desktop_widgets::init(cx);
+    #[cfg(feature = "full")]
     crate::features::notch::init(cx);
+    #[cfg(feature = "full")]
     crate::features::pages::floating_ui::init(cx);
     crate::services::updater::initialize(cx);
     crate::services::updater::check_pending_swap(cx);
