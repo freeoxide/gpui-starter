@@ -4,6 +4,8 @@ Scaffolds a gpui-starter project from the root `modules.toml` and adds or
 removes modules in it. The generator owns its Cargo workspace, so its
 dependencies stay out of the root lockfile.
 
+Full reference: [docs/cli.md](../../docs/cli.md).
+
 ```sh
 cargo run -- new my-app --preset standard --yes
 cargo run -- add music canvas --project my-app --yes
@@ -11,25 +13,63 @@ cargo run -- remove music --project my-app --yes
 cargo run -- list --project my-app
 cargo run -- status --project my-app
 cargo run -- regen --project my-app --yes
+cargo run --features tui -- wizard my-app
 ```
 
-Add `--dry-run` to print a plan without writing, `--json` for machine
-readable output, and `--force` to discard edits to generated files. Without
-`--yes` (and outside `--dry-run` and `--json`) mutating commands prompt on a
-terminal. Exit codes: 0 ok, 1 io failure, 2 usage or resolution refusal,
-3 generated-file hash mismatch.
+Without `--yes`, mutating commands prompt on a terminal outside
+`--dry-run`. In `--json` mode, pass `--yes` or use `--dry-run` for a
+mutating run.
+
+## Commands
+
+| Command | Description |
+|---|---|
+| `new <name>` | Create a project. Defaults to the `standard` preset. |
+| `add <module>...` | Add one or more modules to an existing project. |
+| `remove <module>...` | Remove one or more modules from an existing project. |
+| `list` | List modules and, when state exists, which are selected or requested. |
+| `status` | Show project state, modified tracked files, and any pending transaction. |
+| `regen` | Re-render the project from its stored requested modules using the current source. |
+| `wizard [name]` | Open the interactive wizard for a new or existing project. Alias: `tui`. Requires `--features tui`. |
+
+## Flags
+
+| Flag | Description |
+|---|---|
+| `--preset` | Preset for `new` or `wizard`: `minimal`, `standard` (alias `default`), or `full` (alias `all`). Default: `standard`. |
+| `--features` | Module ids or feature names. Repeatable and comma-separated. Aliases: `--feature`, `--modules`. |
+| `--project` | Project directory. Default: `./<slug>` for `new` (and for `wizard` when creating a new project), otherwise the working directory. |
+| `--source` | Source directory, or a path to a `modules.toml` file. See Source selection. |
+| `--dry-run` | Print the plan without writing files. |
+| `--yes`, `-y` | Skip the confirmation prompt. |
+| `--force` | Discard edits to tracked generated files this operation would write or delete. Also bypasses missing, symlinked, non-file, or unreadable tracked-file checks. |
+| `--with-dependents` | For `remove`, also remove modules that depend on a removed module. |
+| `--json` | Machine-readable output. |
+| `--tui`, `--wizard` | Open the wizard instead of running the command. Requires `--features tui`. |
+| `--help`, `-h`, `help` | Print usage and exit 0. |
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success, including a no-op, `--dry-run`, `--help`, and wizard quit. |
+| 1 | I/O error. |
+| 2 | Usage error or resolution refusal. |
+| 3 | A tracked generated file this operation would write or delete is modified, missing, symlinked, non-file, or unreadable, and `--force` was not passed. |
 
 State lives in `.create-gpui-starter.json` in the generated project: schema
 and generator version, name, slug, crate name, app id, requested and
 resolved modules, migration tombstones, and a SHA-256 per generated file
 tagged by owner. There are no timestamps, so add followed by remove returns
-a pristine project to its prior bytes (migration tombstone rows aside).
+a pristine project to its prior bytes
+(aside from retained migration files and `migration_tombstones` entries in `.create-gpui-starter.json`).
 Files the generator did not write are user-owned and are never touched.
 
 Add and remove are transactions. The plan renders into a sibling staging
 directory, backs up affected files, writes a journal, applies, and writes
 state last. A failed apply rolls back; an interrupted apply is recovered on
-the next mutating run. `remove` recomputes the resolved set from the
+the next `add`, `remove`, `regen`, or `wizard` run (an interrupted `new`
+leaves a non-empty target directory that must be cleaned up before retrying). `remove` recomputes the resolved set from the
 remaining requested set, so a module that was only pulled in as a
 requirement disappears with its requirer unless it was also requested
 directly. Removal keeps migration files and tombstone rows. Add of an
@@ -45,61 +85,62 @@ core modules or modules that remaining modules require. Pass
 The generator reads `modules.toml`, the source tree, and the source
 `Cargo.toml` dependency pins from, in order:
 
-1. `--source DIR` (the repo root holding modules.toml)
-2. an ancestor of the working directory holding modules.toml and src/
-3. the embedded repo root tree (src/, assets/, locales/, themes/,
-   crates/gpui-auth, and the collab crates)
+1. `--source PATH`: a repo root directory, or a path to a file named
+   `modules.toml` (its parent directory is the root and must contain
+   `modules.toml`).
+2. Ancestor discovery from the working directory: a directory qualifies only
+   if it contains `modules.toml` and `src/`, and does not contain
+   `.create-gpui-starter.json`.
+3. The embedded source, compiled into the binary from the repo root tree
+   (`src/`, `assets/`, `locales/`, `themes/`, `crates/gpui-auth`, and
+   the collab crates).
+
+Embedded source is compiled in. There is no remote or git source, and no
+environment variable selects the source.
 
 ## Generated layout
 
-A generated project is a single crate containing the `[module.core]` files
-plus the files of every selected module; files claimed only by unselected
+A generated project is a single app package
+(plus vendored workspace members when `auth-core` or `collab-canvas` is selected) containing the
+`[module.core]` files plus the files of every selected module; files claimed only by unselected
 modules are absent. Selecting the auth module vendors `crates/gpui-auth`;
 selecting collab-canvas vendors the collab protocol and server crates under
-`demo/` as workspace members and adds a `just collab-server` recipe. The
-server binds loopback only and has no authentication; the generated README
-says so. The generator never builds or starts anything.
+`demo/` as workspace members and adds a `just collab-server` recipe.
+The server binds `127.0.0.1` by default (set `COLLAB_HOST` to expose it) and has no authentication.
+The generator never builds or starts anything.
 
 `Cargo.toml` is synthesized on every transaction: `default` lists the
 selected module features (page and non-page), each selected feature is
 defined (empty, or enabling its optional deps), dep features from the
 manifest are merged into the selected dependency specs (looked up by pin
 name in the source Cargo.toml), and vendored crates become workspace
-members with path dependencies. Locales are merged per module key
-ownership (en always; a second locale ships when its locale pack module is
-selected), and assets, themes, justfile, README, LICENSE, and .gitignore
-are rendered or copied per the manifest.
+members with path dependencies. `gpui` and `gpui-kit` are added
+automatically from the source `Cargo.toml` pins when no selected module
+declares them. Locales are merged per module key ownership (en always; a
+second locale ships when its locale pack module is selected), and assets,
+themes, justfile, README, LICENSE, and .gitignore are rendered or copied
+per the manifest.
 
 ## Wiring modes
 
-When the source `src/shell/page.rs` is cfg-driven (it contains
-`#[cfg(feature` arms), the generator copies `page.rs`, `registry.rs`,
-`command_table.rs`, `module_init.rs`, `features/pages/mod.rs`, and
-`migrations.rs` from the source core files as-is, deletes files claimed
-only by unselected modules, and lets the synthesized Cargo features drive
-selection. Add/remove is then a file plus feature transaction.
+When the source `src/shell/page.rs` contains `#[cfg(feature`, the generator
+runs in cfg-driven copy mode. It copies the root wiring files as-is (`src/shell/page.rs`,
+`src/shell/root/app_root/state.rs`, `src/features/pages/mod.rs`,
+`src/services/commands.rs`, `src/app/init.rs`, and
+`src/state/migrations.rs`), rewrites `gpui_starter::` to the new crate name
+in `src/main.rs`, omits files owned only by unselected modules, and lets
+synthesized Cargo features drive module selection.
 
-Otherwise the generator falls back to rendering pruned wiring: a
-`page.rs` with only the selected variants, a `registry.rs` whose
-`create_page(page, window, cx)` arms call each manifest ctor inside
-`cx.new(|cx| ...)`, a command table, module init list, pages mod with
-re-exports, and a migrations table with tombstone rows. Any wiring file
-missing from a cfg-driven source also falls back to the rendered form.
+Otherwise, when `src/shell/page.rs` does not contain `#[cfg(feature`, the
+generator renders all six pruned fallback files: `src/shell/page.rs`,
+`src/shell/registry.rs`, `src/services/command_table.rs`,
+`src/app/module_init.rs`, `src/features/pages/mod.rs`, and
+`src/state/migrations.rs`.
 
 ## TUI
 
-Build with `--features tui` for the NSH wizard (`wizard` command, `--tui`,
-or no command on a terminal). It is an adapter over the same headless
-Wizard and Plan: arrow keys move, space toggles, Enter applies through the
-normal transactional path, q quits. Without the feature the CLI path is
-unaffected and `wizard` prints an error.
-
-## Integration remaining
-
-- Add this crate to the root workspace `exclude` list so root builds never
-  unify its dependencies.
-- The cfg-driven root `page.rs`, registry, pages mod, and HashMap AppRoot:
-  once those land in the root source, generated projects copy them as-is
-  and the pruned rendering path stops being exercised.
-- `gpui` and `gpui-kit` are added by the generator as implicit base deps
-  when no selected module or the core row names them.
+Build with `--features tui` for the NSH wizard (`wizard` or `tui` command,
+`--tui`, `--wizard`, or no command on a terminal). It is an adapter over
+the same headless Wizard and Plan: arrow keys move, space toggles, Enter
+applies through the normal transactional path, q, Esc, or Ctrl+C quits.
+Without the feature the CLI path is unaffected and `wizard` prints an error.

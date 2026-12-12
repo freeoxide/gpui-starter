@@ -641,3 +641,9 @@ with add/remove for all 25 page modules (4 core locked, 5 standard, 8 supported
 add, 8 experimental add).
 Status: proposed; product decisions are recorded in its section 11; planning
 audit in section 13.
+
+`29-cli-and-workflow-docs.md` is a follow-up, not part of the 27 showcase
+plans: add a CLI and workflow reference in `docs/cli.md`, refresh
+`tools/create-gpui-starter/README.md` to match the current generator, and
+update `README.md` with the omitted commands, flags, and exit codes.
+Status: implemented.
