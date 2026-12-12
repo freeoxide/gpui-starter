@@ -7,9 +7,10 @@ The root package `gpui-starter` is the starter. Its default build opens
 feature selections on the same code, not separate codebases. Modules are
 declared in `modules.toml` and can be added to or removed from a
 generated project with `create-gpui-starter`. See
-[docs/features.md](docs/features.md) for the full module table and
+[docs/features.md](docs/features.md) for the full module table,
 [docs/demo-matrix.md](docs/demo-matrix.md) for which lane checks each
-selection.
+selection, and [docs/cli.md](docs/cli.md) for the generator CLI and
+`justfile` reference.
 
 ## Prerequisites
 
@@ -82,14 +83,24 @@ create-gpui-starter add music
 create-gpui-starter add canvas infinite-canvas
 create-gpui-starter add collab-canvas
 create-gpui-starter remove music
+create-gpui-starter regen
 create-gpui-starter status
 ```
 
+`regen` refreshes generator-owned files after upstream updates. `--dry-run`
+previews a change without writing. `--json` gives machine-readable output;
+pair it with `--yes` or `--dry-run` on mutating commands. Built with
+`--features tui`, `wizard` / `--tui` opens an interactive picker. Exit codes:
+0 ok, 1 I/O error, 2 usage or resolution refusal,
+3 blocked tracked file (modified, missing, symlink, non-file, or unreadable) without `--force`.
+See [docs/cli.md](docs/cli.md) and
+[tools/create-gpui-starter/README.md](tools/create-gpui-starter/README.md).
+
 `add collab-canvas` vendors the collab protocol and server crates into
 the project and adds a `collab-server` just recipe. Run the server
-yourself with `just collab-server` in the generated project; it binds
-loopback only and has no auth. The app opens in demo mode with the server
-down.
+yourself with `just collab-server` in the generated project;
+it binds `127.0.0.1` by default (set `COLLAB_HOST` to expose it) and has no auth.
+The app opens in demo mode with the server down.
 
 On the root package, module features compose directly:
 
