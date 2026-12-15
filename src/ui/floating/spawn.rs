@@ -160,7 +160,7 @@ fn open_floating_window(
     let chromeless = spec.is_chromeless();
     let click_through = spec.is_click_through();
     let id = spec.id().clone();
-    // gpui-pre 0.3.16 opens windows asynchronously: the float registers now
+    // gpui 0.3.0 opens windows asynchronously: the float registers now
     // and gets its window handle once the open task resolves.
     let tag = begin_open(
         RegistryEntry {

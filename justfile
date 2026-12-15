@@ -121,12 +121,12 @@ notices:
     ./scripts/notices.sh
 
 # Use local path checkout for gpui-query (for active development of gpui-query;
-# branch gpui-pre-0.6 there mirrors the default git rev).
+# branch gpui-0.3 there mirrors the default git rev).
 gpui-query-local:
     ./scripts/toggle-gpui-query.sh local
 
 # Use the default git rev of gpui-query (run before committing). Named for
-# symmetry; the registry has neither the release fix nor gpui-pre support.
+# symmetry; published gpui-query still asks for gpui 0.2.
 gpui-query-cratesio:
     ./scripts/toggle-gpui-query.sh cratesio
 

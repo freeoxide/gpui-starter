@@ -243,6 +243,7 @@ impl ModelRenderer {
             format: wgpu::TextureFormat::Depth24Plus,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let out = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("model-out"),
@@ -257,6 +258,7 @@ impl ModelRenderer {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         self.targets = Some(Targets {
             width,

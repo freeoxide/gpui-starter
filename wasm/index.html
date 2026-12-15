@@ -3,7 +3,7 @@
 
      Served by wasm/serve.sh (COOP/COEP required so wasm_thread can use
      SharedArrayBuffer / crossOriginIsolated). The gpui web platform
-     (gpui-pre-web) CREATES ITS OWN <canvas> (100% x 100%, display:block) and
+     (gpui_platform_web) CREATES ITS OWN <canvas> (100% x 100%, display:block) and
      appends it to document.body when the window opens — this page only
      provides full-viewport styling, a loading indicator, and an error
      surface so a failed boot is visible without opening devtools.
