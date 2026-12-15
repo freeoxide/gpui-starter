@@ -1,5 +1,4 @@
-//! Kit 0.13.0 migration invariants the compiler cannot check: manifest
-//! pins, the single-kit lock graph, the gpui-form re-pin, and the facade.
+//! Kit 1.0.0 migration invariants the compiler cannot check: manifest pins, the single-kit lock graph, the gpui-form re-pin, and the facade.
 
 #[allow(dead_code)]
 mod common;
@@ -80,18 +79,33 @@ fn manifest_declares_only_justified_kit_deps() {
     // gpui stays beside gpui-kit for one reason: the pinned gpui-form rev's
     // derives emit ::gpui::Entity/Window/Context into this crate.
     assert!(
-        manifest.contains("package = \"gpui-pre\", version = \"0.3.16\""),
-        "gpui (gpui-pre) must stay on the kit-0.13.0 snapshot"
+        manifest.contains("\ngpui = \"=0.3.0\""),
+        "gpui must stay on the official zed 0.3.0 release beside gpui-kit"
     );
     assert!(
-        manifest.contains("\ngpui-kit = \"0.13.0\""),
-        "Cargo.toml must pin gpui-kit to 0.13.0"
+        manifest.contains("\ngpui-kit = \"1.0.0\""),
+        "Cargo.toml must pin gpui-kit to 1.0.0"
     );
-    // The layer crates are reached through gpui-kit's own re-exports; the
-    // anchor is line start so Cargo.toml's comment prose cannot trip this.
+    assert!(
+        !manifest.contains("package = \"gpui-pre\""),
+        "the gpui-pre snapshot alias must not return"
+    );
+    // The layer crates are reached through gpui-kit's own re-exports, so a
+    // dependency line for one is a regression. Profile tuning entries share
+    // the names and are not dependencies; skip those sections.
     for dropped in ["gpui_platform", "gpui-component", "gpui-kit-assets"] {
+        let mut in_profile = false;
+        let declared = manifest.lines().any(|line| {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with('[') {
+                in_profile = trimmed.starts_with("[profile");
+            }
+            !in_profile
+                && (trimmed.starts_with(&format!("{dropped} "))
+                    || trimmed.starts_with(&format!("{dropped}=")))
+        });
         assert!(
-            !manifest.contains(&format!("\n{dropped}")),
+            !declared,
             "Cargo.toml must not declare {dropped}; gpui-kit already provides \
              it and qa_migration bans its import paths"
         );
@@ -103,13 +117,13 @@ fn lock_graph_holds_one_kit_family() {
     let lock = committed_file("Cargo.lock");
 
     for (package, version) in [
-        ("gpui-kit", "0.13.0"),
-        ("gpui-component", "0.13.0"),
-        ("gpui-component-macros", "0.13.0"),
-        ("gpui-base", "0.13.0"),
-        ("gpui-kit-assets", "0.13.0"),
-        ("gpui-pre", "0.3.16"),
-        ("gpui-pre-platform", "0.3.16"),
+        ("gpui-kit", "1.0.0"),
+        ("gpui-component", "1.0.0"),
+        ("gpui-component-macros", "1.0.0"),
+        ("gpui-base", "1.0.0"),
+        ("gpui-kit-assets", "1.0.0"),
+        ("gpui", "0.3.0"),
+        ("gpui_platform", "0.3.0"),
     ] {
         assert_single_version(&lock, package, version);
     }
@@ -142,7 +156,12 @@ fn committed_lock_carries_no_removed_dependency() {
         1,
         "expected one gpui-starter block in HEAD's Cargo.lock"
     );
-    for package in ["gpui-pre-platform", "gpui-component", "gpui-kit-assets"] {
+    for package in [
+        "gpui_platform",
+        "gpui-component",
+        "gpui-kit-assets",
+        "gpui-pre",
+    ] {
         // Lock v4 spells a second copy `"name version"`; both must miss.
         assert!(
             !own[0].contains(&format!("\"{package}\""))
@@ -157,28 +176,58 @@ fn committed_lock_carries_no_removed_dependency() {
 }
 
 #[test]
-fn gpui_pre_snapshot_family_is_unified() {
+fn gpui_runtime_family_is_unified() {
     let lock = committed_file("Cargo.lock");
 
-    let family: Vec<&str> = lock
+    for package in [
+        "gpui",
+        "gpui-macros",
+        "gpui_platform",
+        "gpui_platform_apple",
+        "gpui_platform_ios",
+        "gpui_platform_linux",
+        "gpui_platform_macos",
+        "gpui_platform_web",
+        "gpui_platform_windows",
+        "gpui_renderer_d3d11",
+        "gpui_renderer_wgpu",
+        "gpui_scheduler",
+        "gpui_shared_string",
+        "gpui_sum_tree",
+        "gpui_util",
+        "gpui_http_client",
+        "gpui_derive_refineable",
+        "gpui_refineable",
+    ] {
+        assert_single_version(&lock, package, "0.3.0");
+    }
+    assert_single_version(&lock, "gpui-pre-macros", "0.3.16");
+
+    let mut snapshot: Vec<&str> = lock
         .split("[[package]]")
         .skip(1)
-        .filter(|block| block_name(block).starts_with("gpui-pre"))
+        .map(block_name)
+        .filter(|name| name.starts_with("gpui-pre"))
         .collect();
-    assert!(
-        family.len() >= 20,
-        "expected the full gpui-pre snapshot family, found {}",
-        family.len()
+    snapshot.sort_unstable();
+    assert_eq!(
+        snapshot,
+        ["gpui-pre-macros"],
+        "the gpui-pre snapshot family is gone; only gpui-pre-macros, the \
+         kit's facade macro crate, remains"
     );
 
-    for block in &family {
+    let fast: Vec<&str> = lock
+        .split("[[package]]")
+        .skip(1)
+        .filter(|block| block_name(block).starts_with("gpui-fast"))
+        .collect();
+    for block in &fast {
         let name = block_name(block);
-        if name == "gpui-pre-reqwest" {
-            continue;
-        }
         assert!(
-            block.contains("\nversion = \"0.3.16\""),
-            "{name} must sit on the unified 0.3.16 snapshot"
+            block.contains("\nversion = \"0.1.23\""),
+            "{name} must sit on version 0.1.23; the optional alternate \
+             backend stays on one snapshot"
         );
     }
 }
@@ -189,9 +238,9 @@ fn gpui_form_pins_migrated_freeoxide_repo() {
     assert!(
         manifest.contains(
             "gpui-form = { package = \"freeoxide-gpui-form\", git = \"https://github.com/hmziqagent/gpui-form\", \
-             rev = \"c44e85ccd7339021a12b770ec493ab74ec47f86b\" }"
+             rev = \"e967e8fa7127cd983f6fe9d524c839e00c92aa0e\" }"
         ),
-        "gpui-form must pin the hmziqagent kit-0.13.0 tracking branch byte-exact \
+        "gpui-form must pin the hmziqagent kit-1.0.0 tracking branch byte-exact \
          (package renamed freeoxide-gpui-form; lib name gpui_form)"
     );
     assert!(
@@ -209,7 +258,8 @@ fn gpui_form_pins_migrated_freeoxide_repo() {
     );
     assert!(
         manifest.contains(
-            "gpui-query = { git = \"https://github.com/hmziqagent/gpui-query\", rev = \"69a071f\" }"
+            "gpui-query = { git = \"https://github.com/hmziqagent/gpui-query\", \
+             rev = \"fc622eb9b43339217dad71462173aba58e736bdd\" }"
         ),
         "the gpui-query [patch.crates-io] override must stay untouched"
     );
@@ -224,8 +274,6 @@ fn gpui_form_pins_migrated_freeoxide_repo() {
         "gpui-form-collection must stay absent from the lock"
     );
     assert_single_version(&lock, "freeoxide-gpui-form", "0.11.0");
-    // gpui-pre 0.3.16 brings its own jiff 0.2 line, so two jiff versions
-    // build; the form component stays on the kit's jiff 1 line.
     let component = lock_blocks(&lock, "freeoxide-gpui-form-component");
     assert_eq!(
         component.len(),
@@ -243,8 +291,15 @@ fn gpui_form_pins_migrated_freeoxide_repo() {
         "expected exactly one gpui-query in Cargo.lock"
     );
     assert!(
-        query[0].contains("source = \"git+https://github.com/hmziqagent/gpui-query?rev=69a071f"),
+        query[0].contains(
+            "source = \
+             \"git+https://github.com/hmziqagent/gpui-query?rev=fc622eb9b43339217dad71462173aba58e736bdd"
+        ),
         "gpui-query must resolve from the hmziqagent git source"
+    );
+    assert!(
+        query[0].contains("\nversion = \"0.3.1\""),
+        "gpui-query must resolve to 0.3.1"
     );
 }
 
@@ -329,7 +384,7 @@ fn satellites_stay_on_form_repo_registry_lines() {
     );
     assert!(
         i18n[0].contains("\nversion = \"4."),
-        "rust-i18n must resolve to major 4, the line gpui-kit 0.13.0 builds against"
+        "rust-i18n must resolve to major 4, the line gpui-kit 1.0.0 builds against"
     );
 }
 
@@ -351,7 +406,7 @@ fn gpui_form_resolves_from_freeoxide_git_unpatched() {
     );
     assert!(
         blocks[0].contains(
-            "source = \"git+https://github.com/hmziqagent/gpui-form?rev=c44e85ccd7339021a12b770ec493ab74ec47f86b"
+            "source = \"git+https://github.com/hmziqagent/gpui-form?rev=e967e8fa7127cd983f6fe9d524c839e00c92aa0e"
         ),
         "gpui-form must resolve from the hmziqagent git source at the pinned rev"
     );
@@ -394,8 +449,8 @@ fn names_path(code: &str, token: &str) -> bool {
     })
 }
 
-// The `gpui` crate exists only for gpui-form's derives; the layer crates
-// are reachable only through gpui_kit, and every spelling is policed per line.
+// The gpui crate is the direct engine dependency because gpui-form derives emit ::gpui:: paths and gpui-auth uses #[gpui::test];
+// application code still reaches it only through gpui_kit, and every spelling is policed per line.
 #[test]
 fn sources_reach_kit_layers_only_through_the_facade() {
     let layer_bans = [

@@ -7,9 +7,9 @@ GPUI_QUERY_PATH="${GPUI_QUERY_PATH:-/Users/hmziq/fo/gpui-query}"
 
 MARKER_START="# >>> gpui-query-local >>>"
 MARKER_END="# <<< gpui-query-local <<<"
-# DEFAULT: branch gpui-pre-0.6 @69a071f = v0.3.0 (perf campaign, published)
-# merged with the gpui-pre re-point (see Cargo.toml [patch.crates-io] comment).
-DEFAULT_LINE='gpui-query = { git = "https://github.com/hmziqagent/gpui-query", rev = "69a071f" }'
+# DEFAULT: branch gpui-0.3 @fc622eb = v0.3.1 plus a one-line workspace bump to
+# gpui 0.3 (see Cargo.toml [patch.crates-io] comment).
+DEFAULT_LINE='gpui-query = { git = "https://github.com/hmziqagent/gpui-query", rev = "fc622eb9b43339217dad71462173aba58e736bdd" }'
 LOCAL_LINE="gpui-query = { path = \"$GPUI_QUERY_PATH/crates/gpui-query\" }"
 
 usage() {
@@ -17,19 +17,18 @@ usage() {
 Usage: just gpui-query-local | just gpui-query-cratesio | just gpui-query-status
 
 Toggles the gpui-query [patch.crates-io] source between the live standalone
-checkout ($GPUI_QUERY_PATH — branch gpui-pre-0.6) and the default git rev
-(v0.3.0 content + the gpui-pre manifest swap; no published version carries
-the swap).
+checkout ($GPUI_QUERY_PATH — branch gpui-0.3) and the default git rev
+(v0.3.1 content + the gpui 0.3 manifest bump; no published version carries
+the bump).
 
 Exactly ONE of the two lines in the marker block is active at a time —
 a duplicate gpui-query key in [patch.crates-io] is a TOML parse error.
 
 Commands:
   local     Use the standalone path checkout (active dev of gpui-query;
-            branch gpui-pre-0.6 there mirrors the default git rev).
+            branch gpui-0.3 there mirrors the default git rev).
   cratesio  Use the default git rev (run before committing). Named for
-            symmetry; the registry itself has neither the release fix nor
-            gpui-pre support.
+            symmetry; published gpui-query still asks for gpui 0.2.
   status    Print the currently active source.
 
 Env:
@@ -79,7 +78,7 @@ status() {
     END { print (l ? "local" : (d ? "git" : "unknown")) }
   ' "$CARGO_TOML")" in
     local) echo "gpui-query source: LOCAL ($GPUI_QUERY_PATH)" ;;
-    git)   echo "gpui-query source: git hmziqagent/gpui-query@69a071f (branch gpui-pre-0.6: v0.3.0 + gpui-pre swap)" ;;
+    git)   echo "gpui-query source: git hmziqagent/gpui-query@fc622eb (branch gpui-0.3: v0.3.1 + gpui 0.3 bump)" ;;
     *)     echo "gpui-query source: UNKNOWN (marker block has no active line)" >&2; exit 1 ;;
   esac
 }
@@ -92,7 +91,7 @@ case "${1:-status}" in
     ;;
   cratesio)
     toggle cratesio
-    echo "Toggled to default git rev (branch gpui-pre-0.6: v0.3.0 + gpui-pre swap)"
+    echo "Toggled to default git rev (branch gpui-0.3: v0.3.1 + gpui 0.3 bump)"
     ;;
   status)
     status

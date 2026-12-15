@@ -6,8 +6,8 @@ on:
   pull_request:
     branches: [master]
 
-# CI env for the gpui-pre (crates.io snapshot of Zed gpui) + gpui-kit (crate
-# gpui-component) + gpui-form graph.
+# CI env for the gpui (Zed engine crates) + gpui-kit (crate gpui-component)
+# + gpui-form graph.
 # These knobs are peak-RSS / target/-hygiene for the 14 GB runner (not
 # correctness needs):
 #   - CARGO_BUILD_JOBS=2, *_CODEGEN_UNITS=256, *_DEBUG=none, CARGO_INCREMENTAL=0.
@@ -19,8 +19,8 @@ env:
   # One pinned nightly, reused by every job (dtolnay/rust-toolchain input):
   # a floating nightly lets an upstream rustc regression fail unrelated PRs
   # and makes runs irreproducible. Bump deliberately, with the local toolchain.
-  # Same date as gpui-kit's CI. The gpui-pre 0.3.16 snapshot needs the pattern
-  # form of str::trim_prefix (Rust 1.100), which 2026-08-16 lacks; the kit
+  # Same date as gpui-kit's CI. The gpui_platform_linux 0.3.0 backend needs
+  # the pattern form of str::trim_prefix (Rust 1.100), which 2026-08-16 lacks; the kit
   # stays off nightlies from 2026-11-01 on (E0391 regression in GPUI).
   RUST_TOOLCHAIN: nightly-2026-10-31
   CARGO_TERM_COLOR: always
@@ -77,7 +77,7 @@ jobs:
 
   # ---------------------------------------------------------------------
   # NOTE: there is no WORKSPACE-WIDE `cargo test` job here. A full `cargo test`
-  # does codegen of the entire gpui-pre + gpui-kit + gpui-form graph
+  # does codegen of the entire gpui + gpui-kit + gpui-form graph
   # (~13 GB of target/), which on the macOS runner is a multi-HOUR build that
   # exceeds GitHub's 6 h job limit. There is no fast subset either: every
   # crate's tests — even gpui-query's no-gpui `core` feature — import gpui's
@@ -160,7 +160,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           # Keep the Linux target cache fully separate from the macOS lane:
-          # the gpui (gpui-pre) dependency is compiled with different cfg
+          # the gpui dependency is compiled with different cfg
           # flags (x11/wayland) and a shared key would be poisoned across
           # runners.
           prefix-key: "v2-linux"

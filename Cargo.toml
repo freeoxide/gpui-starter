@@ -11,26 +11,26 @@ exclude = ["tools/create-gpui-starter"]
 
 [workspace.dependencies]
 # gpui-form from the freeoxide fork (package freeoxide-gpui-form, lib name
-# gpui_form); rev = the hmziqagent kit-0.13.0 tracking branch ahead of the
-# freeoxide merge (master still pins gpui-kit 0.10.0, which cannot unify with
-# the 0.13.0 line). Re-pin to the freeoxide master merge once it lands.
-gpui-form = { package = "freeoxide-gpui-form", git = "https://github.com/hmziqagent/gpui-form", rev = "c44e85ccd7339021a12b770ec493ab74ec47f86b" }
+# gpui_form); rev = the hmziqagent kit-1.0.0 tracking branch. Freeoxide master
+# still pins the gpui-pre 0.3.16 + gpui-kit 0.13.0 line, which cannot unify
+# with kit 1.0.0's official gpui 0.3.0. Re-pin to the freeoxide master merge
+# once it lands.
+gpui-form = { package = "freeoxide-gpui-form", git = "https://github.com/hmziqagent/gpui-form", rev = "e967e8fa7127cd983f6fe9d524c839e00c92aa0e" }
 
 # GPUI ecosystem — gpui-kit is the single application-facing dependency
 # (`use gpui_kit::*`; layers: component / base / assets / platform).
-# gpui-pre is the crates.io snapshot of zed gpui (package name gpui-pre,
-# lib name `gpui`); gpui-kit 0.13.0 pins the gpui-pre-* family to =0.3.16.
-# gpui-kit enables font-kit/wayland/runtime_shaders on gpui-pre-platform
-# itself and x11 through its default feature, so backend selection needs
-# no direct platform dependency.
-# qa_migration.rs fails the build if a source file imports gpui-pre or the
+# gpui-kit 1.0.0 pins official zed gpui at =0.3.0; the kit keeps its
+# `gpui-pre` feature name for that backend. gpui-kit enables font-kit/
+# wayland/runtime_shaders on gpui_platform itself and x11 through its
+# default feature, so backend selection needs no direct platform dependency.
+# qa_migration.rs fails the build if a source file imports gpui or the
 # kit's layer crates by their own names.
 # gpui-form's derives emit ::gpui_kit::component and ::gpui:: paths into
 # consumers (see gpui-form-codegen), so gpui stays a direct dep too.
 # Never add a direct `accesskit` dep: the kit re-exports gpui's accesskit
-# (0.25.x) and a separately-versioned copy is type-incompatible.
-gpui = { package = "gpui-pre", version = "0.3.16" }
-gpui-kit = "0.13.0"
+# (0.24.x) and a separately-versioned copy is type-incompatible.
+gpui = "=0.3.0"
+gpui-kit = "1.0.0"
 
 # Serialization & data
 anyhow = "1"
@@ -267,9 +267,9 @@ otlp = ["dep:opentelemetry-otlp", "dep:opentelemetry_sdk"]
 # that only controls the ai_chat feature-page module.
 ai-chat = []
 # Element-tree inspector (default OFF): cargo run --features devtools, then
-# ctrl-alt-i (cmd-alt-i on macOS). gpui-devtools 0.6 targets gpui-pre ^0.3.11,
-# so it resolves to the lock's single 0.3.16 copy; `gpui/inspector` turns on
-# the inspector support the release build would otherwise compile out.
+# ctrl-alt-i (cmd-alt-i on macOS). gpui-devtools 0.8 targets gpui ^0.3 and
+# turns on the inspector support itself, so it resolves to the lock's single
+# 0.3.0 copy.
 devtools = ["dep:gpui-devtools", "gpui/inspector"]
 # XDG Desktop Portal notification backend for Flatpak/Snap/sandboxed runs
 # (default OFF). When ON and running sandboxed, notifications route through
@@ -291,7 +291,7 @@ gpui-kit.workspace = true
 # Gallery inlay-hint provider constructs lsp_types::InlayHint; the kit uses 0.97.
 lsp-types = "0.97"
 # Dev-only element inspector behind the `devtools` feature; see [features].
-gpui-devtools = { version = "0.6.0", optional = true }
+gpui-devtools = { version = "0.8.0", optional = true }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -383,8 +383,8 @@ insta.workspace = true
 # Test-only: TestAppContext + deterministic timers for the config-store
 # debounce tests. Dev-dep features never reach production or wasm builds.
 gpui = { workspace = true, features = ["test-support"] }
-# GPU-free WGSL validation; same version as the lock's naga.
-naga = { version = "=30.0.1", features = ["wgsl-in"] }
+# GPU-free WGSL validation; matches the 31 line of the built wgpu stack.
+naga = { version = "=31.0.1", features = ["wgsl-in"] }
 
 # Test-only (plan 22 email-auth e2e): fast argon2 cost params for the demo
 # backend. Same target gate as the gpui-auth lines so the wasm lane never
@@ -454,11 +454,11 @@ ashpd = { version = "0.13", optional = true, default-features = false, features 
     "async-io",
 ] }
 # X11 window icon: decodes the embedded 48px brand PNG for
-# WindowOptions.icon (image is already in the lock via gpui-pre; png-only
+# WindowOptions.icon (image is already in the lock via gpui; png-only
 # keeps the lock's feature set from growing).
 image = { version = "0.25", default-features = false, features = ["png"] }
 # X11 EWMH/XShape window shims (src/ui/floating/shims/x11.rs) over the
-# same x11rb 0.13 the lock already carries for gpui-pre-linux; shape gates
+# same x11rb 0.13 the lock already carries for gpui_platform_linux; shape gates
 # the XShape protocol module, allow-unsafe-code gates xcb_ffi (wrapping
 # the live connection; no second X connection is opened).
 x11rb = { version = "0.13", optional = true, default-features = false, features = [
@@ -569,21 +569,21 @@ openidconnect = { version = "4.0", optional = true, default-features = false, fe
     "reqwest",
     "rustls-tls",
 ] }
-# Exact pin shares the lock's single wgpu copy with gpui-pre-wgpu; any other
+# Exact pin shares the built wgpu copy with gpui_renderer_wgpu; any other
 # version compiles a second full wgpu/naga stack into the binary.
-wgpu = { version = "=30.0.1", optional = true }
+wgpu = { version = "=31.0.1", optional = true }
 
 # Web (wasm32-unknown-unknown) dependencies.
 [target.'cfg(target_family = "wasm")'.dependencies]
 # Exact pin: Cargo.lock carries wasm-bindgen 0.2.129 through the gpui web
-# stack (gpui-pre-web), and the wasm-bindgen CLI version used by the web
+# stack (gpui_platform_web), and the wasm-bindgen CLI version used by the web
 # harness MUST match the crate version — keep both at 0.2.129.
 wasm-bindgen = "=0.2.129"
 # std::time::{Instant, SystemTime} COMPILE on wasm32-unknown-unknown but PANIC
 # at runtime ("time not implemented on this platform"). The gpui web stack
 # routes its clocks through web-time (browser performance.now()/Date); the app
 # boot/render paths do the same via src/platform/clock.rs. Version = the one
-# already locked through gpui-pre-web.
+# already locked through gpui_platform_web.
 web-time = "1.1.0"
 # chrono's default clock reads std SystemTime and has the same wasm runtime
 # panic; the `wasmbind` feature swaps chrono::Utc::now() to js_sys::Date (both
@@ -654,21 +654,20 @@ debug = "line-tables-only"
 strip = "none"
 
 [profile.dev.package]
-gpui-pre = { opt-level = 3 }
-gpui-pre-platform = { opt-level = 3 }
+gpui = { opt-level = 3 }
+gpui_platform = { opt-level = 3 }
+gpui-macros = { opt-level = 3 }
 gpui-pre-macros = { opt-level = 3 }
 
 [patch.crates-io]
 # gpui-query source toggle: `just gpui-query-local` / `just gpui-query-cratesio`.
-# DEFAULT (git): hmziqagent/gpui-query branch `gpui-pre-0.6` @69a071f =
-# v0.3.0 (perf campaign, published) merged with the gpui-pre re-point; the
-# workspace root pins `gpui = { package = "gpui-pre", version = "0.3.16" }` — no published or upstream version targets gpui-pre yet, so this
-# patch carries the 0.3.0 line AND re-points the crate onto registry gpui-pre
-# (keeping the graph at ONE gpui). Drop this patch once upstream ships
-# gpui-pre support on crates.io. The old 0.1.4-based fix (f84eac4) remains on
-# branch fix/release-appcontext as the Phase-1 rollback pin. Keep exactly ONE
-# line active — a duplicate gpui-query key is a TOML error.
+# DEFAULT (git): hmziqagent/gpui-query branch `gpui-0.3` @fc622eb = v0.3.1
+# plus a one-line workspace bump to gpui 0.3; the workspace root pins
+# `gpui = "=0.3.0"` while published gpui-query still asks for gpui 0.2, which
+# would build a second engine. Drop this patch once upstream ships gpui 0.3
+# support on crates.io. Keep exactly ONE line active — a duplicate gpui-query
+# key is a TOML error.
 # >>> gpui-query-local >>>
-gpui-query = { git = "https://github.com/hmziqagent/gpui-query", rev = "69a071f" }
+gpui-query = { git = "https://github.com/hmziqagent/gpui-query", rev = "fc622eb9b43339217dad71462173aba58e736bdd" }
 # gpui-query = { path = "/Users/hmziq/fo/gpui-query/crates/gpui-query" }
 # <<< gpui-query-local <<<

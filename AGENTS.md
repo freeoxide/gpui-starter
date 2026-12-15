@@ -64,7 +64,7 @@ Lean tree checks (`just tree-minimal`, `just tree-standard`):
 - `cargo tree -p gpui-starter --no-default-features` must not contain
   `cpal`, `symphonia`, `hound`, `rtrb`, `rustfft`, `rust_socketio`,
   `rusqlite`, any `tree-sitter` crate, or `collab-protocol`. A transitive
-  `wgpu` from `gpui-pre-linux` is unavoidable; a direct `wgpu` dependency
+  `wgpu` from `gpui_platform_linux` is unavoidable; a direct `wgpu` dependency
   in the minimal tree is not allowed.
 - `cargo tree -p gpui-starter` (standard) must not contain the
   addable-only stacks: `cpal`, `symphonia`, `hound`, `rust_socketio`,

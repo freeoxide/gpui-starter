@@ -614,6 +614,7 @@ impl SceneRenderer {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         engine.queue().write_texture(
             mesh_texture.as_image_copy(),
@@ -1031,6 +1032,7 @@ fn create_targets(device: &wgpu::Device, width: u32, height: u32, needs_depth: b
         format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let scene_view = scene.create_view(&wgpu::TextureViewDescriptor::default());
     let depth = needs_depth.then(|| {
@@ -1047,6 +1049,7 @@ fn create_targets(device: &wgpu::Device, width: u32, height: u32, needs_depth: b
             format: wgpu::TextureFormat::Depth24Plus,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
     });
     let depth_view = depth
@@ -1065,6 +1068,7 @@ fn create_targets(device: &wgpu::Device, width: u32, height: u32, needs_depth: b
         format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let out_view = out.create_view(&wgpu::TextureViewDescriptor::default());
     Targets {

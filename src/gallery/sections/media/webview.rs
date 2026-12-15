@@ -32,7 +32,7 @@ impl Render for WebViewSection {
             "The upstream example embeds a native Wry web view through gpui-webview, \
              which this app does not depend on.",
             IconName::Globe,
-            "On gpui-pre, this app's backend, the native view attaches to the window \
+            "On the GPUI engine, the native view attaches to the window \
              directly, so it covers GPUI content in its bounds, including popovers, \
              dialogs and menus.",
             "It cannot be clipped either: a partly scrolled-out view keeps its full \
