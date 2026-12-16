@@ -62,4 +62,4 @@ If you want to understand how the startup sequence loads config before the first
 - The [state management patterns](/blog/rust-desktop-state-management/) post explains how `AppConfig` integrates with GPUI's global entity system.
 - The [scaling GPUI to production](/blog/scaling-gpui-prototype-to-production/) post discusses how to extend first-run into a multi-step onboarding wizard for larger apps.
 - The [notifications tutorial](/blog/notifications-rust-desktop-tutorial/) covers the native notification backend that the setup panel toggles.
-- The [internationalization guide](/blog/internationalization-gpui-apps/) explains the Fluent-based locale system behind the locale selector.
+- The [internationalization guide](/blog/internationalization-gpui-apps/) explains the rust-i18n locale system behind the locale selector.

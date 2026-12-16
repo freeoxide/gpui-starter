@@ -3,6 +3,9 @@
 Built from `modules.toml`, the module manifest at the repo root. Edit the
 manifest and the module code when a module changes; the root wiring is
 cfg-driven in `src/shell/page.rs` and `src/shell/root/app_root/state.rs`.
+The Cargo feature column names generated-project features; the five core
+modules (`core`, `home`, `settings`, `about`, `error-playground`) are
+always present in the root build and have no root-package feature.
 
 Tiers:
 
@@ -11,8 +14,9 @@ Tiers:
 - `standard`: shipped by default in the root starter and removable in
   generated projects.
 - `supported`: addable modules with full generator tests on pull requests.
-- `experimental`: addable modules with a generator warning, reduced
-  sections where noted in the manifest, and nightly QA.
+- `experimental`: addable modules marked experimental in `list`, the
+  wizard, and generated READMEs, may ship reduced sections, and run
+  nightly single-add/remove generator checks.
 
 Feature selections on the root `gpui-starter` package:
 

@@ -2,7 +2,7 @@
 //! surface; everything else stays private to the crate. Removal = delete this
 //! directory and revert its seam touches: the `mod`/`pub use` pair in
 //! features/pages/mod.rs, the Page::CanvasShowcase arms and all() entry in
-//! shell/page.rs, the VALID_HOSTS entry in shell/route.rs, the AppRoot
+//! shell/page.rs, the Page::host entry in shell/page.rs, the AppRoot
 //! wiring in shell/root/app_root/state.rs, the page count in
 //! tests/e2e_navigation.rs, the nav_canvas_showcase/showcase_* keys in both
 //! locale files, and the common-table image line in Cargo.toml.

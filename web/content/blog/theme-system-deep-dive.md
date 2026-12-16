@@ -1,12 +1,12 @@
 ---
-title: "Deep dive: the 21-theme system"
-description: "How gpui-starter's theme system works internally, from 10 semantic color tokens to runtime hot-reloading across 21 built-in themes."
+title: "Deep dive: the 24-theme system"
+description: "How gpui-starter's theme system works internally, from 10 semantic color tokens to runtime hot-reloading across 24 built-in themes."
 date: 2026-05-03
 tags: [GPUI, themes, design]
 draft: false
 ---
 
-gpui-starter ships 21 built-in themes. Not stubs or placeholders. Fully designed color schemes covering light, dark, and high-contrast modes, all switchable at runtime. This post walks through how the theme system actually works, from the token vocabulary down to the hot-reload mechanism.
+gpui-starter ships 24 built-in themes. Not stubs or placeholders. Fully designed color schemes covering light, dark, and high-contrast modes, all switchable at runtime. This post walks through how the theme system actually works, from the token vocabulary down to the hot-reload mechanism.
 
 If you just want to pick a theme and go, see the [themes documentation](/docs/themes/). This post is for anyone building custom themes or theme-aware components.
 
@@ -58,9 +58,9 @@ Here is what each field controls.
 
 This fixed vocabulary is intentional. It avoids the problem that plagues CSS-in-JS systems where you end up with thirty shades of gray and no guidance on which one to use where.
 
-## The 21 themes
+## The 24 themes
 
-The built-in set covers the most popular editor palettes. Catppuccin in Latte, Frappe, Macchiato, and Mocha. Dracula with its purple accents on a dark base. Nord with an arctic blue palette that feels calm without being boring. Gruvbox in Dark and Material variants, both built around warm earth tones. Tokyo Night in Storm and Night variants, which lean into deep blues and purples. Solarized Dark and Light, using the amber-and-blue complement scheme. One Dark Pro. Rose Pine in Dawn, Moon, and the original. Everforest Dark. Kanagawa in Wave and Dragon variants. A Default Light and a Default Dark round out the list.
+The built-in set covers the most popular editor palettes. Catppuccin in Latte, Frappe, Macchiato, and Mocha. Gruvbox in Light and Dark variants, both built around warm earth tones. Tokyo Night in Night, Storm, and Moon variants, which lean into deep blues and purples. Solarized Dark and Light, using the amber-and-blue complement scheme. Ayu in Light and Dark. Everforest in Light and Dark. High Contrast in Light and Dark round out the list.
 
 If your favorite palette is missing, adding it is straightforward (see the walkthrough below).
 
@@ -75,7 +75,7 @@ fn switch_theme(cx: &mut AppContext, theme: &'static dyn Theme) {
 }
 ```
 
-The `refresh()` call triggers a re-render of the entire view tree. Since GPUI is GPU-accelerated, this completes in a single frame with no visible flicker. You can cycle through all 21 themes in a few seconds and watch each one render cleanly.
+The `refresh()` call triggers a re-render of the entire view tree. Since GPUI is GPU-accelerated, this completes in a single frame with no visible flicker. You can cycle through all 24 themes in a few seconds and watch each one render cleanly.
 
 This mechanism is worth understanding if you plan to build theme-aware components. `ThemeColors` is stored as a GPUI global, so any component reads the current theme at render time by calling `cx.theme()`. There is no subscription system, no event bus, no reactive primitive to wire up. You read the global, you use the colors, and GPUI handles the rest. In a retained-mode GPU UI framework, state changes propagate through the render loop without requiring the developer to manage invalidation manually.
 
@@ -130,8 +130,8 @@ The [WebAIM contrast checker](https://webaim.org/resources/contrastchecker/) is 
 
 ## Why fixed tokens matter
 
-The fixed-token approach keeps themes composable and portable. You never wonder whether a component expects a raw color or a token, because it always expects a token. That is what makes it possible to ship 21 themes that all look correct without per-theme patch files or override styles.
+The fixed-token approach keeps themes composable and portable. You never wonder whether a component expects a raw color or a token, because it always expects a token. That is what makes it possible to ship 24 themes that all look correct without per-theme patch files or override styles.
 
-Ten tokens will not cover every edge case, though. Some components need a color that does not map cleanly to any of the ten. In those cases I have found it better to add a new semantic token to the struct (and update all 21 themes) than to smuggle a raw hex value into component code. Adding the token upfront means theme number 22 works without extra fixes.
+Ten tokens will not cover every edge case, though. Some components need a color that does not map cleanly to any of the ten. In those cases I have found it better to add a new semantic token to the struct (and update all 24 themes) than to smuggle a raw hex value into component code. Adding the token upfront means theme number 25 works without extra fixes.
 
 For the full token reference, see the [themes documentation](/docs/themes/). For more on how the command launcher integrates with theme switching, see the [Cmd+K launcher post](/blog/cmdk-launcher/).

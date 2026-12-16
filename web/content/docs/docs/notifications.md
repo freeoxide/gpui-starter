@@ -12,7 +12,7 @@ This page covers the backend trait, the fallback chain, permission handling, the
 ```
 src/services/notifications/
 ├── mod.rs              # Public API re-exports
-├── service.rs          # NotificationService, globals, send logic
+├── service/backend_service.rs # NotificationService, globals, send logic
 ├── inbox.rs            # Persistent inbox store (NotificationInboxState)
 └── backend/
     ├── mod.rs          # NotificationBackend trait
@@ -323,7 +323,7 @@ pub use my_backend::MyBackend;
 
 ### Step 3: Wire into NotificationService
 
-In `service.rs`, modify `NotificationService::new()` to use your backend as the primary, secondary, or an intermediate fallback before `NotifyRustBackend`:
+In `service/backend_service.rs`, modify `NotificationService::new()` to use your backend as the primary, secondary, or an intermediate fallback before `NotifyRustBackend`:
 
 ```rust
 // Example: use MyBackend as primary on a specific platform

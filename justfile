@@ -97,14 +97,12 @@ demo-wasm:
 
 gen-check:
     cargo check --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter
+    cargo check --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter --features tui
 
 gen-test:
     cargo test --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter
+    cargo test --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter --features tui
 
-# Regenerate THIRD-PARTY-NOTICES: crate licenses via cargo-about over
-# Cargo.lock plus the assets/ license texts, every input SHA-256-stamped
-# so a review shows which licenses ship. Requires cargo-about 0.9.3
-# (cargo install cargo-about --version 0.9.3 --locked).
 tla-audit:
     ./scripts/tla-audit.sh
 
@@ -117,6 +115,10 @@ tla-catalog:
 tla-catalog-check:
     python3 ./scripts/gen-tla-catalog.py --check
 
+# Regenerate THIRD-PARTY-NOTICES: crate licenses via cargo-about over
+# Cargo.lock plus the assets/ license texts, every input SHA-256-stamped
+# so a review shows which licenses ship. Requires cargo-about 0.9.3
+# (cargo install cargo-about --version 0.9.3 --locked).
 notices:
     ./scripts/notices.sh
 
@@ -206,12 +208,14 @@ release-runs limit='8':
     gh run list -R {{release-repo}} --workflow={{release-workflow}} --limit {{limit}}
 
 # Build the .deb (bundled-libs layout via scripts/build-deb.sh). Requires
-# cargo-deb (`cargo install cargo-deb --locked`) and patchelf.
+# cargo-deb (`cargo install cargo-deb --locked`) and patchelf, and
+# GPUI_UPDATE_MANIFEST_URL unset in the env.
 deb:
     ./scripts/build-deb.sh
 
 # Build the .rpm (bundled-libs layout via scripts/build-rpm.sh). Requires
-# cargo-generate-rpm (`cargo install cargo-generate-rpm --locked`) and patchelf.
+# cargo-generate-rpm (`cargo install cargo-generate-rpm --locked`) and patchelf,
+# and GPUI_UPDATE_MANIFEST_URL unset in the env.
 rpm:
     ./scripts/build-rpm.sh
 
@@ -224,7 +228,8 @@ appimage:
 
 # Build the local .flatpak bundle (scripts/build-flatpak.sh; flathub runtimes
 # install on first run). Requires flatpak, flatpak-builder, and
-# flatpak-cargo-generator (pipx install flatpak-cargo-generator).
+# flatpak-cargo-generator (pipx install flatpak-cargo-generator), and
+# GPUI_UPDATE_MANIFEST_URL unset in the env.
 flatpak:
     ./scripts/build-flatpak.sh
 

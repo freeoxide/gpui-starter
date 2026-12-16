@@ -76,7 +76,8 @@ wasm32-unknown-unknown) and `just wasm-check-showcase` (root `full`
 feature, without native-only `otlp`).
 
 Generator gates, when `tools/create-gpui-starter` is present:
-`just gen-check`, `just gen-test`. Module selection is driven by
+`just gen-check`, `just gen-test` (each runs the default and the
+`--features tui` selections in separate invocations). Module selection is driven by
 `modules.toml`; the root wiring is cfg-driven in `src/shell/page.rs` and
 `src/shell/root/app_root/state.rs`. Generated projects copy the core source
 and enable the selected per-module Cargo features. Edit the manifest and

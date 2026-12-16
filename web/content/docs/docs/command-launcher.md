@@ -41,11 +41,11 @@ Every command has a unique variant in the `CommandId` enum. This is the stable i
 pub enum CommandId {
     OpenHome,
     OpenForm,
-    OpenHttpLab,
     OpenSettings,
     OpenNotifications,
     OpenDiagnostics,
     OpenAbout,
+    OpenSystemControls,
     ThemeLight,
     ThemeDark,
     StartDemoTask,
@@ -55,6 +55,12 @@ pub enum CommandId {
     OpenConfigFolder,
     Undo,
     Redo,
+    Restart,
+    OpenMenubarCharts,
+    StartTour,
+    SignIn,
+    SignOut,
+    OpenDesktopWidgets,
 }
 ```
 
@@ -67,8 +73,8 @@ Each command is described by a `CommandSpec`, which provides the data shown in t
 ```rust
 pub struct CommandSpec {
     pub id: CommandId,
-    pub title: SharedString,
-    pub subtitle: SharedString,
+    pub title_key: &'static str,
+    pub subtitle_key: &'static str,
     pub icon: IconName,
 }
 ```
@@ -76,34 +82,26 @@ pub struct CommandSpec {
 | Field | Purpose |
 |-------|---------|
 | `id` | The `CommandId` variant used for dispatch |
-| `title` | Primary label shown in the launcher |
-| `subtitle` | Secondary description below the title |
+| `title_key` | Locale key for the primary label shown in the launcher |
+| `subtitle_key` | Locale key for the secondary description below the title |
 | `icon` | Icon rendered next to the title |
 
 ## Command registry
 
-The `registry()` function returns the full list of commands available in the launcher. The order of entries determines the display order when the search query is empty.
+The `pub const REGISTRY` table in `src/services/commands.rs` is the full list of commands available in the launcher. The order of entries determines the display order when the search query is empty; titles and subtitles are locale keys localized at render time.
 
 ```rust
-pub fn registry() -> Vec<CommandSpec> {
-    vec![
-        command(CommandId::OpenHome, "Home", "Open the Home page", IconName::Inbox),
-        command(CommandId::OpenForm, "Form", "Open the Form page", IconName::File),
-        command(CommandId::OpenHttpLab, "HTTP Lab", "Explore httpbin requests", IconName::Globe),
-        command(CommandId::OpenSettings, "Settings", "Open the Settings page", IconName::Settings2),
-        command(CommandId::ThemeLight, "Light Mode", "Switch to light theme", IconName::Sun),
-        command(CommandId::ThemeDark, "Dark Mode", "Switch to dark theme", IconName::Moon),
-        // ...
-    ]
-}
+pub const REGISTRY: &[CommandSpec] = &[
+    command(CommandId::OpenHome, "command_home", "command_home_subtitle", IconName::Inbox),
+    command(CommandId::OpenForm, "command_form", "command_form_subtitle", IconName::File),
+    command(CommandId::OpenSettings, "command_settings", "command_settings_subtitle", IconName::Settings2),
+    command(CommandId::ThemeLight, "command_light_mode", "command_light_mode_subtitle", IconName::Sun),
+    command(CommandId::ThemeDark, "command_dark_mode", "command_dark_mode_subtitle", IconName::Moon),
+    // ...
+];
 
-fn command(id: CommandId, title: &str, subtitle: &str, icon: IconName) -> CommandSpec {
-    CommandSpec {
-        id,
-        title: title.into(),
-        subtitle: subtitle.into(),
-        icon,
-    }
+fn command(id: CommandId, title_key: &'static str, subtitle_key: &'static str, icon: IconName) -> CommandSpec {
+    CommandSpec { id, title_key, subtitle_key, icon }
 }
 ```
 
@@ -113,7 +111,6 @@ fn command(id: CommandId, title: &str, subtitle: &str, icon: IconName) -> Comman
 |-----------|-------|-------------|
 | `OpenHome` | Home | Navigate to the home page |
 | `OpenForm` | Form | Navigate to the form page |
-| `OpenHttpLab` | HTTP Lab | Navigate to the HTTP lab page |
 | `OpenSettings` | Settings | Navigate to settings |
 | `OpenNotifications` | Notifications | Navigate to notifications |
 | `OpenDiagnostics` | Diagnostics | Navigate to diagnostics |
@@ -127,6 +124,13 @@ fn command(id: CommandId, title: &str, subtitle: &str, icon: IconName) -> Comman
 | `OpenConfigFolder` | Open Config Folder | Open config in file manager |
 | `Undo` | Undo | Undo last reversible command |
 | `Redo` | Redo | Redo last reversed command |
+| `OpenSystemControls` | System Controls | Navigate to system controls |
+| `Restart` | Restart | Restart the app |
+| `OpenMenubarCharts` | Menubar Charts | Open the menubar charts popover |
+| `StartTour` | Start Tour | Start the guided tour |
+| `SignIn` | Sign In | Sign in |
+| `SignOut` | Sign Out | Sign out |
+| `OpenDesktopWidgets` | Desktop Widgets | Navigate to desktop widgets |
 
 The `ThemeLight` and `ThemeDark` commands call `set_theme_mode`, which swaps the active theme at runtime. The [themes guide](/docs/themes) covers how theme switching works and how to add custom themes.
 
@@ -136,30 +140,37 @@ Some commands depend on runtime conditions. The `availability()` function checks
 
 ```rust
 pub fn availability(id: CommandId, cx: &App) -> CommandAvailability {
-    let desktop = crate::desktop_actions::snapshot(cx);
     match id {
         CommandId::OpenHome
-        | CommandId::OpenForm
-        | CommandId::OpenHttpLab
         | CommandId::OpenSettings
+        | CommandId::OpenAbout
         | CommandId::ThemeLight
         | CommandId::ThemeDark
-        | CommandId::StartDemoTask => CommandAvailability {
+        | CommandId::StartDemoTask
+        | CommandId::CheckConnectivity => CommandAvailability {
             enabled: true,
             disabled_reason: None,
         },
-        CommandId::CopyDiagnostics => CommandAvailability {
-            enabled: desktop.clipboard_available,
-            disabled_reason: (!desktop.clipboard_available)
-                .then_some("Clipboard backend unavailable".into()),
-        },
-        CommandId::Undo => CommandAvailability {
-            enabled: crate::undo_stack::can_undo(cx).is_some(),
-            disabled_reason: crate::undo_stack::can_undo(cx)
-                .is_none()
-                .then_some("No undo available".into()),
-        },
-        // ... Redo follows the same pattern
+        // Module-gated pages report their feature state with a localized reason:
+        CommandId::OpenForm => feature_availability(cfg!(feature = "form"), "command_form"),
+        CommandId::CopyDiagnostics => {
+            let desktop = crate::desktop_actions::snapshot(cx);
+            CommandAvailability {
+                enabled: desktop.clipboard_available,
+                disabled_reason: disabled_reason(
+                    "command_reason_clipboard_unavailable",
+                    !desktop.clipboard_available,
+                ),
+            }
+        }
+        CommandId::Undo => {
+            let undo = crate::undo_stack::can_undo(cx);
+            CommandAvailability {
+                enabled: undo.is_some(),
+                disabled_reason: disabled_reason("command_reason_no_undo", undo.is_none()),
+            }
+        }
+        // ...
     }
 }
 ```
@@ -179,21 +190,20 @@ The `execute()` function dispatches a `CommandId` to its handler. Each arm handl
 
 ```rust
 pub fn execute(id: CommandId, cx: &mut App) {
+    // Dispatch surfaces render disabled state, but execute is the one choke
+    // point they all funnel through, so availability must hold here too.
+    let availability = availability(id, cx);
+    if !availability.enabled {
+        tracing::warn!(target: "gpui_starter::commands", command = ?id, reason = ?availability.disabled_reason, "command ignored");
+        return;
+    }
     match id {
         CommandId::OpenHome => navigate(Page::Home, cx),
-        CommandId::OpenHttpLab => navigate(Page::HttpLab, cx),
         CommandId::ThemeLight => crate::app::set_theme_mode(ThemeMode::Light, cx),
         CommandId::StartDemoTask => crate::tasks::start_demo_task(cx),
         CommandId::CopyDiagnostics => {
             if let Err(error) = crate::desktop_actions::copy_diagnostics(cx) {
-                tracing::warn!(%error, "copy diagnostics failed");
-                crate::error_surface::report(
-                    format!("Copy diagnostics failed: {error}"),
-                    crate::errors::AppErrorSeverity::Error,
-                    crate::error_surface::ErrorCategory::System,
-                    vec![ErrorAction::Retry, ErrorAction::Dismiss],
-                    cx,
-                );
+                tracing::warn!(target: "gpui_starter::commands", %error, "copy diagnostics failed");
             }
         }
         // ...
@@ -201,7 +211,7 @@ pub fn execute(id: CommandId, cx: &mut App) {
 }
 ```
 
-Navigation commands emit `AppEventKind::Navigate(AppRoute)` through the app event bus. The error surface gives the user a retry button for transient failures (clipboard backend not ready, for example) and a dismiss button for permanent ones.
+Navigation commands emit `AppEventKind::Navigate(AppRoute)` through the app event bus. Failures inside `desktop_actions` are already reported through its own result path (a second report would double every toast), so `execute` only logs them; disabled commands are ignored at the guard above.
 
 ## Registering a new command
 
@@ -221,14 +231,14 @@ The `Serialize, Deserialize` derive macros on the enum mean this variant can be 
 ### Step 2: Add a CommandSpec to the registry
 
 ```rust
-command(CommandId::MyNewCommand, "My Command", "Does something useful", IconName::Star),
+command(CommandId::MyNewCommand, "command_my_new", "command_my_new_subtitle", IconName::Star),
 ```
 
-The position in the `vec![]` determines the display order when no search query is active. Group related commands together so users can find them quickly.
+The position in the const `REGISTRY` slice determines the display order when no search query is active. Group related commands together so users can find them quickly. Add the `command_my_new` / `command_my_new_subtitle` keys to `locales/en.yml` and `locales/zh-CN.yml`.
 
 ### Step 3: Add an availability check
 
-In `availability()`, either match the variant in the default enabled arm (the `|` chain at the top of the match) or add a dedicated arm with a condition. Commands that always work go in the default arm.
+In `availability()`, match the variant in the default enabled arm only if it always works. Module-gated pages use `feature_availability(cfg!(feature = "..."), "<reason key>")`; runtime conditions use a dedicated arm with `disabled_reason("<key>", !condition)`. The disabled reason is a locale key, localized via `crate::i18n::localize`.
 
 ### Step 4: Add an execution arm
 
@@ -238,7 +248,7 @@ CommandId::MyNewCommand => {
 }
 ```
 
-If the action can fail, wrap it in `if let Err(error)` and report through `error_surface::report`. This gives the user a visible error with retry/dismiss buttons instead of a silent failure.
+Report failures through the owning service's own result path (for example `desktop_actions` already reports copy/open failures, so `execute` only logs them — a second report would double every toast). The availability guard at the top of `execute()` returns early for disabled commands; handlers can assume the command is enabled.
 
 ## Popup window configuration
 
@@ -277,54 +287,29 @@ On macOS, `LauncherRoot::new` also installs a `LiquidGlass` effect, which create
 
 ## Search and filtering
 
-The `Launcher` entity performs case-insensitive substring matching against both `title` and `subtitle`:
+The launcher is the kit `Command` component with `filterable(false)`; local filtering stays in `crate::features::palette`, whose fuzzy scorer ranks name hits above description hits:
 
 ```rust
-fn refilter(&mut self, cx: &mut Context<Self>) {
-    let q = self.input.read(cx).value().to_lowercase();
-    self.filtered = if q.is_empty() {
-        (0..self.items.len()).collect()
-    } else {
-        self.items
-            .iter()
-            .enumerate()
-            .filter(|(_, item)| {
-                item.title.to_lowercase().contains(&q)
-                    || item.subtitle.to_lowercase().contains(&q)
-            })
-            .map(|(i, _)| i)
-            .collect()
-    };
-    self.selected_index = 0;
+fn refilter(&mut self, query: &str, cx: &mut Context<Self>) {
+    self.matches = self.filter.filter_indices(&self.items, query);
     cx.notify();
 }
 ```
 
-When the query is empty, all commands are shown. Results reset the selection to the first item on every keystroke. The current implementation uses substring matching, which is sufficient for the built-in command set. If you need ranked fuzzy matching (where "ldm" matches "Light Mode"), replace the `contains` check with a fuzzy scorer and sort by score.
+When the query is empty, all commands are shown in registry order. Otherwise items are fuzzy-scored (name hits rank above description hits, ties keep registry order), so "ldm" matches "Light Mode".
 
 ## Keyboard navigation
 
-The launcher binds three actions within its `CONTEXT` focus scope:
+The kit `Command` component handles keyboard navigation natively:
 
-| Key | Action | Behavior |
-|-----|--------|----------|
-| Up | `SelectPrev` | Move selection up, wrapping to the last item |
-| Down | `SelectNext` | Move selection down, wrapping to the first item |
-| Escape | `Dismiss` | Close the launcher without executing |
+| Key | Behavior |
+|-----|----------|
+| Up | Move selection up, wrapping to the last item |
+| Down | Move selection down, wrapping to the first item |
+| Escape | Close the launcher without executing (`on_cancel` emits `LauncherEvent::Dismiss`) |
 
-Enter is handled through the `InputEvent::PressEnter` subscription on the search input, which calls `act()` to dispatch the selected command and close the window. The mouse also works: hovering an item updates the selection, and clicking dispatches it immediately.
+Enter is handled by the component's `on_confirm` callback, which dispatches the selected command and closes the window; Escape goes through `on_cancel` (emit `LauncherEvent::Dismiss`). The mouse also works: hovering an item updates the selection, and clicking dispatches it immediately.
 
-The footer bar renders a static hint showing the three available keys. This is pure UI text, not bound to anything. The actual keybindings are defined in `init()`:
-
-```rust
-pub fn init(cx: &mut App) {
-    cx.bind_keys([
-        KeyBinding::new("down", SelectNext, Some(CONTEXT)),
-        KeyBinding::new("up", SelectPrev, Some(CONTEXT)),
-        KeyBinding::new("escape", Dismiss, Some(CONTEXT)),
-    ]);
-}
-```
 
 ## Customizing launcher behavior
 
@@ -332,7 +317,7 @@ To change how the launcher appears or behaves, modify these areas.
 
 **Window size and position:** edit the `window_w`, `window_h`, and the `0.12` vertical offset in `open_launcher()`.
 
-**Search behavior:** replace the substring filter in `refilter()` with a different matching algorithm. A fuzzy scorer with ranked results is a common upgrade. You could also add category grouping or recently-used sorting.
+**Search behavior:** swap the scorer in `crate::features::palette` (the launcher's `refilter()` delegates to it). You could also add category grouping or recently-used sorting.
 
 **Item rendering:** modify the `Render` implementation for `Launcher` to change how results display. The current layout renders an icon in a rounded square next to the title and subtitle. You could add keyboard shortcut hints, section dividers, or badge indicators.
 

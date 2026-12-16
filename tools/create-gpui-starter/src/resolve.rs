@@ -55,42 +55,47 @@ pub fn canonicalize(manifest: &Manifest, ids: &[String]) -> GenResult<BTreeSet<S
 
 fn expand_requires(manifest: &Manifest, base: &BTreeSet<String>) -> GenResult<BTreeSet<String>> {
     let mut resolved: BTreeSet<String> = BTreeSet::new();
-    let mut stack: Vec<String> = Vec::new();
-    fn visit(
-        manifest: &Manifest,
-        id: &str,
-        resolved: &mut BTreeSet<String>,
-        stack: &mut Vec<String>,
-    ) -> GenResult<()> {
-        if resolved.contains(id) {
-            return Ok(());
-        }
-        if stack.iter().any(|s| s == id) {
-            return Err(GenError::resolution(format!(
-                "requires cycle: {} -> {id}",
-                stack.join(" -> ")
-            )));
-        }
-        let Some(module) = manifest.modules.get(id) else {
-            return Err(GenError::resolution(format!("unknown module {id}")));
-        };
-        stack.push(id.to_string());
-        for required in &module.requires {
-            let canonical = manifest.canonical_id(required).ok_or_else(|| {
-                GenError::resolution(format!("module {id} requires unknown module {required}"))
-            })?;
-            visit(manifest, &canonical, resolved, stack)?;
-        }
-        stack.pop();
-        resolved.insert(id.to_string());
-        Ok(())
-    }
     let mut with_core = base.clone();
     for core in manifest.core_ids() {
         with_core.insert(core);
     }
-    for id in &with_core {
-        visit(manifest, id, &mut resolved, &mut stack)?;
+    for root in &with_core {
+        if resolved.contains(root) {
+            continue;
+        }
+        if !manifest.modules.contains_key(root) {
+            return Err(GenError::resolution(format!("unknown module {root}")));
+        }
+        let mut path: Vec<String> = vec![root.clone()];
+        let mut in_path: BTreeSet<String> = BTreeSet::from([root.clone()]);
+        let mut frames: Vec<(String, usize)> = vec![(root.clone(), 0)];
+        while let Some((id, child_index)) = frames.last_mut() {
+            let module = &manifest.modules[id];
+            if *child_index < module.requires.len() {
+                let required = module.requires[*child_index].clone();
+                *child_index += 1;
+                let canonical = manifest.canonical_id(&required).ok_or_else(|| {
+                    GenError::resolution(format!("module {id} requires unknown module {required}"))
+                })?;
+                if resolved.contains(&canonical) {
+                    continue;
+                }
+                if in_path.contains(&canonical) {
+                    return Err(GenError::resolution(format!(
+                        "requires cycle: {} -> {canonical}",
+                        path.join(" -> ")
+                    )));
+                }
+                path.push(canonical.clone());
+                in_path.insert(canonical.clone());
+                frames.push((canonical, 0));
+            } else {
+                resolved.insert(id.clone());
+                in_path.remove(id.as_str());
+                path.pop();
+                frames.pop();
+            }
+        }
     }
     Ok(resolved)
 }
@@ -214,7 +219,9 @@ fn dependents_of(
 ) -> BTreeSet<String> {
     let mut reverse: HashMap<String, BTreeSet<String>> = HashMap::new();
     for id in within {
-        let module = &manifest.modules[id];
+        let Some(module) = manifest.modules.get(id) else {
+            continue;
+        };
         for required in &module.requires {
             if let Some(canonical) = manifest.canonical_id(required) {
                 reverse.entry(canonical).or_default().insert(id.clone());
@@ -242,6 +249,11 @@ pub fn resolve_remove(
     remove_ids: &[String],
     with_dependents: bool,
 ) -> GenResult<Resolution> {
+    for id in current_requested.iter().chain(current_resolved.iter()) {
+        if !manifest.modules.contains_key(id) {
+            return Err(GenError::resolution(format!("unknown module {id}")));
+        }
+    }
     let remove_canonical = canonicalize(manifest, remove_ids)?;
     for id in &remove_canonical {
         if manifest.modules[id].tier == Tier::Core {
@@ -266,7 +278,7 @@ pub fn resolve_remove(
     let remove_set: BTreeSet<String> = initial.union(&dependents).cloned().collect();
     let requested_after: BTreeSet<String> =
         current_requested.difference(&remove_set).cloned().collect();
-    let mut resolution = resolve(manifest, &requested_after)?;
+    let resolution = resolve(manifest, &requested_after)?;
     let stray: Vec<String> = resolution
         .resolved
         .intersection(&remove_set)
@@ -279,11 +291,6 @@ pub fn resolve_remove(
             stray.join(", ")
         )));
     }
-    resolution.resolved = resolution
-        .resolved
-        .difference(&remove_set)
-        .cloned()
-        .collect();
     Ok(resolution)
 }
 
@@ -296,4 +303,34 @@ pub fn resolve_add(
     let mut requested = current_requested.clone();
     requested.extend(add_canonical);
     resolve(manifest, &requested)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deep_requires_chain_resolves_iteratively() {
+        let depth = 20_000;
+        let mut text = String::new();
+        for index in 0..depth {
+            text.push_str(&format!("[module.m{index}]\ntier = \"standard\"\n"));
+            if index + 1 < depth {
+                text.push_str(&format!("requires = [\"m{}\"]\n", index + 1));
+            }
+        }
+        let manifest = crate::manifest::parse_manifest(text.as_bytes()).unwrap();
+        let requested = BTreeSet::from(["m0".to_string()]);
+        let resolution = resolve(&manifest, &requested).unwrap();
+        assert_eq!(resolution.resolved.len(), depth);
+        assert!(resolution.resolved.contains("m19999"));
+    }
+
+    #[test]
+    fn requires_cycle_still_errors() {
+        let text = "[module.a]\ntier = \"standard\"\nrequires = [\"b\"]\n[module.b]\ntier = \"standard\"\nrequires = [\"a\"]\n";
+        let manifest = crate::manifest::parse_manifest(text.as_bytes()).unwrap();
+        let requested = BTreeSet::from(["a".to_string()]);
+        let error = resolve(&manifest, &requested).unwrap_err();
+        assert!(error.message.contains("requires cycle"), "{error:?}");
+    }
 }

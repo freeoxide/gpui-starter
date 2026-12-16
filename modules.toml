@@ -156,11 +156,6 @@ tests = [
   "src/services/undo_stack.test.rs",
   "src/ui/widgets/**/*.test.rs",
 ]
-removal = [
-  "Locked core base; cannot be removed. The generator always copies the net core set (files minus exclude, 234 files at authoring time) plus the [base] scaffolding lists.",
-  "Excluded files are owned elsewhere: src/persistence/mod.rs and src/persistence/sqlite/** by storage-sqlite, src/platform/desktop_shell/** and src/platform/deep_link_registration.rs by platform-pack, src/platform/system_controls/** by system-controls, src/shell/account_menu.rs and its test by the sign-in/auth seam, and the inspector/window icon SVGs by devtools and floating-ui (see their assets). Windows toast identity and win_toast stay core.",
-  "Dependency seam: the status bar and app init read the updater snapshot only when the updater feature is enabled; its files stay owned by the updater module and are not claimed here. Wiring seams the generator re-renders or prunes when optional modules are absent: src/lib.rs, src/shell/page.rs, src/shell/route.rs, src/services/mod.rs, src/features/mod.rs, src/app/init.rs module installs, the AppRoot floating/music wiring, and the floating_palettes and mic_ fields in src/state/config_store.rs.",
-]
 
 [module.home]
 id = "home"
@@ -178,7 +173,7 @@ requires = []
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "Home", host = "home", title = "Home", title_key = "nav_home", icon = "Inbox", ctor = "HomePage::new()", sidebar = true },
+  { variant = "Home", host = "home", title = "Home", title_key = "nav_home", icon = "Inbox", ctor = "HomePage::new()" },
 ]
 commands = ["OpenHome"]
 locales = ["home_", "nav_home", "command_home"]
@@ -187,9 +182,6 @@ assets = []
 migrations = []
 server = {}
 tests = []
-removal = [
-  "Locked core page; remove only by reverting the Page::Home arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the mod/pub use lines in src/features/pages/mod.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, and the home_/nav_home/command_home keys in locales/en.yml and locales/zh-CN.yml.",
-]
 
 [module.form]
 id = "form"
@@ -207,7 +199,7 @@ requires = ["gpui-form"]
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "Form", host = "form", title = "Form", title_key = "nav_form", icon = "File", ctor = "FormPage::new(window, cx)", sidebar = true },
+  { variant = "Form", host = "form", title = "Form", title_key = "nav_form", icon = "File", ctor = "FormPage::new(window, cx)" },
 ]
 commands = ["OpenForm"]
 locales = ["form_", "registration_form", "nav_form", "command_form"]
@@ -216,9 +208,6 @@ assets = []
 migrations = []
 server = {}
 tests = []
-removal = [
-  "Delete src/features/pages/form_page.rs and revert the Page::Form arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the mod/pub use lines in src/features/pages/mod.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the form_/registration_form/nav_form/command_form keys in locales/en.yml and locales/zh-CN.yml, and the gpui-form/koruma/koruma-collection deps only if no other module uses them.",
-]
 
 [module.settings]
 id = "settings"
@@ -239,7 +228,7 @@ requires = []
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "Settings", host = "settings", title = "Settings", title_key = "nav_settings", icon = "Settings2", ctor = "SettingsPage::new(window, cx)", sidebar = true },
+  { variant = "Settings", host = "settings", title = "Settings", title_key = "nav_settings", icon = "Settings2", ctor = "SettingsPage::new(window, cx)" },
 ]
 commands = ["OpenSettings"]
 locales = ["settings_", "nav_settings", "command_settings"]
@@ -248,9 +237,6 @@ assets = []
 migrations = []
 server = {}
 tests = []
-removal = [
-  "Locked core page; remove only by deleting src/features/pages/settings and reverting the Page::Settings arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the mod/pub use lines in src/features/pages/mod.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, and the settings_/nav_settings/command_settings keys in locales/en.yml and locales/zh-CN.yml. The session section also seams into auth_ui and the notifications section into the notifications service.",
-]
 
 [module.notifications]
 id = "notifications"
@@ -272,7 +258,7 @@ requires = []
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "Notifications", host = "notifications", title = "Notifications", title_key = "nav_notifications", icon = "Bell", ctor = "NotificationsPage::new(window, cx)", sidebar = true },
+  { variant = "Notifications", host = "notifications", title = "Notifications", title_key = "nav_notifications", icon = "Bell", ctor = "NotificationsPage::new(window, cx)" },
 ]
 commands = ["OpenNotifications"]
 locales = ["notifications_", "toast_", "nav_notifications", "command_notifications"]
@@ -281,9 +267,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/services/notifications/**/*.test.rs"]
-removal = [
-  "Delete src/features/pages/notifications.rs and src/services/notifications, and revert the pub mod notifications line in src/services/mod.rs, the notifications name in the lib.rs services re-export, the notifications::initialize and inbox initialize calls in src/app/init.rs, the Page::Notifications arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the mod/pub use lines in src/features/pages/mod.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the notifications_/toast_/nav_notifications/command_notifications keys in locales/en.yml and locales/zh-CN.yml, and the notify-rust/user-notify/ashpd deps only if no other module uses them.",
-]
 
 [module.diagnostics]
 id = "diagnostics"
@@ -301,7 +284,7 @@ requires = ["auth-core", "notifications", "storage-sqlite"]
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "Diagnostics", host = "diagnostics", title = "Diagnostics", title_key = "nav_diagnostics", icon = "Info", ctor = "DiagnosticsPage::new(window, cx)", sidebar = true },
+  { variant = "Diagnostics", host = "diagnostics", title = "Diagnostics", title_key = "nav_diagnostics", icon = "Info", ctor = "DiagnosticsPage::new(window, cx)" },
 ]
 commands = ["OpenDiagnostics", "CopyDiagnostics", "OpenLogsFolder", "OpenConfigFolder"]
 locales = [
@@ -317,9 +300,6 @@ assets = []
 migrations = []
 server = {}
 tests = []
-removal = [
-  "Delete src/features/pages/diagnostics and revert the Page::Diagnostics arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the mod/pub use lines in src/features/pages/mod.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the CopyDiagnostics/OpenLogsFolder/OpenConfigFolder command rows in src/services/commands.rs, and the diagnostics_/nav_diagnostics/command_* keys listed in locales in locales/en.yml and locales/zh-CN.yml.",
-]
 
 [module.query-playground]
 id = "query-playground"
@@ -337,7 +317,7 @@ requires = ["gpui-query"]
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "QueryPlayground", host = "query-playground", title = "Query Playground", title_key = "nav_query_playground", icon = "Play", ctor = "QueryPlaygroundPage::new(window, cx)", sidebar = true },
+  { variant = "QueryPlayground", host = "query-playground", title = "Query Playground", title_key = "nav_query_playground", icon = "Play", ctor = "QueryPlaygroundPage::new(window, cx)" },
 ]
 commands = []
 locales = ["query_playground_", "nav_query_playground"]
@@ -346,9 +326,6 @@ assets = []
 migrations = []
 server = {}
 tests = []
-removal = [
-  "Delete src/features/pages/query_playground and revert the Page::QueryPlayground arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the mod/pub use lines in src/features/pages/mod.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, and the query_playground_/nav_query_playground keys in locales/en.yml and locales/zh-CN.yml. The gpui-query dep stays while query-devtools-v2 remains.",
-]
 
 [module.query-devtools-v2]
 id = "query-devtools-v2"
@@ -366,7 +343,7 @@ requires = ["gpui-query"]
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "QueryDevToolsV2", host = "query-devtools-v2", title = "Query DevTools V2", title_key = "nav_query_devtools_v2", icon = "LayoutDashboard", ctor = "QueryDevToolsV2Page::new(window, cx)", sidebar = true },
+  { variant = "QueryDevToolsV2", host = "query-devtools-v2", title = "Query DevTools V2", title_key = "nav_query_devtools_v2", icon = "LayoutDashboard", ctor = "QueryDevToolsV2Page::new(window, cx)" },
 ]
 commands = []
 locales = ["query_devtools_", "nav_query_devtools_v2"]
@@ -375,9 +352,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/features/pages/query_devtools_v2/**/*.test.rs"]
-removal = [
-  "Delete src/features/pages/query_devtools_v2 and revert the Page::QueryDevToolsV2 arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the mod/pub use lines in src/features/pages/mod.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, and the query_devtools_/nav_query_devtools_v2 keys in locales/en.yml and locales/zh-CN.yml.",
-]
 
 [module.error-playground]
 id = "error-playground"
@@ -395,7 +369,7 @@ requires = []
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "ErrorPlayground", host = "error-playground", title = "Error Playground", title_key = "nav_error_playground", icon = "TriangleAlert", ctor = "ErrorPlaygroundPage::new()", sidebar = true },
+  { variant = "ErrorPlayground", host = "error-playground", title = "Error Playground", title_key = "nav_error_playground", icon = "TriangleAlert", ctor = "ErrorPlaygroundPage::new()" },
 ]
 commands = []
 locales = ["error_playground_", "render_error_", "nav_error_playground"]
@@ -404,9 +378,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/features/pages/error_playground.test.rs"]
-removal = [
-  "Locked core page and error boundary; remove only by deleting src/features/pages/error_playground and src/features/pages/render_error.rs and reverting the Page::ErrorPlayground arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the mod/pub use lines in src/features/pages/mod.rs, the AppRoot wiring and render-error boundary in src/shell/root/app_root/state.rs and render.rs, and the error_playground_/render_error_/nav_error_playground keys in locales/en.yml and locales/zh-CN.yml.",
-]
 
 [module.about]
 id = "about"
@@ -424,7 +395,7 @@ requires = []
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "About", host = "about", title = "About", title_key = "nav_about", icon = "Info", ctor = "AboutPage::new()", sidebar = true },
+  { variant = "About", host = "about", title = "About", title_key = "nav_about", icon = "Info", ctor = "AboutPage::new()" },
 ]
 commands = ["OpenAbout"]
 locales = ["about_", "nav_about", "command_about"]
@@ -433,9 +404,6 @@ assets = []
 migrations = []
 server = {}
 tests = []
-removal = [
-  "Locked core page; remove only by deleting src/features/pages/about.rs and reverting the Page::About arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the mod/pub use lines in src/features/pages/mod.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, and the about_/nav_about/command_about keys in locales/en.yml and locales/zh-CN.yml.",
-]
 
 [module.system-controls]
 id = "system-controls"
@@ -466,7 +434,7 @@ requires = []
 conflicts = []
 platforms = ["native-only", "wasm-stub"]
 pages = [
-  { variant = "SystemControls", host = "system-controls", title = "System Controls", title_key = "nav_system_controls", icon = "Settings2", ctor = "SystemControlsPage::new(window, cx)", sidebar = true },
+  { variant = "SystemControls", host = "system-controls", title = "System Controls", title_key = "nav_system_controls", icon = "Settings2", ctor = "SystemControlsPage::new(window, cx)" },
 ]
 commands = ["OpenSystemControls"]
 locales = ["system_controls_", "nav_system_controls", "command_system_controls"]
@@ -478,9 +446,6 @@ tests = [
   "src/features/pages/system_controls.test.rs",
   "src/services/system_controls/**/*.test.rs",
   "src/platform/system_controls/**/*.test.rs",
-]
-removal = [
-  "Delete src/features/pages/system_controls.rs, src/services/system_controls and src/platform/system_controls, and revert the system_controls lines in src/services/mod.rs, src/platform/mod.rs and the lib.rs services re-export, the system_controls::initialize call in src/app/init.rs, the Page::SystemControls arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the mod/pub use lines in src/features/pages/mod.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the system_controls_/nav_system_controls/command_system_controls keys in locales/en.yml and locales/zh-CN.yml, and the brightness/libpulse-binding/zbus linux deps, the objc2-core-audio/objc2-io-bluetooth macos deps, and the starship-battery/windows deps only if no other module uses them. Desktop-widgets must be removed or seamed first.",
 ]
 
 [module.gallery]
@@ -516,7 +481,7 @@ requires = ["canvas", "floating-ui", "menubar-charts", "notch", "tutorial", "wav
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "Gallery", host = "gallery", title = "Gallery", title_key = "nav_gallery", icon = "GalleryVerticalEnd", ctor = "GalleryPage::new(window, cx)", sidebar = true },
+  { variant = "Gallery", host = "gallery", title = "Gallery", title_key = "nav_gallery", icon = "GalleryVerticalEnd", ctor = "GalleryPage::new(window, cx)" },
 ]
 commands = []
 locales = ["nav_gallery"]
@@ -525,11 +490,6 @@ assets = ["src/gallery/sections/**/assets/**", "src/gallery/sections/**/fixtures
 migrations = []
 server = {}
 tests = ["src/gallery/**/*.test.rs"]
-removal = [
-  "Delete src/gallery and revert the pub mod gallery line in src/lib.rs, the Page::Gallery arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the gallery targets in the tutorial tour, the page count in tests/e2e_navigation.rs, and the nav_gallery key in locales/en.yml and locales/zh-CN.yml. Remove the lsp-types dep and the gpui-kit tree-sitter features only if no other module uses them.",
-  "Experimental: sections that need absent showcase deps (tree-sitter grammars, floating, canvas or waveform stories) may ship pruned.",
-  "Other gallery references checked against source: the markdown streaming section calls crate::services::streaming (core base service, always copied with [module.core], so no requires edge), and the overlays notch_floater section calls crate::features::notch while gallery/page.rs wraps targets with crate::features::tutorial::target (both now in requires). No other unclaimed-module references remain in src/gallery.",
-]
 
 [module.canvas-showcase]
 id = "canvas-showcase"
@@ -547,7 +507,7 @@ requires = ["canvas"]
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "CanvasShowcase", host = "canvas-showcase", title = "Canvas Showcase", title_key = "nav_canvas_showcase", icon = "Palette", ctor = "CanvasShowcasePage::new(cx)", sidebar = true },
+  { variant = "CanvasShowcase", host = "canvas-showcase", title = "Canvas Showcase", title_key = "nav_canvas_showcase", icon = "Palette", ctor = "CanvasShowcasePage::new(cx)" },
 ]
 commands = []
 locales = ["showcase_", "nav_canvas_showcase"]
@@ -556,9 +516,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/features/pages/canvas_showcase/**/*.test.rs"]
-removal = [
-  "Delete src/features/pages/canvas_showcase and revert the mod/pub use lines in src/features/pages/mod.rs, the Page::CanvasShowcase arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the page count in tests/e2e_navigation.rs, the nav_canvas_showcase/showcase_ keys in locales/en.yml and locales/zh-CN.yml, and the common-table image dep in Cargo.toml only if no other module uses it.",
-]
 
 [module.infinite-canvas]
 id = "infinite-canvas"
@@ -576,7 +533,7 @@ requires = ["canvas"]
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "InfiniteCanvas", host = "infinite-canvas", title = "Infinite Canvas", title_key = "nav_infinite_canvas", icon = "Frame", ctor = "InfiniteCanvasPage::new(window, cx)", sidebar = true },
+  { variant = "InfiniteCanvas", host = "infinite-canvas", title = "Infinite Canvas", title_key = "nav_infinite_canvas", icon = "Frame", ctor = "InfiniteCanvasPage::new(window, cx)" },
 ]
 commands = []
 locales = ["canvas_", "nav_infinite_canvas"]
@@ -585,9 +542,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/features/pages/infinite_canvas/**/*.test.rs"]
-removal = [
-  "Delete src/features/pages/infinite_canvas and revert the mod/pub use lines in src/features/pages/mod.rs, the Page::InfiniteCanvas arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the page count in tests/e2e_navigation.rs, and the nav_infinite_canvas/canvas_ keys in locales/en.yml and locales/zh-CN.yml.",
-]
 
 [module.collab-canvas]
 id = "collab-canvas"
@@ -605,7 +559,7 @@ requires = ["canvas"]
 conflicts = []
 platforms = ["native-only", "wasm-stub"]
 pages = [
-  { variant = "MultiuserCanvas", host = "multiuser-canvas", title = "Shared Canvas", title_key = "nav_multiuser_canvas", icon = "User", ctor = "MultiuserCanvasPage::new(window, cx)", sidebar = true },
+  { variant = "MultiuserCanvas", host = "multiuser-canvas", title = "Shared Canvas", title_key = "nav_multiuser_canvas", icon = "User", ctor = "MultiuserCanvasPage::new(window, cx)" },
 ]
 commands = []
 locales = ["multiuser_", "nav_multiuser_canvas"]
@@ -617,9 +571,6 @@ tests = [
   "src/features/pages/multiuser_canvas/**/*.test.rs",
   "demo/collab-protocol/**/*.test.rs",
   "demo/collab-server/**/*.test.rs",
-]
-removal = [
-  "Delete src/features/pages/multiuser_canvas, demo/collab-protocol and demo/collab-server, and revert the Page::MultiuserCanvas arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the mod/pub use lines in src/features/pages/mod.rs, the multiuser_/nav_multiuser_canvas keys in locales/en.yml and locales/zh-CN.yml, the page count in tests/e2e_navigation.rs, the workspace members and the collab-protocol/rust_socketio dep lines in Cargo.toml, the collab-server recipe in justfile, and regenerate Cargo.lock. Native live sync is native-only; wasm uses fake peers.",
 ]
 
 [module.floating-ui]
@@ -638,7 +589,7 @@ requires = []
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "FloatingUi", host = "floating-ui", title = "Floating UI", title_key = "nav_floating_ui", icon = "PanelLeft", ctor = "FloatingUiPage::new(window, cx)", sidebar = true },
+  { variant = "FloatingUi", host = "floating-ui", title = "Floating UI", title_key = "nav_floating_ui", icon = "PanelLeft", ctor = "FloatingUiPage::new(window, cx)" },
 ]
 commands = []
 locales = ["floating_ui_", "nav_floating_ui"]
@@ -652,10 +603,6 @@ assets = [
 migrations = []
 server = {}
 tests = ["src/features/pages/floating_ui/**/*.test.rs", "src/ui/floating/**/*.test.rs"]
-removal = [
-  "Delete src/features/pages/floating_ui and src/ui/floating, and revert the mod floating_ui/pub use lines in src/features/pages/mod.rs, the Page::FloatingUi arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the PaletteChanged drain arm in src/shell/root/app_root/state.rs, the PaletteChanged variant in src/runtime/events.rs, the floating_palettes field in src/state/config_store.rs and the snapshot fixtures in tests/snapshot_tests.rs, the floating_ui::init and ui::floating::init lines in src/app/init.rs, the floating_ui_/nav_floating_ui keys in locales/en.yml and locales/zh-CN.yml, and the page count in tests/e2e_navigation.rs. Gallery and desktop-widgets consume src/ui/floating and must be removed or seamed first.",
-  "Constructor seam: the page owns its PaletteSession and PalettePanelHost, created by module init from window and cx; the generated registry calls FloatingUiPage::new(window, cx) with no AppRoot-held session.",
-]
 
 [module.image-editor]
 id = "image-editor"
@@ -673,7 +620,7 @@ requires = ["canvas"]
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "ImageEditor", host = "image-editor", title = "Image Editor", title_key = "nav_image_editor", icon = "Frame", ctor = "ImageEditorPage::new(window, cx)", sidebar = true },
+  { variant = "ImageEditor", host = "image-editor", title = "Image Editor", title_key = "nav_image_editor", icon = "Frame", ctor = "ImageEditorPage::new(window, cx)" },
 ]
 commands = []
 locales = ["image_editor_", "nav_image_editor"]
@@ -682,9 +629,6 @@ assets = ["src/features/pages/image_editor/assets/**"]
 migrations = []
 server = {}
 tests = ["src/features/pages/image_editor/**/*.test.rs"]
-removal = [
-  "Delete src/features/pages/image_editor and revert the image dep in Cargo.toml only if no other module uses it, the mod/pub use lines in src/features/pages/mod.rs, the Page::ImageEditor arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the page count in tests/e2e_navigation.rs, the image_editor capability in src/app/init.rs, and the nav_image_editor/image_editor_ keys in locales/en.yml and locales/zh-CN.yml.",
-]
 
 [module.microphone]
 id = "microphone"
@@ -702,7 +646,7 @@ requires = ["audio", "waveform"]
 conflicts = []
 platforms = ["native-only", "wasm-stub"]
 pages = [
-  { variant = "Microphone", host = "microphone", title = "Microphone", title_key = "nav_microphone", icon = "Mic", ctor = "MicrophonePage::new(window, cx)", sidebar = true },
+  { variant = "Microphone", host = "microphone", title = "Microphone", title_key = "nav_microphone", icon = "Mic", ctor = "MicrophonePage::new(window, cx)" },
 ]
 commands = []
 locales = ["microphone_", "nav_microphone"]
@@ -711,9 +655,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/features/pages/microphone.test.rs", "src/services/microphone/**/*.test.rs"]
-removal = [
-  "Delete src/services/microphone and src/features/pages/microphone.rs, and revert the pub mod and re-export lines in src/services/mod.rs and src/features/pages/mod.rs, the microphone entry in the lib.rs services re-export, the microphone::initialize call in src/app/init.rs, the Page::Microphone arms and all() entry in src/shell/page.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the page count in tests/e2e_navigation.rs, the mic_ fields in src/state/config_store.rs and both snapshot_tests.rs snapshots, the microphone_/nav_microphone keys in locales/en.yml and locales/zh-CN.yml, the cpal/objc2-av-foundation lines in Cargo.toml and regenerated Cargo.lock (keep the cpal line if audio remains), libasound2-dev in scripts/install-linux-deps.sh, and NSMicrophoneUsageDescription in scripts/macos-dev-app.sh. Capture is native-only; wasm runs the demo signal.",
-]
 
 [module.audio]
 id = "audio"
@@ -741,7 +682,7 @@ requires = ["waveform"]
 conflicts = []
 platforms = ["native-only", "wasm-stub"]
 pages = [
-  { variant = "Audio", host = "audio", title = "Audio", title_key = "nav_audio", icon = "Play", ctor = "AudioPage::new(window, cx)", sidebar = true },
+  { variant = "Audio", host = "audio", title = "Audio", title_key = "nav_audio", icon = "Play", ctor = "AudioPage::new(window, cx)" },
 ]
 commands = []
 locales = ["audio_", "nav_audio"]
@@ -750,9 +691,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/features/pages/audio.test.rs", "src/services/audio/**/*.test.rs"]
-removal = [
-  "Delete src/services/audio and src/features/pages/audio.rs, and revert the pub mod audio line in src/services/mod.rs, the audio name in the lib.rs services re-export, the AudioPage module/pub use lines in src/features/pages/mod.rs, the Page::Audio arms and all() entry in src/shell/page.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the page count in tests/e2e_navigation.rs, the audio_/nav_audio keys in locales/en.yml and locales/zh-CN.yml, the audio::initialize call in src/app/init.rs, and the hound/symphonia/cpal entries in Cargo.toml plus regenerated Cargo.lock. Microphone requires this module; wasm keeps decode and peaks and reports output unsupported.",
-]
 
 [module.analytics]
 id = "analytics"
@@ -770,7 +708,7 @@ requires = []
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "Analytics", host = "analytics", title = "Analytics", title_key = "nav_analytics", icon = "ChartPie", ctor = "AnalyticsPage::new(window, cx)", sidebar = true },
+  { variant = "Analytics", host = "analytics", title = "Analytics", title_key = "nav_analytics", icon = "ChartPie", ctor = "AnalyticsPage::new(window, cx)" },
 ]
 commands = []
 locales = ["analytics_", "nav_analytics"]
@@ -782,9 +720,6 @@ assets = [
 migrations = []
 server = {}
 tests = ["src/features/pages/analytics/**/*.test.rs"]
-removal = [
-  "Delete src/features/pages/analytics and revert the mod/pub use lines in src/features/pages/mod.rs, the Page::Analytics arms and all() entry in src/shell/page.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the Page::Analytics entries in tests/e2e_navigation.rs, and the nav_analytics/analytics_ keys in locales/en.yml and locales/zh-CN.yml.",
-]
 
 [module.music]
 id = "music"
@@ -802,7 +737,7 @@ requires = []
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "Music", host = "music", title = "Music", title_key = "nav_music", icon = "Play", ctor = "MusicPage::new(window, cx)", sidebar = true },
+  { variant = "Music", host = "music", title = "Music", title_key = "nav_music", icon = "Play", ctor = "MusicPage::new(window, cx)" },
 ]
 commands = []
 locales = ["music_", "nav_music"]
@@ -811,10 +746,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/features/pages/music/**/*.test.rs"]
-removal = [
-  "Delete src/features/pages/music and revert the pub mod music/pub use lines in src/features/pages/mod.rs, the Page::Music arms and all() entry in src/shell/page.rs, the AppRoot wiring and bar child in src/shell/root/app_root/state.rs and render.rs, the Page::Music entry in tests/e2e_navigation.rs, the music_/nav_music keys in locales/en.yml and locales/zh-CN.yml, and the music_playback capability line in src/app/init.rs. Playback is simulated in-page; there is no audio dep.",
-  "Constructor seam: MusicPage::new(window, cx) creates its own PlayerEngine and page-local NowPlayingBar; no AppRoot bar child and no global player.",
-]
 
 [module.sign-in]
 id = "sign-in"
@@ -837,7 +768,7 @@ requires = ["auth-core", "auth-social", "gpui-form"]
 conflicts = []
 platforms = ["any"]
 pages = [
-  { variant = "SignIn", host = "sign-in", title = "Sign In", title_key = "nav_sign_in", icon = "User", ctor = "SignInPage::new(window, cx)", sidebar = true },
+  { variant = "SignIn", host = "sign-in", title = "Sign In", title_key = "nav_sign_in", icon = "User", ctor = "SignInPage::new(window, cx)" },
 ]
 commands = ["SignIn", "SignOut"]
 locales = ["sign_in_", "nav_sign_in", "command_reason_signed_out", "command_sign_"]
@@ -846,9 +777,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/features/pages/sign_in/**/*.test.rs"]
-removal = [
-  "Delete src/features/pages/sign_in and revert the Page::SignIn arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the mod/pub use lines in src/features/pages/mod.rs, the auth_ui/auth service wiring in src/services/mod.rs, src/lib.rs and the auth_ui initialize line in src/app/init.rs (owned by auth-core), the account menu in src/shell/mod.rs and src/shell/title_bar.rs, the settings session section and diagnostics auth rows for their auth seams, the SignIn/SignOut command arms in src/services/commands.rs, the sign_in_/nav_sign_in/command_sign_/command_reason_signed_out keys in locales/en.yml and locales/zh-CN.yml, and the page count in tests/e2e_navigation.rs.",
-]
 
 [module.desktop-widgets]
 id = "desktop-widgets"
@@ -866,7 +794,7 @@ requires = ["floating-ui", "menubar-charts", "system-controls", "tutorial"]
 conflicts = []
 platforms = ["native-only", "wasm-stub"]
 pages = [
-  { variant = "DesktopWidgets", host = "desktop-widgets", title = "Desktop Widgets", title_key = "nav_desktop_widgets", icon = "PanelBottom", ctor = "DesktopWidgetsPage::new(window, cx)", sidebar = true },
+  { variant = "DesktopWidgets", host = "desktop-widgets", title = "Desktop Widgets", title_key = "nav_desktop_widgets", icon = "PanelBottom", ctor = "DesktopWidgetsPage::new(window, cx)" },
 ]
 commands = ["OpenDesktopWidgets"]
 locales = ["widgets_", "nav_desktop_widgets", "command_desktop_widgets"]
@@ -875,9 +803,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/features/pages/desktop_widgets/**/*.test.rs"]
-removal = [
-  "Delete src/features/pages/desktop_widgets and revert its seams per docs/plans/27-desktop-widgets.md: the Page::DesktopWidgets arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the mod/pub use lines in src/features/pages/mod.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the desktop_widgets::init line in src/app/init.rs, the OpenDesktopWidgets command row in src/services/commands.rs, the widgets_/nav_desktop_widgets/command_desktop_widgets keys in locales/en.yml and locales/zh-CN.yml, and the page count in tests/e2e_navigation.rs.",
-]
 
 [module.wgpu]
 id = "wgpu"
@@ -895,7 +820,7 @@ requires = []
 conflicts = []
 platforms = ["native-only", "wasm-stub"]
 pages = [
-  { variant = "Wgpu", host = "wgpu", title = "WGPU", title_key = "nav_wgpu", icon = "Cpu", ctor = "WgpuPage::new(window, cx)", sidebar = true },
+  { variant = "Wgpu", host = "wgpu", title = "WGPU", title_key = "nav_wgpu", icon = "Cpu", ctor = "WgpuPage::new(window, cx)" },
 ]
 commands = []
 locales = ["wgpu_", "nav_wgpu"]
@@ -904,9 +829,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/features/wgpu/**/*.test.rs"]
-removal = [
-  "Delete src/features/wgpu and revert the pub mod wgpu line in src/features/mod.rs, the Page::Wgpu arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the WGPU_EMBED capability lines in src/app/init.rs, the wgpu_/nav_wgpu keys in locales/en.yml and locales/zh-CN.yml, and the wgpu/naga deps in Cargo.toml only after shader-canvas and model-viewer are removed. This module is the wgpu bridge the shader and model pages mount.",
-]
 
 [module.shader-canvas]
 id = "shader-canvas"
@@ -924,7 +846,7 @@ requires = ["canvas", "wgpu"]
 conflicts = []
 platforms = ["native-only", "wasm-stub"]
 pages = [
-  { variant = "ShaderCanvas", host = "shader-canvas", title = "Shader Canvas", title_key = "nav_shader_canvas", icon = "Palette", ctor = "ShaderCanvasPage::new(window, cx)", sidebar = true },
+  { variant = "ShaderCanvas", host = "shader-canvas", title = "Shader Canvas", title_key = "nav_shader_canvas", icon = "Palette", ctor = "ShaderCanvasPage::new(window, cx)" },
 ]
 commands = []
 locales = ["shader_", "nav_shader_canvas"]
@@ -933,9 +855,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/features/pages/shaders/**/*.test.rs"]
-removal = [
-  "Delete src/features/pages/shaders and revert the mod/pub use lines for shaders in src/features/pages/mod.rs, the Page::ShaderCanvas arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the CANVAS_SHADERS capability lines in src/app/init.rs, the page count in tests/e2e_navigation.rs, and the shader_/nav_shader_canvas keys in locales/en.yml and locales/zh-CN.yml.",
-]
 
 [module.model-viewer]
 id = "model-viewer"
@@ -953,7 +872,7 @@ requires = ["wgpu"]
 conflicts = []
 platforms = ["native-only", "wasm-stub"]
 pages = [
-  { variant = "ModelViewer", host = "model-viewer", title = "Model Viewer", title_key = "nav_model_viewer", icon = "Globe", ctor = "ModelViewerPage::new(window, cx)", sidebar = true },
+  { variant = "ModelViewer", host = "model-viewer", title = "Model Viewer", title_key = "nav_model_viewer", icon = "Globe", ctor = "ModelViewerPage::new(window, cx)" },
 ]
 commands = []
 locales = ["model_viewer_", "nav_model_viewer"]
@@ -962,9 +881,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/features/pages/model_viewer/**/*.test.rs"]
-removal = [
-  "Delete src/features/pages/model_viewer and revert the mod model_viewer line and the pub use re-export in src/features/pages/mod.rs, the Page::ModelViewer arms and all() entry in src/shell/page.rs, the VALID_HOSTS entry in src/shell/route.rs, the AppRoot wiring in src/shell/root/app_root/state.rs, the page count in tests/e2e_navigation.rs, and the model_viewer_/nav_model_viewer keys in locales/en.yml and locales/zh-CN.yml. The wgpu bridge is owned by the wgpu module, not this page.",
-]
 
 [module.canvas]
 id = "canvas"
@@ -989,9 +905,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/ui/canvas/**/*.test.rs"]
-removal = [
-  "Delete src/ui/canvas and revert the pub mod canvas line in src/ui/mod.rs. Consumers (canvas-showcase, infinite-canvas, collab-canvas, image-editor, shader-canvas, gallery) must be removed or seamed first.",
-]
 
 [module.waveform]
 id = "waveform"
@@ -1016,9 +929,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/ui/waveform/**/*.test.rs"]
-removal = [
-  "Delete src/ui/waveform, remove the pub mod waveform line from src/ui/mod.rs (sibling module lines stay), and remove the rtrb/rustfft entries from Cargo.toml, then regenerate Cargo.lock.",
-]
 
 [module.locale-zh]
 id = "locale-zh"
@@ -1043,9 +953,6 @@ assets = []
 migrations = []
 server = {}
 tests = []
-removal = [
-  "Delete locales/zh-CN.yml. The en catalog in locales/en.yml remains the fallback, so generated minimal projects ship en only and the root standard starter ships both.",
-]
 
 [module.auth-social]
 id = "auth-social"
@@ -1082,9 +989,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/services/auth_social/**/*.test.rs"]
-removal = [
-  "Delete src/services/auth_social and revert the cfg(not(target_family = wasm)) pub mod auth_social line in src/services/mod.rs, the cfg-gated auth_social re-export in src/lib.rs, and the native browser-provider seam in src/features/pages/sign_in/providers.rs. There is no wasm build of this module.",
-]
 
 [module.updater]
 id = "updater"
@@ -1109,9 +1013,6 @@ assets = ["src/services/updater_public_key.bin"]
 migrations = []
 server = {}
 tests = ["src/services/updater.test.rs"]
-removal = [
-  "Delete src/services/updater and revert the pub mod updater line in src/services/mod.rs, the updater name in the lib.rs services re-export, the updater::initialize and check_pending_swap calls in src/app/init.rs, the UpdateSnapshot observer in src/shell/root/app_root/state.rs, the status-bar update rows in src/shell/status_bar.rs, and the updates_ keys in locales/en.yml and locales/zh-CN.yml. The update loops are native-only.",
-]
 
 [module.platform-pack]
 id = "platform-pack"
@@ -1142,9 +1043,6 @@ tests = [
   "src/platform/desktop_shell/**/*.test.rs",
   "src/platform/deep_link_registration.test.rs",
 ]
-removal = [
-  "Delete src/platform/desktop_shell and src/platform/deep_link_registration.rs, and revert the desktop_shell/deep_link_registration lines in src/platform/mod.rs, the cfg(macos or windows) tray re-export in src/lib.rs, the windows deep_link_registration startup step in src/app/init.rs, the tray menu items in src/shell/menus.rs, the tray_ keys in locales/en.yml and locales/zh-CN.yml, and the tray-icon/crossbeam-channel/windows-registry target deps in Cargo.toml. Windows toast identity and win_toast stay core.",
-]
 
 [module.telemetry-otlp]
 id = "telemetry-otlp"
@@ -1174,9 +1072,6 @@ assets = []
 migrations = []
 server = {}
 tests = []
-removal = [
-  "Disable the otlp feature and remove the opentelemetry-otlp and opentelemetry_sdk optional deps from Cargo.toml. The local telemetry service in src/services/telemetry stays; only the remote OTLP sink (default endpoint http://localhost:4318, override OTEL_EXPORTER_OTLP_ENDPOINT) goes away.",
-]
 
 [module.devtools]
 id = "devtools"
@@ -1201,9 +1096,6 @@ assets = ["assets/icons/inspector.svg"]
 migrations = []
 server = {}
 tests = []
-removal = [
-  "Remove the devtools feature and the gpui-devtools dep from Cargo.toml, and revert the cfg(feature = devtools) gpui_devtools::init startup step in src/app/init.rs.",
-]
 
 [module.storage-sqlite]
 id = "storage-sqlite"
@@ -1232,9 +1124,6 @@ migrations = [
 ]
 server = {}
 tests = ["src/persistence/**/*.test.rs", "src/services/storage.test.rs"]
-removal = [
-  "Delete src/services/storage and src/persistence, and revert the pub mod storage line in src/services/mod.rs, the cfg(not(target_family = wasm)) db_migrations re-export in src/lib.rs, the storage::initialize call and db_migrations startup step in src/app/init.rs, and the rusqlite dep (plus wasm-bindgen/web-sys/js-sys only if no other wasm module uses them) in Cargo.toml. Applied migration rows stay as tombstones and the runner refuses a database newer than the newest migration; do not delete user data.",
-]
 
 [module.auth-core]
 id = "auth-core"
@@ -1272,9 +1161,6 @@ tests = [
   "src/services/auth_ui.test.rs",
   "src/shell/account_menu.test.rs",
 ]
-removal = [
-  "Delete crates/gpui-auth, src/services/auth.rs and src/services/auth_ui.rs, and revert the gpui-auth workspace member and root dep line in Cargo.toml, the pub mod auth/auth_ui lines in src/services/mod.rs, the auth/auth_ui names in the lib.rs services re-export, the auth_ui::initialize call in src/app/init.rs, the account menu seam in src/shell, the settings session section and diagnostics auth rows, and the auth_ keys in locales/en.yml and locales/zh-CN.yml. Sign-in must be removed first (it requires this module).",
-]
 
 [module.gpui-form]
 id = "gpui-form"
@@ -1299,9 +1185,6 @@ assets = []
 migrations = []
 server = {}
 tests = []
-removal = [
-  "Remove the gpui-form workspace and package deps from Cargo.toml (and koruma/koruma-collection only if no other module uses them), revert the gpui_form::i18n::init line in src/app/init.rs, and delete the validation keys from locales/en.yml and locales/zh-CN.yml. The form and sign-in pages require this module. Its code is the pinned external workspace dep, so it owns no source files in this repo.",
-]
 
 [module.gpui-query]
 id = "gpui-query"
@@ -1326,9 +1209,6 @@ assets = []
 migrations = []
 server = {}
 tests = []
-removal = [
-  "Remove the gpui-query dep and the gpui-query patch entry from Cargo.toml, and revert the QueryClient global install in src/shell/root/app_root/state.rs. The query playground and query devtools pages require this module. Its code is the pinned external dep, so it owns no source files in this repo.",
-]
 
 [module.notch]
 id = "notch"
@@ -1353,9 +1233,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/features/notch/**/*.test.rs"]
-removal = [
-  "Delete src/features/notch, the pub mod notch line in src/features/mod.rs, the notch::init(cx) boot hook in src/app/init.rs, the gallery hooks in src/gallery/sections/overlays/mod.rs, and the notch_* keys in locales/en.yml and locales/zh-CN.yml. It spawns and probes through ui::floating (floating-ui module); the macOS notch anchoring in macos.rs is cfg(target_os = macos), other native platforms get the inset-anchored demo, and wasm shows the in-window overlay demo.",
-]
 
 [module.menubar-charts]
 id = "menubar-charts"
@@ -1380,9 +1257,6 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/features/menubar_charts/**/*.test.rs"]
-removal = [
-  "Delete src/features/menubar_charts, the pub mod menubar_charts line in src/features/mod.rs, the menubar_charts::init(cx) boot hook in src/app/init.rs, the OpenMenubarCharts command arms in src/services/commands.rs, the tray routing in src/platform/desktop_shell/tray/macos.rs and windows.rs and its Windows tests (platform-pack files, seamed when this module is absent), the menubar_charts_ and command_menubar_charts keys in locales/en.yml and locales/zh-CN.yml, and the sysinfo line in Cargo.toml (regenerate Cargo.lock). The popover is macOS-only with a sheet fallback on other native platforms; wasm reports the capability unsupported. It spawns through ui::floating (floating-ui module).",
-]
 
 [module.tutorial]
 id = "tutorial"
@@ -1407,91 +1281,3 @@ assets = []
 migrations = []
 server = {}
 tests = ["src/features/tutorial/**/*.test.rs"]
-removal = [
-  "Delete src/features/tutorial and revert the pub mod tutorial line in src/features/mod.rs, the AppRoot wiring in src/shell/root/app_root/state.rs (field and TourHandle global) and render.rs (root wrap and Gallery row wrap), the home.rs and gallery/page.rs target wraps and tour button, the StartTour command in src/services/commands.rs, the tutorial::initialize call and tutorial capability in src/app/init.rs, the tutorial_* keys in locales/en.yml and locales/zh-CN.yml, and the tour bullet in docs/accessibility-checklist.md. The tour steps navigate through Page routes (core generated wiring) and the Gallery steps prune when gallery is absent, so tutorial deliberately does not require gallery (that would cycle with gallery requiring tutorial).",
-]
-
-[base]
-core = "core"
-cargo_deps = [
-  "gpui",
-  "gpui-kit",
-  "anyhow",
-  "arboard",
-  "atomic-write-file",
-  "chrono",
-  "directories",
-  "flume",
-  "futures-util",
-  "fuzzy-matcher",
-  "global-hotkey",
-  "image",
-  "interprocess",
-  "js-sys",
-  "libc",
-  "quick-xml",
-  "network-interface",
-  "notify",
-  "objc2",
-  "objc2-app-kit",
-  "objc2-foundation",
-  "open",
-  "opentelemetry",
-  "rust-embed",
-  "rust-i18n",
-  "serde",
-  "serde_json",
-  "single-instance",
-  "sys-locale",
-  "tempfile",
-  "thiserror",
-  "tokio",
-  "tracing",
-  "tracing-appender",
-  "tracing-subscriber",
-  "unic-langid",
-  "url",
-  "uuid",
-  "wasm-bindgen",
-  "web-sys",
-  "web-time",
-  "windows",
-]
-cargo_features = ["core"]
-cargo_dep_features = ["chrono/serde", "image/png", "tokio/io-util", "tokio/net", "tokio/rt-multi-thread"]
-license_files = ["LICENSE", "assets/fonts/OFL.txt", "assets/icons/LICENSE-LUCIDE"]
-packaging_files = [
-  "packaging/**",
-  "resources/**",
-  "assets/app-icon/**",
-  "scripts/build-appimage.sh",
-  "scripts/build-deb.sh",
-  "scripts/build-flatpak.sh",
-  "scripts/build-rpm.sh",
-  "scripts/build-windows-installer.sh",
-  "scripts/build-windows-portable.sh",
-  "scripts/create-dmg.sh",
-  "scripts/create-release-app.sh",
-  "scripts/gen-pkgbuild.sh",
-  "scripts/install-linux-deps.sh",
-  "scripts/macos-dev-app.sh",
-  "scripts/notices.hbs",
-  "scripts/notices.sh",
-  "scripts/wasm-cc-env.sh",
-]
-required_files = [
-  "build.rs",
-  "Cargo.toml",
-  "Cargo.lock",
-  "LICENSE",
-  "README.md",
-  "justfile",
-  "about.toml",
-  "modules.toml",
-  "src/lib.rs",
-  "src/main.rs",
-  "src/web.rs",
-  "locales/en.yml",
-  "themes/**",
-  "assets/fonts/**",
-]

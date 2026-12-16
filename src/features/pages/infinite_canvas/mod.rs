@@ -2,7 +2,7 @@
 //! `InfiniteCanvasPage` is the only public surface. Removal = delete this
 //! directory and revert its six seam touches: the `mod`/`pub use` lines in
 //! features/pages/mod.rs, the Page::InfiniteCanvas arms and all() entry in
-//! shell/page.rs, the VALID_HOSTS entry in shell/route.rs, the AppRoot
+//! shell/page.rs, the Page::host entry in shell/page.rs, the AppRoot
 //! wiring in shell/root/app_root/state.rs, the page count in
 //! tests/e2e_navigation.rs, and the nav_infinite_canvas/canvas_* keys in
 //! locales/en.yml and locales/zh-CN.yml.

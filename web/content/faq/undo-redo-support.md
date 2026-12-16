@@ -1,6 +1,6 @@
 ---
 question: "How do I implement undo and redo in my GPUI app?"
-description: "gpui-starter ships a command-pattern undo/redo stack with Cmd+Z / Cmd+Y support, menu integration, and an easy pattern for adding your own reversible operations."
+description: "gpui-starter ships a command-pattern undo/redo stack with Edit-menu integration and an easy pattern for adding your own reversible operations."
 category: "Features"
 order: 12
 ---
@@ -13,10 +13,10 @@ This is not a generic "diff the world" approach. You opt specific operations int
 
 | Shortcut | Action |
 |----------|--------|
-| **Cmd+Z** (macOS) / **Ctrl+Z** (Linux) | Undo the last entry |
-| **Cmd+Y** (macOS) / **Ctrl+Y** (Linux) | Redo the last undone entry |
+| Edit menu > Undo | Undo the last entry |
+| Edit menu > Redo | Redo the last undone entry |
 
-These bindings are registered in `cx.bind_keys()` during app initialization. The Edit menu updates its Undo and Redo items dynamically based on whether the `past` and `future` stacks have entries, graying out the actions when the stacks are empty. This menu wiring lives in `src/shell/menus.rs` and uses `commands::availability()` to check stack state.
+Undo/redo are not bound to keyboard shortcuts at startup; they are invoked from the Edit menu, whose Undo and Redo items enable/disable dynamically based on whether the `past` and `future` stacks have entries. This menu wiring lives in `src/shell/menus.rs` and uses `commands::availability()` to check stack state.
 
 For the full list of shortcuts, see [keyboard shortcuts](/faq/keyboard-shortcuts/).
 
@@ -126,7 +126,7 @@ undo_stack::record_settings_toggle(
 );
 ```
 
-That's all you need. The undo system handles the rest: stack management, the `applying` guard, menu label updates, and the Cmd+Z / Cmd+Y bindings.
+That's all you need. The undo system handles the rest: stack management, the `applying` guard, and menu label updates.
 
 ## What gets recorded
 

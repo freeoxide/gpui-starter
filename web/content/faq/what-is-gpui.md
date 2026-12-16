@@ -37,4 +37,4 @@ egui uses immediate mode (you re-emit the full UI every frame). iced follows an 
 
 GPUI runs inside Zed, a code editor used by thousands of developers daily. It handles syntax highlighting, multi-file editing, terminal emulation, and collaborative editing under real workloads. The framework itself lives in the [zed repository](https://github.com/zed-industries/zed) under the `crates/gpui` directory.
 
-gpui-starter builds on top of GPUI with a pre-configured project structure: multi-page navigation, 21 themes, i18n, form validation, command launcher, and more. See [getting started](/docs/getting-started/) to run it, or read [why gpui-starter](/faq/why-gpui-starter/) for what the boilerplate includes.
+gpui-starter builds on top of GPUI with a pre-configured project structure: multi-page navigation, 24 themes, i18n, form validation, command launcher, and more. See [getting started](/docs/getting-started/) to run it, or read [why gpui-starter](/faq/why-gpui-starter/) for what the boilerplate includes.

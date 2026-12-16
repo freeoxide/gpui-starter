@@ -168,7 +168,7 @@ The [secure storage docs](/docs/secure-storage/) cover the keyring integration i
 
 ## What gpui-starter handles
 
-gpui-starter sets up the boilerplate that every GPUI app needs: window setup, navigation, theme system with 21 built-in themes, i18n, a command launcher (Cmd+K), and a project structure that separates concerns by default. You get a working app in `cargo run` that already follows the patterns described here.
+gpui-starter sets up the boilerplate that every GPUI app needs: window setup, navigation, theme system with 24 built-in themes, i18n, a command launcher (Cmd+K), and a project structure that separates concerns by default. You get a working app in `cargo run` that already follows the patterns described here.
 
 What it doesn't give you is the domain-specific architecture. The state tiers, memory budgets, cancellation model, and persistence layer are things you design based on what your app actually does. gpui-starter gives you a clean foundation. The scaling decisions are yours.
 

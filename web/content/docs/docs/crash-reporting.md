@@ -20,11 +20,11 @@ The system has four moving parts:
 
 ```
 src/services/crash_report.rs      # CrashReport model, file I/O, upload logic
-src/services/storage.rs           # SQLite persistence (crash_reports table)
+src/services/storage/mod.rs           # SQLite persistence (crash_reports table)
 src/app/lifecycle.rs              # Panic hook, crash marker, render-path tracking
 src/features/pages/render_error.rs  # Error boundary fallback view
-src/features/pages/diagnostics.rs   # Diagnostics page (crash report status)
-src/features/pages/error_playground.rs  # Interactive error boundary test page
+src/features/pages/diagnostics/mod.rs   # Diagnostics page (crash report status)
+src/features/pages/error_playground/mod.rs  # Interactive error boundary test page
 ```
 
 ## CrashReport data model

@@ -74,7 +74,7 @@ fn test_storage_initializes() {
 
     let conn = rusqlite::Connection::open(&db_path).expect("open connection");
     let version = gpui_starter::db_migrations::run_migrations(&conn).expect("run migrations");
-    assert_eq!(version, 2, "migrations should bring schema to version 2");
+    assert_eq!(version, 3, "migrations should bring schema to version 3");
 }
 ```
 
@@ -158,31 +158,8 @@ For tests involving real threads or OS sockets (not just GPUI tasks), call `cx.e
 
 ## Mocking external services
 
-The `src/testing.rs` module ships fake implementations for every external dependency. Each fake is a plain struct with no GPUI dependency, so they work in both `#[test]` and `#[gpui::test]` contexts.
+There is no fake-services module. Shared test helpers live in `tests/common/mod.rs` (declared with `mod common;` in the `qa_*` test files): `manifest_path()` and `read_file()` resolve fixture paths against the repo root, and `repo_file()` reads a repo file as a string. For a storage backend in tests, use the in-memory backend in `src/services/storage/memory.rs`; for GPUI globals, call `cx.set_global()` to install a value and `cx.remove_global()` to clean up. Globals are scoped to the test context, not permanent. Replace them freely between test cases.
 
-| Fake | Key fields | What it does |
-|------|-----------|--------------|
-| `FakeTelemetrySink` | `events: VecDeque<String>`, `flushed: bool` | Records events and errors in memory |
-| `FakeConnectivityProbe` | `next_ok: bool` | Returns `Ok` or `Err` based on the flag |
-| `FakeNotificationBackend` | `sent: VecDeque<String>`, `fail_send: bool` | Records sent notifications; toggle errors |
-| `FakeSecureStorage` | (internal `Option<String>`) | In-memory secret storage with set/get/delete |
-
-Build a fake, configure it, and pass it to the code under test. The fakes have their own tests in `src/testing.test.rs`:
-
-```rust
-#[test]
-fn fake_notification_backend_success_and_failure() {
-    let mut backend = FakeNotificationBackend::default();
-    backend.send("hello").expect("send");
-    assert_eq!(backend.sent.len(), 1);
-
-    backend.fail_send = true;
-    assert!(backend.send("world").is_err());
-    assert_eq!(backend.sent.len(), 1); // no new entry on failure
-}
-```
-
-For GPUI globals, call `cx.set_global()` to install a fake and `cx.remove_global()` to clean up. Globals are scoped to the test context, not permanent. Replace them freely between test cases.
 
 ## Testing form validation
 
@@ -274,7 +251,7 @@ fn test_event_emission(cx: &mut TestAppContext) {
 
 gpui-starter uses `insta` for snapshot testing serializable structures. Snapshot tests are useful when you want to lock down the shape of serialized output (JSON, YAML) and catch regressions when the structure changes.
 
-The `tests/snapshot_tests.rs` file covers config serialization, route parsing, theme file structure, and update manifests:
+The `tests/snapshot_tests.rs` file covers config serialization, theme file structure, and update manifests:
 
 ```rust
 #[test]
@@ -298,7 +275,7 @@ fn test_config_roundtrip() {
 }
 ```
 
-Run `cargo insta review` after adding or modifying snapshot tests to accept or reject changes. Snapshots live in `tests/snapshots/` as `.snap` files checked into git.
+Run `cargo insta review` after adding or modifying snapshot tests to accept or reject changes. Snapshots are inline in `tests/snapshot_tests.rs`; pending inline changes appear as `*.pending-snap` review files, which git ignores.
 
 ## Integration tests
 
@@ -374,11 +351,14 @@ For a broader look at how testing fits into the development workflow, see [testi
 ## Running tests
 
 ```bash
-# Run all tests
-cargo test
+# Run the root starter gate (all features)
+cargo test -p gpui-starter --all-features
+
+# Run the generator gate (its own workspace)
+just gen-test
 
 # Run tests in a specific module
-cargo test routes::tests
+cargo test -p gpui-starter --lib route
 
 # Run a single test by name
 cargo test pop_undo_sets_rejected_reason

@@ -11,10 +11,14 @@ gpui-starter ships with keyboard shortcuts for the actions you use most. Shortcu
 
 | Shortcut | Action |
 |----------|--------|
-| **Cmd+K** or **/** | Open the command launcher with fuzzy search |
+| **Cmd+K** (macOS) / **Ctrl+K** (elsewhere) or **/** (outside text fields) | Open the command launcher with fuzzy search |
+| **secondary-1..9** (Cmd on macOS, Ctrl elsewhere) | Navigate to the first nine pages |
+| **secondary-b** | Toggle the sidebar |
+| **Ctrl+R** (Unix/Windows) | Restart the app |
+| **Alt+Shift+D** | Toggle quick float |
 | **Escape** | Dismiss overlays (launcher, dialogs) |
-| **Cmd+Z** | Undo (theme switches, setting changes) |
-| **Cmd+Y** | Redo |
+| Edit menu > Undo | Undo (theme switches, setting changes) |
+| Edit menu > Redo | Redo |
 | **Cmd+Q** (macOS) | Quit the app |
 | **Alt+F4** (Linux/Windows) | Quit the app |
 
@@ -26,8 +30,11 @@ In-app bindings are registered with `cx.bind_keys()` inside `app::init`. Each `K
 
 ```rust
 cx.bind_keys([
-    KeyBinding::new("cmd-k", ToggleSearch, None),
-    KeyBinding::new("/", ToggleSearch, None),
+    crate::app::keys::binding(crate::app::keys::TOGGLE_SEARCH, ToggleSearch, None, cx),
+    KeyBinding::new("/", ToggleSearch, Some("!Input")),
+    // ... quick-float, quit (secondary-q / Alt+F4), restart (Ctrl+R);
+    // page navigation (secondary-1..9) and sidebar toggle (secondary-b)
+    // are bound in AppRoot::new.
 ]);
 ```
 

@@ -9,7 +9,7 @@ gpui-starter includes a working registration form that demonstrates:
 
 - **gpui-form**: derive macros that generate form UI and state management
 - **koruma**: validation rules with composable builders
-- **es-fluent**: localized error messages
+- **rust-i18n**: localized error messages via `crate::i18n::localize`
 
 The form is in `src/features/pages/form_page.rs`.
 
@@ -18,8 +18,7 @@ The form is in `src/features/pages/form_page.rs`.
 The `RegistrationForm` struct derives multiple macros:
 
 ```rust
-#[derive(Clone, Debug, Default, EsFluentVariants, GpuiForm, Koruma, KorumaAllFluent)]
-#[fluent_variants(keys = ["description", "label"])]
+#[derive(Clone, Debug, Default, GpuiForm, Koruma)]
 #[gpui_form(koruma(fluent))]
 pub struct RegistrationForm {
     #[gpui_form(component(input))]
@@ -40,7 +39,7 @@ pub struct RegistrationForm {
 
     #[gpui_form(component(input))]
     #[koruma(UrlValidation::<_>::builder())]
-    pub website: String,
+    pub website: Option<String>,
 }
 ```
 
@@ -57,16 +56,17 @@ The following validators from `koruma-collection` are used:
 
 In the `#[koruma(...)]` attribute, validators are written as builder chains (`NonEmptyValidation::<_>::builder()`); chain option setters on the builder when a validator needs configuration.
 
-## Fluent validation messages
+## Localized validation messages
 
-The `#[fluent_variants(keys = ["description", "label"])]` attribute generates typed label and description variants. Combined with `KorumaAllFluent`, validation errors are automatically localized.
+Field labels and descriptions resolve through `localize(field_kind.label_key())` / `localize(field_kind.description_key())`, and validation errors resolve from cached message keys with `crate::i18n::localize` in the current locale.
 
-Labels are defined in the `.ftl` files:
+Labels are defined as keys in the YAML locale files (`locales/en.yml`, `locales/zh-CN.yml`):
 
-```ftl
-registration_form_label_variants-name = Full Name
-registration_form_label_variants-email = Email
-registration_form_description_variants-email = We'll never share your email with anyone else.
+```yaml
+registration_form:
+  name_label: "Full Name"
+  email_label: "Email"
+  email_description: "We'll never share your email with anyone else."
 ```
 
 ## Building the form UI
@@ -78,9 +78,7 @@ v_form()
     .label_width(px(160.))
     .child(
         field()
-            .label(crate::i18n::localize_message(
-                &RegistrationFormLabelVariants::Name,
-            ))
+            .label(crate::i18n::localize(FormField::Name.label_key()))
             .required(true)
             .description_fn({
                 // closure that renders description + errors
@@ -96,13 +94,13 @@ Validate on submit and show errors or success:
 ```rust
 Button::new("submit")
     .primary()
-    .label("Create Account")
+    .label(crate::i18n::localize("form_submit"))
     .on_click(cx.listener(|this, _, window, cx| {
         this.touched = true;
         let valid = this.current_data.validate().is_ok();
         if valid && this.agree_terms {
             this.submitted = true;
-            window.push_notification("Form submitted successfully!", cx);
+            window.push_notification(crate::i18n::localize("form_notification_submitted"), cx);
         }
     }))
 ```

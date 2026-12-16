@@ -38,7 +38,7 @@ Creates a project for `<name>`. The preset defaults to `standard`. The target di
 
 Name derivation: the slug is the lowercased name with runs of other characters collapsed to `-`. The crate name is the slug, or `app-<slug>` when the slug starts with a digit. Reserved Windows device names get an `-app` suffix. The app id is `com.create-gpui-starter.<slug>`.
 
-`new` refuses a non-empty target directory and refuses a directory that is already a generated project. Both cases exit 2. Omitting `<name>` routes to `wizard`.
+`new` refuses a non-empty target directory and refuses a directory that is already a generated project. Both cases exit 2. Omitting `<name>` exits 2; use bare invocation (no command on a TTY) or `--tui` for the wizard.
 
 #### `add <module>...`
 
@@ -46,7 +46,7 @@ Accepts module ids or Cargo feature names, as positionals and/or through `--feat
 
 #### `remove <module>...`
 
-Removing a core-tier module exits 2. Removing a module that a remaining module still requires exits 2 unless `--with-dependents` is passed. The resolved set is recomputed from the remaining requested set, so a module present only as a requirement drops out with its requirer unless it was also requested directly. Migration files of removed modules stay on disk as `tombstone:<module>` entries in the state file. Removing an absent non-core module is a no-op.
+Removing a core-tier module exits 2. Removing a module that a remaining module still requires exits 2 unless `--with-dependents` is passed. The resolved set is recomputed from the remaining requested set, so a module present only as a requirement drops out with its requirer unless it was also requested directly. Removing a module records its migration versions in `migration_tombstones` in the state file and deletes the module's own files with it; no migration files are retained in cfg-driven mode. In fallback (non-cfg) mode, a removed module's migration files (`migration.file` entries) stay on disk as `tombstone:<module>` entries and `render_migrations_rs` emits tombstone rows for them. Removing an absent non-core module is a no-op.
 
 #### `list`
 
@@ -66,48 +66,48 @@ Takes no positional arguments. `regen` re-resolves the stored `requested_modules
 
 `wizard` has the alias `tui`. It can also be reached with the `--tui` or `--wizard` flag, or by bare invocation with no arguments on a TTY when built with `--features tui`. Without the `tui` feature it exits 2.
 
-The wizard opens an interactive terminal picker over the same transactional `Wizard`/`Plan` path as the other mutating commands. If `.create-gpui-starter.json` exists in `--project` (or cwd), it modifies that project. Otherwise it creates a new project at `--project` or `./<slug>` where the initial target slug derives from `[name]` (or the directory basename, falling back to `my-app`), and when applying without a positional `[name]`, the final project metadata uses `my-app`.
+The wizard opens an interactive terminal picker over the same transactional `Wizard`/`Plan` path as the other mutating commands. If `.create-gpui-starter.json` exists in `--project` (or cwd), it modifies that project. Otherwise it creates a new project at `--project` or `./<slug>` where the initial target slug derives from `[name]` (or the directory basename, falling back to `my-app`), and when applying without a positional `[name]`, the final project metadata derives from that initial name, slugified for the target directory (`my-app` only when no basename exists). A pending journal in the default directory (an interrupted `new --project .`) makes that directory the target after recovery, not a nested `./<slug>`. A stored requested id that no longer exists in the manifest is dropped from the wizard seed (it has no row to toggle) and from `requested` on apply; the headless commands still reject it.
 
 Controls: `Up` and `Down` move, `Space` toggles a row (core rows are locked), `Enter` applies, and `q`, `Esc`, or `Ctrl+C` quits with exit 0.
 
-Notes: `--tui` and `--wizard` override any subcommand. `--features` does not pre-seed the wizard selection. Unchecking a module that another selected module requires causes resolution to include that module again on apply.
+Notes: `--tui` and `--wizard` override any subcommand. `--features` pre-seeds the wizard selection in both modes (new: preset plus extras; existing: stored requested plus extras). Unchecking a module that another selected module requires causes resolution to include that module again on apply.
 
 ### Flags
 
 | Flag | Value or aliases | Notes |
 |---|---|---|
 | `--preset` | `minimal`, `standard` (alias `default`), or `full` (alias `all`) | Last occurrence wins; applies to `new` and `wizard` only |
-| `--features` | `--feature`, `--modules` | Repeatable and comma-delimited; extra module ids or feature names; applies to `new`, `add`, and `remove`; for `wizard` on a new project it is validated but does not seed the TUI selection; ignored by `list`, `status`, and `regen` |
+| `--features` | `--feature`, `--modules` | Repeatable and comma-delimited; extra module ids or feature names; applies to `new`, `add`, and `remove`; for `wizard` it pre-seeds the TUI selection in both modes; rejected by `list`, `status`, and `regen` |
 | `--project` | `DIR` | Project or target directory; last occurrence wins |
-| `--source` | `PATH` | Local source directory or `modules.toml` file; last occurrence wins; unused by `status` |
-| `--dry-run` | No value | Print the plan without applying it |
-| `--yes` | `-y` | Skip the confirmation prompt |
-| `--force` | No value | Skip the tracked-file verification check (modified, missing, symlinked, non-file, or unreadable paths) for files this plan would write or delete |
+| `--source` | `PATH` | Local source directory or `modules.toml` file; last occurrence wins; rejected by `status` |
+| `--dry-run` | No value | Print the plan without applying it; rejected by `list` and `status` |
+| `--yes` | `-y` | Skip the confirmation prompt; rejected by `list` and `status` |
+| `--force` | No value | Skip the tracked-file verification check (modified, missing, symlinked, non-file, or unreadable paths) for files this plan would write or delete; rejected by `list` and `status` |
 | `--with-dependents` | No value | Applies to `remove` only; `remove` also removes modules that require a removed module |
 | `--json` | No value | Machine-readable output; see the JSON section below |
 | `--tui` | `--wizard` | Opens the wizard and overrides any subcommand |
 | `--help` | `-h`, `help` | Print usage and exit 0 |
 
-Parser rules: flags may appear before, between, or after the command and its positionals. `--flag=value` works for long flags. `--features` is repeatable and comma-delimited, with whitespace trimmed and empty entries dropped. `--preset`, `--project`, and `--source` are last-wins when repeated. Any inline `=value` passed to a boolean flag is ignored and the boolean flag is still enabled (for example, `--dry-run=false` still enables `--dry-run`).
+Parser rules: flags may appear before, between, or after the command and its positionals. `--flag=value` works for long flags. `--features` is repeatable and comma-delimited, with whitespace trimmed and empty entries dropped. `--preset`, `--project`, and `--source` are last-wins when repeated. Boolean flags reject inline `=value` (`--dry-run=false` is a usage error). A separate-arg flag value may not start with `--`; use `--flag=value` for such values. Flags inapplicable to the chosen command are rejected (for example `--preset` on `add`, `--source` on `status`), as are surplus positionals (`new` takes exactly one name, `wizard` at most one, `list`/`status`/`regen` none).
 
 ### Confirmation, `--dry-run`, and `--json`
 
-The mutating commands are `new`, `add`, `remove`, `regen`, and wizard apply. They prompt `Apply? [y/N]` on stderr unless `--yes` or `-y` is passed, `--dry-run` is passed, or the plan is a no-op. Only `y` or `yes` at the prompt applies the plan; anything else cancels.
+The mutating commands are `new`, `add`, `remove`, `regen`, and wizard apply. They prompt `Apply? [y/N]` on stderr unless `--yes` or `-y` is passed, `--dry-run` is passed, or the plan is a no-op. Only `y` or `yes` at the prompt applies the plan; anything else cancels. Wizard apply is the exception: Enter in the picker is the confirmation, so no second prompt is shown (the wizard already requires a terminal).
 
-Non-interactive stdin without `--yes` fails with exit 2, except for dry-run and no-op plans. With `--json`, a mutating command requires `--yes` or `--dry-run`. No-op plans under `--json` exit 0 immediately without either flag.
+Non-interactive stdin without `--yes` fails with exit 2, except for dry-run and no-op plans. With `--json`, a mutating command requires `--yes` or `--dry-run` (wizard apply excepted, per above). No-op plans under `--json` exit 0 immediately without either flag.
 
 `--dry-run` prints the plan and writes nothing. It also skips pending transaction recovery before planning.
 
 JSON output fields:
 
-- Mutating plans: `action`, `project`, `preset`, `added`, `removed`, `requested`, `resolved`, `tombstones`, `files_written`, `files_deleted`, `warnings`, `dry_run`. The `dry_run` field is `!applied`, so it is `true` for dry-run and no-op plans and `false` only after a real apply. `files_written` and `files_deleted` are planned counts, including for dry-run.
+- Mutating plans: `action`, `project`, `preset`, `added`, `removed`, `requested`, `resolved`, `tombstones`, `files_written`, `files_deleted`, `warnings`, `pending_transaction`, `dry_run`. The `dry_run` field mirrors the `--dry-run` flag: `true` only for dry-run plans (including no-op plans under `--dry-run`), `false` otherwise, including no-op plans without `--dry-run`. `files_written` and `files_deleted` are planned counts, including for dry-run. `pending_transaction` is `true` only for a dry-run plan computed while a journal is pending (recovery skipped under `--dry-run`); it is `false` otherwise.
 - `list --json`: `project`, `preset`, `modules[]`. Each module entry has `id`, `label`, `tier`, `feature`, `experimental`, `selected`, `requested`, `requires`, and `conflicts`.
 - `status --json`: `project`, `name`, `slug`, `crate_name`, `app_id`, `preset`, `requested`, `resolved`, `tombstones`, `modified`, `pending_transaction`.
 - Wizard quit with `--json`: `{"action":"wizard","applied":false,"quit":true}`.
 
 ### Presets and module selection
 
-Presets are case-sensitive. The CLI default preset is `standard`.
+Presets are case-sensitive. The CLI default preset is `standard`. Supported modules print with tier `addable` in `list`, the wizard, and generated READMEs; `modules.toml` and `docs/features.md` call the same tier `supported`.
 
 | Preset | Requested modules | Resolved modules | Pages |
 |---|---|---|---|
@@ -127,7 +127,7 @@ See [docs/features.md](features.md) for the full 41-module table.
 |---|---|---|
 | 0 | Success | Normal completion, no-op plans, `--dry-run`, `--help`, and wizard quit |
 | 1 | I/O failure | Filesystem I/O errors during write, staging, backup, journal read/write, rename, delete, or target-dir stat; terminal setup errors in the wizard; confirmation prompt read failures |
-| 2 | Usage or resolution refusal | Invalid flags or arguments, missing flag values, no command (when not opening the TUI wizard on a TTY with `--features tui`), missing state file (except `list` without `--project`), unknown preset or module, core module removal, unresolved dependents without `--with-dependents`, non-empty `new` target or existing generated project as a `new` target, declining the confirmation prompt, non-TTY stdin without `--yes` when a prompt is needed (i.e., not dry-run or no-op), `--json` without `--yes` or `--dry-run` on mutating non-no-op plans, `wizard` without the `tui` feature, source manifest read/missing errors or symlinks below the source root, and manifest/state/journal/locale parse errors (or missing `locales/en.yml`) |
+| 2 | Usage or resolution refusal | Invalid flags or arguments, missing flag values, no command (when not opening the TUI wizard on a TTY with `--features tui`), missing state file (except `list` without `--project`), unknown preset or module, core module removal, unresolved dependents without `--with-dependents`, non-empty `new` target or existing generated project as a `new` target, declining the confirmation prompt, non-TTY stdin without `--yes` when a prompt is needed (i.e., not dry-run or no-op), `--json` without `--yes` or `--dry-run` on mutating non-no-op plans (wizard apply excepted), `wizard` without the `tui` feature, source manifest read/missing errors or symlinks below the source root, and manifest/state/journal/locale parse errors (or missing `locales/en.yml`) |
 | 3 | Blocked tracked file | A tracked generated file that the current plan would write or delete is modified, missing, symlinked, non-file, or unreadable, and `--force` was not passed |
 
 ### State file, ownership, and rollback
@@ -138,9 +138,9 @@ File owners are `core`, `<module-id>`, `generated`, `vendored:<module>`, and `to
 
 Hash checks normalize CRLF and CR line endings to LF before hashing, so a line-ending-only change is not a modification. Only paths the current plan would write or delete are checked during planning. Any mismatch blocks the plan with exit 3 unless `--force` is passed. With `--force` the check is skipped, the plan writes only its planned generator files, and untracked user files are not deleted because deletions come only from tracked paths.
 
-Transaction lifecycle for a mutating apply:
+Transaction lifecycle for a mutating apply. Apply first takes an exclusive project lock (`.create-gpui-starter.lock`, removed on completion; a stale lock from a dead process is broken automatically on Unix):
 
-1. Pre-plan recovery of any pending journal on `add`, `remove`, and `regen` (and best-effort on `wizard`). Recovery is skipped under `--dry-run`.
+1. Pre-plan recovery of any pending journal on `add`, `remove`, and `regen`, and on `wizard` for an existing project, a `--project` target, or a default directory with a pending journal. `new` also recovers its target before the empty-directory check. Recovery is skipped under `--dry-run`; a dry-run plan computed with a journal pending reports `pending_transaction` and is planned against the unrecovered tree.
 2. Render into the sibling staging directory `<project>.create-gpui-starter-staging/`.
 3. Back up affected files and the state file.
 4. Write `.create-gpui-starter.journal.json` with `phase: "applying"`.
@@ -149,7 +149,7 @@ Transaction lifecycle for a mutating apply:
 7. Atomically write `.create-gpui-starter.json` last.
 8. Mark the journal `committed`, then remove the journal and the staging directory.
 
-Failures roll back in reverse order from the journal backups. An interrupted run is recovered automatically on the next `add`, `remove`, `regen`, or `wizard` run (an interrupted `new` leaves a non-empty target directory that must be cleaned up before retrying `new`).
+Failures roll back in reverse order from the journal backups. An interrupted run is recovered automatically on the next `add`, `remove`, `regen`, or `wizard` run, and an interrupted `new` is recovered on retry (`new` recovers the target before checking it). If rollback itself fails, the journal is kept and the error names the failure; the target then needs manual attention (fix the cause and retry, or remove the journal and staging directory).
 
 ### Source resolution and environment
 
@@ -159,7 +159,7 @@ Source resolution order:
 2. The nearest ancestor of the current directory containing `modules.toml` and `src/`, with no `.create-gpui-starter.json`.
 3. The compiled-in embedded source, included with `include_str!` and `include_dir!`.
 
-There are no git URLs, archives, or network fetches. `FsSource` rejects symlinked entries below the source root. The embedded source exposes the collab crates under `collab-protocol/` and `collab-server/` rather than `demo/collab-protocol/` and `demo/collab-server/`, so `collab-canvas` currently requires a local repo source, either through `--source` or by running inside the repo.
+There are no git URLs, archives, or network fetches. `FsSource` rejects symlinked entries below the source root. The embedded source exposes the collab crates under `demo/collab-protocol/` and `demo/collab-server/`, matching the manifest, so `collab-canvas` works from the embedded source as well as from a local repo source.
 
 `create-gpui-starter` reads zero runtime environment variables.
 
@@ -253,8 +253,8 @@ The cargo wasm recipes source `scripts/wasm-cc-env.sh` and use `cargo +{{nightly
 
 | Recipe | What it does |
 |---|---|
-| `gen-check` | Runs `cargo check --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter` |
-| `gen-test` | Runs `cargo test --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter` |
+| `gen-check` | Runs `cargo check --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter`, then the same with `--features tui` |
+| `gen-test` | Runs `cargo test --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter`, then the same with `--features tui` |
 
 These check and test the generator in its own workspace, separately from the root workspace.
 
@@ -263,10 +263,12 @@ These check and test the generator in its own workspace, separately from the roo
 | Recipe | What it does |
 |---|---|
 | `tla-audit` | Runs `./scripts/tla-audit.sh`: catalog drift check, plus TLC over `docs/tla/StarterModules.tla` with the native and wasm configs, plus TLC over `docs/tla/ModuleCatalog.tla`; requires Java and `python3`; `curl` only when `target/tla2tools.jar` is absent |
-| `tla-mutants` | Runs `./scripts/tla-mutants.sh`; checks 7 mutations against the TLA specs; requires Java and `python3`; `curl` only when `target/tla2tools.jar` is absent |
+| `tla-mutants` | Runs `./scripts/tla-mutants.sh`; checks 11 mutations against the TLA specs; requires Java and `python3`; `curl` only when `target/tla2tools.jar` is absent |
 | `tla-catalog` | Regenerates `docs/tla/ModuleCatalog.tla` and `docs/tla/ModuleCatalog.cfg` with `python3 ./scripts/gen-tla-catalog.py` |
 | `tla-catalog-check` | Runs the same generator with `--check` and fails on drift |
 | `notices` | Regenerates `THIRD-PARTY-NOTICES` with `./scripts/notices.sh`; requires `cargo-about 0.9.3` |
+
+Model scope: `StarterModules` covers existing-project add/remove/regen on four abstract modules. It does not model `new`, presets, the wizard cursor/selection, journal/staging/tmp files, or `generated`/`vendored:*`/`tombstone:*` file owners (collapsed into core/module owners), the cfg-driven copy mode, or OS-specific platforms beyond wasm-vs-native. `ModuleCatalog` is a static one-state check of generated manifest tables. See the limits list in `docs/plans/28-lean-starter-and-scaffold.md`.
 
 ### 7. `gpui-query` source toggle
 
@@ -302,4 +304,4 @@ These recipes hardcode the fork `hmziqagent/gpui-starter`, the `fork` remote, an
 
 ### What CI runs beyond `just`
 
-CI adds `--locked` to the `check`, `clippy`, `test`, and `wasm-check` selections. CI also runs release-profile checks, enforces the lean tree banned-crate greps, and checks `demo/full` and `demo/simple` in `Check (demo)`. Beyond the root lanes, `.github/workflows/pr-builds.yml` builds PR artifacts, `.github/workflows/deploy-docs.yml` deploys the `web/` site, and `.github/workflows/cache-cleanup.yml` cleans caches. `.github/workflows/generated.yml` runs generator workspace checks, a `list --json` drift check, and a generated-project matrix. `.github/workflows/tla.yml` runs the TLA+ catalog check, audit, and mutants. See [docs/demo-matrix.md](demo-matrix.md) and [AGENTS.md](../AGENTS.md). For changes between 0.2 and 0.3, see [docs/migration-0.2-to-0.3.md](migration-0.2-to-0.3.md).
+CI adds `--locked` to the `check`, `clippy`, `test`, and `wasm-check` selections. CI also runs release-profile checks, enforces the lean tree banned-crate greps, and checks `demo/full` and `demo/simple` in `Check (demo)`. Beyond the root lanes, `.github/workflows/pr-builds.yml` builds PR artifacts, `.github/workflows/deploy-docs.yml` deploys the `web/` site, and `.github/workflows/cache-cleanup.yml` cleans caches. `.github/workflows/generated.yml` runs generator workspace checks, a `list --json` manifest check, and a generated-project matrix. `.github/workflows/tla.yml` runs the TLA+ catalog check, audit, and mutants. See [docs/demo-matrix.md](demo-matrix.md) and [AGENTS.md](../AGENTS.md). For changes between 0.2 and 0.3, see [docs/migration-0.2-to-0.3.md](migration-0.2-to-0.3.md).

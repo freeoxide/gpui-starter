@@ -10,7 +10,7 @@ description = "Scaffold and mutate gpui-starter projects by module"
 
 [features]
 default = []
-tui = ["dep:nsh-platform-tui", "dep:nsh-core", "dep:nsh-base", "dep:ratatui-core", "dep:ratatui-crossterm"]
+tui = ["dep:nsh-platform-tui", "dep:nsh-core", "dep:nsh-base", "dep:ratatui-core", "dep:ratatui-crossterm", "dep:signal-hook"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -24,3 +24,7 @@ nsh-core = { version = "=0.9.0", default-features = false, optional = true }
 nsh-base = { version = "=0.9.0", default-features = false, optional = true }
 ratatui-core = { version = "=0.1.2", optional = true }
 ratatui-crossterm = { version = "=0.1.2", optional = true }
+signal-hook = { version = "0.3", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

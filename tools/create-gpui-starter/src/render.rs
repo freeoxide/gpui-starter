@@ -48,13 +48,17 @@ fn is_always_generated(path: &str) -> bool {
     false
 }
 
-fn fallback_render_set(source: &dyn Source, _listing: &[String]) -> BTreeSet<String> {
-    let cfg_driven = source
+pub fn is_cfg_driven(source: &dyn Source) -> bool {
+    source
         .read_file("src/shell/page.rs")
         .ok()
         .flatten()
         .map(|bytes| String::from_utf8_lossy(&bytes).contains("#[cfg(feature"))
-        .unwrap_or(false);
+        .unwrap_or(false)
+}
+
+fn fallback_render_set(source: &dyn Source, _listing: &[String]) -> BTreeSet<String> {
+    let cfg_driven = is_cfg_driven(source);
     if cfg_driven {
         return BTreeSet::new();
     }
@@ -131,16 +135,29 @@ fn wildcard_match(pattern: &str, value: &str) -> bool {
 }
 
 fn wildcard_inner(pattern: &[char], value: &[char]) -> bool {
-    if pattern.is_empty() {
-        return value.is_empty();
-    }
-    match pattern[0] {
-        '*' => (0..=value.len()).any(|skip| wildcard_inner(&pattern[1..], &value[skip..])),
-        '?' => !value.is_empty() && wildcard_inner(&pattern[1..], &value[1..]),
-        expected => {
-            !value.is_empty() && value[0] == expected && wildcard_inner(&pattern[1..], &value[1..])
+    let (mut p, mut v) = (0usize, 0usize);
+    let mut star: Option<usize> = None;
+    let mut mark = 0usize;
+    while v < value.len() {
+        if p < pattern.len() && (pattern[p] == '?' || pattern[p] == value[v]) {
+            p += 1;
+            v += 1;
+        } else if p < pattern.len() && pattern[p] == '*' {
+            star = Some(p);
+            mark = v;
+            p += 1;
+        } else if let Some(star_index) = star {
+            p = star_index + 1;
+            mark += 1;
+            v = mark;
+        } else {
+            return false;
         }
     }
+    while p < pattern.len() && pattern[p] == '*' {
+        p += 1;
+    }
+    p == pattern.len()
 }
 
 fn server_dirs(module: &ModuleDef, listing: &[String]) -> Vec<String> {
@@ -318,7 +335,6 @@ fn render_cargo(
     meta: &ProjectMeta,
     resolved: &BTreeSet<String>,
     vendored_dirs: &BTreeSet<String>,
-    all_matched: &BTreeMap<String, Vec<String>>,
     warnings: &mut Vec<String>,
 ) -> GenResult<String> {
     let specs = source.dep_specs()?;
@@ -412,7 +428,6 @@ fn render_cargo(
             }
         }
     }
-    let _ = all_matched;
     for implicit in ["gpui", "gpui-kit"] {
         if !deps.keys().any(|(name, _)| name == implicit) {
             let found = lookup_dep(&specs, implicit, &None, "core")?;
@@ -508,7 +523,6 @@ fn render_cargo(
             toml_key(feature),
             values.join(", ")
         ));
-        let _ = &mut values;
     }
     out.push('\n');
     if !workspace_refs.is_empty() {
@@ -574,7 +588,6 @@ fn render_cargo(
             warnings.push("gpui-query selected but the source Cargo.toml has no patch".to_string());
         }
     }
-    let _ = specs;
     Ok(out)
 }
 
@@ -743,12 +756,7 @@ fn render_page_rs(manifest: &Manifest, resolved: &BTreeSet<String>) -> String {
     out
 }
 
-fn page_module_path(
-    module: &ModuleDef,
-    page: &crate::manifest::PageDef,
-    listing: &[String],
-) -> Option<String> {
-    let _ = page;
+fn page_module_path(module: &ModuleDef, listing: &[String]) -> Option<String> {
     for pattern in &module.files {
         if let Some(rest) = pattern.strip_prefix("src/features/pages/") {
             let first = rest.split('/').next().unwrap_or(rest);
@@ -794,7 +802,7 @@ fn extra_page_imports(
         let located = module
             .pages
             .iter()
-            .any(|page| page_module_path(module, page, listing).is_some());
+            .any(|_| page_module_path(module, listing).is_some());
         if located {
             continue;
         }
@@ -968,7 +976,7 @@ fn render_pages_mod(
     let mut mods: BTreeSet<String> = BTreeSet::new();
     let mut exports: BTreeSet<(String, String)> = BTreeSet::new();
     for (module, page) in &pages {
-        if let Some(module_path) = page_module_path(module, page, listing) {
+        if let Some(module_path) = page_module_path(module, listing) {
             mods.insert(module_path.clone());
             exports.insert((module_path, ctor_type_name(&page.ctor)));
         }
@@ -1468,7 +1476,6 @@ pub fn render_all(
             meta,
             resolved,
             &vendored_dirs,
-            &matched_by_module,
             &mut warnings,
         )?
         .into_bytes(),
@@ -1519,7 +1526,7 @@ pub fn render_all(
     ));
     generated.push((
         ".gitignore".to_string(),
-        b"/target\n.create-gpui-starter.journal.json\n".to_vec(),
+        b"/target\n.create-gpui-starter.journal.json\n.create-gpui-starter.lock\n*.create-gpui-starter-tmp\n*.create-gpui-starter-staging/\n".to_vec(),
     ));
     generated.push(("modules.toml".to_string(), manifest_bytes.to_vec()));
     if let Some(bytes) = source.read_file("Cargo.lock")? {
@@ -1572,11 +1579,6 @@ pub fn render_all(
     } else if !files.contains_key("LICENSE") {
         let text = format!("MIT License\n\nGenerated project {}\n", meta.name);
         insert_generated(&mut files, "LICENSE", text.into_bytes());
-    }
-    if files.contains_key("Cargo.toml")
-        && let Some(entry) = files.get("Cargo.toml")
-    {
-        let _ = entry;
     }
     Ok((files.into_values().collect(), warnings))
 }

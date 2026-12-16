@@ -234,7 +234,7 @@ boundaries for entity/window/app updates.
 ## 10. Secrets
 
 Secrets must never land in the SQLite database or blob store. Store them in the platform
-credential store (macOS Keychain, Linux Secret Service, Windows Credential Manager).
+credential store (macOS Keychain, Linux kernel keyutils, Windows Credential Manager).
 
 ```rust
 // WRONG — secret value in the database

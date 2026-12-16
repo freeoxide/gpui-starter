@@ -44,7 +44,7 @@ src/
 │   ├── settings.rs
 │   └── mod.rs
 ├── theme/
-│   ├── mod.rs      # 21 built-in themes
+│   ├── mod.rs      # 24 built-in themes
 │   └── catppuccin.rs
 ├── i18n/
 │   ├── en.ftl      # English strings
@@ -56,7 +56,7 @@ The `app.rs` file is the entry point. It creates the main window, sets up naviga
 
 The `page/` directory holds individual views. Each page is a Rust struct that implements `Render`. Navigation between pages is handled through GPUI's context system, which lets you push and pop views from a central stack. If you want the full breakdown of how routing works, see the [routing guide](/docs/docs/routing).
 
-The `theme/` directory contains theme definitions. GPUI themes are just Rust modules that set colors, font sizes, border radii, and other visual tokens. The boilerplate ships with 21 themes including Catppuccin, Nord, and Solarized, so you can pick something that looks reasonable without designing from scratch.
+The `theme/` directory contains theme definitions. GPUI themes are just Rust modules that set colors, font sizes, border radii, and other visual tokens. The boilerplate ships with 24 themes including Catppuccin, Nord, and Solarized, so you can pick something that looks reasonable without designing from scratch.
 
 The `i18n/` directory uses Fluent (`.ftl`) files for localization. If you do not need multiple languages you can ignore it, but the plumbing is there if your app needs it. Our [i18n tutorial](/blog/internationalization-gpui-apps) covers the setup in more detail.
 

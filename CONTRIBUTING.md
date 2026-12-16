@@ -66,7 +66,7 @@ Run the gates for the package you touched:
 | Lean trees | `cargo tree -p gpui-starter --no-default-features` and `cargo tree -p gpui-starter` (`just tree-minimal`, `just tree-standard`); banned dependencies are listed in [docs/demo-matrix.md](docs/demo-matrix.md) |
 | Wasm, starter | `just wasm-check` (minimal and standard, `wasm32-unknown-unknown`) |
 | Wasm, showcase | `just wasm-check-showcase` (`--features full`) |
-| Generator | `cargo check --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter` (`just gen-check`), `cargo test` on the same manifest (`just gen-test`) |
+| Generator | `cargo check --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter` (`just gen-check`), then the same with `--features tui`; `cargo test` on the same manifest (`just gen-test`), then the same with `--features tui` |
 | Demo wrappers | `cargo check -p gpui-starter-full`, then in a separate invocation `cargo check -p gpui-starter-simple`, when present (CI `Check (demo)`) |
 
 `just fmt` is write-mode formatting (`cargo sort-derives`, per-package
@@ -99,7 +99,7 @@ name, app id, scheme, and 18 assets; see [docs/releasing.md](docs/releasing.md).
 
 `modules.toml` is the manifest. It lists every module's files, Cargo
 feature, tier (`core`, `standard`, `supported`, `experimental`), deps,
-required modules, pages, commands, locales, assets, and removal notes.
+required modules, pages, commands, locales, and assets.
 The full table is in [docs/features.md](docs/features.md).
 
 The root wiring is cfg-driven, not generated:
@@ -118,8 +118,10 @@ When a module, page, command, dep, or locale key changes:
 
 The generator (`tools/create-gpui-starter`, binary
 `create-gpui-starter`) embeds the root source and `modules.toml` and
-prunes both for generated projects. Generated projects get pruned wiring
-only. `demo/full` and `demo/simple` are thin wrappers over the root lib,
+omits files claimed only by unselected modules in generated projects.
+For the current root source it copies the cfg-driven wiring files as-is
+(selection rides on synthesized Cargo features) and copies `modules.toml`
+verbatim; pruned wiring rendering is the fallback for non-cfg sources. `demo/full` and `demo/simple` are thin wrappers over the root lib,
 root workspace members excluded from the default build; page code stays
 in the root package.
 
@@ -143,9 +145,10 @@ needs explanation beyond the diff.
 ### New Page / Module
 
 1. Add the module row to `modules.toml`: id, label, feature, tier, order,
-   files, deps, requires, platforms, page row (variant, host, title key,
-   icon, constructor), commands, locales, assets, and removal notes.
-   Every page row needs a feature and a host; hosts and locale keys must
+   files, deps, requires, platforms, page row (variant, host, title,
+   title key,
+   icon, constructor), commands, locales, and assets.
+   Every module needs a feature; every page row needs a variant and a host; hosts and locale keys must
    be unique across modules.
 2. Implement the page in `src/features/pages/` using the patterns in
    existing pages such as `home.rs` or `settings/mod.rs`. Core pages are
@@ -171,7 +174,7 @@ needs explanation beyond the diff.
 1. Create a JSON file in `themes/` (e.g. `themes/my-theme.json`).
 2. Follow the structure of an existing theme file like `themes/gruvbox.json`
    or `themes/tokyonight.json`.
-3. The theme will be discoverable by filename at runtime.
+3. The theme will be selectable by its JSON `"name"` field from the app-menu Theme submenu (in dev checkouts the watcher reloads `themes/`; shipped and wasm builds use the embedded set).
 
 ### New Locale
 

@@ -23,7 +23,7 @@ fn validate_segment(segment: &str, allow_wildcard: bool) -> GenResult<()> {
         )));
     }
     for ch in segment.chars() {
-        if ch.is_control() || matches!(ch, '<' | '>' | '"' | '|' | '?') {
+        if ch.is_control() || matches!(ch, '<' | '>' | '"' | '|') {
             return Err(GenError::usage(format!(
                 "invalid character in path segment: {segment}"
             )));
@@ -104,6 +104,32 @@ pub fn validate_pattern(input: &str) -> GenResult<String> {
         return Err(GenError::usage("empty path pattern"));
     }
     Ok(segments.join("/"))
+}
+
+pub fn validate_no_symlink_ancestors(root: &Path, rel: &str) -> GenResult<()> {
+    let rel_path = validate_relative_path(rel)?;
+    let components: Vec<_> = rel_path.components().collect();
+    let mut current = root.to_path_buf();
+    for (index, component) in components.iter().enumerate() {
+        if index + 1 == components.len() {
+            break;
+        }
+        current.push(component.as_os_str());
+        match std::fs::symlink_metadata(&current) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                return Err(GenError::io(format!(
+                    "symlink in path component: {}",
+                    current.display()
+                )));
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+            Err(e) => {
+                return Err(GenError::io(format!("stat {}: {e}", current.display())));
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn to_posix(path: &Path) -> String {

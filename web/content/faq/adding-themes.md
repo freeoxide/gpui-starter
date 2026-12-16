@@ -107,7 +107,7 @@ When designing a palette, start with `background` and `foreground`. Aim for a co
 
 ## Switching themes at runtime
 
-After adding your JSON file, switch to it from the app menu (Theme submenu) or the command launcher (Cmd+K). Type the exact `"name"` from your JSON and select it. The change takes effect in one frame.
+After adding your JSON file, switch to it from the app menu (Theme submenu), which lists variants by their JSON `"name"`. The change takes effect in one frame. (The command launcher only has the Light/Dark mode commands.)
 
 You can also switch programmatically:
 
@@ -144,21 +144,21 @@ Each variant appears as a separate entry in the theme switcher.
 
 ## Hot-reload during development
 
-The `ThemeRegistry::watch_dir()` call in `src/app/mod.rs` watches the `themes/` directory for changes. When you save a JSON file:
+The `ThemeRegistry::watch_dir()` call in `src/app/init.rs` watches the `themes/` directory for changes (dev checkouts only; shipped and wasm builds use the embedded set). When you save a JSON file:
 
-- If it contains your current theme, the app re-applies it to all windows immediately.
+- If it contains your current theme, the updated file is loaded into the registry but not re-applied in place — re-select the theme to apply the changes.
 - If it is a different theme, it gets loaded into the registry but does not interrupt what you are using.
 
-This means you can tweak colors, hit save, and see the result in the running app within milliseconds. No build step.
+This means you can tweak colors, hit save, re-select the theme, and see the result in the running app within milliseconds. No build step (dev checkouts only).
 
 ## Theme-aware component code
 
 When building your own components, read colors from the active theme instead of hardcoding hex values. The `ActiveTheme` trait from `gpui_component` provides access to the current palette:
 
 ```rust
-use gpui_component::ActiveTheme;
+use gpui_kit::component::ActiveTheme;
 
-fn render_my_panel(cx: &mut ViewContext<MyView>) -> impl IntoElement {
+fn render_my_panel(cx: &mut Context<MyView>) -> impl IntoElement {
     let bg = cx.theme().colors.background;
     let fg = cx.theme().colors.foreground;
 

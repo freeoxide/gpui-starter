@@ -25,7 +25,46 @@ struct Cli {
     help: bool,
 }
 
-const USAGE: &str = "usage: create-gpui-starter <new|add|remove|list|status|regen|wizard> [options]\n  new <name> [--preset minimal|standard|full] [--features a,b] [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  add <module>... [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  remove <module>... [--project DIR] [--with-dependents] [--dry-run] [--yes] [--force] [--json]\n  list [--project DIR] [--source DIR] [--json]\n  status [--project DIR] [--json]\n  regen [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  wizard [name] [--preset minimal|standard|full] [--project DIR] [--source DIR] [--dry-run] [--force] (requires the tui feature)";
+const USAGE: &str = "usage: create-gpui-starter <new|add|remove|list|status|regen|wizard> [options]\n  new <name> [--preset minimal|standard|full] [--features a,b] [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  add <module>... [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  remove <module>... [--project DIR] [--with-dependents] [--dry-run] [--yes] [--force] [--json]\n  list [--project DIR] [--source DIR] [--json]\n  status [--project DIR] [--json]\n  regen [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  wizard [name] [--preset minimal|standard|full] [--features a,b] [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json] (requires the tui feature)";
+
+fn outln(args: std::fmt::Arguments<'_>) {
+    use std::io::Write;
+    let mut stdout = std::io::stdout().lock();
+    if writeln!(stdout, "{args}").is_err() {
+        std::process::exit(0);
+    }
+}
+
+fn errln(args: std::fmt::Arguments<'_>) {
+    use std::io::Write;
+    let mut stderr = std::io::stderr().lock();
+    let _ = writeln!(stderr, "{args}");
+}
+
+macro_rules! println {
+    ($($arg:tt)*) => {
+        $crate::cli::outln(format_args!($($arg)*))
+    };
+}
+
+macro_rules! eprintln {
+    ($($arg:tt)*) => {
+        $crate::cli::errln(format_args!($($arg)*))
+    };
+}
+
+fn errtext(args: std::fmt::Arguments<'_>) {
+    use std::io::Write;
+    let mut stderr = std::io::stderr().lock();
+    let _ = write!(stderr, "{args}");
+    let _ = stderr.flush();
+}
+
+macro_rules! eprint {
+    ($($arg:tt)*) => {
+        $crate::cli::errtext(format_args!($($arg)*))
+    };
+}
 
 fn split_values(text: &str) -> Vec<String> {
     text.split(',')
@@ -45,8 +84,26 @@ fn parse_args(args: &[String]) -> GenResult<Cli> {
             }
             _ => (arg.clone(), None),
         };
+        if inline_value.is_some()
+            && matches!(
+                flag.as_str(),
+                "--help"
+                    | "-h"
+                    | "--dry-run"
+                    | "--yes"
+                    | "-y"
+                    | "--force"
+                    | "--with-dependents"
+                    | "--json"
+                    | "--tui"
+                    | "--wizard"
+            )
+        {
+            return Err(GenError::usage(format!("{flag} does not take a value")));
+        }
         match flag.as_str() {
-            "--help" | "-h" | "help" => cli.help = true,
+            "--help" | "-h" => cli.help = true,
+            "help" if cli.command.is_none() && cli.positional.is_empty() => cli.help = true,
             "--preset" => {
                 let value = take_value(args, &mut index, inline_value, "--preset")?;
                 cli.preset = Some(value);
@@ -89,12 +146,49 @@ fn take_value(
     flag: &str,
 ) -> GenResult<String> {
     if let Some(value) = inline {
+        if value.is_empty() {
+            return Err(GenError::usage(format!(
+                "{flag} requires a non-empty value"
+            )));
+        }
         return Ok(value);
     }
     *index += 1;
-    args.get(*index)
+    let value = args
+        .get(*index)
         .cloned()
-        .ok_or_else(|| GenError::usage(format!("{flag} requires a value")))
+        .ok_or_else(|| GenError::usage(format!("{flag} requires a value")))?;
+    if value.is_empty() {
+        return Err(GenError::usage(format!(
+            "{flag} requires a non-empty value"
+        )));
+    }
+    if value.starts_with("--") {
+        return Err(GenError::usage(format!(
+            "{flag} requires a value (use {flag}=value for values starting with --)"
+        )));
+    }
+    Ok(value)
+}
+
+fn reject_inapplicable(cli: &Cli, allowed: &[&str]) -> GenResult<()> {
+    let present: [(&str, bool); 7] = [
+        ("preset", cli.preset.is_some()),
+        ("features", !cli.features.is_empty()),
+        ("source", cli.source.is_some()),
+        ("force", cli.force),
+        ("with-dependents", cli.with_dependents),
+        ("dry-run", cli.dry_run),
+        ("yes", cli.yes),
+    ];
+    for (name, on) in present {
+        if on && !allowed.contains(&name) {
+            return Err(GenError::usage(format!(
+                "--{name} is not applicable to this command"
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn project_dir(cli: &Cli) -> PathBuf {
@@ -141,7 +235,7 @@ fn confirm(cli: &Cli, prompt: &str) -> GenResult<()> {
     }
 }
 
-fn plan_json(plan: &Plan, applied: bool) -> GenResult<String> {
+fn plan_json(plan: &Plan, dry_run: bool, pending: bool) -> GenResult<String> {
     let value = serde_json::json!({
         "action": plan.action,
         "project": plan.project_dir.display().to_string(),
@@ -154,14 +248,18 @@ fn plan_json(plan: &Plan, applied: bool) -> GenResult<String> {
         "files_written": plan.writes.len(),
         "files_deleted": plan.deletes.len(),
         "warnings": plan.warnings,
-        "dry_run": !applied,
+        "pending_transaction": pending,
+        "dry_run": dry_run,
     });
     Ok(serde_json::to_string_pretty(&value)?)
 }
 
-fn print_plan_human(plan: &Plan, applied: bool, recovered: bool) {
+fn print_plan_human(plan: &Plan, applied: bool, recovered: bool, pending: bool) {
     if recovered {
         println!("recovered_interrupted_transaction");
+    }
+    if pending {
+        println!("pending_transaction rollback_on_next_mutating_run");
     }
     println!("action {}", plan.action);
     println!("project {}", plan.project_dir.display());
@@ -189,27 +287,34 @@ fn print_plan_human(plan: &Plan, applied: bool, recovered: bool) {
             println!("no_changes");
         } else {
             println!("next cargo run");
-            for module in &plan.added_modules {
-                let _ = module;
-            }
         }
     }
 }
 
-fn execute_plan(cli: &Cli, plan: Plan, recovered: bool) -> GenResult<i32> {
+fn execute_plan_with_confirmation(
+    cli: &Cli,
+    plan: Plan,
+    recovered: bool,
+    confirmed: bool,
+) -> GenResult<i32> {
+    let pending = if cli.dry_run {
+        apply::has_pending_journal(&plan.project_dir)?
+    } else {
+        false
+    };
     if plan.is_noop() {
         if cli.json {
-            println!("{}", plan_json(&plan, false)?);
+            println!("{}", plan_json(&plan, cli.dry_run, pending)?);
         } else {
-            print_plan_human(&plan, true, recovered);
+            print_plan_human(&plan, true, recovered, pending);
         }
         return Ok(0);
     }
     if cli.dry_run {
         if cli.json {
-            println!("{}", plan_json(&plan, false)?);
+            println!("{}", plan_json(&plan, true, pending)?);
         } else {
-            print_plan_human(&plan, false, recovered);
+            print_plan_human(&plan, false, recovered, pending);
         }
         return Ok(0);
     }
@@ -220,14 +325,20 @@ fn execute_plan(cli: &Cli, plan: Plan, recovered: bool) -> GenResult<i32> {
         plan.writes.len(),
         plan.deletes.len()
     );
-    confirm(cli, &prompt)?;
+    if !confirmed {
+        confirm(cli, &prompt)?;
+    }
     apply::apply_plan(&plan)?;
     if cli.json {
-        println!("{}", plan_json(&plan, true)?);
+        println!("{}", plan_json(&plan, false, pending)?);
     } else {
-        print_plan_human(&plan, true, recovered);
+        print_plan_human(&plan, true, recovered, pending);
     }
     Ok(0)
+}
+
+fn execute_plan(cli: &Cli, plan: Plan, recovered: bool) -> GenResult<i32> {
+    execute_plan_with_confirmation(cli, plan, recovered, false)
 }
 
 fn recover_project(project: &Path, cli: &Cli) -> GenResult<bool> {
@@ -270,12 +381,16 @@ fn cmd_new(cli: &Cli) -> GenResult<i32> {
     if cli.tui {
         return cmd_wizard(cli);
     }
+    reject_inapplicable(
+        cli,
+        &["preset", "features", "source", "force", "dry-run", "yes"],
+    )?;
+    if cli.positional.len() > 1 {
+        return Err(GenError::usage("new takes exactly one project name"));
+    }
     let name = match name {
         Some(value) => value,
         None => {
-            if true {
-                return cmd_wizard(cli);
-            }
             return Err(GenError::usage(format!(
                 "new requires a project name\n{USAGE}"
             )));
@@ -289,6 +404,9 @@ fn cmd_new(cli: &Cli) -> GenResult<i32> {
             .unwrap_or_else(|_| PathBuf::from("."))
             .join(&names.slug),
     };
+    if !cli.dry_run {
+        apply::recover(&project)?;
+    }
     check_new_target(&project)?;
     let (manifest, bytes, source) = load_manifest(cli)?;
     let wizard = Wizard::for_new(
@@ -300,22 +418,22 @@ fn cmd_new(cli: &Cli) -> GenResult<i32> {
         &cli.features,
         project,
     )?;
-    let plan = wizard.plan_new(&cli.features, PlanOptions { force: cli.force })?;
+    let plan = wizard.plan_new(PlanOptions { force: cli.force })?;
     if !cli.dry_run {
         check_new_target(&plan.project_dir)?;
     }
     execute_plan(cli, plan, false)
 }
 
-fn module_ids_from(cli: &Cli, command: &str) -> Vec<String> {
+fn module_ids_from(cli: &Cli) -> Vec<String> {
     let mut out = cli.positional.clone();
     out.extend(cli.features.iter().cloned());
-    let _ = command;
     out
 }
 
 fn cmd_add(cli: &Cli) -> GenResult<i32> {
-    let ids = module_ids_from(cli, "add");
+    reject_inapplicable(cli, &["features", "source", "force", "dry-run", "yes"])?;
+    let ids = module_ids_from(cli);
     if ids.is_empty() {
         return Err(GenError::usage(format!(
             "add requires at least one module\n{USAGE}"
@@ -330,7 +448,18 @@ fn cmd_add(cli: &Cli) -> GenResult<i32> {
 }
 
 fn cmd_remove(cli: &Cli) -> GenResult<i32> {
-    let ids = module_ids_from(cli, "remove");
+    reject_inapplicable(
+        cli,
+        &[
+            "features",
+            "source",
+            "force",
+            "dry-run",
+            "yes",
+            "with-dependents",
+        ],
+    )?;
+    let ids = module_ids_from(cli);
     if ids.is_empty() {
         return Err(GenError::usage(format!(
             "remove requires at least one module\n{USAGE}"
@@ -345,6 +474,7 @@ fn cmd_remove(cli: &Cli) -> GenResult<i32> {
 }
 
 fn cmd_regen(cli: &Cli) -> GenResult<i32> {
+    reject_inapplicable(cli, &["source", "force", "dry-run", "yes"])?;
     if !cli.positional.is_empty() {
         return Err(GenError::usage("regen takes no module arguments"));
     }
@@ -357,6 +487,10 @@ fn cmd_regen(cli: &Cli) -> GenResult<i32> {
 }
 
 fn cmd_list(cli: &Cli) -> GenResult<i32> {
+    reject_inapplicable(cli, &["source"])?;
+    if !cli.positional.is_empty() {
+        return Err(GenError::usage("list takes no arguments"));
+    }
     let (manifest, _bytes, _source) = load_manifest(cli)?;
     let project = project_dir(cli);
     let state = if state_path(&project).exists() {
@@ -433,10 +567,14 @@ fn cmd_list(cli: &Cli) -> GenResult<i32> {
 }
 
 fn cmd_status(cli: &Cli) -> GenResult<i32> {
+    reject_inapplicable(cli, &[])?;
+    if !cli.positional.is_empty() {
+        return Err(GenError::usage("status takes no arguments"));
+    }
     let project = project_dir(cli);
     let state = ProjectState::load(&project)?;
     let mismatches = state.find_mismatches(&project);
-    let pending = apply::has_pending_journal(&project);
+    let pending = apply::has_pending_journal(&project)?;
     if cli.json {
         let value = serde_json::json!({
             "project": project.display().to_string(),
@@ -481,11 +619,44 @@ fn cmd_status(cli: &Cli) -> GenResult<i32> {
 fn cmd_wizard(cli: &Cli) -> GenResult<i32> {
     #[cfg(feature = "tui")]
     {
+        reject_inapplicable(
+            cli,
+            &["preset", "features", "source", "force", "dry-run", "yes"],
+        )?;
+        if cli.positional.len() > 1 {
+            return Err(GenError::usage("wizard takes at most one project name"));
+        }
+        if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+            return Err(GenError::usage("wizard requires a terminal"));
+        }
         let project = project_dir(cli);
-        let (manifest, bytes, source) = load_manifest(cli)?;
         let preset = cli.preset.clone().unwrap_or_else(|| "standard".to_string());
-        let wizard = if state_path(&project).exists() {
-            Wizard::for_existing(manifest, bytes, source, project.clone())?
+        let mut recovered = false;
+        let journal_target = apply::has_pending_journal(&project)?;
+        if !cli.dry_run && (state_path(&project).exists() || journal_target) {
+            recovered = apply::recover(&project)?;
+        }
+        let existing = state_path(&project).exists();
+        let (manifest, bytes, source) = load_manifest(cli)?;
+        let mut new_name: Option<String> = None;
+        let wizard = if existing {
+            let mut wizard = Wizard::for_existing(manifest, bytes, source, project.clone())?;
+            if !cli.features.is_empty() {
+                wizard.add_initial_requested(&cli.features)?;
+            }
+            let dropped: Vec<String> = wizard
+                .initial_requested
+                .iter()
+                .filter(|id| !wizard.manifest.modules.contains_key(id.as_str()))
+                .cloned()
+                .collect();
+            if !dropped.is_empty() {
+                eprintln!(
+                    "warning: dropping unknown module(s) from stored selection: {}",
+                    dropped.join(", ")
+                );
+            }
+            wizard
         } else {
             let name = cli.positional.first().cloned().unwrap_or_else(|| {
                 project
@@ -493,15 +664,19 @@ fn cmd_wizard(cli: &Cli) -> GenResult<i32> {
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_else(|| "my-app".to_string())
             });
-            let target = if cli.project.is_some() {
+            let target = if cli.project.is_some() || journal_target {
                 project
             } else {
                 std::env::current_dir()
                     .unwrap_or_else(|_| PathBuf::from("."))
                     .join(crate::paths::slugify(&name)?)
             };
+            if !cli.dry_run {
+                recovered |= apply::recover(&target)?;
+            }
             check_new_target(&target)?;
-            Wizard::for_new(
+            new_name = Some(name.clone());
+            let wizard = Wizard::for_new(
                 manifest,
                 bytes,
                 source,
@@ -509,13 +684,11 @@ fn cmd_wizard(cli: &Cli) -> GenResult<i32> {
                 &preset,
                 &cli.features,
                 target,
-            )?
+            )?;
+            crate::resolve::resolve(&wizard.manifest, &wizard.initial_requested)?;
+            wizard
         };
-        let is_new = wizard.current.is_none();
         let effective_project = wizard.project_dir.clone();
-        if !cli.dry_run {
-            let _ = apply::recover(&effective_project);
-        }
         let outcome = crate::tui::run(wizard)?;
         match outcome {
             crate::tui::Outcome::Quit => {
@@ -530,22 +703,29 @@ fn cmd_wizard(cli: &Cli) -> GenResult<i32> {
                 Ok(0)
             }
             crate::tui::Outcome::Apply(desired) => {
-                let _ = is_new;
-                let project2 = effective_project.clone();
                 let (manifest2, bytes2, source2) = load_manifest(cli)?;
-                let wizard2 = if state_path(&project2).exists() || !is_new {
-                    Wizard::for_existing(manifest2, bytes2, source2, project2)?
+                let wizard2 = if existing || state_path(&effective_project).exists() {
+                    Wizard::for_existing(manifest2, bytes2, source2, effective_project.clone())?
                 } else {
-                    let preset2 = cli.preset.clone().unwrap_or_else(|| "standard".to_string());
-                    let name2 = cli
-                        .positional
-                        .first()
-                        .cloned()
-                        .unwrap_or_else(|| "my-app".to_string());
-                    Wizard::for_new(manifest2, bytes2, source2, &name2, &preset2, &[], project2)?
+                    check_new_target(&effective_project)?;
+                    let name = new_name.unwrap_or_else(|| {
+                        effective_project
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| "my-app".to_string())
+                    });
+                    Wizard::for_new_with_requested(
+                        manifest2,
+                        bytes2,
+                        source2,
+                        &name,
+                        &preset,
+                        desired.clone(),
+                        effective_project.clone(),
+                    )?
                 };
                 let plan = wizard2.plan_desired(&desired, PlanOptions { force: cli.force })?;
-                execute_plan(cli, plan, false)
+                execute_plan_with_confirmation(cli, plan, recovered, true)
             }
         }
     }
@@ -604,5 +784,64 @@ fn run_inner(args: &[String]) -> GenResult<i32> {
             println!("{USAGE}");
             Ok(2)
         }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    #[test]
+    fn boolean_flags_reject_inline_values() {
+        for flag in [
+            "--dry-run=false",
+            "--force=false",
+            "--yes=false",
+            "--json=false",
+        ] {
+            let error = parse_args(&args(&["add", "music", flag])).unwrap_err();
+            assert!(
+                error.message.contains("does not take a value"),
+                "{flag}: {error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn separate_value_must_not_look_like_a_flag() {
+        let error = parse_args(&args(&["list", "--project", "--json"])).unwrap_err();
+        assert!(error.message.contains("requires a value"), "{error:?}");
+        let cli = parse_args(&args(&["list", "--project=--json"])).unwrap();
+        assert_eq!(cli.project, Some(PathBuf::from("--json")));
+    }
+
+    #[test]
+    fn help_as_project_name_is_a_positional_not_usage() {
+        let cli = parse_args(&args(&["new", "help"])).unwrap();
+        assert!(!cli.help);
+        assert_eq!(cli.positional, vec!["help".to_string()]);
+        let cli = parse_args(&args(&["help"])).unwrap();
+        assert!(cli.help);
+    }
+
+    #[test]
+    fn inapplicable_flags_are_rejected_per_command() {
+        let mut cli = parse_args(&args(&["status", "--source", "."])).unwrap();
+        assert!(reject_inapplicable(&cli, &[]).is_err());
+        cli = parse_args(&args(&["add", "music", "--preset", "full"])).unwrap();
+        assert!(
+            reject_inapplicable(&cli, &["features", "source", "force", "dry-run", "yes"]).is_err()
+        );
+        cli = parse_args(&args(&["new", "app", "--preset", "minimal"])).unwrap();
+        assert!(
+            reject_inapplicable(
+                &cli,
+                &["preset", "features", "source", "force", "dry-run", "yes"]
+            )
+            .is_ok()
+        );
     }
 }

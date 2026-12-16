@@ -4,7 +4,6 @@ VARIABLE tick
 Modules == {"about", "analytics", "audio", "auth-core", "auth-social", "canvas", "canvas-showcase", "collab-canvas", "core", "desktop-widgets", "devtools", "diagnostics", "error-playground", "floating-ui", "form", "gallery", "gpui-form", "gpui-query", "home", "image-editor", "infinite-canvas", "locale-zh", "menubar-charts", "microphone", "model-viewer", "music", "notch", "notifications", "platform-pack", "query-devtools-v2", "query-playground", "settings", "shader-canvas", "sign-in", "storage-sqlite", "system-controls", "telemetry-otlp", "tutorial", "updater", "waveform", "wgpu"}
 Presets == {"full", "minimal", "standard"}
 CoreIds == {"about", "core", "error-playground", "home", "settings"}
-LockedIds == CoreIds
 TierOf == [m \in Modules |-> IF m = "about" THEN "core"
 ELSE IF m = "analytics" THEN "experimental"
 ELSE IF m = "audio" THEN "addable"
@@ -259,6 +258,48 @@ ELSE IF m = "updater" THEN {}
 ELSE IF m = "waveform" THEN {}
 ELSE IF m = "wgpu" THEN {"Wgpu"}
 ELSE {}]
+TitleKeyOf == [m \in Modules |-> IF m = "about" THEN {"nav_about"}
+ELSE IF m = "analytics" THEN {"nav_analytics"}
+ELSE IF m = "audio" THEN {"nav_audio"}
+ELSE IF m = "auth-core" THEN {}
+ELSE IF m = "auth-social" THEN {}
+ELSE IF m = "canvas" THEN {}
+ELSE IF m = "canvas-showcase" THEN {"nav_canvas_showcase"}
+ELSE IF m = "collab-canvas" THEN {"nav_multiuser_canvas"}
+ELSE IF m = "core" THEN {}
+ELSE IF m = "desktop-widgets" THEN {"nav_desktop_widgets"}
+ELSE IF m = "devtools" THEN {}
+ELSE IF m = "diagnostics" THEN {"nav_diagnostics"}
+ELSE IF m = "error-playground" THEN {"nav_error_playground"}
+ELSE IF m = "floating-ui" THEN {"nav_floating_ui"}
+ELSE IF m = "form" THEN {"nav_form"}
+ELSE IF m = "gallery" THEN {"nav_gallery"}
+ELSE IF m = "gpui-form" THEN {}
+ELSE IF m = "gpui-query" THEN {}
+ELSE IF m = "home" THEN {"nav_home"}
+ELSE IF m = "image-editor" THEN {"nav_image_editor"}
+ELSE IF m = "infinite-canvas" THEN {"nav_infinite_canvas"}
+ELSE IF m = "locale-zh" THEN {}
+ELSE IF m = "menubar-charts" THEN {}
+ELSE IF m = "microphone" THEN {"nav_microphone"}
+ELSE IF m = "model-viewer" THEN {"nav_model_viewer"}
+ELSE IF m = "music" THEN {"nav_music"}
+ELSE IF m = "notch" THEN {}
+ELSE IF m = "notifications" THEN {"nav_notifications"}
+ELSE IF m = "platform-pack" THEN {}
+ELSE IF m = "query-devtools-v2" THEN {"nav_query_devtools_v2"}
+ELSE IF m = "query-playground" THEN {"nav_query_playground"}
+ELSE IF m = "settings" THEN {"nav_settings"}
+ELSE IF m = "shader-canvas" THEN {"nav_shader_canvas"}
+ELSE IF m = "sign-in" THEN {"nav_sign_in"}
+ELSE IF m = "storage-sqlite" THEN {}
+ELSE IF m = "system-controls" THEN {"nav_system_controls"}
+ELSE IF m = "telemetry-otlp" THEN {}
+ELSE IF m = "tutorial" THEN {}
+ELSE IF m = "updater" THEN {}
+ELSE IF m = "waveform" THEN {}
+ELSE IF m = "wgpu" THEN {"nav_wgpu"}
+ELSE {}]
 CmdOf == [m \in Modules |-> IF m = "about" THEN {"OpenAbout"}
 ELSE IF m = "analytics" THEN {}
 ELSE IF m = "audio" THEN {}
@@ -419,7 +460,7 @@ ELSE IF m = "query-playground" THEN {}
 ELSE IF m = "settings" THEN {}
 ELSE IF m = "shader-canvas" THEN {}
 ELSE IF m = "sign-in" THEN {}
-ELSE IF m = "storage-sqlite" THEN {"1:kv_store", "2:error_log", "3:crash_reports"}
+ELSE IF m = "storage-sqlite" THEN {"1", "2", "3"}
 ELSE IF m = "system-controls" THEN {}
 ELSE IF m = "telemetry-otlp" THEN {}
 ELSE IF m = "tutorial" THEN {}
@@ -529,15 +570,14 @@ WasmPosOf(m) == \E e \in PlatformsOf[m] : e \in {"any", "*", "all", "wasm", "web
 WasmNegOf(m) == \E e \in PlatformsOf[m] : e \in {"!wasm", "!web", "!wasm-only", "!wasm-stub", "!any", "!*", "!all"}
 NativePosOf(m) == \E e \in PlatformsOf[m] : e \in {"any", "*", "all", "native", "desktop", "native-only", "not-wasm", "not-web"}
 NativeNegOf(m) == \E e \in PlatformsOf[m] : e \in {"!native", "!desktop", "!native-only", "!not-wasm", "!not-web", "!any", "!*", "!all"}
-AllowsWasmCalc(m) == ~WasmNegOf(m) /\ (PlatformsOf[m] = {} \/ WasmPosOf(m) \/ (\A e \in PlatformsOf[m] : e \in {"!wasm", "!web", "!wasm-only", "!wasm-stub", "!any", "!*", "!all"}))
-AllowsNativeCalc(m) == ~NativeNegOf(m) /\ (PlatformsOf[m] = {} \/ NativePosOf(m) \/ (\A e \in PlatformsOf[m] : e \in {"!native", "!desktop", "!native-only", "!not-wasm", "!not-web", "!any", "!*", "!all"}))
+AllowsWasmCalc(m) == ~WasmNegOf(m) /\ (PlatformsOf[m] = {} \/ WasmPosOf(m) \/ (\A e \in PlatformsOf[m] : e \in {"!wasm", "!web", "!wasm-only", "!wasm-stub", "!any", "!*", "!all", "!native", "!desktop", "!native-only", "!not-wasm", "!not-web"}))
+AllowsNativeCalc(m) == ~NativeNegOf(m) /\ (PlatformsOf[m] = {} \/ NativePosOf(m) \/ (\A e \in PlatformsOf[m] : e \in {"!wasm", "!web", "!wasm-only", "!wasm-stub", "!any", "!*", "!all", "!native", "!desktop", "!native-only", "!not-wasm", "!not-web"}))
 Init == tick = 0
 Next == UNCHANGED tick
 Spec == Init /\ [][Next]_tick
 TypeOK == tick = 0
 TierKnown == \A m \in Modules : TierOf[m] \in {"core", "standard", "addable", "experimental"}
 CoreIdsMatchTier == CoreIds = {m \in Modules : TierOf[m] = "core"}
-LockedIsCore == LockedIds = CoreIds
 NoUnknownRequires == \A m \in Modules : ReqOf[m] \subseteq Modules
 NoUnknownConflicts == \A m \in Modules : ConflictOf[m] \subseteq Modules
 NoSelfConflict == \A m \in Modules : m \notin ConflictOf[m]
@@ -561,10 +601,10 @@ VariantsDisjoint == \A a \in Modules : \A b \in Modules : a # b => VariantOf[a] 
 CommandsDisjoint == \A a \in Modules : \A b \in Modules : a # b => CmdOf[a] \cap CmdOf[b] = {}
 LocalesDisjoint == \A a \in Modules : \A b \in Modules : a # b => LocaleOf[a] \cap LocaleOf[b] = {}
 AssetsDisjoint == \A a \in Modules : \A b \in Modules : a # b => AssetOf[a] \cap AssetOf[b] = {}
+TitleKeysDisjoint == \A a \in Modules : \A b \in Modules : a # b => TitleKeyOf[a] \cap TitleKeyOf[b] = {}
 MigrationsDisjoint == \A a \in Modules : \A b \in Modules : a # b => MigOf[a] \cap MigOf[b] = {}
 PlatformFlagsMatchCalc == \A m \in Modules : AllowsWasm[m] = AllowsWasmCalc(m) /\ AllowsNative[m] = AllowsNativeCalc(m)
-NativeOnlyDisjointWasm == NativeOnlyModules \cap WasmOkModules = {}
 MinimalWasmRunnable == PresetResOf["minimal"] \subseteq WasmOkModules
 NativeOnlyNotInWasmMinimal == NativeOnlyModules \cap PresetResOf["minimal"] = {}
-WasmFullExcludesNativeOnly == {m \in PresetResOf["full"] : AllowsWasm[m]} \cap NativeOnlyModules = {}
+ServersDisjoint == \A a \in Modules : \A b \in Modules : a # b => SrvOf[a] \cap SrvOf[b] = {}
 ====

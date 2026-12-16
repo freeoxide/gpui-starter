@@ -21,7 +21,7 @@ The `default` feature enables `client`. Add `hook` for the full ergonomic API.
 
 ```toml
 [dependencies]
-gpui-query = { version = "0.2", features = ["hook"] }
+gpui-query = { version = "0.3", features = ["hook"] }
 ```
 
 ## Quick start
@@ -39,7 +39,6 @@ Then call `use_query` in your component's constructor. The hook returns a tuple 
 
 ```rust
 use gpui_query::{use_query, QueryOptions, QueryResource, CachePolicy};
-use gpui_query::hook::QueryOptions;
 
 struct UserList {
     users: gpui::Entity<QueryResource<Vec<User>, MyError>>,

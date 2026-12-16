@@ -3,7 +3,7 @@
 //! Removal = delete this directory and revert its seam touches: the `image`
 //! dependency in Cargo.toml (+ Cargo.lock), the `mod image_editor;`/`pub use`
 //! lines in features/pages/mod.rs, the Page::ImageEditor arms and all() entry
-//! in shell/page.rs, the VALID_HOSTS entry in shell/route.rs, the AppRoot
+//! in shell/page.rs, the Page::host entry in shell/page.rs, the AppRoot
 //! wiring in shell/root/app_root/state.rs, the page count in
 //! tests/e2e_navigation.rs, the image_editor capability in app/init.rs, and
 //! the nav_image_editor + image_editor_* keys in locales/en.yml and
