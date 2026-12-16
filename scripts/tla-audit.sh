@@ -18,7 +18,7 @@ check_coverage() {
     grep -q "Model checking completed. No error has been found." "$file"
     grep -q "The coverage statistics at" "$file"
     grep -q "End of statistics." "$file"
-    for spec in "phase 3" "opKind 4" "probePhase 3" "probeBPhase 3" "npPhase 2" "modState 2"; do
+    for spec in "phase 3" "opKind 4" "probePhase 3" "probeBPhase 3" "npPhase 2" "modState 3" "opForce 2"; do
         set -- $spec
         name="$1"
         minimum="$2"
@@ -33,6 +33,24 @@ check_coverage() {
             exit 1
         fi
     done
+    for op in BeginRemoveWithDependents RewriteTouchedFile; do
+        line="$(grep -E "^<${op} line [0-9]+, col [0-9]+ to line [0-9]+, col [0-9]+ of module StarterModules[^>]*>: [0-9]+:[0-9]+$" "$file" | head -n 1 || true)"
+        if [ -z "$line" ]; then
+            echo "missing operator coverage for ${op}" >&2
+            exit 1
+        fi
+        count="$(printf "%s" "$line" | sed "s/.*>: //; s/:.*//")"
+        case "$count" in
+            ''|*[!0-9]*)
+                echo "non-numeric operator coverage for ${op}: ${count}" >&2
+                exit 1
+                ;;
+        esac
+        if [ "$count" -lt 1 ]; then
+            echo "operator ${op} was never evaluated" >&2
+            exit 1
+        fi
+    done
 }
 
 summary() {
@@ -44,7 +62,8 @@ run_starter() {
     cfg="$2"
     out="$work/${label}.txt"
     echo "==> StarterModules (${label})"
-    if ! java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -config "$cfg" -workers "$workers" -coverage 1 docs/tla/StarterModules.tla >"$out" 2>&1; then
+    # why: parallel TLC coverage counting is lossy, so coverage gates need single-worker counts.
+    if ! timeout "${TLC_TIMEOUT:-600}" java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -config "$cfg" -workers 1 -coverage 1 docs/tla/StarterModules.tla >"$out" 2>&1; then
         cat "$out"
         exit 1
     fi
@@ -60,7 +79,7 @@ run_starter wasm docs/tla/StarterModulesWasm.cfg
 
 echo "==> ModuleCatalog"
 out="$work/catalog.txt"
-if ! java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -nowarning -config docs/tla/ModuleCatalog.cfg -workers "$workers" docs/tla/ModuleCatalog.tla >"$out" 2>&1; then
+if ! timeout "${TLC_TIMEOUT:-600}" java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -nowarning -config docs/tla/ModuleCatalog.cfg -workers "$workers" docs/tla/ModuleCatalog.tla >"$out" 2>&1; then
     cat "$out"
     exit 1
 fi

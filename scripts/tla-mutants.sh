@@ -68,6 +68,14 @@ elif name == "state-before-commit":
     rep_segment("BeginAdd(m, force) ==", "BeginRemove(m, force) ==", "migTomb, modState>>", "migTomb>>")
 elif name == "state-after-failure":
     rep("    /\\ modState' = snapModState\n", "    /\\ modState' = [x \\in Modules |-> IF x \\in targetSelected THEN \"set\" ELSE \"none\"]\n")
+elif name == "force-add-drop":
+    rep("    /\\ (force \\/ ((DerFiles(selected \\union ResolveClosure(requested \\union {m})) \\ {\"fUser\"}) \\cap EditedFiles) = {})\n", "")
+elif name == "snaphash-add":
+    rep_segment("BeginAdd(m, force) ==", "BeginRemove(m, force) ==", "    /\\ snapHashOK' = hashOK\n", "    /\\ snapHashOK' = {}\n")
+elif name == "stage-skip":
+    rep("    /\\ StageMatches(applyStage)\n", "")
+elif name == "tomb-remove-omit":
+    rep_segment("BeginRemove(m, force) ==", "BeginRemoveWithDependents(m, force) ==", "    /\\ targetMigTomb' = migTomb \\union UNION {MigOf[x] : x \\in selected \\ ResolveClosure(requested \\ {m})}", "    /\\ targetMigTomb' = migTomb")
 else:
     print(f"unknown mutant {name}", file=sys.stderr)
     sys.exit(2)
@@ -94,7 +102,7 @@ run_mutant() {
     fi
     out="$work/$name.out"
     status=0
-    (cd "$dir" && java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -config StarterModules.cfg -workers "$workers" StarterModules.tla) >"$out" 2>&1 || status=$?
+    (cd "$dir" && timeout "${TLC_TIMEOUT:-600}" java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -config StarterModules.cfg -workers "$workers" StarterModules.tla) >"$out" 2>&1 || status=$?
     if [ "$status" -eq 0 ]; then
         echo "SURVIVED $name ($cfg)" >&2
         failures=$((failures + 1))
@@ -117,6 +125,10 @@ run_mutant rollback-skip StarterModules.cfg
 run_mutant platform-wasm StarterModulesWasm.cfg
 run_mutant state-before-commit StarterModules.cfg
 run_mutant state-after-failure StarterModules.cfg
+run_mutant force-add-drop StarterModules.cfg
+run_mutant snaphash-add StarterModules.cfg
+run_mutant tomb-remove-omit StarterModules.cfg
+run_mutant stage-skip StarterModules.cfg
 
 if [ "$failures" -ne 0 ]; then
     echo "surviving mutants: ${failures}" >&2

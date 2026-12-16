@@ -43,10 +43,8 @@ Modules == {"A", "B", "C", "D"}
 AllFiles == {"fCore", "fUser", "fA", "fB", "fC", "fD"}
 FileModule == [f \in AllFiles |-> IF f = "fA" THEN "A" ELSE IF f = "fB" THEN "B" ELSE IF f = "fC" THEN "C" ELSE IF f = "fD" THEN "D" ELSE "none"]
 ModFiles == [m \in Modules |-> IF m = "A" THEN {"fA"} ELSE IF m = "B" THEN {"fB"} ELSE IF m = "D" THEN {"fD"} ELSE {"fC"}]
-ReqOf == [m \in Modules |-> IF m = "B" THEN {"A"} ELSE {}]
 ClosureOf == [m \in Modules |-> IF m = "A" THEN {"A"} ELSE IF m = "B" THEN {"A", "B"} ELSE IF m = "D" THEN {"D"} ELSE {"C"}]
 CoreModules == {"D"}
-LockedModules == CoreModules
 PlatformClassOf == [m \in Modules |-> IF m = "C" THEN "native-only" ELSE "any"]
 NativeOnlyModules == {m \in Modules : PlatformClassOf[m] = "native-only"}
 PlatformAllows(m) == ~(Platform = "wasm" /\ m \in NativeOnlyModules)
@@ -89,6 +87,7 @@ DiskMatchesTarget == presentFiles = DerFiles(targetSelected) /\ owner = DerOwner
 StageOfItem(i) == IF i \in CatDeps THEN 1 ELSE IF i \in CatLocales THEN 2 ELSE IF i \in CatHosts THEN 3 ELSE IF i \in CatCmds THEN 4 ELSE IF i \in CatAssets THEN 5 ELSE IF i \in CatPages THEN 6 ELSE IF i \in CatServers THEN 7 ELSE IF i \in CatMigs THEN 8 ELSE 0
 CatAtStage(k) == IF k = 1 THEN CatDeps ELSE IF k = 2 THEN CatLocales ELSE IF k = 3 THEN CatHosts ELSE IF k = 4 THEN CatCmds ELSE IF k = 5 THEN CatAssets ELSE IF k = 6 THEN CatPages ELSE IF k = 7 THEN CatServers ELSE IF k = 8 THEN CatMigs ELSE {}
 StageMatches(k) == IF k = 0 THEN (presentFiles = DerFiles(targetSelected) /\ owner = DerOwnerFn(targetSelected) /\ ((touchedFiles \cap DerFiles(targetSelected)) \subseteq hashOK)) ELSE (wiredItems \cap CatAtStage(k) = TargetWiredItems \cap CatAtStage(k))
+PriorStagesMatch == \A k \in 0..8 : ((phase = "applying" /\ applyStage > k) => StageMatches(k))
 CommittedMatchesSnap == selected = snapSelected /\ requested = snapRequested /\ presentFiles = snapPresentFiles /\ owner = snapOwner /\ hashOK = snapHashOK /\ wiredItems = snapWiredItems /\ migTomb = snapMigTomb /\ modState = snapModState
 Init ==
     /\ selected = {"D"}
@@ -135,7 +134,7 @@ BeginAdd(m, force) ==
     /\ m \notin requested
     /\ WellSelected(ResolveClosure(requested \union {m}))
     /\ PlatformOK(ResolveClosure(requested \union {m}))
-    /\ (force \/ (({"fCore"} \union UNION {ModFiles[x] : x \in ResolveClosure(requested \union {m}) \ selected}) \cap EditedFiles) = {})
+    /\ (force \/ ((DerFiles(selected \union ResolveClosure(requested \union {m})) \ {"fUser"}) \cap EditedFiles) = {})
     /\ snapSelected' = selected
     /\ snapRequested' = requested
     /\ snapPresentFiles' = presentFiles
@@ -147,7 +146,7 @@ BeginAdd(m, force) ==
     /\ targetRequested' = requested \union {m}
     /\ targetSelected' = ResolveClosure(requested \union {m})
     /\ targetMigTomb' = migTomb \ DerMigActive(ResolveClosure(requested \union {m}))
-    /\ touchedFiles' = {"fCore"} \union UNION {ModFiles[x] : x \in ResolveClosure(requested \union {m}) \ selected}
+    /\ touchedFiles' = DerFiles(selected \union ResolveClosure(requested \union {m})) \ {"fUser"}
     /\ phase' = "applying"
     /\ applyStage' = 0
     /\ opKind' = "add"
@@ -172,7 +171,7 @@ BeginRemove(m, force) ==
     /\ m \notin CoreModules
     /\ {x \in requested : x # m /\ m \in ClosureOf[x]} = {}
     /\ WellSelected(ResolveClosure(requested \ {m}))
-    /\ (force \/ (({"fCore"} \union UNION {ModFiles[x] : x \in selected \ ResolveClosure(requested \ {m})}) \cap EditedFiles) = {})
+    /\ (force \/ ((DerFiles(selected \union ResolveClosure(requested \ {m})) \ {"fUser"}) \cap EditedFiles) = {})
     /\ snapSelected' = selected
     /\ snapRequested' = requested
     /\ snapPresentFiles' = presentFiles
@@ -184,7 +183,7 @@ BeginRemove(m, force) ==
     /\ targetRequested' = requested \ {m}
     /\ targetSelected' = ResolveClosure(requested \ {m})
     /\ targetMigTomb' = migTomb \union UNION {MigOf[x] : x \in selected \ ResolveClosure(requested \ {m})}
-    /\ touchedFiles' = {"fCore"} \union UNION {ModFiles[x] : x \in selected \ ResolveClosure(requested \ {m})}
+    /\ touchedFiles' = DerFiles(selected \union ResolveClosure(requested \ {m})) \ {"fUser"}
     /\ phase' = "applying"
     /\ applyStage' = 0
     /\ opKind' = "remove"
@@ -208,7 +207,7 @@ BeginRemoveWithDependents(m, force) ==
     /\ m \in selected
     /\ m \notin CoreModules
     /\ WellSelected(ResolveClosure(requested \ {x \in requested : x = m \/ m \in ClosureOf[x]}))
-    /\ (force \/ (({"fCore"} \union UNION {ModFiles[x] : x \in selected \ ResolveClosure(requested \ {x \in requested : x = m \/ m \in ClosureOf[x]})}) \cap EditedFiles) = {})
+    /\ (force \/ ((DerFiles(selected \union ResolveClosure(requested \ {x \in requested : x = m \/ m \in ClosureOf[x]})) \ {"fUser"}) \cap EditedFiles) = {})
     /\ snapSelected' = selected
     /\ snapRequested' = requested
     /\ snapPresentFiles' = presentFiles
@@ -220,7 +219,7 @@ BeginRemoveWithDependents(m, force) ==
     /\ targetRequested' = requested \ {x \in requested : x = m \/ m \in ClosureOf[x]}
     /\ targetSelected' = ResolveClosure(requested \ {x \in requested : x = m \/ m \in ClosureOf[x]})
     /\ targetMigTomb' = migTomb \union UNION {MigOf[x] : x \in selected \ ResolveClosure(requested \ {x \in requested : x = m \/ m \in ClosureOf[x]})}
-    /\ touchedFiles' = {"fCore"} \union UNION {ModFiles[x] : x \in selected \ ResolveClosure(requested \ {x \in requested : x = m \/ m \in ClosureOf[x]})}
+    /\ touchedFiles' = DerFiles(selected \union ResolveClosure(requested \ {x \in requested : x = m \/ m \in ClosureOf[x]})) \ {"fUser"}
     /\ phase' = "applying"
     /\ applyStage' = 0
     /\ opKind' = "remove"
@@ -366,10 +365,12 @@ UserEdit ==
         /\ f \in hashOK
         /\ owner[f] \in Modules \union {"core"}
         /\ hashOK' = hashOK \ {f}
-        /\ UNCHANGED <<selected, requested, presentFiles, owner, wiredItems, migTomb, phase, applyStage, opKind, opModule, opForce, touchedFiles, targetSelected, targetRequested, targetMigTomb, snapSelected, snapRequested, snapPresentFiles, snapOwner, snapHashOK, snapWiredItems, snapMigTomb, probePhase, baseSelected, baseMigTomb, probeBPhase, baseRequested, baseMigTombB, modState, snapModState, npPhase, npBaseSelected, npBaseRequested, npBasePresentFiles, npBaseMigTomb, npBaseModState>>
+        /\ npPhase' = 0
+        /\ UNCHANGED <<selected, requested, presentFiles, owner, wiredItems, migTomb, phase, applyStage, opKind, opModule, opForce, touchedFiles, targetSelected, targetRequested, targetMigTomb, snapSelected, snapRequested, snapPresentFiles, snapOwner, snapHashOK, snapWiredItems, snapMigTomb, probePhase, baseSelected, baseMigTomb, probeBPhase, baseRequested, baseMigTombB, modState, snapModState, npBaseSelected, npBaseRequested, npBasePresentFiles, npBaseMigTomb, npBaseModState>>
 NoopAdd(m) ==
     /\ phase = "idle"
     /\ m \in requested
+    /\ EditedFiles = {}
     /\ npPhase' = 1
     /\ npBaseSelected' = selected
     /\ npBaseRequested' = requested
@@ -380,6 +381,7 @@ NoopAdd(m) ==
 NoopRemove(m) ==
     /\ phase = "idle"
     /\ m \notin selected
+    /\ EditedFiles = {}
     /\ npPhase' = 1
     /\ npBaseSelected' = selected
     /\ npBaseRequested' = requested
