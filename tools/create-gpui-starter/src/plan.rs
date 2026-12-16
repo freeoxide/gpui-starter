@@ -28,16 +28,18 @@ pub struct Plan {
     pub tombstones_after: BTreeSet<String>,
     pub writes: Vec<RenderedFile>,
     pub deletes: Vec<String>,
-    pub kept_paths: Vec<String>,
     pub warnings: Vec<String>,
     pub added_modules: Vec<String>,
     pub removed_modules: Vec<String>,
+    pub force: bool,
     pub new_state: ProjectState,
 }
 
 impl Plan {
     pub fn is_noop(&self) -> bool {
-        self.writes.is_empty() && self.deletes.is_empty()
+        self.writes.is_empty()
+            && self.deletes.is_empty()
+            && self.before_state.as_ref() == Some(&self.new_state)
     }
 }
 
@@ -48,6 +50,7 @@ pub struct Wizard {
     pub meta: ProjectMeta,
     pub project_dir: PathBuf,
     pub current: Option<ProjectState>,
+    pub initial_requested: BTreeSet<String>,
 }
 
 fn live_versions(manifest: &Manifest, resolved: &BTreeSet<String>) -> BTreeSet<String> {
@@ -95,7 +98,6 @@ impl Wizard {
         let mut requested = preset_requested(&manifest, preset)?;
         let extra = canonicalize(&manifest, extra_ids)?;
         requested.extend(extra);
-        let _ = requested;
         Ok(Self {
             manifest,
             manifest_bytes,
@@ -103,6 +105,7 @@ impl Wizard {
             meta,
             project_dir,
             current: None,
+            initial_requested: requested,
         })
     }
 
@@ -123,7 +126,6 @@ impl Wizard {
             app_id: names.app_id,
             preset: preset.to_string(),
         };
-        let _ = requested;
         Ok(Self {
             manifest,
             manifest_bytes,
@@ -131,6 +133,7 @@ impl Wizard {
             meta,
             project_dir,
             current: None,
+            initial_requested: requested,
         })
     }
 
@@ -148,6 +151,7 @@ impl Wizard {
             app_id: state.app_id.clone(),
             preset: state.preset.clone(),
         };
+        let initial_requested = state.requested_modules.iter().cloned().collect();
         Ok(Self {
             manifest,
             manifest_bytes,
@@ -155,27 +159,14 @@ impl Wizard {
             meta,
             project_dir,
             current: Some(state),
+            initial_requested,
         })
     }
 
-    pub fn initial_resolved(&self) -> BTreeSet<String> {
-        match &self.current {
-            Some(state) => state.resolved_modules.iter().cloned().collect(),
-            None => match resolve(
-                &self.manifest,
-                &preset_requested(&self.manifest, &self.meta.preset).unwrap_or_default(),
-            ) {
-                Ok(resolution) => resolution.resolved,
-                Err(_) => self.manifest.core_ids(),
-            },
-        }
-    }
-
-    fn current_requested(&self) -> BTreeSet<String> {
-        match &self.current {
-            Some(state) => state.requested_modules.iter().cloned().collect(),
-            None => preset_requested(&self.manifest, &self.meta.preset).unwrap_or_default(),
-        }
+    pub fn add_initial_requested(&mut self, extra_ids: &[String]) -> GenResult<()> {
+        let extra = canonicalize(&self.manifest, extra_ids)?;
+        self.initial_requested.extend(extra);
+        Ok(())
     }
 
     fn current_resolved(&self) -> BTreeSet<String> {
@@ -192,24 +183,20 @@ impl Wizard {
         }
     }
 
-    pub fn plan_new(&self, extra_ids: &[String], options: PlanOptions) -> GenResult<Plan> {
-        let mut requested = preset_requested(&self.manifest, &self.meta.preset)?;
-        requested.extend(canonicalize(&self.manifest, extra_ids)?);
-        let resolution = resolve(&self.manifest, &requested)?;
-        self.build_plan("new", resolution, BTreeSet::new(), options, Some(requested))
+    pub fn plan_new(&self, options: PlanOptions) -> GenResult<Plan> {
+        let resolution = resolve(&self.manifest, &self.initial_requested)?;
+        self.build_plan("new", resolution, BTreeSet::new(), options)
     }
 
     pub fn plan_add(&self, ids: &[String], options: PlanOptions) -> GenResult<Plan> {
-        let state = self
-            .current
-            .as_ref()
-            .ok_or_else(|| GenError::usage("add requires an existing project"))?;
-        let current_requested: BTreeSet<String> = state.requested_modules.iter().cloned().collect();
-        let resolution = resolve_add(&self.manifest, &current_requested, ids)?;
+        if self.current.is_none() {
+            return Err(GenError::usage("add requires an existing project"));
+        }
+        let resolution = resolve_add(&self.manifest, &self.initial_requested, ids)?;
         let before_tombstones = self.current_tombstones();
         let live = live_versions(&self.manifest, &resolution.resolved);
         let tombstones: BTreeSet<String> = before_tombstones.difference(&live).cloned().collect();
-        self.build_plan("add", resolution, tombstones, options, None)
+        self.build_plan("add", resolution, tombstones, options)
     }
 
     pub fn plan_remove(
@@ -218,15 +205,13 @@ impl Wizard {
         with_dependents: bool,
         options: PlanOptions,
     ) -> GenResult<Plan> {
-        let state = self
-            .current
-            .as_ref()
-            .ok_or_else(|| GenError::usage("remove requires an existing project"))?;
-        let current_requested: BTreeSet<String> = state.requested_modules.iter().cloned().collect();
-        let current_resolved: BTreeSet<String> = state.resolved_modules.iter().cloned().collect();
+        if self.current.is_none() {
+            return Err(GenError::usage("remove requires an existing project"));
+        }
+        let current_resolved = self.current_resolved();
         let resolution = resolve_remove(
             &self.manifest,
-            &current_requested,
+            &self.initial_requested,
             &current_resolved,
             ids,
             with_dependents,
@@ -242,23 +227,21 @@ impl Wizard {
             .cloned()
             .collect();
         tombstones.extend(versions_of(&self.manifest, &removed));
-        self.build_plan("remove", resolution, tombstones, options, None)
+        self.build_plan("remove", resolution, tombstones, options)
     }
 
     pub fn plan_regen(&self, options: PlanOptions) -> GenResult<Plan> {
-        let state = self
-            .current
-            .as_ref()
-            .ok_or_else(|| GenError::usage("regen requires an existing project"))?;
-        let current_requested: BTreeSet<String> = state.requested_modules.iter().cloned().collect();
-        let resolution = resolve(&self.manifest, &current_requested)?;
+        if self.current.is_none() {
+            return Err(GenError::usage("regen requires an existing project"));
+        }
+        let resolution = resolve(&self.manifest, &self.initial_requested)?;
         let live = live_versions(&self.manifest, &resolution.resolved);
         let tombstones: BTreeSet<String> = self
             .current_tombstones()
             .difference(&live)
             .cloned()
             .collect();
-        self.build_plan("regen", resolution, tombstones, options, None)
+        self.build_plan("regen", resolution, tombstones, options)
     }
 
     pub fn plan_desired(
@@ -269,7 +252,7 @@ impl Wizard {
         if self.current.is_none() {
             let requested: BTreeSet<String> = desired_requested.clone();
             let resolution = resolve(&self.manifest, &requested)?;
-            return self.build_plan("new", resolution, BTreeSet::new(), options, Some(requested));
+            return self.build_plan("new", resolution, BTreeSet::new(), options);
         }
         let resolution = resolve(&self.manifest, desired_requested)?;
         let before_resolved = self.current_resolved();
@@ -289,15 +272,6 @@ impl Wizard {
                 )));
             }
         }
-        let dependents: BTreeSet<String> = self
-            .current_requested()
-            .union(&before_resolved)
-            .cloned()
-            .collect::<BTreeSet<String>>()
-            .intersection(&removed)
-            .cloned()
-            .collect();
-        let _ = dependents;
         let live = live_versions(&self.manifest, &resolution.resolved);
         let mut tombstones: BTreeSet<String> = self
             .current_tombstones()
@@ -305,7 +279,7 @@ impl Wizard {
             .cloned()
             .collect();
         tombstones.extend(versions_of(&self.manifest, &removed));
-        self.build_plan("set", resolution, tombstones, options, None)
+        self.build_plan("set", resolution, tombstones, options)
     }
 
     fn build_plan(
@@ -314,7 +288,6 @@ impl Wizard {
         resolution: Resolution,
         tombstones_after: BTreeSet<String>,
         options: PlanOptions,
-        _preset_requested_override: Option<BTreeSet<String>>,
     ) -> GenResult<Plan> {
         let (rendered, mut warnings) = render_all(
             &self.manifest,
@@ -341,6 +314,7 @@ impl Wizard {
         let removed_modules: Vec<String> = removed_modules_set.iter().cloned().collect();
         let mut kept: BTreeMap<String, FileEntry> = BTreeMap::new();
         let mut deletes: Vec<String> = Vec::new();
+        let cfg_driven = crate::render::is_cfg_driven(self.source.as_ref());
         if let Some(state) = &self.current {
             for (path, entry) in &state.files {
                 if rendered_map.contains_key(path) {
@@ -367,7 +341,7 @@ impl Wizard {
                                     migration.file.as_deref() == Some(path.as_str())
                                 })
                             });
-                    if is_migration_file {
+                    if is_migration_file && !cfg_driven {
                         keep_owner = Some(format!("tombstone:{}", entry.owner));
                     }
                 }
@@ -415,14 +389,17 @@ impl Wizard {
                 writes.push(file.clone());
             }
         }
+        let mut affected_paths: Vec<String> = writes.iter().map(|f| f.path.clone()).collect();
+        affected_paths.extend(deletes.iter().cloned());
+        affected_paths.sort();
+        affected_paths.dedup();
+        for rel in &affected_paths {
+            crate::paths::validate_no_symlink_ancestors(&self.project_dir, rel)?;
+        }
         if let Some(state) = &self.current
             && !options.force
         {
-            let mut affected: Vec<String> = writes.iter().map(|f| f.path.clone()).collect();
-            affected.extend(deletes.iter().cloned());
-            affected.sort();
-            affected.dedup();
-            let problems = state.verify_paths(&self.project_dir, &affected);
+            let problems = state.verify_paths(&self.project_dir, &affected_paths);
             if !problems.is_empty() {
                 return Err(GenError::blocked(format!(
                     "modified generated files block this operation (pass --force to discard edits): {}",
@@ -448,10 +425,7 @@ impl Wizard {
                 .entry(path.clone())
                 .or_insert_with(|| entry.clone());
         }
-        let kept_paths: Vec<String> = kept.keys().cloned().collect();
-        if warnings.iter().any(|w| w.contains("unclaimed")) {
-            warnings.retain(|w| !w.is_empty());
-        }
+        warnings.retain(|w| !w.is_empty());
         let new_state = ProjectState {
             schema: crate::state::SCHEMA_VERSION,
             generator_version: crate::state::GENERATOR_VERSION.to_string(),
@@ -475,10 +449,10 @@ impl Wizard {
             tombstones_after,
             writes,
             deletes,
-            kept_paths,
             warnings,
             added_modules,
             removed_modules,
+            force: options.force,
             new_state,
         })
     }

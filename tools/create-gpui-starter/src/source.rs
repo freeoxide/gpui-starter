@@ -10,6 +10,7 @@ static EMBEDDED_MANIFEST: &str = include_str!("../../../modules.toml");
 static EMBEDDED_CARGO: &str = include_str!("../../../Cargo.toml");
 static EMBEDDED_LOCK: &str = include_str!("../../../Cargo.lock");
 static EMBEDDED_LICENSE: &str = include_str!("../../../LICENSE");
+static EMBEDDED_BUILD_RS: &str = include_str!("../../../build.rs");
 static ROOT_SRC: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../src");
 static ROOT_ASSETS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../assets");
 static ROOT_LOCALES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../locales");
@@ -207,8 +208,8 @@ fn embedded_trees() -> Vec<(&'static Dir<'static>, &'static str)> {
         (&ROOT_LOCALES, "locales"),
         (&ROOT_THEMES, "themes"),
         (&ROOT_AUTH, "crates/gpui-auth"),
-        (&ROOT_COLLAB_PROTOCOL, "collab-protocol"),
-        (&ROOT_COLLAB_SERVER, "collab-server"),
+        (&ROOT_COLLAB_PROTOCOL, "demo/collab-protocol"),
+        (&ROOT_COLLAB_SERVER, "demo/collab-server"),
     ]
 }
 
@@ -231,20 +232,11 @@ impl Source for EmbeddedSource {
         if posix == "LICENSE" {
             return Ok(Some(EMBEDDED_LICENSE.as_bytes().to_vec()));
         }
-        let demo_protocol = "demo/collab-protocol/";
-        let demo_server = "demo/collab-server/";
+        if posix == "build.rs" {
+            return Ok(Some(EMBEDDED_BUILD_RS.as_bytes().to_vec()));
+        }
         for (dir, prefix) in embedded_trees() {
             if let Some(rest) = posix.strip_prefix(&format!("{prefix}/")) {
-                return Ok(dir.get_file(rest).map(|file| file.contents().to_vec()));
-            }
-            if prefix == "collab-protocol"
-                && let Some(rest) = posix.strip_prefix(demo_protocol)
-            {
-                return Ok(dir.get_file(rest).map(|file| file.contents().to_vec()));
-            }
-            if prefix == "collab-server"
-                && let Some(rest) = posix.strip_prefix(demo_server)
-            {
                 return Ok(dir.get_file(rest).map(|file| file.contents().to_vec()));
             }
         }
@@ -258,6 +250,7 @@ impl Source for EmbeddedSource {
         out.push("Cargo.toml".to_string());
         out.push("Cargo.lock".to_string());
         out.push("LICENSE".to_string());
+        out.push("build.rs".to_string());
         out.push("modules.toml".to_string());
         out.sort();
         Ok(out)
@@ -330,25 +323,19 @@ pub fn glob_match(pattern: &str, path: &str) -> bool {
 }
 
 fn glob_parts(pattern: &[&str], path: &[&str]) -> bool {
-    if pattern.is_empty() {
-        return path.is_empty();
-    }
-    if pattern[0] == "**" {
-        if glob_parts(&pattern[1..], path) {
-            return true;
+    let (n, m) = (pattern.len(), path.len());
+    let mut dp = vec![vec![false; m + 1]; n + 1];
+    dp[n][m] = true;
+    for i in (0..n).rev() {
+        for j in (0..=m).rev() {
+            dp[i][j] = if pattern[i] == "**" {
+                dp[i + 1][j] || (j < m && dp[i][j + 1])
+            } else {
+                j < m && segment_match(pattern[i], path[j]) && dp[i + 1][j + 1]
+            };
         }
-        if path.is_empty() {
-            return false;
-        }
-        return glob_parts(pattern, &path[1..]);
     }
-    if path.is_empty() {
-        return false;
-    }
-    if !segment_match(pattern[0], path[0]) {
-        return false;
-    }
-    glob_parts(&pattern[1..], &path[1..])
+    dp[0][0]
 }
 
 fn segment_match(pattern: &str, value: &str) -> bool {
@@ -358,31 +345,27 @@ fn segment_match(pattern: &str, value: &str) -> bool {
 }
 
 fn segment_match_inner(pattern: &[char], value: &[char]) -> bool {
-    if pattern.is_empty() {
-        return value.is_empty();
-    }
-    match pattern[0] {
-        '*' => {
-            for skip in 0..=value.len() {
-                if segment_match_inner(&pattern[1..], &value[skip..]) {
-                    return true;
-                }
-            }
-            false
-        }
-        '?' => {
-            if value.is_empty() {
-                false
-            } else {
-                segment_match_inner(&pattern[1..], &value[1..])
-            }
-        }
-        expected => {
-            if value.is_empty() || value[0] != expected {
-                false
-            } else {
-                segment_match_inner(&pattern[1..], &value[1..])
-            }
+    let (mut p, mut v) = (0usize, 0usize);
+    let mut star: Option<usize> = None;
+    let mut mark = 0usize;
+    while v < value.len() {
+        if p < pattern.len() && (pattern[p] == '?' || pattern[p] == value[v]) {
+            p += 1;
+            v += 1;
+        } else if p < pattern.len() && pattern[p] == '*' {
+            star = Some(p);
+            mark = v;
+            p += 1;
+        } else if let Some(star_index) = star {
+            p = star_index + 1;
+            mark += 1;
+            v = mark;
+        } else {
+            return false;
         }
     }
+    while p < pattern.len() && pattern[p] == '*' {
+        p += 1;
+    }
+    p == pattern.len()
 }

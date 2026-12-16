@@ -41,8 +41,6 @@ pub struct PageDef {
     pub title: String,
     pub icon: String,
     pub ctor: String,
-    pub sidebar: bool,
-    pub module_path: String,
 }
 
 #[derive(Debug, Clone)]
@@ -50,7 +48,6 @@ pub struct CommandDef {
     pub id: String,
     pub title: String,
     pub page: Option<String>,
-    pub shortcut: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -101,7 +98,6 @@ pub struct ModuleDef {
     pub migrations: Vec<MigrationDef>,
     pub server: Option<ServerDef>,
     pub tests: Vec<String>,
-    pub removal: Vec<String>,
     pub init: Option<String>,
 }
 
@@ -251,8 +247,6 @@ fn parse_page(value: &toml::Value, module_id: &str) -> GenResult<PageDef> {
                 host: kebab,
                 title_key,
                 icon: "Inbox".to_string(),
-                sidebar: true,
-                module_path,
             });
         }
         toml::Value::Table(t) => t,
@@ -274,11 +268,6 @@ fn parse_page(value: &toml::Value, module_id: &str) -> GenResult<PageDef> {
     let icon = get_string(table, &["icon"], &ctx)?.unwrap_or_else(|| "Inbox".to_string());
     let ctor = get_string(table, &["ctor", "constructor", "create"], &ctx)?
         .unwrap_or_else(|| format!("crate::features::pages::{module_path}::{variant}Page::new()"));
-    let sidebar = match get_table(table, &["sidebar"]) {
-        None => true,
-        Some(toml::Value::Boolean(b)) => *b,
-        Some(_) => return Err(GenError::usage(format!("{ctx}: sidebar expected boolean"))),
-    };
     Ok(PageDef {
         variant,
         host,
@@ -286,8 +275,6 @@ fn parse_page(value: &toml::Value, module_id: &str) -> GenResult<PageDef> {
         title,
         icon,
         ctor,
-        sidebar,
-        module_path,
     })
 }
 
@@ -298,20 +285,13 @@ fn parse_command(value: &toml::Value, module_id: &str) -> GenResult<CommandDef> 
             id: s.clone(),
             title: title_from_variant(&snake_case(s).replace('.', "_")),
             page: None,
-            shortcut: None,
         }),
         toml::Value::Table(table) => {
             let id = get_string(table, &["id", "name", "command"], &ctx)?
                 .ok_or_else(|| GenError::usage(format!("{ctx}: missing id")))?;
             let title = get_string(table, &["title", "label"], &ctx)?.unwrap_or_else(|| id.clone());
             let page = get_string(table, &["page", "variant"], &ctx)?;
-            let shortcut = get_string(table, &["shortcut", "key"], &ctx)?;
-            Ok(CommandDef {
-                id,
-                title,
-                page,
-                shortcut,
-            })
+            Ok(CommandDef { id, title, page })
         }
         _ => Err(GenError::usage(format!("{ctx}: expected table or string"))),
     }
@@ -423,7 +403,9 @@ fn parse_server(table: &Table, module_id: &str) -> GenResult<Option<ServerDef>> 
     let host = get_string(table, &["host", "bind"], &ctx)?;
     let port = match get_table(table, &["port"]) {
         None => None,
-        Some(toml::Value::Integer(i)) => Some(*i as u16),
+        Some(toml::Value::Integer(i)) => Some(
+            u16::try_from(*i).map_err(|_| GenError::usage(format!("{ctx}: invalid port {i}")))?,
+        ),
         Some(toml::Value::String(s)) => Some(
             s.parse::<u16>()
                 .map_err(|_| GenError::usage(format!("{ctx}: invalid port")))?,
@@ -445,6 +427,27 @@ fn parse_server(table: &Table, module_id: &str) -> GenResult<Option<ServerDef>> 
 
 fn parse_module(id: &str, table: &Table) -> GenResult<ModuleDef> {
     let ctx = module_ctx(id, "module");
+    const TABLE_ARRAY_KEYS: &[&str] = &[
+        "deps",
+        "dependencies",
+        "pages",
+        "page",
+        "commands",
+        "command",
+        "migrations",
+        "migration",
+    ];
+    for (key, value) in table.iter() {
+        let array_of_tables =
+            matches!(value, toml::Value::Array(items) if items.iter().any(|item| item.is_table()));
+        if (value.is_table() && key != "server")
+            || (array_of_tables && !TABLE_ARRAY_KEYS.contains(&key.as_str()))
+        {
+            return Err(GenError::usage(
+                "modules.toml: use either [module.*] tables or [[modules]] arrays, not both",
+            ));
+        }
+    }
     let label =
         get_string(table, &["label", "title", "name"], &ctx)?.unwrap_or_else(|| id.to_string());
     let feature_raw = get_string(table, &["feature", "cargo_feature"], &ctx)?;
@@ -519,7 +522,6 @@ fn parse_module(id: &str, table: &Table) -> GenResult<ModuleDef> {
         }),
         Some(_) => return Err(GenError::usage(format!("{ctx}: server expected table"))),
     };
-    let removal = get_string_vec(table, &["removal", "removal_notes", "remove"], &ctx)?;
     let init = get_string(table, &["init", "init_hook"], &ctx)?;
     Ok(ModuleDef {
         id: id.to_string(),
@@ -544,7 +546,6 @@ fn parse_module(id: &str, table: &Table) -> GenResult<ModuleDef> {
         migrations,
         server,
         tests,
-        removal,
         init,
     })
 }
@@ -558,28 +559,29 @@ pub fn parse_manifest(bytes: &[u8]) -> GenResult<Manifest> {
         .as_table()
         .ok_or_else(|| GenError::usage("modules.toml: expected table"))?
         .clone();
+    if root.contains_key("module") && root.contains_key("modules") {
+        return Err(GenError::usage(
+            "modules.toml: use either [module.*] or [[modules]], not both",
+        ));
+    }
     let mut modules: BTreeMap<String, ModuleDef> = BTreeMap::new();
     let mut found = false;
-    if let Some(toml::Value::Table(module_map)) = root.get("module").or_else(|| root.get("modules"))
-        && let Some(toml::Value::Table(inner)) = root.get("module").or_else(|| root.get("modules"))
-    {
-        let mut is_array_shaped = false;
-        let _ = &mut is_array_shaped;
-        let _ = module_map;
+    if let Some(toml::Value::Table(inner)) = root.get("module").or_else(|| root.get("modules")) {
         for (id, value) in inner.iter() {
             match value {
                 toml::Value::Table(table) => {
-                    modules.insert(id.clone(), parse_module(id, table)?);
+                    if modules
+                        .insert(id.clone(), parse_module(id, table)?)
+                        .is_some()
+                    {
+                        return Err(GenError::usage(format!("duplicate module {id}")));
+                    }
                     found = true;
                 }
-                toml::Value::Array(items) => {
-                    for item in items {
-                        let table = as_table(item, "modules")?;
-                        let mid = get_string(table, &["id", "name"], "modules")?
-                            .ok_or_else(|| GenError::usage("modules entry: missing id"))?;
-                        modules.insert(mid.clone(), parse_module(&mid, table)?);
-                        found = true;
-                    }
+                toml::Value::Array(_) => {
+                    return Err(GenError::usage(
+                        "modules.toml: use either [module.*] tables or [[modules]] arrays, not both",
+                    ));
                 }
                 _ => {}
             }
@@ -592,7 +594,12 @@ pub fn parse_manifest(bytes: &[u8]) -> GenResult<Manifest> {
             let table = as_table(item, "modules")?;
             let mid = get_string(table, &["id", "name"], "modules")?
                 .ok_or_else(|| GenError::usage("modules entry: missing id"))?;
-            modules.insert(mid.clone(), parse_module(&mid, table)?);
+            if modules
+                .insert(mid.clone(), parse_module(&mid, table)?)
+                .is_some()
+            {
+                return Err(GenError::usage(format!("duplicate module {mid}")));
+            }
         }
     }
     if modules.is_empty() {
@@ -601,6 +608,25 @@ pub fn parse_manifest(bytes: &[u8]) -> GenResult<Manifest> {
     let manifest = Manifest { modules };
     manifest.validate()?;
     Ok(manifest)
+}
+
+fn is_valid_rust_ident(value: &str) -> bool {
+    const KEYWORDS: &[&str] = &[
+        "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
+        "extern", "false", "fn", "for", "gen", "if", "impl", "in", "let", "loop", "match", "mod",
+        "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super",
+        "trait", "true", "try", "type", "unsafe", "use", "where", "while", "abstract", "become",
+        "box", "do", "final", "macro", "override", "priv", "typeof", "unsized", "virtual", "yield",
+    ];
+    let mut chars = value.chars();
+    match chars.next() {
+        Some(first) if first.is_alphabetic() || first == '_' => {}
+        _ => return false,
+    }
+    if value == "_" || KEYWORDS.contains(&value) {
+        return false;
+    }
+    chars.all(|c| c.is_alphanumeric() || c == '_')
 }
 
 impl Manifest {
@@ -630,6 +656,30 @@ impl Manifest {
         let mut features: BTreeMap<String, String> = BTreeMap::new();
         let mut migration_versions: BTreeMap<String, String> = BTreeMap::new();
         for module in self.modules.values() {
+            if module.id.is_empty() {
+                return Err(GenError::usage("module id must be non-empty"));
+            }
+            if let Some(feature) = &module.feature
+                && feature != &module.id
+                && self.modules.contains_key(feature)
+            {
+                return Err(GenError::usage(format!(
+                    "module {}: feature {feature} collides with module id {feature}",
+                    module.id
+                )));
+            }
+            if let Some(feature) = &module.feature
+                && (feature == "default"
+                    || feature.is_empty()
+                    || !feature
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+            {
+                return Err(GenError::usage(format!(
+                    "module {}: invalid cargo feature {feature}",
+                    module.id
+                )));
+            }
             if let Some(feature) = &module.feature
                 && let Some(other) = features.insert(feature.clone(), module.id.clone())
             {
@@ -639,6 +689,18 @@ impl Manifest {
                 )));
             }
             for page in &module.pages {
+                if !is_valid_rust_ident(&page.variant) {
+                    return Err(GenError::usage(format!(
+                        "module {}: page variant {} is not a valid Rust identifier",
+                        module.id, page.variant
+                    )));
+                }
+                if !is_valid_rust_ident(&page.icon) {
+                    return Err(GenError::usage(format!(
+                        "module {}: page icon {} is not a valid Rust identifier",
+                        module.id, page.icon
+                    )));
+                }
                 if let Some(other) = variants.insert(page.variant.clone(), module.id.clone()) {
                     return Err(GenError::usage(format!(
                         "duplicate page variant {} in {other} and {}",
@@ -697,7 +759,7 @@ impl Manifest {
                 }
             }
             for required in &module.requires {
-                if required == &module.id {
+                if self.canonical_id(required).as_deref() == Some(module.id.as_str()) {
                     return Err(GenError::usage(format!(
                         "module {} requires itself",
                         module.id
@@ -711,6 +773,12 @@ impl Manifest {
                 }
             }
             for conflict in &module.conflicts {
+                if self.canonical_id(conflict).as_deref() == Some(module.id.as_str()) {
+                    return Err(GenError::usage(format!(
+                        "module {} conflicts with itself",
+                        module.id
+                    )));
+                }
                 if !self.modules.contains_key(conflict) && self.canonical_id(conflict).is_none() {
                     return Err(GenError::usage(format!(
                         "module {} conflicts with unknown module {conflict}",

@@ -12,12 +12,14 @@ pub const STATE_FILE: &str = ".create-gpui-starter.json";
 pub const JOURNAL_FILE: &str = ".create-gpui-starter.journal.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct FileEntry {
     pub sha256: String,
     pub owner: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct ProjectState {
     pub schema: u32,
     pub generator_version: String,
