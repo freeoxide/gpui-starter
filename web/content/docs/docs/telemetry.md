@@ -3,7 +3,7 @@ title: Telemetry
 description: Privacy-first telemetry with three modes (disabled, local, remote) and explicit consent.
 ---
 
-The telemetry module (`src/services/telemetry.rs`) collects application events and errors without shipping data behind the user's back. It starts disabled and stays that way until the user gives explicit consent. Three modes are available: fully off, local logging, and remote OTLP export. The capability system surfaces connection problems in the diagnostics page.
+The telemetry module (`src/services/telemetry/mod.rs`) collects application events and errors without shipping data behind the user's back. It starts disabled and stays that way until the user gives explicit consent. Three modes are available: fully off, local logging, and remote OTLP export. The capability system surfaces connection problems in the diagnostics page.
 
 This page covers the mode system, the sink trait, endpoint resolution, Cargo feature flags, and the public API. For the capability system that tracks telemetry status app-wide, see [Architecture](/docs/architecture/). For the diagnostics page that displays telemetry state at runtime, see [Testing](/docs/testing/).
 

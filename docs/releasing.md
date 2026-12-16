@@ -439,10 +439,10 @@ each.
 4. Metainfo screenshots and branding elements are absent (Flathub expects
    them, appstreamcli does not require them); add them alongside the app-id
    decision.
-5. Keyring inside the flatpak sandbox: finish-args grant no
-   `--talk-name=org.freedesktop.secrets`, so the Secret Service backend
-   likely degrades to its mock store; portals cover notifications, not
-   Secret Service.
+5. Keyring inside the flatpak sandbox: the `linux-native` backend uses
+   kernel keyutils (no Secret Service daemon or D-Bus talk-name needed),
+   but whether keyutils works inside the sandbox still needs verification
+   on a real install; portals cover notifications, not the keyring.
 6. Snap stays skipped. Reviving it needs a store account, manual-review name
    registration, live gpu-2404 driver testing, and LXD in CI. Detail:
    [research/linux-packages.md](research/linux-packages.md).

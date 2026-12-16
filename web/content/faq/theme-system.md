@@ -1,6 +1,6 @@
 ---
 question: "How do I customize themes and switch between dark and light mode?"
-description: "gpui-starter ships 40 theme variants from 24 families as JSON files. Themes hot-reload from disk, switch instantly at runtime via the menu or Cmd+K, and persist across restarts."
+description: "gpui-starter ships 40 theme variants from 23 families as JSON files. Themes hot-reload from disk, switch instantly at runtime via the menu or Cmd+K, and persist across restarts."
 category: "Features"
 order: 5
 ---
@@ -9,7 +9,7 @@ Themes are JSON files in the `themes/` directory, loaded at startup by `gpui-com
 
 ## What ships in the box
 
-24 theme families expand into 40 selectable variants covering dark, light, and high-contrast modes. The bundled families include Catppuccin (Latte, Frappe, Macchiato, Mocha), Tokyo Night (Night, Storm, Moon), Solarized (Light, Dark), Gruvbox (Light, Dark), Everforest (Light, Dark), Ayu (Light, Dark), High Contrast (Light, Dark), and 16 more. For the full table, see the [themes documentation](/docs/themes).
+23 theme families expand into 40 selectable variants covering dark, light, and high-contrast modes. The bundled families include Catppuccin (Latte, Frappe, Macchiato, Mocha), Tokyo Night (Night, Storm, Moon), Solarized (Light, Dark), Gruvbox (Light, Dark), Everforest (Light, Dark), Ayu (Light, Dark), High Contrast (Light, Dark), and 16 more. For the full table, see the [themes documentation](/docs/themes).
 
 ## Switching themes at runtime
 
@@ -29,16 +29,16 @@ The JSON schema at `.theme-schema.json` provides autocomplete and validation in 
 
 ## Hot-reload during development
 
-Because themes live on disk as JSON and the registry watches for file changes, you can edit colors in your theme file, hit save, and see the result in the running app immediately. No recompile, no restart. This works for both built-in and custom themes. The [theme system deep dive](/blog/theme-system-deep-dive) covers how the watch callback is wired and what happens when a changed file matches the active theme.
+Because themes live on disk as JSON and the dev-checkout registry watches for file changes, you can edit colors in your theme file, hit save, re-select the theme, and see the result in the running app immediately. No recompile, no restart. This works for both built-in and custom themes in dev checkouts; shipped builds use the embedded set. The [theme system deep dive](/blog/theme-system-deep-dive) covers how the watch callback is wired and what happens when a changed file matches the active theme.
 
 ## Theme-aware component code
 
 Use the `ActiveTheme` trait from `gpui_component` to read colors from the current palette in your own components:
 
 ```rust
-use gpui_component::ActiveTheme;
+use gpui_kit::component::ActiveTheme;
 
-fn render_my_panel(cx: &mut ViewContext<MyView>) -> impl IntoElement {
+fn render_my_panel(cx: &mut Context<MyView>) -> impl IntoElement {
     div()
         .bg(cx.theme().colors.background)
         .text_color(cx.theme().colors.foreground)

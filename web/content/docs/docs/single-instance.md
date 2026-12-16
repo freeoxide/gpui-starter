@@ -34,7 +34,7 @@ The primary instance holds a lock through the `single_instance` crate, which use
 
 ## Preflight check
 
-The `preflight()` function runs before `gpui_platform::application().run()`. It returns a `Preflight` struct that tells `main()` whether to proceed.
+The `preflight()` function runs before `gpui_kit::application().run()`. It returns a `Preflight` struct that tells `main()` whether to proceed.
 
 ```rust
 let preflight = single_instance::preflight();
@@ -45,7 +45,7 @@ if !preflight.should_start {
 let startup_runtime = preflight.runtime;
 let startup_deep_link = preflight.initial_deep_link;
 
-let app_runtime = gpui_platform::application().with_assets(Assets);
+let app_runtime = gpui_kit::application().with_assets(crate::app::assets::CombinedAssets::new());
 app_runtime.run(move |cx| {
     app::init(cx);
     if let Some(runtime) = startup_runtime {
@@ -81,9 +81,9 @@ fn send_forwarded_link_via_ipc(ipc_name: &str, link: &str) -> Result<(), std::io
 }
 ```
 
-The primary instance runs a listener thread (`gpui-ipc-forwarder`) that accepts connections, reads one line per connection, and sends valid deep links through a channel. The main async loop polls this channel every 180ms, batches any received links, and emits `AppEventKind::DeepLinkReceived` for each one.
+The primary instance runs a listener thread (`gpui-ipc-forwarder`) that accepts connections, reads one line per connection, and sends valid deep links through a channel. The main async loop parks on that channel (`rx.recv_async().await`) and emits `AppEventKind::DeepLinkReceived` for each link as it arrives.
 
-The IPC name is resolved platform-appropriately. On systems that support namespaced sockets (macOS, Linux with abstract sockets), it uses a namespaced name like `com.gpui-starter.app.forwarder`. Otherwise it falls back to a filesystem socket path in the cache directory.
+The IPC name is resolved platform-appropriately (`resolve_ipc_name`). On systems that support namespaced sockets (Linux abstract sockets, Windows named pipes), the bare name `com.gpui-starter.app.forwarder` is used as a namespaced socket. Otherwise — including macOS — it falls back to a filesystem socket path in the cache directory (with a 0700 uid-scoped temp-dir fallback when no cache dir is available).
 
 ## Queue file fallback
 
@@ -109,7 +109,7 @@ The primary instance polls this file every 450ms, drains its contents, and emits
 
 - **macOS:** `~/Library/Caches/com.gpui-starter.GPUI Starter/runtime/forwarded-deep-links.queue`
 - **Linux:** `~/.cache/gpui-starter/runtime/forwarded-deep-links.queue`
-- **Fallback:** `$TMPDIR/gpui-starter-forwarded-deep-links.queue`
+- **No cache dir:** the queue fallback is disabled (`queue_file_path()` returns `None`); the 0700 uid-scoped temp dir (`$TMPDIR/gpui-starter-<uid>/`) is only the IPC *socket* fallback, not the queue file
 
 The queue file approach is slower than IPC but handles the case where the IPC listener has not finished initializing by the time a second launch arrives. It also works on systems where local sockets are restricted.
 
@@ -159,7 +159,7 @@ The module uses a few constants that you can change in `single_instance.rs`:
 | `SCHEME` | `gpui-starter://` | URL scheme prefix for deep link detection |
 | IPC name | `com.gpui-starter.app.forwarder` | Local socket name for IPC forwarding |
 | Queue poll interval | 450ms | How often the primary checks the fallback queue file |
-| IPC poll interval | 180ms | How often forwarded IPC messages are flushed to the event queue |
+| IPC poll interval | — | Links arrive over a channel (parked receiver); only the fallback queue file is polled, every 450ms |
 
 To use a different URL scheme (for example, `myapp://`), change the `SCHEME` constant and register the scheme with the OS. On macOS this requires adding a `CFBundleURLSchemes` entry in your `Info.plist`. On Linux you need a `.desktop` file with `MimeType=x-scheme-handler/myapp`. On Windows, gpui-starter registers the scheme automatically at startup as a per-user (`HKCU\Software\Classes`) protocol handler pointing at the running exe — no installer step required.
 
@@ -182,7 +182,7 @@ fn main() {
     // let preflight = single_instance::preflight();
     // if !preflight.should_start { return; }
 
-    let app_runtime = gpui_platform::application().with_assets(Assets);
+    let app_runtime = gpui_kit::application().with_assets(crate::app::assets::CombinedAssets::new());
     app_runtime.run(move |cx| {
         app::init(cx);
         cx.activate(true);
@@ -199,7 +199,7 @@ Alternatively, run the binary with a different `INSTANCE_NAME` by modifying the 
 
 **Linux:** Abstract Unix domain sockets work on most distributions. On systems without namespace support (some minimal containers), the module falls back to filesystem sockets. The queue file fallback covers edge cases where the socket path is not writable.
 
-**Windows:** The `single_instance` crate uses a named mutex. IPC uses named pipes. Both are well-supported. The queue file fallback uses `%TEMP%`.
+**Windows:** The `single_instance` crate uses a named mutex. IPC uses named pipes. Both are well-supported. The queue file lives in the per-user cache dir (never a predictable temp path).
 
 ## See also
 

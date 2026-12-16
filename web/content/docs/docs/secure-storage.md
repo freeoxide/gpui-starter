@@ -16,10 +16,10 @@ The `keyring` crate delegates to the native credential manager on each platform.
 | Platform | Backend |
 |----------|---------|
 | macOS | Keychain Services (via `apple-native` feature) |
-| Linux | Secret Service API (GNOME Keyring, KDE Wallet) |
+| Linux | Kernel keyutils (`linux-native`) |
 | Windows | Credential Manager |
 
-On Linux, the user must have a keyring daemon running (GNOME Keyring or KDE Wallet). If no daemon is available, the availability check will fail and the module degrades gracefully.
+On Linux, the `linux-native` backend uses the kernel keyutils (the user's session keyring); no Secret Service daemon is required. If the keyring is unavailable, the availability check will fail and the module degrades gracefully.
 
 ## Availability check and degraded mode
 
@@ -95,18 +95,18 @@ pub fn delete_secret(
 ) -> Result<(), SecureStorageError>
 ```
 
-Deletes the credential from the OS keyring. Fails if the entry does not exist or the keyring is unreachable. Clears `last_error` on success.
+Deletes the credential from the OS keyring. Succeeds (`Ok(())`) when no entry exists; fails only when the keyring is unreachable. Clears `last_error` on success.
 
 ## Error types
 
-The module uses a typed error enum rather than string errors. Each variant carries the `service` and `key` that caused the failure, plus the original `keyring::Error` as the source:
+The module uses a typed error enum rather than string errors. Each variant carries the `service` and `key` that caused the failure, plus a string `reason` (kept as a string so the enum compiles on wasm, where the keyring crate does not exist):
 
 ```rust
 pub enum SecureStorageError {
-    EntryCreation { service: String, key: String, source: keyring::Error },
-    SetFailed { service: String, key: String, source: keyring::Error },
-    GetFailed { service: String, key: String, source: keyring::Error },
-    DeleteFailed { service: String, key: String, source: keyring::Error },
+    EntryCreation { service: String, key: String, reason: String },
+    SetFailed { service: String, key: String, reason: String },
+    GetFailed { service: String, key: String, reason: String },
+    DeleteFailed { service: String, key: String, reason: String },
 }
 ```
 
@@ -145,7 +145,7 @@ fn save_api_token(token: &str, window: &mut Window, cx: &mut Context<SettingsVie
         Ok(()) => "API token saved to keyring".to_string(),
         Err(err) => format!("Failed to save token: {err}"),
     };
-    notifications::push(message, window, cx);
+    window.push_notification(message, cx);
 }
 
 fn load_api_token(cx: &mut Context<SettingsView>) -> Option<String> {
@@ -175,48 +175,7 @@ If you add new code that touches secrets, follow the same rule: log the identifi
 
 ## Testing without the OS keyring
 
-The `testing` module provides `FakeSecureStorage` for unit tests that should not touch the OS keyring. It is a plain struct with no GPUI dependency, so it works in both `#[test]` and `#[gpui::test]` contexts. See the [testing](/docs/testing/) guide for the full test setup reference.
-
-```rust
-#[derive(Default)]
-pub struct FakeSecureStorage {
-    value: Option<String>,
-}
-
-impl FakeSecureStorage {
-    pub fn set(&mut self, value: &str) { self.value = Some(value.to_string()); }
-    pub fn get(&self) -> Option<String> { self.value.clone() }
-    pub fn delete(&mut self) { self.value = None; }
-}
-```
-
-Usage in a test:
-
-```rust
-#[test]
-fn fake_storage_roundtrip() {
-    let mut storage = FakeSecureStorage::default();
-    storage.set("token");
-    assert_eq!(storage.get().as_deref(), Some("token"));
-    storage.delete();
-    assert_eq!(storage.get(), None);
-}
-```
-
-For tests that need the full GPUI context, you can set a fake global snapshot instead of probing the real keyring:
-
-```rust
-#[gpui::test]
-fn test_with_degraded_keyring(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        cx.set_global(SecureStorageSnapshot {
-            available: false,
-            last_error: Some("keyring entry initialization unavailable".into()),
-        });
-    });
-    // code under test sees degraded state
-}
-```
+There is no fake secure-storage type in the starter. In unit tests, define a small local double with the same set/get/delete shape inside your test module, or inject a degraded `SecureStorageSnapshot` into the GPUI context instead of probing the real keyring. See the [testing guide](/docs/testing/) for the full setup.
 
 ## Export and import: redacting secrets
 
@@ -249,4 +208,4 @@ Three rules for export/import flows:
 | `snapshot(cx)` | `SecureStorageSnapshot` | Returns default if not initialized |
 | `set_secret(service, key, value, cx)` | `Result<(), SecureStorageError>` | Error on entry creation or write failure |
 | `get_secret(service, key, cx)` | `Result<Option<SharedString>, SecureStorageError>` | `None` if no entry, error on read failure |
-| `delete_secret(service, key, cx)` | `Result<(), SecureStorageError>` | Error if entry missing or keyring unreachable |
+| `delete_secret(service, key, cx)` | `Result<(), SecureStorageError>` | `Ok(())` when no entry exists; error when the keyring is unreachable |

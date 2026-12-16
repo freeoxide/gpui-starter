@@ -1,6 +1,6 @@
 ---
 question: "Does GPUI work on Windows, Linux, and macOS?"
-description: "GPUI supports macOS (Metal) and Linux (Vulkan) today. Windows support is in active development. gpui-starter runs on every platform GPUI supports with no extra configuration."
+description: "GPUI supports macOS (Metal), Linux (Vulkan), and Windows. gpui-starter runs on every platform GPUI supports, with OS interaction isolated behind cfg-gated platform modules."
 category: "Getting Started"
 order: 4
 ---
@@ -11,11 +11,11 @@ order: 4
 |----------|--------|-------------|-------|
 | **macOS** | Stable | Metal | Primary target. Tested on every commit. |
 | **Linux** | Stable | Vulkan | X11 and Wayland both supported. Requires Vulkan-capable GPU and dev headers. |
-| **Windows** | In development | DirectX | Compiles but has rendering gaps. Not ready for production use. |
+| **Windows** | Supported | DirectX-class wgpu backend | Builds and runs; CI builds Windows lanes and releases ship Windows assets. |
 
 ## macOS
 
-macOS is where GPUI was born and where it gets the most testing. The Zed editor (the framework's reference app) ships on macOS as its primary platform. Metal rendering is mature and stable. All gpui-starter features work here: custom title bar, system tray, global hotkeys, keychain integration, native notifications, and auto-update with Ed25519 signed manifests.
+macOS is where GPUI was born and where it gets the most testing. The Zed editor (the framework's reference app) ships on macOS as its primary platform. Metal rendering is mature and stable. gpui-starter features work here: custom title bar, global hotkeys, keychain integration, and native notifications; the system tray and auto-update are behind their Cargo features (`platform-pack` / `updater`, both in `full`).
 
 Minimum version: macOS 12 Monterey. The Metal feature set GPUI relies on requires it.
 
@@ -39,13 +39,13 @@ The [getting started guide](/docs/getting-started/) has the full list of prerequ
 
 ## Windows
 
-Windows support is under active development by the Zed team. The DirectX backend compiles and renders basic windows, but you will hit missing features, visual glitches, and crashes in more complex layouts. If you want to contribute or track progress, the Zed repository has open issues labeled for Windows platform work.
+Windows support is shipped upstream: gpui-starter builds and runs on Windows, CI covers Windows lanes, and releases ship Windows assets. The renderer uses a DirectX-class wgpu backend.
 
-gpui-starter compiles on Windows, but I would not recommend it for production until the upstream GPUI support solidifies.
+gpui-starter builds and runs on Windows; CI covers Windows lanes and releases ship Windows assets.
 
 ## What this means for gpui-starter
 
-gpui-starter itself has no platform-specific configuration. The [architecture](/docs/architecture/) isolates OS interaction behind the `platform/` module (tray, credentials, process locking, networking), so the rest of the codebase does not care which OS it runs on. When GPUI adds full Windows support, the only changes needed will be inside that platform layer.
+gpui-starter isolates OS interaction behind cfg-gated platform modules in `src/platform/` (tray, process locking/single-instance, deep-link registration, filesystem paths), so the rest of the codebase does not care which OS it runs on. Platform-specific configuration lives in those modules and in Cargo target dependencies.
 
 ## How GPUI compares to other Rust GUI frameworks on platform coverage
 

@@ -1,9 +1,9 @@
 ---
 title: Undo and Redo
-description: "Command pattern undo/redo stack with Cmd+Z/Cmd+Y keyboard shortcuts."
+description: "Command pattern undo/redo stack with Edit-menu undo/redo."
 ---
 
-The undo stack (`src/services/undo_stack.rs`) implements a command-pattern history for reversible app actions. Every time the user performs an action that can be reversed, like switching the theme from light to dark, the system records a snapshot of the before and after state. Pressing Cmd+Z (or Ctrl+Z on Linux/Windows) pops the most recent entry, applies the inverse, and pushes it onto the redo stack. Pressing Cmd+Y (or Ctrl+Y) replays it.
+The undo stack (`src/services/undo_stack.rs`) implements a command-pattern history for reversible app actions. Every time the user performs an action that can be reversed, like switching the theme from light to dark, the system records a snapshot of the before and after state. Choosing Undo in the Edit menu pops the most recent entry, applies the inverse, and pushes it onto the redo stack; Redo replays it. There are no startup keyboard bindings for undo/redo.
 
 This page covers the data model, how to record actions, how undo/redo flows through the menu and command palette, and how to extend the system with new reversible operations. For background on why desktop apps need first-class undo and how the command pattern maps to GPUI's global state model, see [Architecture](/docs/architecture/). For keyboard shortcut wiring, see [Getting Started](/docs/getting-started/).
 
@@ -80,7 +80,7 @@ pub fn set_theme_mode_with_record(mode: ThemeMode, record: bool, cx: &mut App) {
     let before = cx.theme().mode;
     // change (not update) re-applies the mode's registered theme even when
     // the mode is unchanged, and refreshes all windows itself in kit 0.7.
-    gpui_component::Theme::change(mode, None, cx);
+    gpui_kit::component::Theme::change(mode, None, cx);
     if record {
         crate::undo_stack::record_theme_mode_change(before, mode, cx);
     }

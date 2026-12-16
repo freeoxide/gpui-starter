@@ -5,15 +5,14 @@ category: "Features"
 order: 8
 ---
 
-gpui-starter validates forms through two crates: `gpui-form` generates form state and UI bindings from derive macros on your struct, and `koruma` runs composable validation rules against the field values. Error messages go through Fluent so they follow the active locale without extra work.
+gpui-starter validates forms through two crates: `gpui-form` generates form state and UI bindings from derive macros on your struct, and `koruma` runs composable validation rules against the field values. Error messages resolve through the i18n service (`crate::i18n::localize`) so they follow the active locale without extra work.
 
 ## Defining a form with validation
 
 One struct with derive macros does the wiring. Each field gets a component type from `gpui-form` and a validator from `koruma-collection`:
 
 ```rust
-#[derive(Clone, Debug, Default, EsFluentVariants, GpuiForm, Koruma, KorumaAllFluent)]
-#[fluent_variants(keys = ["description", "label"])]
+#[derive(Clone, Debug, Default, GpuiForm, Koruma)]
 #[gpui_form(koruma(fluent))]
 pub struct RegistrationForm {
     #[gpui_form(component(input))]
@@ -34,18 +33,16 @@ pub struct RegistrationForm {
 
     #[gpui_form(component(input))]
     #[koruma(UrlValidation::<_>::builder())]
-    pub website: String,
+    pub website: Option<String>,
 }
 ```
 
-Four derives on one struct, each with a specific job:
+Two derives on one struct, each with a specific job:
 
 | Derive | What it produces |
 |--------|-----------------|
 | `GpuiForm` | Entity holders, typed value storage, factory methods for input entities |
 | `Koruma` | A `validate()` method that runs all field rules and returns `Result<(), ValidationErrors>` |
-| `EsFluentVariants` | Typed enums for looking up labels and descriptions from Fluent |
-| `KorumaAllFluent` | Fluent-backed error messages for every validator, localized to the current locale |
 
 ## Built-in validators
 
@@ -76,24 +73,24 @@ Validation runs on submit, not on every keystroke. A `touched` boolean tracks wh
 ```rust
 Button::new("submit")
     .primary()
-    .label(crate::i18n::localize("form_submit", None))
+    .label(crate::i18n::localize("form_submit"))
     .on_click(cx.listener(|this, _, window, cx| {
         this.touched = true;
         let valid = this.current_data.validate().is_ok();
         if valid && this.agree_terms {
             this.submitted = true;
             window.push_notification(
-                crate::i18n::localize("form_notification_submitted", None),
+                crate::i18n::localize("form_notification_submitted"),
                 cx,
             );
         } else if valid && !this.agree_terms {
             window.push_notification(
-                crate::i18n::localize("form_notification_agree_terms", None),
+                crate::i18n::localize("form_notification_agree_terms"),
                 cx,
             );
         } else {
             window.push_notification(
-                crate::i18n::localize("form_notification_fix_errors", None),
+                crate::i18n::localize("form_notification_fix_errors"),
                 cx,
             );
         }
@@ -111,8 +108,8 @@ Validation produces a `ValidationErrors` struct with typed accessors for each fi
 let error_for = |field_name: &str| -> Option<String> {
     validation_errors.as_ref().and_then(|e| {
         let errs: Vec<String> = match field_name {
-            "name" => e.name().all().into_iter().map(|m| crate::i18n::localize_message(&m)).collect(),
-            "email" => e.email().all().into_iter().map(|m| crate::i18n::localize_message(&m)).collect(),
+            "name" => e.name().all().into_iter().map(|m| crate::i18n::localize(&m)).collect(),
+            "email" => e.email().all().into_iter().map(|m| crate::i18n::localize(&m)).collect(),
             _ => Vec::new(),
         };
         if errs.is_empty() { None } else { Some(errs.join("\n")) }
@@ -120,7 +117,7 @@ let error_for = |field_name: &str| -> Option<String> {
 };
 ```
 
-`localize_message` converts each validation failure to a Fluent string in the current locale. Multiple errors on the same field are joined with newlines.
+Validation failures carry message keys that the form page resolves with `crate::i18n::localize` in the current locale. Multiple errors on the same field are joined with newlines.
 
 ## Custom validators
 
@@ -128,14 +125,7 @@ If the built-in validators do not cover your use case, you can implement koruma'
 
 ## Localized labels and descriptions
 
-The `#[fluent_variants(keys = ["description", "label"])]` attribute generates enums that map to keys in your `.ftl` files:
-
-```ftl
-registration_form_label_variants-name = Full Name
-registration_form_description_variants-name = Enter your full name.
-```
-
-Because `KorumaAllFluent` is derived alongside `EsFluentVariants`, validation error messages also resolve through Fluent. A missing name field produces the localized help text, not a hard-coded English string. See the [i18n docs](/docs/i18n/) for how to add new locales.
+`FormField::label_key()` and `FormField::description_key()` return locale keys (for example `registration_form.name_description`); the page resolves them with `crate::i18n::localize(field.label_key())` and `localize(field.description_key())`. Validation error text resolves the same way from cached message keys, so a missing name field produces the localized help text, not a hard-coded English string. See the [i18n docs](/docs/i18n/) for how to add new locales.
 
 ## Where to go next
 

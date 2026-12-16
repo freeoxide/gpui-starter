@@ -1,6 +1,6 @@
 ---
 question: "How do I store passwords and API keys securely in a Rust desktop app?"
-description: "gpui-starter stores secrets in the OS keyring (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux) using the keyring crate, never in SQLite or config files."
+description: "gpui-starter stores secrets in the OS keyring (Keychain on macOS, Credential Manager on Windows, kernel keyutils on Linux) using the keyring crate, never in SQLite or config files."
 category: "Features"
 order: 13
 ---
@@ -65,9 +65,9 @@ At runtime, you look up the reference row, then call `get_secret` with the store
 |----------|---------|-------|
 | macOS | Keychain Services | Uses the `apple-native` feature. Backed by Secure Enclave on Apple Silicon. |
 | Windows | Credential Manager | DPAPI-encrypted, tied to the user's Windows login. |
-| Linux | Secret Service API (D-Bus) | Works with GNOME Keyring and KDE Wallet. |
+| Linux | kernel keyutils | `linux-native` keyring backend. |
 
-The crate detects the platform at compile time. No runtime configuration needed. On Linux without a running keyring daemon (headless server, no D-Bus session), the availability check fails and the module enters degraded mode. It does not fall back to writing secrets to disk.
+The crate detects the platform at compile time. No runtime configuration needed. On Linux the backend is the kernel keyutils (`linux-native`), so no Secret Service daemon or D-Bus session is required. If the keyring is unavailable, the availability check fails and the module enters degraded mode. It does not fall back to writing secrets to disk.
 
 ## Logging policy
 
@@ -84,17 +84,9 @@ tracing::info!(
 
 If you extend the module, follow the same rule. The [configuration patterns blog post](/blog/rust-desktop-configuration-patterns/) covers a similar principle for config data.
 
-## Testing without the real keyring
+## Testing without the OS keyring
 
-Unit tests use `FakeSecureStorage`, an in-memory stand-in with no OS keyring dependency. It works in both `#[test]` and `#[gpui::test]` contexts:
-
-```rust
-let mut storage = FakeSecureStorage::default();
-storage.set("token");
-assert_eq!(storage.get().as_deref(), Some("token"));
-storage.delete();
-assert_eq!(storage.get(), None);
-```
+There is no fake secure-storage type in the starter. In unit tests, define a small local double with the same set/get/delete shape inside your test module.
 
 For integration tests, you can inject a degraded `SecureStorageSnapshot` into the GPUI context instead of probing the real keyring. The [testing guide](/docs/testing/) has the full setup.
 

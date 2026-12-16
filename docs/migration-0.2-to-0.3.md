@@ -11,7 +11,7 @@ still `gpui-starter`, the app id is still `com.gpui-starter.app`, the
 |---|---|
 | `cargo run` opened the full 25-page app | `cargo run` opens the standard starter (9 pages) |
 | Heavy stacks were unconditional dependencies | They sit behind addable features (`full` / `--all-features`) |
-| Every page was constructed at startup | Pages construct lazily on first visit |
+| Every page was constructed at startup | Pages are still constructed eagerly at startup into the `AppRoot` page map; only the active page renders |
 
 To get the old behaviour back:
 
@@ -44,9 +44,11 @@ The root build keeps all 25 `Page` variants, so an existing config with an
 current selection, the shell opens Home instead and reports a notice on
 the error surface. Nothing is migrated or deleted.
 
-Generated projects are different: their page enum is pruned to the
-selected modules, so a deep link to a removed host is rejected. Add the
-module back with the generator instead of editing the generated enum.
+Generated projects are different: in cfg-driven mode their page enum is
+retained in full and `Page::all()`/Cargo features prune the available
+pages, so a deep link to a removed host is rejected (the fallback pruned
+rendering prunes the enum itself). Add the module back with the generator
+instead of editing the generated enum.
 
 ## Music and global chrome
 

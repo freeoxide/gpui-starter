@@ -3,7 +3,7 @@ title: Diagnostics Page
 description: Live view of app state, subsystem health, theme metadata, and debug actions.
 ---
 
-The diagnostics page (`src/features/pages/diagnostics.rs`) is a read-only dashboard that reads from 14 GPUI globals and displays key/value rows covering lifecycle stage, notification backend, storage health, connectivity, telemetry, crash reports, undo stack depth, registered commands, capability status, and file system paths. Six action buttons let you refresh the view, copy a text summary to the clipboard, open the logs folder, dismiss the latest error, retry crash uploads, and reset the first-run flag.
+The diagnostics page (`src/features/pages/diagnostics/mod.rs`) is a read-only dashboard that reads from 13 GPUI globals and displays key/value rows covering lifecycle stage, notification backend, storage health, connectivity, telemetry, crash reports, undo stack depth, registered commands, capability status, and file system paths. Six action buttons let you refresh the view, copy a text summary to the clipboard, open the logs folder, dismiss the latest error, retry crash uploads, and reset the first-run flag.
 
 Desktop apps accumulate state across many independent subsystems. When something goes wrong during development or in a user bug report, you need one place to see the full picture. The clipboard export produces a single-line summary that users can paste into GitHub issues.
 
@@ -11,7 +11,7 @@ For the broader architecture, see [Architecture](/docs/architecture/). For the d
 
 ## Module location
 
-The page is a standard GPUI render component at `src/features/pages/diagnostics.rs`. It registers as route `gpui-starter://diagnostics` in the sidebar router. See [Routing](/docs/routing/) for how pages are mapped to URLs.
+The page is a standard GPUI render component at `src/features/pages/diagnostics/mod.rs`. It registers as route `gpui-starter://diagnostics` in the sidebar router. See [Routing](/docs/routing/) for how pages are mapped to URLs.
 
 ## What the page displays
 
@@ -25,7 +25,7 @@ The page builds a list of label/value rows by reading snapshots from GPUI global
 | Connectivity | `connectivity::snapshot()` | Online/offline, probe URL, last error |
 | Secure storage | `secure_storage::snapshot()` | Available, last error |
 | Session | `session::snapshot()` | Session state |
-| Commands | `commands::registry()` | Registered count, titles, per-command availability and disabled reason |
+| Commands | `commands::REGISTRY` | Registered count, titles, per-command availability and disabled reason |
 | Logging | `logging::snapshot()` | Enabled, guard active, log directory, file prefix, last error |
 | Storage | `storage::snapshot()` | Available, healthy, DB path, schema version, last maintenance, last migration, error |
 | Telemetry | `telemetry::snapshot()` | Compiled, consented, enabled, mode, endpoint, events recorded, export error |
@@ -144,7 +144,7 @@ To surface a new subsystem on the diagnostics page, follow this pattern:
 
 1. Create a snapshot struct for your subsystem (e.g., `MySnapshot`) and install it as a GPUI global.
 2. Implement a `snapshot(cx: &App) -> MySnapshot` function that reads the global.
-3. In `diagnostics.rs`, add a `cx.observe_global_in` subscription in `DiagnosticsPage::new`.
+3. In `diagnostics/mod.rs`, add a `cx.observe_global_in` subscription in `DiagnosticsPage::new`.
 4. In the `Render` implementation, call your `snapshot(cx)` function and push `row()` entries into the `rows` vector.
 
 Example:

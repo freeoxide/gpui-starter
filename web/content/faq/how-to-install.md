@@ -7,7 +7,7 @@ order: 3
 
 ## What you need first
 
-**Rust 1.85 or later** with the 2024 edition. If you don't have Rust installed, use [rustup](https://rustup.rs):
+**Rust** pinned toolchain `nightly-2026-10-31` (see the root README) with the 2024 edition. If you don't have Rust installed, use [rustup](https://rustup.rs):
 
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
@@ -19,7 +19,7 @@ GPUI renders through the native GPU compositor on each platform, so you need the
 - **Linux (Ubuntu/Debian)**: Vulkan headers, X11 client libraries, and a few XCB extensions:
 
 ```bash
-sudo apt install libvulkan-dev libx11-dev libxcb1-dev libxcb-keysyms1-dev libxkbcommon-dev
+sudo apt install gcc g++ clang pkg-config libfontconfig-dev libfreetype-dev libwayland-dev wayland-protocols libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libssl-dev libvulkan-dev libvulkan1
 ```
 
 Other distros need the same libraries under different package names. On Fedora: `vulkan-devel libX11-devel xcb-util-keysyms-devel libxkbcommon-devel`. On Arch: `vulkan-devel libx11 xcb-util-keysyms libxkbcommon`.
@@ -32,7 +32,7 @@ cd gpui-app
 cargo run
 ```
 
-The first `cargo run` compiles GPUI and roughly 200 crate dependencies. On a modern machine this takes 3-5 minutes. After that, incremental builds finish in seconds.
+The first `cargo run` compiles GPUI and roughly a thousand crate dependencies (the lockfile carries 1169 packages). On a modern machine this takes 3-5 minutes. After that, incremental builds finish in seconds.
 
 If you want to build in release mode for actual performance testing:
 
@@ -49,9 +49,9 @@ After cloning, the directories that matter day-to-day:
 | Path | What it contains |
 |------|-----------------|
 | `src/` | Application code: main entry point, views, services |
-| `themes/` | JSON theme files, hot-reloaded at runtime |
+| `themes/` | JSON theme files (embedded; hot-reloaded in dev checkouts) |
 | `locales/` | Translation files for i18n (English and Chinese by default) |
-| `migrations/` | SQLite schema migrations |
+| `src/persistence/sqlite/db_migrations.rs` | SQLite schema migrations |
 | `Cargo.toml` | Dependencies and feature flags |
 
 The [Architecture](/docs/architecture/) doc goes deeper into how modules connect. For a tour of the default feature set, see [Getting Started](/docs/getting-started/).

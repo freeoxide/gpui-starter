@@ -25,9 +25,9 @@ The crate is layered under `src/`: `main.rs` and `web.rs` are the entry points, 
 | `runtime` | Cross-cutting runtime: `CapabilityRegistry` (`capabilities`) and the application-wide event bus `AppEventQueue` (`events`). | `ids`, `time`, `errors`, `routes` |
 | `state` | Persisted configuration (`config_store`, re-exported as `app_state`), config validation, and `AppConfig` schema migrations (`config_migrations`). | `paths`, `errors`, `routes`, `notifications::inbox` |
 | `services` | Feature services: `commands` (palette registry: `CommandId`, availability, dispatch), `storage` (SQLite via `rusqlite` natively, an OPFS-backed web store on wasm), `telemetry` (pluggable sinks: disabled / local-only / remote), `notifications` (native + in-app + inbox, per-platform backends), `tasks`, `connectivity`, `session`, `error_surface`, `undo_stack`, `desktop_actions`, `accessibility`, `secure_storage`, `first_run`, `i18n`, `logging`, `crash_report`, `updater` (signed-manifest auto-updates), `tokio_runtime`, `streaming`. | `capabilities`, `events`, `app_state`, `paths` |
-| `shell` | App chrome: `root` (the `AppRoot` view owning sidebar, title bar, page views, routing), `route` (`AppRoute`, URL/deep-link/hash parsing), `sidebar` (`Page` enum: titles, icons, ordering), `title_bar`, `status_bar`, `menus` (kit `AppMenuBar` construction). | `events`, `routes`, `sidebar`, `views::*` |
-| `features` | Pages and overlays: `pages` (`home`, `form_page`, `settings`, `notifications`, `diagnostics`, `about`, `query_playground`, `query_devtools_v2`, `error_playground`, `render_error`, `ai_chat`), re-exported as `views`; `command_palette` + `palette` (launcher overlay, fuzzy filter), re-exported as `launcher`. | Each view depends on relevant subsystems. |
-| `platform` | Platform layering: `paths` (config/data/log dirs), `process::single_instance` (IPC forwarding), `input::shortcuts` (global hotkeys), `ipc` (second-instance command protocol), `desktop_shell::tray` (macOS + Windows), `win_toast`, `toast_identity`, `deep_link_registration` (Windows HKCU), `clock` (wasm-safe time), `network::websocket`, `environment`, `liquid_glass`, and `web` (wasm bridges: hash router, favicon/title, clipboard, connectivity). | `capabilities`, `ids` |
+| `shell` | App chrome: `root` (the `AppRoot` view owning sidebar, title bar, page views, routing), `route` (`AppRoute`, URL/deep-link/hash parsing), `page` (`Page` enum: titles, hosts, icons, ordering), `account_menu`, `menus` (kit `AppMenuBar` construction). | `events`, `routes`, `page`, `views::*` |
+| `features` | Pages and overlays: `pages` (`home`, `form_page`, `settings`, `notifications`, `diagnostics`, `about`, `query_playground`, `query_devtools_v2`, `error_playground`, `render_error`), re-exported as `views`; `command_palette` + `palette` (launcher overlay, fuzzy filter), re-exported as `launcher`. | Each view depends on relevant subsystems. |
+| `platform` | Platform layering: `paths` (config/data/log dirs), `process::single_instance` (IPC forwarding), `input::shortcuts` (global hotkeys), `ipc` (second-instance command protocol), `desktop_shell::tray` (macOS + Windows), `win_toast`, `toast_identity`, `deep_link_registration` (Windows HKCU), `clock` (wasm-safe time), `environment`, `liquid_glass`, and `web` (wasm bridges: hash router, favicon/title, clipboard, connectivity). | `capabilities`, `ids` |
 | `persistence` | SQLite schema migrations (`db_migrations`), native-only. | `storage` |
 | `gallery` | The component gallery page: a registry of demo sections per kit component family. | kit components |
 | `ui` | App-level widgets (`virtual_list`). | kit components |
@@ -141,7 +141,7 @@ impl Render for HomePage {
 }
 ```
 
-`AppRoot` owns an `Entity<T>` for every page. Pages are constructed once during `AppRoot::new` and kept alive for the app's lifetime.
+`AppRoot` owns a `HashMap<Page, AnyView>` of constructed pages. Pages are built once during `AppRoot::new` by iterating `Page::all()` through `create_page` and kept alive for the app's lifetime.
 
 ### Routing
 
@@ -154,7 +154,7 @@ impl Render for HomePage {
 
 ### Sidebar navigation
 
-The sidebar iterates `Page::all()` and renders a `SidebarMenuItem` for each, wrapped in an app-side `NavItem` that carries selection state and direct assistive-tech activation. Clicking an item calls `this.set_route(AppRoute::page(*page), cx)`. The active page is highlighted via `.active(...)`.
+The sidebar iterates `Page::all()` and renders a `SidebarMenuItem` for each, wrapped in an app-side `NavItem` that carries selection state and direct assistive-tech activation. Clicking an item calls `this.set_route(AppRoute::page(*page), window, cx)` directly with the window from the click handler. (Event-queue navigation, by contrast, is deferred to the root window via `defer_to_root_window`.) The active page is highlighted via `.active(...)`.
 
 ### Deep links
 
@@ -225,15 +225,15 @@ Re-render
 
 1. Create `my_page.rs` under `src/features/pages/` with a struct implementing `Render`.
 2. Add `mod my_page;` and `pub use my_page::MyPage;` to `src/features/pages/mod.rs`.
-3. Add a variant to `Page` in `src/shell/sidebar.rs` with `title()`, `title_key()`, `host()`, and `icon()` entries.
+3. Add a variant to `Page` in `src/shell/page.rs` with `title()`, `title_key()`, `host()`, and `icon()` entries, and add it to `all()` (cfg-gated when module-gated).
 4. No route-table edits: `AppRoute::to_url` and `AppRoute::parse_deep_link` (`src/shell/route.rs`) both derive their URL segment from `Page::host`.
-5. Add the entity field to `AppRoot` in `src/shell/root/app_root/`, construct it in `AppRoot::new`, and add the match arm in `active_page_view`.
+5. Add a cfg-gated match arm in `create_page` in `src/shell/root/app_root/state.rs` constructing the page; `AppRoot::new` builds the page map from `Page::all()` via `create_page`, so no new field is needed.
 6. Add a `CommandId::OpenMyPage` variant in `src/services/commands.rs` with registry entry and execute dispatch.
 
 ### Add a new command
 
 1. Add a variant to `CommandId` in `src/services/commands.rs`.
-2. Add a `command(...)` entry to the `registry()` function with title, subtitle, and icon.
+2. Add a `command(...)` entry to the const `REGISTRY` table with title, subtitle, and icon.
 3. Implement `availability()` logic for the new variant (return `enabled: true` if always available).
 4. Add a match arm in `execute()` that performs the action.
 5. If the command should be undoable, integrate with `undo_stack`.
@@ -242,7 +242,7 @@ Re-render
 
 1. Create a `.json` theme file in `themes/` at the project root.
 2. The file is auto-detected by `ThemeRegistry::watch_dir` during init (native dev checkouts; shipped binaries and wasm carry the embedded theme set instead).
-3. No code changes required. The theme appears in settings automatically.
+3. No code changes required. The theme appears in the app-menu Theme submenu after reload (dev `watch_dir` only; shipped builds use the embedded set).
 
 ### Add a new locale
 

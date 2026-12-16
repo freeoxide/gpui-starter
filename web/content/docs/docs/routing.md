@@ -3,41 +3,57 @@ title: "Routing and navigation"
 description: "Multi-page navigation with Rust enums, sidebar, deep link parsing, and keyboard shortcuts in gpui-starter"
 ---
 
-Routing in gpui-starter is built around two enums: `Page` defines what appears in the sidebar, and `AppRoute` adds sub-routes and deep link support. The whole system lives in `src/shell/sidebar.rs` and `src/shell/route.rs`. No router crate, no string matching, just exhaustive pattern matching the compiler can check.
+Routing in gpui-starter is built around two enums: `Page` defines what appears in the sidebar, and `AppRoute` adds sub-routes and deep link support. The whole system lives in `src/shell/page.rs` and `src/shell/route.rs`. No router crate, no string matching, just exhaustive pattern matching the compiler can check.
 
 If you are new to the project, start with the [getting started guide](/docs/getting-started) to get the app running first. The [architecture overview](/docs/architecture) covers how routing fits into the broader app structure.
 
 ## The Page enum
 
-The sidebar is driven by `Page` in `src/shell/sidebar.rs`. Each variant corresponds to a top-level view:
+The sidebar is driven by `Page` in `src/shell/page.rs`. Each variant corresponds to a top-level view:
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Page {
     Home,
     Form,
-    HttpLab,
-    HttpLabTesting,
     Settings,
     Notifications,
     Diagnostics,
-    QueryDevTools,
     QueryPlayground,
     QueryDevToolsV2,
     ErrorPlayground,
     About,
+    SystemControls,
+    Gallery,
+    CanvasShowcase,
+    InfiniteCanvas,
+    MultiuserCanvas,
+    FloatingUi,
+    ImageEditor,
+    Microphone,
+    Audio,
+    Analytics,
+    Music,
+    SignIn,
+    DesktopWidgets,
+    Wgpu,
+    ShaderCanvas,
+    ModelViewer,
 }
 ```
 
-`Page` provides three methods you will use everywhere:
+`Page` provides the methods you will use everywhere:
 
 | Method | Return type | What it does |
 |--------|-------------|--------------|
 | `title(&self)` | `&'static str` | Human-readable label for sidebar and header |
 | `icon(&self)` | `IconName` | Icon rendered next to the sidebar entry |
-| `all()` | `&'static [Page]` | Ordered list used to build the sidebar menu |
+| `all()` | `&'static [Page]` | Ordered list used to build the sidebar menu (cfg-gated per module) |
+| `host()` | `&'static str` | Deep-link host segment; single source of truth for the Page/host mapping |
+| `from_host(host)` | `Option<Page>` | Inverse of `host()` over `Page::all()`; deep links resolve through it |
+| `title_key()` | `&'static str` | Locale key for the localized title |
 
-The sidebar iterates `Page::all()` to build its menu. Add a variant, update these three methods, and the sidebar picks it up automatically. No separate route config file to maintain.
+The sidebar iterates `Page::all()` to build its menu. Add a variant, update `title`/`title_key`/`host`/`icon`, add it to `all()` (behind the module cfg when module-gated), and the sidebar picks it up automatically. No separate route config file to maintain.
 
 ## The AppRoute type
 
@@ -65,26 +81,20 @@ The default route is `AppRoute::Page(Page::Home)` via the `Default` impl.
 
 ## Render dispatch
 
-`AppRoot` in `src/shell/root.rs` stores an `active_route: AppRoute` field. The `unchecked_active_page_view` method pattern-matches on the resolved `Page` and returns the corresponding entity as `AnyView`:
+`AppRoot` in `src/shell/root/app_root/state.rs` stores an `active_route: AppRoute` field and a `pages: HashMap<Page, AnyView>` built at construction by iterating `Page::all()` and calling `create_page(page, window, cx)` for each page. `unchecked_active_page_view` looks the resolved page up in that map (falling back to Home):
 
 ```rust
 fn unchecked_active_page_view(&self) -> AnyView {
-    match self.active_route.page_for_render() {
-        Page::Home => self.home_page.clone().into(),
-        Page::Form => self.form_page.clone().into(),
-        Page::HttpLab => self.http_lab_page.clone().into(),
-        Page::HttpLabTesting => self.http_lab_testing_page.clone().into(),
-        Page::Settings => self.settings_page.clone().into(),
-        Page::Notifications => self.notifications_page.clone().into(),
-        Page::Diagnostics => self.diagnostics_page.clone().into(),
-        Page::ErrorPlayground => self.error_playground_page.clone().into(),
-        Page::QueryDevTools => self.query_devtools_page.clone().into(),
-        Page::QueryPlayground => self.query_playground_page.clone().into(),
-        Page::QueryDevToolsV2 => self.query_devtools_v2_page.clone().into(),
-        Page::About => self.about_page.clone().into(),
-    }
+    let page = self.active_route.page_for_render();
+    self.pages
+        .get(&page)
+        .or_else(|| self.pages.get(&Page::Home))
+        .cloned()
+        .expect("home page is always in the page map")
 }
 ```
+
+`create_page` in the same file is the per-page constructor match, with cfg-gated arms for module-gated pages.
 
 There is also an `active_page_view` method that wraps this with an error boundary check. If a render panic was detected since the last frame, it swaps in a `RenderErrorPage` fallback instead. The user can dismiss it with "Reload Page" or by navigating away. Read more about this pattern in the [architecture doc](/docs/architecture).
 
@@ -93,7 +103,7 @@ There is also an `active_page_view` method that wraps this with an error boundar
 `set_route` updates `active_route`, persists the new route to the config file, clears any active error boundary, and calls `cx.notify()` to trigger a re-render:
 
 ```rust
-fn set_route(&mut self, route: AppRoute, cx: &mut Context<Self>) {
+fn set_route(&mut self, route: AppRoute, window: &mut Window, cx: &mut Context<Self>) {
     if self.active_route == route {
         return; // no-op if already on this route
     }
@@ -117,8 +127,8 @@ Sidebar items call `set_route` on click:
 SidebarMenuItem::new(page.title())
     .icon(Icon::new(page.icon()).small())
     .active(!self.render_error && active_page == page)
-    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-        this.set_route(AppRoute::page(page), cx);
+    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+        this.set_route(AppRoute::page(page), window, cx);
     }))
 ```
 
@@ -126,27 +136,18 @@ Note the `!self.render_error &&` guard on the `active` state. When the error bou
 
 ## Keyboard navigation
 
-gpui-starter binds `Cmd+1` through `Cmd+9` to jump directly to the first nine pages in `Page::all()`. This happens during `AppRoot::new`:
+gpui-starter binds the first nine pages in `Page::all()` to `secondary-1` through `secondary-9` — Cmd on macOS, Ctrl on Windows/Linux/wasm (`src/app/keys.rs::page`). This happens during `AppRoot::new`:
 
 ```rust
-let pages = Page::all();
-cx.bind_keys(
-    pages
-        .iter()
-        .enumerate()
-        .filter_map(|(i, _)| {
-            if i < 9 {
-                Some(KeyBinding::new(
-                    &format!("cmd-{}", i + 1),
-                    NavigateToPage(i),
-                    None,
-                ))
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>(),
-);
+let bindings = Page::all()
+    .iter()
+    .enumerate()
+    .take(9)
+    .map(|(i, _)| {
+        crate::app::keys::binding(&crate::app::keys::page(i), NavigateToPage(i), None, cx)
+    })
+    .collect::<Vec<_>>();
+cx.bind_keys(bindings);
 ```
 
 The `NavigateToPage` action handler looks up the page at that index and calls `set_route`. There is also a `RefreshPage` action bound to the context menu on each sidebar item, which forces a re-render via `cx.notify()` without changing the route.
@@ -163,15 +164,18 @@ The app registers the `gpui-starter://` URL scheme with the OS. When macOS opens
 4. `AppRoot` observes the event queue and calls `AppRoute::parse_deep_link` on the URL:
 
 ```rust
-cx.observe_global::<events::AppEventQueue>(|this, cx| {
+cx.observe_global::<events::AppEventQueue>(|_, cx| {
     for event in events::drain(cx) {
         match event.kind {
-            AppEventKind::Navigate(route) => this.set_route(route, cx),
+            AppEventKind::Navigate(route) => {
+                defer_to_root_window(cx, move |this, window, cx| {
+                    this.set_route(route, window, cx)
+                });
+            }
             AppEventKind::DeepLinkReceived(link) => {
-                match AppRoute::parse_deep_link(&link) {
-                    Ok(route) => this.set_route(route, cx),
-                    Err(err) => events::emit_error(err, cx),
-                }
+                defer_to_root_window(cx, move |this, window, cx| {
+                    handle_deep_link(this, &link, window, cx)
+                });
             }
             // ...
         }
@@ -180,15 +184,17 @@ cx.observe_global::<events::AppEventQueue>(|this, cx| {
 .detach();
 ```
 
+`handle_deep_link` first offers the link to the auth callback handler (behind the `auth-core` feature), then parses it:
+
 ### Deep link validation
 
 `parse_deep_link` does not just pattern-match. It runs a validation pipeline before route matching:
 
 1. **URL parsing** via the `url` crate. Malformed input returns `AppError::InvalidDeepLink`.
 2. **Scheme check** against the `APP_URL_SCHEME` constant (`gpui-starter`).
-3. **Host allowlist** checked against `VALID_HOSTS`. Unknown hosts are rejected.
-4. **Path segment validation** that blocks traversal sequences (`..`, `.`) and forbidden characters (`/`, `\`, `\0`, `<`, `>`, `|`, `"`).
-5. **Query parameter sanitization** that strips control characters from both keys and values.
+3. **Host resolution** via `Page::from_host(host)` over the cfg-gated `Page::all()`. Unknown or feature-disabled hosts are rejected.
+4. **Path segment validation** that blocks traversal sequences (any segment containing `..`, or equal to `.`) and forbidden characters (`/`, `\`, `<`, `>`, `|`, `"`).
+5. **Query parameters ignored** — matching consumes host and path only, so query data never reaches dispatch.
 
 This matters because deep links come from outside the app. A malicious URL in a web page or email should not be able to inject control characters or path traversal sequences into your routing logic.
 
@@ -200,17 +206,30 @@ After validation, the host and path segments map to routes:
 |-----|-------|
 | `gpui-starter://home` | `Page(Home)` |
 | `gpui-starter://form` | `Page(Form)` |
-| `gpui-starter://http` | `Page(HttpLab)` |
-| `gpui-starter://httplab-testing` | `Page(HttpLabTesting)` |
 | `gpui-starter://settings` | `Page(Settings)` |
 | `gpui-starter://settings/notifications` | `SettingsNotifications` |
 | `gpui-starter://notifications` | `Page(Notifications)` |
 | `gpui-starter://diagnostics` | `Page(Diagnostics)` |
-| `gpui-starter://error-playground` | `Page(ErrorPlayground)` |
-| `gpui-starter://query-devtools` | `Page(QueryDevTools)` |
 | `gpui-starter://query-playground` | `Page(QueryPlayground)` |
 | `gpui-starter://query-devtools-v2` | `Page(QueryDevToolsV2)` |
+| `gpui-starter://error-playground` | `Page(ErrorPlayground)` |
 | `gpui-starter://about` | `Page(About)` |
+| `gpui-starter://system-controls` | `Page(SystemControls)` |
+| `gpui-starter://gallery` | `Page(Gallery)` |
+| `gpui-starter://canvas-showcase` | `Page(CanvasShowcase)` |
+| `gpui-starter://infinite-canvas` | `Page(InfiniteCanvas)` |
+| `gpui-starter://multiuser-canvas` | `Page(MultiuserCanvas)` |
+| `gpui-starter://floating-ui` | `Page(FloatingUi)` |
+| `gpui-starter://image-editor` | `Page(ImageEditor)` |
+| `gpui-starter://microphone` | `Page(Microphone)` |
+| `gpui-starter://audio` | `Page(Audio)` |
+| `gpui-starter://analytics` | `Page(Analytics)` |
+| `gpui-starter://music` | `Page(Music)` |
+| `gpui-starter://sign-in` | `Page(SignIn)` |
+| `gpui-starter://desktop-widgets` | `Page(DesktopWidgets)` |
+| `gpui-starter://wgpu` | `Page(Wgpu)` |
+| `gpui-starter://shader-canvas` | `Page(ShaderCanvas)` |
+| `gpui-starter://model-viewer` | `Page(ModelViewer)` |
 
 URLs with an unsupported scheme or unknown host return `AppError::InvalidDeepLink`.
 
@@ -220,7 +239,7 @@ Adding a route requires changes in three files.
 
 ### 1. Add a Page variant
 
-In `src/shell/sidebar.rs`, add the variant and update the three methods:
+In `src/shell/page.rs`, add the variant and update the methods:
 
 ```rust
 pub enum Page {
@@ -231,43 +250,27 @@ pub enum Page {
 }
 ```
 
-Update `title`, `icon`, and `all` to include the variant. The sidebar menu rebuilds from `Page::all()`, so the new entry appears automatically.
+Update `title`, `title_key`, `host`, and `icon`, and add the variant to `all()` — behind `#[cfg(feature = "...")]` when the page is module-gated. The sidebar menu rebuilds from `Page::all()`, so the new entry appears automatically when its feature is on.
 
 ### 2. Add an AppRoute mapping
 
-In `src/shell/route.rs`, add the URL mapping if you want deep link support:
+In `src/shell/route.rs`, no per-page mapping is needed for ordinary pages: `to_url` formats `gpui-starter://{page.host()}` and `parse_deep_link` resolves the host through `Page::from_host`, which searches the cfg-gated `Page::all()`. Adding the variant and its `host()` arm is sufficient for deep links. Only sub-routes need a match arm, alongside `SettingsNotifications`:
 
 ```rust
-// In to_url:
-Self::Page(Page::Profile) => "gpui-starter://profile".to_string(),
-
-// In VALID_HOSTS array:
-const VALID_HOSTS: &[&str] = &[
-    "home", "form", /* ... */, "profile",
-];
-
 // In parse_deep_link match:
-("profile", []) => Ok(Self::Page(Page::Profile)),
+(Page::Settings, ["notifications"]) => Ok(Self::SettingsNotifications),
 ```
-
-Do not skip adding the host to `VALID_HOSTS`. Without it, `parse_deep_link` rejects the URL before reaching the match arm.
 
 ### 3. Add a render branch
 
-In `src/shell/root.rs`, create an entity field on `AppRoot`, initialize it in `new`, and add a match arm in `unchecked_active_page_view`:
+In `src/shell/root/app_root/state.rs`, add a `create_page` match arm constructing the page (cfg-gated like its neighbors). `AppRoot::new` builds the `pages` map by iterating `Page::all()` and calling `create_page`, so no new field is needed:
 
 ```rust
-// Field on AppRoot:
-profile_page: Entity<ProfilePage>,
-
-// In AppRoot::new:
-let profile_page = cx.new(|cx| ProfilePage::new(window, cx));
-
-// In unchecked_active_page_view:
-Page::Profile => self.profile_page.clone().into(),
+#[cfg(feature = "profile")]
+Page::Profile => Some(cx.new(|cx| ProfilePage::new(window, cx)).into()),
 ```
 
-That is it. Three files, three changes, and the compiler will tell you if you missed anything because the `match` is exhaustive.
+That is it. The compiler will tell you if you missed anything because the `match` statements are exhaustive.
 
 ## Testing routes
 

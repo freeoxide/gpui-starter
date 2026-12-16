@@ -18,7 +18,8 @@ cargo run --features tui -- wizard my-app
 
 Without `--yes`, mutating commands prompt on a terminal outside
 `--dry-run`. In `--json` mode, pass `--yes` or use `--dry-run` for a
-mutating run.
+mutating run (wizard apply is confirmed by Enter in the picker instead;
+no-op plans need neither).
 
 ## Commands
 
@@ -37,7 +38,7 @@ mutating run.
 | Flag | Description |
 |---|---|
 | `--preset` | Preset for `new` or `wizard`: `minimal`, `standard` (alias `default`), or `full` (alias `all`). Default: `standard`. |
-| `--features` | Module ids or feature names. Repeatable and comma-separated. Aliases: `--feature`, `--modules`. |
+| `--features` | Module ids or feature names. Repeatable and comma-separated. Aliases: `--feature`, `--modules`. For `wizard` it pre-seeds the selection in both modes. |
 | `--project` | Project directory. Default: `./<slug>` for `new` (and for `wizard` when creating a new project), otherwise the working directory. |
 | `--source` | Source directory, or a path to a `modules.toml` file. See Source selection. |
 | `--dry-run` | Print the plan without writing files. |
@@ -62,17 +63,17 @@ and generator version, name, slug, crate name, app id, requested and
 resolved modules, migration tombstones, and a SHA-256 per generated file
 tagged by owner. There are no timestamps, so add followed by remove returns
 a pristine project to its prior bytes
-(aside from retained migration files and `migration_tombstones` entries in `.create-gpui-starter.json`).
+(aside from `migration_tombstones` entries in `.create-gpui-starter.json`; in cfg-driven mode no migration files are retained, the removed module's files are deleted with it).
 Files the generator did not write are user-owned and are never touched.
 
 Add and remove are transactions. The plan renders into a sibling staging
 directory, backs up affected files, writes a journal, applies, and writes
 state last. A failed apply rolls back; an interrupted apply is recovered on
-the next `add`, `remove`, `regen`, or `wizard` run (an interrupted `new`
-leaves a non-empty target directory that must be cleaned up before retrying). `remove` recomputes the resolved set from the
+the next `add`, `remove`, `regen`, or `wizard` run; an interrupted `new`
+is recovered on retry (`new` recovers the target before checking it). `remove` recomputes the resolved set from the
 remaining requested set, so a module that was only pulled in as a
 requirement disappears with its requirer unless it was also requested
-directly. Removal keeps migration files and tombstone rows. Add of an
+directly. Removal deletes the module's files and keeps tombstone rows (migration versions) in state; in fallback mode a removed module's migration files also stay on disk as `tombstone:<module>` entries. Add of an
 already requested module and remove of an absent module are no-ops.
 
 Resolution always includes core modules, expands `requires` transitively,

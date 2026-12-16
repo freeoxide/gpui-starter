@@ -11,7 +11,7 @@ const principles = [
   {
     title: 'Everything ships',
     sub: 'working on first run',
-    body: 'Themes, i18n, forms, launcher, tray icon. All working the first time you run cargo run.',
+    body: 'Themes, i18n, forms, launcher. All working the first time you run cargo run (tray icon arrives with the platform-pack feature).',
   },
   {
     title: 'Battle-tested structure',
@@ -40,7 +40,7 @@ const mechanics = [
   },
   {
     title: 'Themes reload from disk',
-    body: 'ThemeRegistry watches the themes/ directory. Edit a JSON file, save it, and the running app picks up the change immediately.',
+    body: 'In dev checkouts ThemeRegistry watches the themes/ directory: edit a JSON file, save it, and the running app picks up the change immediately. Shipped builds use the embedded set.',
   },
   {
     title: 'gpui-query handles async data',
@@ -48,7 +48,7 @@ const mechanics = [
   },
   {
     title: 'The updater checks for new versions',
-    body: 'ed25519-signed manifests from GitHub Releases. The app prompts the user, downloads in the background, and applies on next launch.',
+    body: 'Update checks against a signed manifest (updater feature). Applying an update consumes a pre-signed swap marker placed by your release pipeline.',
   },
 ];
 ---
@@ -144,7 +144,7 @@ const mechanics = [
           <div class="mono text-[11px] text-fg-muted mt-2">built-in themes</div>
         </div>
         <div class="p-6">
-          <div class="num text-[26px] font-semibold">6</div>
+          <div class="num text-[26px] font-semibold">9</div>
           <div class="mono text-[11px] text-fg-muted mt-2">pages wired</div>
         </div>
         <div class="p-6">

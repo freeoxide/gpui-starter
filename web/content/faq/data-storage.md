@@ -25,7 +25,7 @@ On Linux these follow the XDG specification (`~/.local/share/gpui-starter/GPUI S
 
 ## SQLite database
 
-The database file is `app.db` inside the data directory (`{data_dir}/app.db`). The `SqliteStorage` struct at `src/services/storage.rs` holds a single `rusqlite::Connection` wrapped in `Arc<Mutex<Connection>>`. Every read and write serializes through that mutex, which is safe because GPUI's model code runs on a single thread anyway.
+The database file is `app.db` inside the data directory (`{data_dir}/app.db`). The `SqliteStorage` struct at `src/services/storage/backend.rs` holds a single `rusqlite::Connection` wrapped in `Arc<Mutex<Connection>>`. Every read and write serializes through that mutex, which is safe because GPUI's model code runs on a single thread anyway.
 
 ### WAL mode and concurrency
 
@@ -40,7 +40,7 @@ The database contains four tables, all created in a single batch during `init_db
 - **`schema_migrations`** - Tracks which migration versions have been applied. Each row has a `version` (integer PK) and `applied_at` timestamp.
 - **`kv_store`** - Simple key/value persistence. Columns: `key` (text PK), `value` (text), `updated_at` (text). Used for small ad-hoc data that does not need its own table.
 - **`error_log`** - Records from the error surface system. Indexed on `occurred_at DESC` for fast history queries. See the [diagnostics FAQ](/faq/diagnostics/) for how these errors appear in the UI.
-- **`crash_reports`** - Panic backtraces and metadata captured by the crash reporter. Indexed on `timestamp DESC` and `uploaded` (boolean) so the auto-updater can find pending reports quickly.
+- **`crash_reports`** - Panic backtraces and metadata captured by the crash reporter. Indexed on `timestamp DESC` and `uploaded` (boolean) so `crash_report::upload_pending_reports` can find pending reports quickly.
 
 ### Migrations
 
@@ -54,7 +54,7 @@ This is separate from the database on purpose. The config file is small (a few K
 
 ## Where secrets go
 
-API keys, tokens, and passwords are never stored in SQLite or `state.json`. The [secure storage module](/docs/secure-storage/) delegates to the OS keyring (Keychain on macOS, Secret Service on Linux) using the `keyring` crate. The database only holds opaque service/key references. See the [secure storage FAQ](/faq/secure-storage/) for the full details.
+API keys, tokens, and passwords are never stored in SQLite or `state.json`. The [secure storage module](/docs/secure-storage/) delegates to the OS keyring (Keychain on macOS, kernel keyutils on Linux) using the `keyring` crate. The database only holds opaque service/key references. See the [secure storage FAQ](/faq/secure-storage/) for the full details.
 
 ## Blob storage and large files
 

@@ -1,11 +1,11 @@
 ---
 title: Forms
-description: Build validated forms in GPUI using gpui-form derive macros, koruma validation rules, and localized error messages with es-fluent
+description: Build validated forms in GPUI using gpui-form derive macros, koruma validation rules, and localized error messages with rust-i18n
 ---
 
 ## Forms in gpui-starter
 
-gpui-starter ships a working registration form that ties together three crates: **gpui-form** generates form state and UI bindings from derive macros, **koruma** provides composable validation rules, and **es-fluent** localizes every label and error message. The form lives in `src/features/pages/form_page.rs`.
+gpui-starter ships a working registration form that ties together three crates: **gpui-form** generates form state and UI bindings from derive macros, **koruma** provides composable validation rules, and **rust-i18n** (via the i18n service) localizes every label and error message. The form lives in `src/features/pages/form_page.rs`.
 
 This page walks through the full setup: defining a form model, wiring input subscriptions, rendering the UI, and handling submit with inline errors. For the deeper tutorial on writing custom validators, see the [form validation in Rust with koruma](/blog/form-validation-koruma-rust/) blog post.
 
@@ -14,8 +14,7 @@ This page walks through the full setup: defining a form model, wiring input subs
 A single struct with derive macros handles the setup:
 
 ```rust
-#[derive(Clone, Debug, Default, EsFluentVariants, GpuiForm, Koruma, KorumaAllFluent)]
-#[fluent_variants(keys = ["description", "label"])]
+#[derive(Clone, Debug, Default, GpuiForm, Koruma)]
 #[gpui_form(koruma(fluent))]
 pub struct RegistrationForm {
     #[gpui_form(component(input))]
@@ -36,7 +35,7 @@ pub struct RegistrationForm {
 
     #[gpui_form(component(input))]
     #[koruma(UrlValidation::<_>::builder())]
-    pub website: String,
+    pub website: Option<String>,
 }
 ```
 
@@ -46,8 +45,6 @@ Each derive serves a specific purpose:
 |--------|-------------------|
 | `GpuiForm` | `RegistrationFormFormFields` (entity holders for each input), `RegistrationFormFormValueHolder` (typed `Option`-wrapped value storage), `RegistrationFormFormComponents` (factory methods to create input entities) |
 | `Koruma` | A `validate()` method on the value holder that runs all field rules and returns `Result<(), ValidationErrors>` |
-| `EsFluentVariants` | `RegistrationFormLabelVariants` and `RegistrationFormDescriptionVariants` enums for typed message lookup |
-| `KorumaAllFluent` | Fluent-backed error messages for each validator, auto-localized to the current locale |
 
 ## Validation rules
 
@@ -71,32 +68,24 @@ In the `#[koruma(...)]` attribute, validators are written as builder chains (`No
 
 ## Localized labels and error messages
 
-The `#[fluent_variants(keys = ["description", "label"])]` attribute tells `es-fluent` to generate two enums: one for field labels and one for descriptions. These map directly to keys in your `.ftl` files.
+`FormField::label_key()` and `FormField::description_key()` return locale keys; the page resolves them with `crate::i18n::localize`. Keys live in the YAML locale files (`locales/en.yml`, `locales/zh-CN.yml`):
 
-From `i18n/en/gpui-starter.ftl`:
-
-```ftl
-registration_form_label_variants-name = Full Name
-registration_form_label_variants-email = Email
-registration_form_label_variants-password = Password
-registration_form_label_variants-phone = Phone
-registration_form_label_variants-website = Website
-
-registration_form_description_variants-name = Enter your full name.
-registration_form_description_variants-email = We'll never share your email with anyone else.
-registration_form_description_variants-password = Choose a strong password.
-registration_form_description_variants-phone = Format: (555) 123-4567
-registration_form_description_variants-website = Optional. Your personal or company site.
+```yaml
+registration_form:
+  name_label: "Full Name"
+  email_label: "Email"
+  name_description: "Enter your full name."
 ```
 
-Because `KorumaAllFluent` is derived alongside `EsFluentVariants`, validation error messages also resolve through the Fluent system. A missing name field produces "Enter your full name." in English or the translated equivalent in the active locale. See the [internationalization docs](/docs/i18n/) for how to add new locales.
+Validation error text resolves the same way from cached message keys, so a missing name field produces the localized help text, not a hard-coded English string. See the [internationalization docs](/docs/i18n/) for how to add new locales.
+
 
 ## Wiring input state
 
 `GpuiForm` generates a `RegistrationFormFormFields` struct that holds an `Entity<InputState>` per field. The generated member and factory names append the component (`name_input`, not `name`). You create these in the page constructor and subscribe to `InputEvent::Change` to keep the value holder in sync. The holder stores `Option<String>` per field, so a cleared input maps to `None` and the required-field validators catch it:
 
 ```rust
-use gpui_component::input::{InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 
 pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
     let current_data = RegistrationFormFormValueHolder::default();
@@ -152,15 +141,11 @@ v_form()
     .label_width(px(160.))
     .child(
         field()
-            .label(crate::i18n::localize_message(
-                &RegistrationFormLabelVariants::Name,
-            ))
+            .label(crate::i18n::localize(FormField::Name.label_key()))
             .required(true)
             .description_fn({
                 let error = error_for("name");
-                let description = crate::i18n::localize_message(
-                    &RegistrationFormDescriptionVariants::Name,
-                );
+                let description = crate::i18n::localize(FormField::Name.description_key());
                 move |_, _| {
                     div()
                         .flex()
@@ -186,8 +171,8 @@ Validation produces a `ValidationErrors` struct with typed accessors for each fi
 let error_for = |field_name: &str| -> Option<String> {
     validation_errors.as_ref().and_then(|e| {
         let errs: Vec<String> = match field_name {
-            "name" => e.name().all().into_iter().map(|m| crate::i18n::localize_message(&m)).collect(),
-            "email" => e.email().all().into_iter().map(|m| crate::i18n::localize_message(&m)).collect(),
+            "name" => e.name().all().into_iter().map(|m| crate::i18n::localize(&m)).collect(),
+            "email" => e.email().all().into_iter().map(|m| crate::i18n::localize(&m)).collect(),
             // ... other fields
             _ => Vec::new(),
         };
@@ -196,7 +181,7 @@ let error_for = |field_name: &str| -> Option<String> {
 };
 ```
 
-Each call like `e.name()` returns that field's failed validators; `.all()` yields them as a `Vec` of owned Fluent messages (koruma 0.9), so `.into_iter()` adapts it for mapping. `localize_message` converts each failure to a string in the current locale. Multiple errors on the same field are joined with newlines.
+Each call like `e.name()` returns that field's failed validators; `.all()` yields their message keys, so `.into_iter()` adapts it for mapping. `localize` converts each key to a string in the current locale. Multiple errors on the same field are joined with newlines.
 
 ## Handling submission
 
@@ -205,24 +190,24 @@ The submit button runs validation, checks the terms checkbox, and pushes a notif
 ```rust
 Button::new("submit")
     .primary()
-    .label(crate::i18n::localize("form_submit", None))
+    .label(crate::i18n::localize("form_submit"))
     .on_click(cx.listener(|this, _, window, cx| {
         this.touched = true;
         let valid = this.current_data.validate().is_ok();
         if valid && this.agree_terms {
             this.submitted = true;
             window.push_notification(
-                crate::i18n::localize("form_notification_submitted", None),
+                crate::i18n::localize("form_notification_submitted"),
                 cx,
             );
         } else if valid && !this.agree_terms {
             window.push_notification(
-                crate::i18n::localize("form_notification_agree_terms", None),
+                crate::i18n::localize("form_notification_agree_terms"),
                 cx,
             );
         } else {
             window.push_notification(
-                crate::i18n::localize("form_notification_fix_errors", None),
+                crate::i18n::localize("form_notification_fix_errors"),
                 cx,
             );
         }
@@ -256,7 +241,7 @@ If the built-in validators from `koruma-collection` do not cover your needs, you
 
 ## Related
 
-- [Internationalization](/docs/i18n/): how Fluent message files work and how to add new languages
+- [Internationalization](/docs/i18n/): how YAML locale files work and how to add new languages
 - [Notifications](/docs/notifications/): the `push_notification` API used in form submission
 - [Architecture](/docs/architecture/): entity ownership patterns that apply to form state management
 - [Testing](/docs/testing/): strategies for testing form validation logic in isolation

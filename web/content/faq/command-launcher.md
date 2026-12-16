@@ -1,23 +1,22 @@
 ---
 question: "How do I use the Cmd+K command launcher in a GPUI app?"
-description: "The Cmd+K command palette provides fuzzy search across all registered app actions: page navigation, theme switching, language changes, undo/redo, and custom commands. Covers built-in actions, keyboard shortcuts, and how to register your own commands."
+description: "The Cmd+K command palette provides fuzzy search across all registered app actions: page navigation, theme switching, undo/redo, and custom commands. Covers built-in actions, keyboard shortcuts, and how to register your own commands."
 category: "Features"
 order: 9
 ---
 
-The command launcher is a Spotlight-style search overlay. Press **Cmd+K** (macOS) or **Ctrl+K** (Linux/Windows) to open it. Pressing **/** also works. Start typing and the list filters in real time using case-insensitive substring matching against both the command title and subtitle.
+The command launcher is a Spotlight-style search overlay. Press **Cmd+K** (macOS) or **Ctrl+K** (Linux/Windows) to open it. Pressing **/** also works. Start typing and the list filters in real time using the palette fuzzy scorer (name hits rank above description hits) against localized titles and subtitles.
 
 ## What you can do from the launcher
 
 Every registered action in the app is searchable. Out of the box:
 
 - **Navigate** to Home, Form, Settings, Notifications, Diagnostics, or About pages
-- **Switch themes** by name (Light Mode, Dark Mode, plus any of the 21 bundled themes)
+- **Switch themes** light/dark via the ThemeLight/ThemeDark commands (all 24 bundled themes, 40 variants, are in the app-menu Theme submenu)
 - **Run tasks** like the demo background task or a network connectivity check
 - **Open folders** (logs, config) directly in the system file manager
 - **Copy diagnostics** to clipboard
 - **Undo/Redo** the last reversible action
-- **Change language** between available locales (en, zh-CN)
 
 Commands that depend on runtime conditions show as disabled with a reason. For example, Undo appears grayed out when the undo stack is empty, and Copy Diagnostics is unavailable when the clipboard backend is missing.
 
@@ -31,14 +30,14 @@ Commands that depend on runtime conditions show as disabled with a reason. For e
 
 ## How search filtering works
 
-The launcher performs case-insensitive substring matching. Type "light" and it matches "Light Mode". Type "set" and it matches both "Settings" (title) and "Open the Settings page" (subtitle). When the query is empty, all commands are shown.
+The launcher performs fuzzy matching (palette scorer). Type "light" and it matches "Light Mode". Type "set" and it matches both "Settings" (title) and "Open the Settings page" (subtitle). When the query is empty, all commands are shown.
 
 ## Adding your own command
 
-Commands live in `src/commands.rs`. The process is four steps:
+Commands live in `src/services/commands.rs`. The process is four steps:
 
 1. Add a variant to the `CommandId` enum
-2. Add a `CommandSpec` entry to the `registry()` function with a title, subtitle, and icon
+2. Add a `CommandSpec` entry to the const `REGISTRY` table with title/subtitle locale keys and an icon
 3. Optionally add an availability check in `availability()` for commands that depend on runtime state
 4. Add a handler arm in `execute()`
 
@@ -49,8 +48,8 @@ pub enum CommandId {
     ExportData,
 }
 
-// 2. Add to registry()
-command(CommandId::ExportData, "Export Data", "Export current data to CSV", IconName::Download),
+// 2. Add to `REGISTRY`
+command(CommandId::ExportData, "command_export_data", "command_export_data_subtitle", IconName::Download),
 
 // 4. Handle in execute()
 CommandId::ExportData => {
@@ -58,7 +57,7 @@ CommandId::ExportData => {
 }
 ```
 
-The launcher picks up new registry entries automatically. You never need to touch `launcher.rs` itself.
+The launcher picks up new registry entries automatically. You never need to touch `src/features/command_palette.rs` itself.
 
 ## Technical details
 

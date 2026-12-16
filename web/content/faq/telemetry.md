@@ -9,7 +9,7 @@ No. Telemetry ships disabled and stays that way until you change it. Nothing lea
 
 ## The short version
 
-The telemetry module (`src/services/telemetry.rs`) has a three-mode switch and a hard consent gate. The default is `Disabled`, which means every call to `record_event` or `record_error` returns immediately without doing anything. There is no background thread, no deferred upload, no hidden buffer. The sink is a no-op.
+The telemetry module (`src/services/telemetry/mod.rs`) has a three-mode switch and a hard consent gate. The default is `Disabled`, which means every call to `record_event` or `record_error` returns immediately without doing anything. There is no background thread, no deferred upload, no hidden buffer. The sink is a no-op.
 
 ## The three modes
 
@@ -39,7 +39,7 @@ Connection failures during tracer installation set a `connected: false` flag on 
 
 All telemetry logic lives behind the `TelemetrySink` trait. The rest of the codebase calls `record_event`, `record_error`, and `set_user_property` through that interface and never touches the underlying sink. To strip telemetry out completely:
 
-1. Delete `src/services/telemetry.rs` and `src/services/telemetry.test.rs`.
+1. Delete `src/services/telemetry/mod.rs` and `src/services/telemetry.test.rs`.
 2. Remove the `telemetry::initialize` call from your app setup (likely `app.rs` or `main.rs`).
 3. Remove any UI that calls `set_mode`.
 

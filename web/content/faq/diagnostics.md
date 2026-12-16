@@ -66,7 +66,7 @@ In debug builds (`cfg!(debug_assertions)`), a Trigger Test Panic button appears.
 
 ## How it works internally
 
-The diagnostics page subscribes to every global state type using `cx.observe_global_in`. When any subsystem updates its global, the diagnostics page re-renders. There is no polling. The `Render` implementation calls `snapshot()` on each module and builds the row list. You can see the full implementation in `src/features/pages/diagnostics.rs`.
+The diagnostics page subscribes to every global state type using `cx.observe_global_in`. When any subsystem updates its global, the diagnostics page re-renders. There is no polling. The `Render` implementation calls `snapshot()` on each module and builds the row list. You can see the full implementation in `src/features/pages/diagnostics/mod.rs`.
 
 To add a new subsystem to the diagnostics page, expose a `snapshot(cx) -> SomeSnapshot` function from your module, add an `observe_global_in` subscription in the constructor, and push new `row()` calls in `Render`. The [architecture docs](/docs/architecture/) explain how globals and the entity system connect.
 

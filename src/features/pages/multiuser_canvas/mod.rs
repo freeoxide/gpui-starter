@@ -3,7 +3,7 @@
 //! private. Removal = delete this directory, the collab-protocol and
 //! collab-server workspace members, and revert the seam touches: the
 //! Page::MultiuserCanvas arms and all() entry in shell/page.rs, the
-//! VALID_HOSTS entry in shell/route.rs, the AppRoot wiring in
+//! Page::host entry in shell/page.rs, the AppRoot wiring in
 //! shell/root/app_root/state.rs, the mod/pub use lines in
 //! features/pages/mod.rs, the nav/multiuser locale keys, the page count in
 //! tests/e2e_navigation.rs, the workspace members + two dependency lines +

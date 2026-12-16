@@ -5,21 +5,21 @@ category: "Getting Started"
 order: 2
 ---
 
-Starting a GPUI project from `cargo init` means solving the same problems everyone hits: page routing, theme switching, form validation, secure credential storage, auto-updates, i18n, and platform integrations like system tray. Each one is a side quest that pulls you away from your actual app. gpui-starter ships all of that working out of the box.
+Starting a GPUI project from `cargo init` means solving the same problems everyone hits: page routing, theme switching, form validation, secure credential storage, auto-updates, i18n, and platform integrations like system tray. Each one is a side quest that pulls you away from your actual app. gpui-starter ships all of that working out of the box (tray and auto-update behind their Cargo features, both included in `full`).
 
 ## What you get
 
 The boilerplate includes every piece of infrastructure a desktop app needs before it does anything interesting:
 
 - Multi-page navigation with a sidebar, route matching, and page lifecycle hooks. See [routing docs](/docs/routing) and the [architecture overview](/docs/architecture) for how it fits together.
-- 21 built-in themes with live switching and hot reload during development. Add your own by editing a TOML file. Full details in [themes](/docs/themes) and the [theme system post](/blog/theme-system-deep-dive).
-- i18n for English and Chinese using es-fluent and Fluent message files. Adding a language is one `.ftl` file. Covered in [i18n docs](/docs/i18n).
+- 24 built-in themes with live switching and hot reload during development. Add your own by editing a JSON file. Full details in [themes](/docs/themes) and the [theme system post](/blog/theme-system-deep-dive).
+- i18n for English and Chinese using rust-i18n and YAML locale files. Adding a language is one YAML file under `locales/` plus registering the locale in `KNOWN_LOCALES` and `AppConfig::normalized()`. Covered in [i18n docs](/docs/i18n).
 - Form validation via derive macros backed by the koruma validation crate. No hand-written match arms. See [forms](/docs/forms).
 - Cmd+K command launcher with fuzzy search. Documented in [command launcher](/docs/command-launcher) and the [building a command launcher tutorial](/blog/building-command-launcher-gpui).
-- macOS system tray with menu items and click handlers. See [system tray tutorial](/blog/system-tray-rust-macos-tutorial).
+- macOS system tray (platform-pack feature) with menu items on Windows and click handlers. See [system tray tutorial](/blog/system-tray-rust-macos-tutorial).
 - Secure credential storage through the OS keychain via the `keyring` crate. Covered in [secure storage](/docs/secure-storage).
 - SQLite persistence with rusqlite for local data. The [SQLite + Rust desktop tutorial](/blog/sqlite-rust-desktop-tutorial) walks through the patterns used.
-- Auto-updater with Ed25519-signed manifests so users get updates without manual downloads.
+- Auto-updater (updater feature) that checks a signed manifest and notifies when a newer version is available; applying an update consumes a pre-signed swap marker from your release pipeline.
 - Custom titlebar, global hotkeys, single-instance enforcement, native notifications, undo/redo, AccessKit accessibility, crash reporting, and a diagnostics page.
 
 ## The philosophy: boilerplate, not framework

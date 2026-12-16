@@ -17,7 +17,7 @@ hero:
 
 ## What is gpui-starter
 
-gpui-starter is a Rust boilerplate for [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), the GPU-accelerated UI framework that powers the Zed editor. It ships with the things you would end up building anyway: multi-page navigation, 21 themes with hot-reload, i18n in English and Chinese, form validation, a Cmd+K command launcher, macOS system tray, SQLite persistence, secure storage via the OS keyring, auto-updater with Ed25519 signing, crash reporting, and accessibility through AccessKit.
+gpui-starter is a Rust boilerplate for [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), the GPU-accelerated UI framework that powers the Zed editor. It ships with the things you would end up building anyway: multi-page navigation, 24 themes with hot-reload, i18n in English and Chinese, form validation, a Cmd+K command launcher, macOS system tray (platform-pack feature), SQLite persistence, secure storage via the OS keyring, update checks against a signed manifest (updater feature), crash reporting, and accessibility through AccessKit.
 
 You get a working app in `cargo run`, not a "hello world" label.
 
@@ -29,7 +29,7 @@ cd gpui-app
 cargo run
 ```
 
-The app window opens with six pages: Home, Form, Settings, About, Diagnostics, and Notifications. Edit any page in `src/` and save to see changes reflected on rebuild. See the [getting started guide](/docs/getting-started/) for prerequisites and project structure.
+The app window opens with nine pages: Home, Form, Settings, Notifications, Diagnostics, Query Playground, Error Playground, About, and Sign In. Edit any page in `src/` and save to see changes reflected on rebuild. See the [getting started guide](/docs/getting-started/) for prerequisites and project structure.
 
 ## Feature overview
 
@@ -39,11 +39,11 @@ Multi-page sidebar navigation with type-safe route definitions. Each route maps 
 
 ### Themes
 
-21 built-in themes loaded from JSON files in `themes/`. Hot-reload watches the directory and applies changes without restarting. Catppuccin Mocha, Ayu Dark, One Dark, and 18 others ship by default. Read the [themes guide](/docs/themes/) for adding custom themes.
+24 built-in themes loaded from JSON files in `themes/`. Hot-reload watches the directory and applies changes without restarting. Catppuccin Mocha, Ayu Dark, Gruvbox Dark, and 21 others ship by default. Read the [themes guide](/docs/themes/) for adding custom themes.
 
 ### Internationalization
 
-English and Chinese (zh-CN) translations managed by es-fluent. Translation files live in `i18n/`; message ids resolve at runtime, and an invalid id falls back to the id string. See [i18n configuration](/docs/i18n/) for the setup.
+English and Chinese (zh-CN) translations managed by rust-i18n. Translation files live in `locales/` as YAML; message ids resolve at runtime, and an invalid id falls back to the id string. See [i18n configuration](/docs/i18n/) for the setup.
 
 ### Form validation
 
@@ -55,11 +55,11 @@ Press **Cmd+K** to open a Spotlight-style search overlay. It fuzzy-matches acros
 
 ### Data persistence
 
-SQLite via rusqlite, embedded in-process. Migrations run on startup. The storage layer handles CRUD for settings, notification history, and app state. For sensitive data like tokens and credentials, the [secure storage](/docs/secure-storage/) module uses the OS keyring (macOS Keychain, Linux Secret Service, Windows Credential Manager).
+SQLite via rusqlite, embedded in-process. Migrations run on startup. The storage layer handles CRUD for settings, notification history, and app state. For sensitive data like tokens and credentials, the [secure storage](/docs/secure-storage/) module uses the OS keyring (macOS Keychain, Linux kernel keyutils, Windows Credential Manager).
 
 ### Auto-updater and crash reporting
 
-The updater checks a remote endpoint for new versions, verifies the manifest with Ed25519 signatures, and prompts the user to install. Crash reports capture panic backtraces and write them to a local directory for diagnostics. See the [architecture overview](/docs/architecture/) for how both subsystems are wired.
+The updater (behind the `updater` feature) checks a remote endpoint for new versions and notifies when one is available; applying an update consumes a pre-signed swap marker placed by your release pipeline. Crash reports capture panic backtraces and write them to a local directory for diagnostics. See the [architecture overview](/docs/architecture/) for how both subsystems are wired.
 
 ### Notifications
 
@@ -77,7 +77,7 @@ AccessKit provides screen reader support and semantic tree generation. The [test
 | [Architecture](/docs/architecture/) | GPUI API patterns, entity management, globals, subscriptions |
 | [Routing](/docs/routing/) | Route registry, sidebar, active page tracking |
 | [Themes](/docs/themes/) | Built-in themes, hot-reload, custom theme format |
-| [i18n](/docs/i18n/) | es-fluent setup, adding languages, runtime message resolution |
+| [i18n](/docs/i18n/) | rust-i18n setup, adding languages, runtime message resolution |
 | [Forms](/docs/forms/) | Validation rules, error display, submit handling |
 | [Command Launcher](/docs/command-launcher/) | Cmd+K overlay, fuzzy search, action registry |
 | [Secure Storage](/docs/secure-storage/) | OS keyring integration, credential management |

@@ -493,11 +493,11 @@ jobs:
           set -euo pipefail
           found=0
           if [ -f demo/full/Cargo.toml ]; then
-            cargo check -p gpui-starter-full
+            cargo check --locked -p gpui-starter-full
             found=1
           fi
           if [ -f demo/simple/Cargo.toml ]; then
-            cargo check -p gpui-starter-simple
+            cargo check --locked -p gpui-starter-simple
             found=1
           fi
           if [ "$found" = 0 ]; then

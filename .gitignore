@@ -25,6 +25,7 @@ com.gpui-starter.app.instance
 
 # Claude
 .claude/worktrees/
+.claude/scheduled_tasks.lock
 
 # Cache
 .cache
@@ -38,6 +39,11 @@ com.gpui-starter.app.instance
 .playwright-*/
 
 tests/snapshots/
+*.pending-snap
+*.create-gpui-starter-staging/
+*.create-gpui-starter-tmp
+.create-gpui-starter.journal.json
+.create-gpui-starter.lock
 
 # Wasm harness build artifacts (wasm-bindgen output, precompressed
 # siblings, version.json — all under pkg/) + serve PID + precompressed
@@ -49,6 +55,11 @@ wasm/index.html.br
 wasm/sqlite/*.gz
 wasm/sqlite/*.br
 wasm/__pycache__/
+__pycache__/
+*_TTrace_*.bin
+*_TTrace_*.tla
+/states/
+MC.out
 
 # z-workflow orchestration state
 .z-workflow/
@@ -64,3 +75,6 @@ wasm/__pycache__/
 
 # z-flashflow orchestration state
 .z-flashflow/
+
+# zcode orchestration state
+.zcode/

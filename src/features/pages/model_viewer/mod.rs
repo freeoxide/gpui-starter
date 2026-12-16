@@ -4,7 +4,7 @@
 //! seam touches: the `mod model_viewer;` line and the
 //! `pub use model_viewer::ModelViewerPage;` re-export in
 //! features/pages/mod.rs, the Page::ModelViewer arms and all() entry in
-//! shell/page.rs, the VALID_HOSTS entry in shell/route.rs, the AppRoot
+//! shell/page.rs, the Page::host entry in shell/page.rs, the AppRoot
 //! wiring in shell/root/app_root/state.rs, the page count in
 //! tests/e2e_navigation.rs, and the model_viewer_* and nav_model_viewer
 //! keys in both locale files. The wgpu bridge it mounts is the shaders

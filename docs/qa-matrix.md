@@ -58,7 +58,20 @@ target is covered by its own gates (`just wasm-check`, smoke-run via
 
 ## Automation Gates
 
-- `cargo fmt --all -- --check` (`just fmt` is the write-mode variant)
-- `cargo clippy --workspace --all-features` (CI runs it with `-D warnings`)
-- `cargo test --workspace --all-features`
+Per-package gates only (never `--workspace --all-features` as a universal gate; see `AGENTS.md`). `just fmt` is the write-mode variant of the fmt check.
+
+```sh
+cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple --check
+cargo clippy -p gpui-starter --all-features -- -D warnings
+cargo clippy -p gpui-auth -- -D warnings
+cargo clippy -p collab-protocol -- -D warnings
+cargo clippy -p collab-server -- -D warnings
+cargo test -p gpui-starter --all-features
+cargo test -p gpui-auth
+cargo test -p collab-protocol
+cargo test -p collab-server
+just gen-check
+just gen-test
+```
+
 - `just wasm-check` (nightly `wasm32-unknown-unknown` check of the lib)

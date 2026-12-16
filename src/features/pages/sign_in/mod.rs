@@ -1,8 +1,8 @@
 //! Removable sign-in page over the plan-21 auth controller. `SignInPage` is
 //! the only public surface; the provider registry and form stay private.
 //! Removal = delete this directory and revert the seam touches: the
-//! Page::SignIn arms and all() entry in shell/page.rs, the VALID_HOSTS
-//! entry in shell/route.rs, the AppRoot wiring in shell/root/app_root/
+//! Page::SignIn arms and all() entry in shell/page.rs, the Page::host
+//! entry in shell/page.rs, the AppRoot wiring in shell/root/app_root/
 //! state.rs, the mod/pub use lines in features/pages/mod.rs, the auth_ui
 //! service (services/mod.rs, lib.rs, app/init.rs install line), the account
 //! menu (shell/mod.rs, title_bar field/child), the settings session section

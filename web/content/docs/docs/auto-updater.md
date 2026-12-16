@@ -3,22 +3,18 @@ title: Auto-Updater
 description: Signed auto-updates with Ed25519 verification, GitHub Releases integration, and user prompts.
 ---
 
-The auto-updater service (`src/services/updater.rs`) checks for new versions, downloads them, verifies Ed25519 signatures and macOS codesign, and swaps the binary on next launch. It runs on a 4-hour periodic timer and dispatches notifications when updates are available.
+The auto-updater service (`src/services/updater/mod.rs`) checks for new versions by fetching the signed update manifest and comparing its version with the current app version (semver). When a newer version is available it sets the status to `Available` and dispatches a notification. Nothing in the check path downloads an artifact or runs codesign verification. It runs on a 4-hour periodic timer.
 
 This page covers the update lifecycle, manifest format, signature verification, configuration, and the release pipeline. For the notification system that delivers update prompts, see [Notifications](/docs/notifications/). For the CI workflow, see [CI/CD for Rust desktop apps](/blog/rust-desktop-ci-cd-guide/).
 
 ## Update lifecycle
 
-The updater follows a state machine with seven states:
+The updater follows a state machine with five states:
 
 ```
-Idle -> Checking -> Available -> Downloading -> Downloaded -> ReadyToInstall
-                                    |                           |
-                                    v                           v
-                               (on failure)              (next launch swap)
-                                    |
-                                    v
-                                  Error
+Idle -> Checking -> UpToDate
+                 |       -> Available { version, notes }
+                 |       -> Error (on failure)
 ```
 
 Each state is represented by `UpdateStatus`:
@@ -29,9 +25,6 @@ pub enum UpdateStatus {
     Checking,
     UpToDate,
     Available { version: String, notes: String },
-    Downloading { progress: u32 },  // 0-100
-    Downloaded { version: String, path: String },
-    ReadyToInstall,
     Error(String),
 }
 ```
@@ -43,8 +36,8 @@ The current state is stored as a GPUI global (`UpdateSnapshot`). Any component c
 The updater checks on three triggers:
 
 1. **Startup**: 5 seconds after `initialize(cx)` is called during app init.
-2. **Periodic**: Every 4 hours, but only if the current status is `Idle`, `UpToDate`, or `Error`. Checks are skipped while a download is in progress.
-3. **Manual**: Dispatch the `CheckForUpdates` action from a button or menu item.
+2. **Periodic**: Every 4 hours, but only if the current status is `Idle`, `UpToDate`, or `Error`. Checks are skipped while a check is already in progress.
+3. **Manual**: Call `check_for_updates` from app/services code (for example a menu item handler).
 
 Before each check, the updater verifies network connectivity. If the app is offline, the check fails immediately and retry backoff kicks in.
 
@@ -56,43 +49,24 @@ Call `initialize` during app startup, after the Tokio runtime global is installe
 services::updater::initialize(cx);
 ```
 
-This installs the `UpdateSnapshot` global, registers the `CheckForUpdates` action handler, and schedules both the startup and periodic check loops.
+This installs the `UpdateSnapshot` global and schedules both the startup and periodic check loops.
 
 ## Checking for updates
+
+Automatic checks (startup and periodic) run only when the `update_check_on_startup` config is enabled (default false) and a non-placeholder manifest URL is configured (`auto_checks_enabled` in `src/services/updater/mod.rs`). The manual call below always runs.
 
 You can trigger a check programmatically:
 
 ```rust
-use crate::services::updater;
-
-// From an action handler or button callback:
-updater::check_for_updates(cx);
-
-// Or dispatch the action:
-cx.dispatch_action(Box::new(updater::CheckForUpdates));
+// Crate-internal check entry point (src/services/updater/check.rs):
+pub fn check_for_updates(cx: &mut App) { /* ... */ }
 ```
 
-The check is guarded: if the status is already `Checking` or `Downloading`, the call is a no-op. On a successful check, the manifest version is compared against the current app version using semver. If newer, the status moves to `Available` and a notification is dispatched.
+The check is guarded: if the status is already `Checking`, the call is a no-op. On wasm the check resolves to `UpToDate` without fetching a manifest. On a successful check, the manifest version is compared against the current app version using semver. If newer, the status moves to `Available` and a notification is dispatched.
 
-## Downloading and installing
+## Applying an update
 
-Once an update is available, call `download_update` to start the download:
-
-```rust
-updater::download_update(cx);
-```
-
-The download streams the asset to a temp directory with progress reporting (updates every 10% change). After download, three verification steps run:
-
-1. **Ed25519 signature**: Verifies the manifest's base64 signature against the SHA-256 hash of the downloaded file using the hardcoded public key. Failure deletes the download.
-2. **macOS codesign**: Runs `codesign --verify --deep --strict` on macOS. Failure rejects the download.
-3. **Size audit**: The downloaded byte count is logged.
-
-After verification, call `apply_update(cx)` to schedule the swap. This writes a pending swap marker to the app data directory. On next launch, `check_pending_swap(cx)` reads the marker and replaces the binary or `.app` bundle.
-
-### How the swap works
-
-On macOS, the updater detects `.app` bundles and replaces the entire bundle. For standalone binaries (or on Linux/Windows), the new binary is renamed over the current executable. The swap runs at startup before the event loop to avoid file locks.
+The starter does not download update artifacts and does not write the pending-swap marker itself. If your release pipeline placed a signed marker (naming a staged source file), `check_pending_swap` consumes it at startup: it re-verifies the marker's Ed25519 signature over the SHA-256 of the staged source file against the bundled public key, refuses the swap when the signature is missing or invalid, and otherwise swaps the binary (replacing the whole `.app` bundle on macOS when the source is a bundle) on a background executor.
 
 ## Manifest format
 
@@ -117,7 +91,7 @@ The updater fetches a JSON manifest from a configurable URL:
 }
 ```
 
-Platform keys use the pattern `{os}-{arch}`: `macos-aarch64`, `linux-x86_64`, `windows-x86_64`. The `release_notes`, `platforms`, and `signature` fields default to empty if omitted. An empty signature skips Ed25519 verification with a logged warning.
+Platform keys use the pattern `{os}-{arch}`: `macos-aarch64`, `linux-x86_64`, `windows-x86_64`. The `release_notes`, `platforms`, and `signature` fields default to empty if omitted. An empty signature refuses the swap: the marker is deleted and no unverified binary is installed.
 
 ## Configuration
 
@@ -136,19 +110,15 @@ If not set, it defaults to `https://releases.example.com/manifest.json`. Set thi
 Channels are stored in the persisted app config and read at startup:
 
 ```rust
-// Read current channel
 let snap = updater::snapshot(cx);
 println!("Channel: {}", snap.update_channel);
-
-// Change channel at runtime
-updater::set_channel("beta", cx);
 ```
 
-The default channel is `"stable"`. The channel value is persisted in the config file and survives restarts. Your manifest server can use the channel to serve different versions to different user segments.
+The default channel is `"stable"`. The channel value is persisted in the config file and survives restarts. There is no runtime channel setter, and `fetch_manifest` only GETs the configured URL — the channel reaches the server only if your deployment encodes it in that URL.
 
 ### Retry and backoff
 
-Failed checks and downloads retry up to 3 times with exponential backoff. The base delay is 30 seconds, so retries happen at 30s, 60s, and 120s. After 3 failures, the status moves to `Error` permanently and a notification is dispatched. Successful checks and downloads reset the retry counter.
+Failed checks retry with exponential backoff. After repeated failures, the status moves to `Error` and a notification is dispatched. Successful checks reset the retry counter.
 
 ### Timing constants
 
@@ -156,12 +126,12 @@ Failed checks and downloads retry up to 3 times with exponential backoff. The ba
 |----------|-------|---------|
 | `STARTUP_CHECK_DELAY_SECS` | 5 | Delay before first check after launch |
 | `PERIODIC_CHECK_INTERVAL_SECS` | 14400 (4h) | Time between automatic checks |
-| `MAX_UPDATE_RETRIES` | 3 | Max retry attempts for check or download |
+| `MAX_UPDATE_RETRIES` | 3 | Max retry attempts for a check |
 | `RETRY_BASE_DELAY_SECS` | 30 | Base delay for exponential backoff |
 
 ## Ed25519 signing
 
-The updater verifies that downloaded assets were signed by you and not tampered with. The manifest includes a base64-encoded Ed25519 signature for each platform asset. The updater computes the SHA-256 hash of the downloaded file and verifies the signature against that hash using the embedded public key (`src/services/updater_public_key.bin`, a raw 32-byte file compiled in via `include_bytes!`).
+The swap path verifies that staged source files were signed by you and not tampered with. The pending-swap marker carries a base64 Ed25519 signature; before swapping, the updater computes the SHA-256 hash of the staged source file and verifies the signature against that hash using the embedded public key (`src/services/updater_public_key.bin`, a raw 32-byte file compiled in via `include_bytes!`). Nothing downloads assets in the check path.
 
 ### Generating keys
 
@@ -182,12 +152,11 @@ Place `updater_public_key.bin` at `src/services/updater_public_key.bin`. Store t
 
 ## Release pipeline
 
-The `.github/workflows/release.yml` workflow handles the full release cycle:
+The `.github/workflows/release.yml` workflow handles the full release cycle across macOS, Linux, and Windows:
 
-1. **Build**: Compiles a release binary, creates a `.app` bundle, codesigns (or ad-hoc signs), and packages a DMG.
-2. **Publish**: Creates a GitHub Release with the DMG attached.
-3. **Sign**: `scripts/generate-manifest.sh` computes the asset SHA-256, signs it with `UPDATE_SIGNING_KEY`, and produces `manifest.json`.
-4. **Deploy**: Pushes `manifest.json` to the `gh-pages` branch.
+1. **Build**: Compiles release binaries per platform, packages installers/bundles (`.app` + DMG on macOS with codesigning, deb/rpm/AppImage/flatpak on Linux, portable zip + Inno Setup on Windows), and uploads all assets to the GitHub Release.
+2. **Sign**: `scripts/generate-manifest.sh` computes asset SHA-256 hashes, signs the manifest with `UPDATE_SIGNING_KEY`, and produces `manifest.json`.
+3. **Deploy**: Pushes `manifest.json` to the `gh-pages` branch.
 
 Trigger a release by pushing a tag (`git tag v0.3.0 && git push origin v0.3.0`) or using the workflow dispatch.
 
@@ -200,12 +169,6 @@ let snap = updater::snapshot(cx);
 match &snap.status {
     UpdateStatus::Available { version, notes } => {
         // Show "Update available: v{version}" with notes
-    }
-    UpdateStatus::Downloading { progress } => {
-        // Show progress bar at {progress}%
-    }
-    UpdateStatus::Downloaded { version, .. } => {
-        // Show "Restart to install v{version}"
     }
     UpdateStatus::Error(err) => { /* show error */ }
     _ => {}

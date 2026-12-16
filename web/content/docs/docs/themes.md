@@ -1,13 +1,13 @@
 ---
 title: Themes
-description: Configure and customize themes in gpui-starter with 40 built-in variants across 24 theme families, file-based hot-reload, and runtime switching via actions.
+description: Configure and customize themes in gpui-starter with 40 built-in variants across 24 theme files, file-based hot-reload, and runtime switching via actions.
 ---
 
 ## How themes work
 
 gpui-starter delegates all theme management to `gpui-component`'s `ThemeRegistry`. Each theme is a JSON file in the project's `themes/` directory. The registry loads every file at startup, watches the directory for changes, and applies new colors to all open windows without a restart.
 
-The theme system is wired in `src/app/mod.rs` during app initialization. On launch, it calls `ThemeRegistry::watch_dir()` pointing at `{CARGO_MANIFEST_DIR}/themes`, then restores the persisted theme name from the app's config file. If you want to see how the full app wires together, check the [architecture overview](/docs/architecture).
+The theme system is wired in `src/app/init.rs` during app initialization. On launch it registers the embedded themes, calls `ThemeRegistry::watch_dir()` pointing at `{CARGO_MANIFEST_DIR}/themes` (dev checkouts only), then restores the persisted theme name from the app's config file. If you want to see how the full app wires together, check the [architecture overview](/docs/architecture).
 
 ## Built-in theme families
 
@@ -25,7 +25,7 @@ The `themes/` directory ships 24 JSON files that expand into **40 selectable var
 | Fahrenheit | Fahrenheit | Dark |
 | Flexoki | Flexoki Light, Flexoki Dark | Both |
 | Gruvbox | Gruvbox Light, Gruvbox Dark | Both |
-| Harper | Harper | Light |
+| Harper | Harper | Dark |
 | High Contrast | High Contrast Light, High Contrast Dark | Both |
 | Hybrid | Hybrid Light, Hybrid Dark | Both |
 | Jellybeans | Jellybeans | Dark |
@@ -92,9 +92,11 @@ For a real-world example with every available token, open `themes/tokyonight.jso
 
 ## Adding a custom theme
 
+(In dev checkouts the watcher reloads `themes/`; shipped and wasm builds use the embedded set.)
+
 1. Create a new `.json` file in the `themes/` directory.
 2. Copy the structure from an existing theme file and change the colors, name, and mode.
-3. Save the file. The app picks it up immediately via hot-reload.
+3. Save the file. In dev checkouts the app picks it up immediately via hot-reload (shipped and wasm builds use the embedded set).
 
 ```bash
 # Copy an existing theme as a starting point
@@ -104,7 +106,7 @@ cp themes/tokyonight.json themes/my-theme.json
 # The app reloads the theme the moment you save
 ```
 
-No restart, no recompile. The `ThemeRegistry::watch_dir()` call detects file changes and reloads the JSON on the spot.
+No restart, no recompile (dev checkouts only). The `ThemeRegistry::watch_dir()` call detects file changes and reloads the JSON on the spot.
 
 ### Minimum viable theme
 
@@ -140,13 +142,13 @@ Theme files are watched via `ThemeRegistry::watch_dir()` during app init in `src
 {
     let themes_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("themes");
     if themes_dir.exists() {
-        let _ = gpui_component::ThemeRegistry::watch_dir(
+        let _ = gpui_kit::component::ThemeRegistry::watch_dir(
             themes_dir,
             cx,
             crate::app::theme::register_embedded_themes,
         );
 
-        cx.observe_global::<gpui_component::ThemeRegistry>(|cx| {
+        cx.observe_global::<gpui_kit::component::ThemeRegistry>(|cx| {
             crate::app::theme::ensure_embedded_themes(cx);
         })
         .detach();
@@ -176,12 +178,12 @@ The action handler looks up the theme in the global registry and applies it:
 
 ```rust
 cx.on_action(|switch: &SwitchTheme, cx| {
-    if let Some(config) = gpui_component::ThemeRegistry::global(cx)
+    if let Some(config) = gpui_kit::component::ThemeRegistry::global(cx)
         .themes()
         .get(&switch.0)
         .cloned()
     {
-        gpui_component::Theme::update(cx, |theme| theme.apply_config(&config));
+        gpui_kit::component::Theme::update(cx, |theme| theme.apply_config(&config));
     }
 });
 ```
@@ -194,7 +196,7 @@ Use `SwitchThemeMode` to flip between light and dark without changing the theme 
 
 ```rust
 use crate::app::SwitchThemeMode;
-use gpui_component::ThemeMode;
+use gpui_kit::component::ThemeMode;
 
 // Switch to light mode
 cx.dispatch_action(Box::new(SwitchThemeMode(ThemeMode::Light)));
@@ -210,7 +212,7 @@ Both actions are wired into the app menu under the Theme submenu, so end users c
 The app observes the global `Theme` state and writes the current theme name and scrollbar preference to the config file on every change:
 
 ```rust
-cx.observe_global::<gpui_component::Theme>(move |cx| {
+cx.observe_global::<gpui_kit::component::Theme>(move |cx| {
     let theme_name = cx.theme().theme_name().to_string();
     let scrollbar_show = cx.theme().scrollbar_mode;
     crate::app_state::update_config(cx, |config| {
@@ -237,9 +239,9 @@ On next launch, the app reads this file, finds the persisted theme name, and app
 When building custom components, read colors from the active theme instead of hardcoding values. The `ActiveTheme` trait from `gpui_component` gives you access to the current palette:
 
 ```rust
-use gpui_component::ActiveTheme;
+use gpui_kit::component::ActiveTheme;
 
-fn render_my_panel(cx: &mut ViewContext<MyView>) -> impl IntoElement {
+fn render_my_panel(cx: &mut Context<MyView>) -> impl IntoElement {
     let bg = cx.theme().colors.background;
     let fg = cx.theme().colors.foreground;
     let border = cx.theme().colors.border;

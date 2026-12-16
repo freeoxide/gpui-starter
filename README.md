@@ -89,7 +89,7 @@ create-gpui-starter status
 
 `regen` refreshes generator-owned files after upstream updates. `--dry-run`
 previews a change without writing. `--json` gives machine-readable output;
-pair it with `--yes` or `--dry-run` on mutating commands. Built with
+pair it with `--yes` or `--dry-run` on mutating commands (wizard apply excepted: Enter in the picker confirms). Built with
 `--features tui`, `wizard` / `--tui` opens an interactive picker. Exit codes:
 0 ok, 1 I/O error, 2 usage or resolution refusal,
 3 blocked tracked file (modified, missing, symlink, non-file, or unreadable) without `--force`.
@@ -200,7 +200,7 @@ build by `default-members = ["."]`, and share the root library.
 
 ## Modules
 
-Page modules from `modules.toml`. Non-page modules (canvas element,
+Page modules from `modules.toml`. The Cargo feature column names generated-project features; the five core modules (`core`, `home`, `settings`, `about`, `error-playground`) are always present in the root build and have no root-package feature. Non-page modules (canvas element,
 waveform, storage, auth core, updater, platform pack, and others) are in
 [docs/features.md](docs/features.md).
 
@@ -214,8 +214,8 @@ waveform, storage, auth core, updater, platform pack, and others) are in
 | Sign In | `sign-in` | standard | `sign-in` |
 | Notifications | `notifications` | standard | `notifications` |
 | Diagnostics | `diagnostics` | standard | `diagnostics` |
-| Query Playground | `query-playground` | standard | `query-playground` |
-| Query DevTools V2 | `query-devtools-v2` | supported | `query-devtools-v2` |
+| Query Playground | `query` | standard | `query-playground` |
+| Query DevTools V2 | `query-devtools` | supported | `query-devtools-v2` |
 | Canvas Showcase | `canvas-showcase` | supported | `canvas-showcase` |
 | Infinite Canvas | `infinite-canvas` | supported | `infinite-canvas` |
 | Shared Canvas | `collab-canvas` | supported | `multiuser-canvas` |
@@ -233,8 +233,9 @@ waveform, storage, auth core, updater, platform pack, and others) are in
 | Model Viewer | `model-viewer` | experimental | `model-viewer` |
 
 Supported modules are generator-tested on pull requests. Experimental
-modules carry a generator warning, may ship reduced sections, and run
-nightly single-add/remove checks. Every non-core page can be removed
+modules carry an experimental marker (`list`, the wizard, and the generated
+README), may ship reduced sections, and run nightly single-add/remove
+checks on the generator schedule. Every non-core page can be removed
 from a generated project and re-added.
 
 ## What the selections include
@@ -256,8 +257,7 @@ Adds the standard pages above, plus:
 - JSON config with schema migrations, secure storage through the OS keyring
 - Auth mock provider and session handling, notifications with in-app inbox
 - Telemetry with off / local / remote modes behind a consent gate
-- Native notifications with an in-app toast fallback, tray and global hotkey
-  through the platform pack
+- Native notifications with an in-app toast fallback (tray and global hotkey come with the `platform-pack` feature, included in `full`)
 
 ### Addable modules
 
@@ -282,7 +282,7 @@ The Astro site in [`web/`](web/) runs on Bun and is separate from the desktop ap
 
 ## Themes
 
-24 built-in themes with hot reloading: drop a JSON file into `themes/` and it is picked up without a restart. The set includes Gruvbox, Tokyonight, Catppuccin, Everforest, Solarized, Ayu, Molokai, Jellybeans, Matrix, Fahrenheit, Hybrid, macOS Classic, and High Contrast (dark and light). Custom themes use the same JSON format; see `themes/` for examples.
+24 built-in themes with hot reloading in dev checkouts: drop a JSON file into `themes/` and it is picked up without a restart, selectable by its JSON `"name"` field (shipped and wasm builds use the embedded set). The set includes Gruvbox, Tokyonight, Catppuccin, Everforest, Solarized, Ayu, Molokai, Jellybeans, Matrix, Fahrenheit, Hybrid, macOS Classic, and High Contrast (dark and light). Custom themes use the same JSON format; see `themes/` for examples.
 
 ## License
 

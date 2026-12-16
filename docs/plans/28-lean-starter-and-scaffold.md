@@ -126,10 +126,10 @@ Config compatibility:
 - Generated projects get a pruned enum, so their deep-link parser rejects
   removed hosts.
 
-`modules.toml` is checked by `qa_manifest`: every page row has a source
-directory, host, title key, icon, and constructor; every file is claimed once;
-every locale key is owned once; every dependency is declared by a module;
-duplicates are errors.
+`modules.toml` is validated when the generator loads it: every page row has a
+host and variant, duplicate features/hosts/commands/locale keys/migration
+versions are errors, every `requires` resolves, and generation claims every
+file once.
 
 ### 4.3 Why not the alternatives
 
@@ -317,31 +317,31 @@ generator, and QA. Per module:
 [module.music]
 label = "Music player"
 feature = "music"
-tier = "addable"                  # core | standard | addable | showcase
+tier = "supported"                # core | standard | supported | experimental
 order = 40
 files = ["src/features/pages/music/**"]
 deps = []                         # pin names, never inline revs
 requires = []
 conflicts = []
 platforms = ["any"]
-pages = [{ variant = "Music", host = "music", title_key = "nav_music",
-           icon = "Play", ctor = "MusicPage::new(window, cx)", sidebar = true }]
+pages = [{ variant = "Music", host = "music", title = "Music", title_key = "nav_music",
+           icon = "Play", ctor = "MusicPage::new(window, cx)" }]
 commands = []
 locales = ["music_*", "nav_music"]
 assets = []
 migrations = []
 server = {}                       # collab: crate/recipe/port
 tests = ["src/features/pages/music/**"]
-removal = ["Delete the page directory and its generated rows."]
 ```
 
 Collab adds `server = { crate = "collab-server", recipe = "cargo run -p collab-server", port = 3001 }`
 and `requires = ["canvas"]`. Gallery marks `experimental = true`.
 
-`qa_manifest` checks: every source file is claimed once; every feature, dep,
-page, host, command, locale prefix, asset, migration, and server entry exists;
-every `requires` resolves; conflicts are symmetric; no duplicate hosts,
-commands, locale keys, or migration versions.
+Generator manifest validation checks duplicate features, page variants,
+hosts, title keys, commands, and migration versions, self-requires, and
+that every `requires` resolves. Rendering additionally errors on duplicate
+file claims among selected modules and on unknown dependency pins for
+selected modules.
 
 ### 7.2 Generated wiring
 
@@ -604,21 +604,41 @@ cheap.
 
 ### TLA+ orphan-state audit
 
-`docs/tla/StarterModules.tla` and `.cfg` model three modules with requires,
-conflicts, files, deps, locales, hosts, commands, assets, pages, servers, one
-migration, snapshots/journals, force/refusal, and rollback/recovery.
+`docs/tla/StarterModules.tla` (native and wasm configs in
+`docs/tla/StarterModules.cfg` / `StarterModulesWasm.cfg`) models four
+abstract modules (B requires A, C native-only, D locked core)
+with files, deps, locales, hosts, commands, assets, pages, servers, one
+migration per module, snapshots, force/refusal, and rollback/recovery for
+existing projects. `docs/tla/ModuleCatalog.tla` is generated from
+`modules.toml` by `scripts/gen-tla-catalog.py` and checks static manifest
+tables (closure, conflicts, disjoint hosts/variants/title keys/commands/
+locales/assets/servers, migration versions, platform flags) for all 41
+modules.
 
-TLC command:
+Gates: `./scripts/tla-audit.sh` (catalog drift check, TLC over both starter
+configs with coverage checks, TLC over the catalog) and
+`./scripts/tla-mutants.sh` (11 mutants). The audit found one real gap:
+removing a module that was auto-added as a requirement did not restore the
+prior selection. The generator tracks requested versus resolved modules and
+re-closes on removal; add-then-remove returns to the prior state (aside from
+migration tombstone versions in the state file).
 
-```sh
-java -cp /tmp/opencode/tla2tools.jar tlc2.TLC \
-  -config docs/tla/StarterModules.cfg -workers 4 docs/tla/StarterModules.tla
-```
-
-Result: 31,928 states generated, 15,113 distinct, depth 132; 22 invariants and
-2 temporal properties hold. The audit found one real gap: removing a module
-that was auto-added as a requirement did not restore the prior selection. The
-generator now tracks requested versus resolved modules and re-closes on
-removal; add-then-remove is byte-identical again. The spec's limits (hashes as
-booleans, migrations as tombstones, no OS/platform interleavings) are recorded
-in the final report.
+Model limits, stated plainly: the starter spec starts from an existing
+core-only project, so `new`, presets, and the wizard (`desired`/cursor) are
+not modeled transactionally. File owners collapse `generated`,
+`vendored:<module>`, and `tombstone:<module>` into core/module owners;
+refusal for those files rests on the Rust tests. Retained migration files on
+removal (fallback-mode `tombstone:<module>` files) are not modeled either;
+the spec deletes the module's abstract file and tombstones only its wired
+migration item. Hashes are booleans, the
+journal commit point and multi-step rollback are atomic in the spec, staging
+and tmp files are not modeled, and `applyStage` ordering is an abstraction,
+not execution order. Platforms are binary (wasm vs native); OS-specific
+entries, `!` negations, and `wasm-stub` live only in the catalog flags and
+the Rust resolver. In cfg-driven copy mode the generator copies wiring
+files as-is and selection rides on Cargo features, which the spec's
+derived wired sets do not represent. The catalog is a static one-state
+check, not a model of module lifecycles. Deadlock checking is structural:
+a transition is always enabled (force-regen in idle, `Fail` while applying,
+`Recover` while recovering), so `CHECK_DEADLOCK` cannot fire and liveness
+rests on the temporal properties instead.
