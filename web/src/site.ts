@@ -35,6 +35,7 @@ export default defineSite({
         title: "Documentation",
         links: [
           { label: "Get started", href: "/docs/getting-started/" },
+          { label: "CLI", href: "/docs/cli/" },
           { label: "Download", href: "/download/" },
           { label: "Themes", href: "/docs/themes/" },
           { label: "i18n", href: "/docs/i18n/" },

@@ -32,6 +32,8 @@ cd gpui-app
 cargo run
 ```
 
+To generate a project with only the modules you pick, use [`create-gpui-starter`](/docs/cli/) instead of cloning.
+
 The first `cargo run` compiles GPUI and roughly a thousand crate dependencies (the lockfile carries 1169 packages). On a modern machine this takes 3-5 minutes. After that, incremental builds finish in seconds.
 
 If you want to build in release mode for actual performance testing:

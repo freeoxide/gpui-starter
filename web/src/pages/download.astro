@@ -21,9 +21,9 @@ const stableTag = "v" + downloadLinks.stable.version;
     description:
       "Download gpui-starter: signed macOS DMGs (universal, Apple Silicon, Intel) and Linux tarballs (x86_64, ARM64) for every tagged release, plus a fresh build from every commit to master.",
   }}
+  rhythm="landing"
 >
   <SitePage
-    class="pt-16 md:pt-24"
     size="headline"
     title="Grab a build, skip the compile."
     accent="skip the compile."
@@ -36,14 +36,17 @@ const stableTag = "v" + downloadLinks.stable.version;
 
   <Section
     id="stable"
-    pad="section"
+    layout="stack"
     title={"Stable, v" + latestVersion}
-    lede="The release the changelog describes. Notarized when signing secrets are configured, and the channel the in-app updater serves."
     data-channel="stable"
     data-tag={stableTag}
   >
-    <Tag slot="aside" tone="brand" variant="outline">recommended</Tag>
     <div class="flex flex-col gap-4">
+      <div class="flex flex-wrap gap-2">
+        <Tag tone="brand" variant="outline">recommended</Tag>
+        <Tag variant="outline">served by the in-app updater</Tag>
+        <Tag variant="outline">notarized when signing secrets are configured</Tag>
+      </div>
       <p data-stable-meta hidden class="font-mono text-xs text-muted-foreground"></p>
       <AssetList assets={assets.stable}>
         <li class="border-b">
@@ -67,16 +70,15 @@ const stableTag = "v" + downloadLinks.stable.version;
 
   <Section
     id="latest"
-    pad="section"
+    layout="stack"
     rule
     title="Latest, built from master"
-    lede="CI compiles and attaches these on every push to master, so they track the code you see in the repo, bugs included. Use them to test fixes before they ship."
     data-channel="latest"
     data-tag="latest"
   >
-    <Tag slot="aside" tone="brand" variant="outline">rebuilt every commit</Tag>
     <div class="flex flex-col gap-4">
       <div class="flex flex-wrap gap-2">
+        <Tag tone="brand" variant="outline">rebuilt every commit</Tag>
         <Tag variant="outline">not notarized</Tag>
         <Tag variant="outline">updater stays on the stable channel</Tag>
         <a
@@ -103,13 +105,7 @@ const stableTag = "v" + downloadLinks.stable.version;
     </div>
   </Section>
 
-  <Section
-    id="source"
-    pad="section"
-    rule
-    title="Build from source."
-    lede="The whole point of gpui-starter is that the app is the source. Clone it and you have the same binary these builds ship, plus every subsystem as editable code."
-  >
+  <Section id="source" layout="stack" rule title="Build from source.">
     <div class="flex flex-col gap-6">
       <CopyRow value={cloneCommand} kind="command" size="control" width="wide" copy="icon" />
       <p class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">

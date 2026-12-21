@@ -1,4 +1,5 @@
 ---
+import CtaPanel from "#brand/blocks/content/cta-panel.astro";
 import NumberedHeading from "#brand/components/numbered-heading.astro";
 import PersonCard from "#brand/components/person-card.astro";
 import StatTile from "#brand/components/stat-tile.astro";
@@ -15,16 +16,16 @@ import { facts, mechanics, principles } from "../lib/about";
     title: "About gpui-starter",
     description: "Why gpui-starter exists, its design principles, how it works, and the person behind the project.",
   }}
+  rhythm="landing"
 >
   <SitePage
-    class="pt-16 md:pt-24"
     size="headline"
     title="Copy it. Ship it. Make it yours."
     accent="Make it yours."
     lede="gpui-starter is a working multi-page desktop app you can clone and build on. Every feature actually runs. The patterns come from shipping real GPUI software, not from imagining what might work."
   />
 
-  <Section pad="section" title="Why it exists.">
+  <Section layout="stack" title="Why it exists.">
     <div class="flex max-w-prose flex-col gap-4 text-muted-foreground">
       <p>
         GPUI is Zed's GPU-accelerated UI framework for Rust. The API is solid and fast, but there is almost nothing
@@ -38,8 +39,8 @@ import { facts, mechanics, principles } from "../lib/about";
     </div>
   </Section>
 
-  <Section pad="section" title="Four rules the repo keeps.">
-    <div class="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+  <Section layout="stack" title="Four rules the repo keeps.">
+    <div class="grid gap-x-12 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
       {
         principles.map((p) => (
           <article class="flex flex-col gap-2 border-t pt-6">
@@ -52,7 +53,7 @@ import { facts, mechanics, principles } from "../lib/about";
     </div>
   </Section>
 
-  <Section pad="section" title="How it works.">
+  <Section layout="stack" title="How it works.">
     <ol class="flex flex-col">
       {
         mechanics.map((m, i) => (
@@ -68,13 +69,13 @@ import { facts, mechanics, principles } from "../lib/about";
     </ol>
   </Section>
 
-  <Section pad="section" title="At a glance">
-    <div class="grid grid-cols-2 gap-4 md:grid-cols-5">
-      {facts.map((f) => <StatTile value={f.value} label={f.label} />)}
+  <Section layout="stack" title="At a glance">
+    <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
+      {facts.map((f, i) => <StatTile value={f.value} label={f.label} tone={i === 0 ? "oxide" : "outline"} rings={i === 0 ? "version" : undefined} />)}
     </div>
   </Section>
 
-  <Section pad="section">
+  <Section>
     <div class="flex max-w-prose flex-col gap-4">
       <PersonCard
         name="hmziqrs"
@@ -90,12 +91,14 @@ import { facts, mechanics, principles } from "../lib/about";
     </div>
   </Section>
 
-  <Section pad="section" title="Clone it and start deleting." layout="center">
-    <div class="flex flex-wrap justify-center gap-3">
-      <Button href="/docs/getting-started/" size="lg">Get started</Button>
-      <Button href="https://github.com/freeoxide/gpui-starter" target="_blank" rel="noopener" variant="outline" size="lg">
-        View on GitHub
-      </Button>
-    </div>
+  <Section>
+    <CtaPanel title="Clone it and start deleting.">
+      <Fragment slot="actions">
+        <Button href="/docs/getting-started/" size="lg">Get started</Button>
+        <Button href="https://github.com/freeoxide/gpui-starter" target="_blank" rel="noopener" variant="outline" size="lg">
+          View on GitHub
+        </Button>
+      </Fragment>
+    </CtaPanel>
   </Section>
 </Site>

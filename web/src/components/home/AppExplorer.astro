@@ -1,0 +1,57 @@
+---
+import ProductWindow from "#brand/components/product-window.astro";
+import { appPages, type AppPage } from "../../lib/home";
+import AppScreen from "./AppScreen.astro";
+
+const pages = Object.entries(appPages.en) as [AppPage, string][];
+const start = "diagnostics";
+---
+
+<ProductWindow title="gpui-starter" data-app-explorer class="rounded-card-inner ring-1 ring-foreground/10">
+  <div class="flex flex-col gap-6 md:min-h-[30rem] md:flex-row md:gap-8">
+    <nav aria-label="App pages" class="flex shrink-0 gap-1 overflow-x-auto border-b pb-4 md:w-48 md:flex-col md:border-e md:border-b-0 md:pe-4 md:pb-0">
+      {
+        pages.map(([page, label]) => (
+          <button
+            type="button"
+            data-app-page={page}
+            aria-current={page === start ? "page" : undefined}
+            class="rounded-control px-3 py-2 text-start text-sm whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-foreground/10 aria-[current=page]:text-foreground"
+          >
+            {label}
+          </button>
+        ))
+      }
+    </nav>
+    <div class="min-w-0 flex-1">
+      {
+        pages.map(([page]) => (
+          <div data-app-screen={page} hidden={page !== start} inert>
+            <AppScreen page={page} id="explorer" />
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</ProductWindow>
+
+<script>
+  import { mountEach } from "@hmziqrs/brand-core/page";
+
+  mountEach<HTMLElement>("[data-app-explorer]", (root) => {
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>("[data-app-page]")];
+    const screens = [...root.querySelectorAll<HTMLElement>("[data-app-screen]")];
+    const open = (event: Event) => {
+      const chosen = event.currentTarget as HTMLButtonElement;
+      for (const button of buttons) {
+        if (button === chosen) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
+      }
+      for (const screen of screens) screen.hidden = screen.dataset.appScreen !== chosen.dataset.appPage;
+    };
+    for (const button of buttons) button.addEventListener("click", open);
+    return () => {
+      for (const button of buttons) button.removeEventListener("click", open);
+    };
+  });
+</script>

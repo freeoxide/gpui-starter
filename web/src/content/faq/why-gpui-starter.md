@@ -46,4 +46,6 @@ cd my-app
 cargo run
 ```
 
+To leave out the parts you do not need, generate the project with the [`create-gpui-starter` CLI](/docs/cli/).
+
 The [getting started guide](/docs/getting-started/) covers the project structure and first steps. The [scaling a GPUI app to production](/blog/scaling-gpui-prototype-to-production/) post covers what to think about once your app grows past the prototype stage.

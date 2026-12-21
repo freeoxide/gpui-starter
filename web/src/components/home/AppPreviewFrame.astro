@@ -1,25 +1,25 @@
 ---
-import ProductWindow from "#brand/components/product-window.astro";
 import { cn } from "#brand/brand-utils.ts";
+import ProductWindow from "#brand/components/product-window.astro";
+import { appPages, type AppPage } from "../../lib/home";
 
 interface Props {
-  active: "Home" | "Form" | "Settings" | "About";
+  active: AppPage;
 }
 
 const { active } = Astro.props;
-const sections = ["Home", "Form", "Settings", "About"] as const;
 ---
 
 <ProductWindow title="gpui-starter">
-  <div class="flex gap-6" inert>
-    <nav aria-label="Sidebar" class="flex w-32 shrink-0 flex-col gap-1 border-e pe-3">
+  <div class="flex min-h-[27rem] gap-6" inert>
+    <nav aria-label="Sidebar" class="hidden w-32 shrink-0 flex-col gap-1 border-e pe-3 sm:flex xl:w-48">
       {
-        sections.map((name) => (
+        Object.entries(appPages.en).map(([id, label]) => (
           <span
-            class={cn("rounded-control px-2 py-1 text-sm", name === active ? "bg-muted text-foreground" : "text-muted-foreground")}
-            aria-current={name === active ? "page" : undefined}
+            class={cn("rounded-control px-2 py-1 text-sm", id === active ? "bg-foreground/10 text-foreground" : "text-muted-foreground")}
+            aria-current={id === active ? "page" : undefined}
           >
-            {name}
+            {label}
           </span>
         ))
       }

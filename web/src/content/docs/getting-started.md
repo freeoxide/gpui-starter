@@ -19,7 +19,14 @@ cargo run
 
 First build takes 2-5 minutes because GPUI compiles from source. Subsequent builds are incremental and finish in seconds.
 
-When the window opens you will see a sidebar with nine pages: **Home**, **Form**, **Settings**, **Notifications**, **Diagnostics**, **Query Playground**, **Error Playground**, **About**, and **Sign In**. Press `Cmd+K` (or `Ctrl+K` on Linux/Windows) to open the command palette. Switch themes from the app menu (Theme submenu) to see all 40 variants across the 24 theme files.
+To start with fewer or more modules than the default, generate a project with the [CLI](/docs/cli/) instead of cloning:
+
+```bash
+cargo install --git https://github.com/freeoxide/gpui-starter create-gpui-starter --locked
+create-gpui-starter new my-app --preset minimal
+```
+
+When the default app opens you will see a sidebar with nine pages: **Home**, **Form**, **Settings**, **Notifications**, **Diagnostics**, **Query Playground**, **Error Playground**, **About**, and **Sign In**. Press `Cmd+K` (or `Ctrl+K` on Linux/Windows) to open the command palette. Switch themes from the app menu (Theme submenu) to see all 40 variants across the 24 theme files.
 
 ## Project structure
 

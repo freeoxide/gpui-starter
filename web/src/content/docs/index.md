@@ -17,6 +17,8 @@ cd gpui-app
 cargo run
 ```
 
+To generate a project with only the modules you want, use the [CLI](/docs/cli/).
+
 The app window opens with nine pages: Home, Form, Settings, Notifications, Diagnostics, Query Playground, Error Playground, About, and Sign In. Edit any page in `src/` and save to see changes reflected on rebuild. See the [getting started guide](/docs/getting-started/) for prerequisites and project structure.
 
 ## Feature overview
@@ -62,6 +64,7 @@ AccessKit provides screen reader support and semantic tree generation. The [test
 | Page | What it covers |
 |------|---------------|
 | [Getting Started](/docs/getting-started/) | Prerequisites, quick start, project structure |
+| [Project Generator CLI](/docs/cli/) | Presets, adding and removing modules |
 | [Architecture](/docs/architecture/) | GPUI API patterns, entity management, globals, subscriptions |
 | [Routing](/docs/routing/) | Route registry, sidebar, active page tracking |
 | [Themes](/docs/themes/) | Built-in themes, hot-reload, custom theme format |

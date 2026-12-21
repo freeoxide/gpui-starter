@@ -1,27 +1,27 @@
 ---
 import PostList from "#brand/blocks/content/post-list.astro";
-import ProductHero from "#brand/blocks/sections/product-hero.astro";
+import AccentTitle from "#brand/blocks/sections/accent-title.astro";
+import HeroNote from "#brand/blocks/site/hero-note.astro";
+import HeroShell from "#brand/blocks/site/hero-shell.astro";
 import Section from "#brand/blocks/site/section.astro";
-import CopyRow from "#brand/components/copy-row.astro";
 import DataTable from "#brand/components/data-table.astro";
-import StatTile from "#brand/components/stat-tile.astro";
-import Tag from "#brand/components/tag.astro";
+import ShaderMaterial from "#brand/components/shader-material.astro";
+import { site } from "#brand/site.ts";
 import { Button } from "#brand/starwind/button/index.ts";
-import Site from "../layouts/Site.astro";
+import { familyMaterial } from "@hmziqrs/brand-core/site";
 import AppPreview from "../components/AppPreview.astro";
 import ApiExplorer from "../components/home/ApiExplorer.astro";
-import DocsCards from "../components/home/DocsCards.astro";
-import HeroTerminal from "../components/home/HeroTerminal.astro";
-import PageList from "../components/home/PageList.astro";
-import SubsystemCards from "../components/home/SubsystemCards.astro";
-import WiringCards from "../components/home/WiringCards.astro";
-import WorkflowSteps from "../components/home/WorkflowSteps.astro";
-import { builtOn, cloneCommand, comparison, stats, structuredData } from "../lib/home";
+import AppExplorer from "../components/home/AppExplorer.astro";
+import ModulePicker from "../components/home/ModulePicker.astro";
+import PartsWall from "../components/home/PartsWall.astro";
+import Site from "../layouts/Site.astro";
+import { comparison, structuredData } from "../lib/home";
 import { postItems } from "../lib/posts";
 import { latestVersion } from "../lib/release";
 
-const posts = (await postItems()).slice(0, 5);
+const posts = (await postItems()).slice(0, 2);
 const repo = "https://github.com/freeoxide/gpui-starter";
+const iconMaterial = familyMaterial("Gs", site.family.sites) ?? "copper-sweep";
 ---
 
 <Site
@@ -30,89 +30,52 @@ const repo = "https://github.com/freeoxide/gpui-starter";
     description: "Ship a Rust desktop app with GPUI in minutes, not weeks. 24 themes, i18n, form validation, Cmd+K launcher, SQLite persistence, and feature-gated tray/updater out of the box.",
     structuredData,
   }}
+  rhythm="landing"
+  mainClassName="py-0 md:py-0"
 >
-  <ProductHero
-    title="One repo for the whole desktop app."
-    accent="whole desktop app."
-    install={cloneCommand}
-    installLabel={`Clone gpui-starter v${latestVersion}`}
-  >
-    <Fragment slot="lede">
-      Routing, 24 themes, rust-i18n, SQLite, keyring, feature-gated tray/updater and a Cmd+K launcher are already wired. Run <code>cargo run</code>, then start deleting what you don't need.
+  <HeroShell asideSize="wide" class="dark py-16 text-foreground lg:py-32">
+    <Fragment slot="stage">
+      <ShaderMaterial preset={iconMaterial} rendering="live" animated={false} controls={false} loading="eager" fetchpriority="high" class="absolute inset-0" />
+      <div aria-hidden="true" class="absolute inset-0 bg-background/50"></div>
     </Fragment>
-    <Fragment slot="actions">
-      <Button href="/docs/getting-started/" size="lg">Read the docs</Button>
-      <Button href={repo} target="_blank" rel="noopener" variant="outline" size="lg">Clone on GitHub</Button>
-    </Fragment>
-    <Fragment slot="note">
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div class="flex flex-wrap gap-2">
-          <Tag variant="outline">macOS</Tag>
-          <Tag variant="outline">Linux</Tag>
-          <Tag variant="outline">Windows</Tag>
-        </div>
-        <Button href="/docs/getting-started/" variant="link">Build requirements</Button>
-      </div>
-      <p class="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-        <a href="/changelog/" class="text-muted-foreground hover:text-foreground">v{latestVersion} released</a>
-        <a href="#workflow" class="text-muted-foreground hover:text-foreground">Then follow the quickstart</a>
-      </p>
-    </Fragment>
-    <HeroTerminal slot="visual" />
-  </ProductHero>
-
-  <Section>
-    <div class="flex flex-wrap items-center gap-x-12 gap-y-4">
-      <p class="text-sm text-muted-foreground">Built on</p>
-      <ul aria-label="Built on" class="flex flex-wrap gap-x-12 gap-y-4 font-heading text-xl text-foreground">
-        {builtOn.map((name) => <li>{name}</li>)}
-      </ul>
+    <AccentTitle slot="heading" title="One repo for the whole desktop app." class="max-w-[13ch] font-semibold text-display" />
+    <div slot="actions" class="flex flex-wrap gap-3">
+      <Button href="#generate" variant="foreground" size="lg">Generate a project</Button>
+      <Button href={repo} target="_blank" rel="noopener" variant="glass-dark" size="lg">GitHub</Button>
     </div>
-  </Section>
-
-  <Section id="subsystems" pad="section" layout="stack" title="Four subsystems, designed together." accent="designed together.">
-    <SubsystemCards />
-  </Section>
-
-  <Section id="pages" pad="section" layout="stack" title="Nine pages, already wired.">
-    <PageList />
-  </Section>
-
-  <Section pad="section" layout="stack" title="The shell you get on the first run.">
-    <AppPreview />
-  </Section>
-
-  <Section id="workflow" pad="section" layout="stack" title="One binary, start to ship.">
-    <WorkflowSteps />
-  </Section>
-
-  <Section pad="section" title="What ships in the box.">
-    <div class="grid grid-cols-2 gap-6 md:grid-cols-4">
-      {stats.map((s) => <StatTile {...s} />)}
+    <div slot="note" class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+      <HeroNote>macOS, Linux, Windows</HeroNote>
+      <HeroNote>MIT</HeroNote>
+      <HeroNote><a href="/changelog/" class="underline underline-offset-4">v{latestVersion}</a></HeroNote>
     </div>
+    <AppPreview slot="aside" />
+  </HeroShell>
+
+  <Section id="generate" layout="stack" title="Take only the parts you need." more={{ label: "CLI reference", href: "/docs/cli/" }}>
+    <ModulePicker />
   </Section>
 
-  <Section id="explorer" pad="section" title="Real APIs, not a feature checklist.">
+  <Section id="parts" layout="stack" title="The parts nobody wants to write twice.">
+    <PartsWall />
+  </Section>
+
+  <Section id="pages" layout="stack" title="Nine pages, already wired.">
+    <AppExplorer />
+  </Section>
+
+  <Section id="explorer" layout="stack" title="The code behind them.">
     <ApiExplorer />
   </Section>
 
-  <Section pad="section" layout="stack" title="The parts nobody wants to write twice.">
-    <WiringCards />
-  </Section>
-
-  <Section id="compare" pad="section" title="What you get on day one.">
+  <Section id="compare" layout="stack" title="What you get on day one.">
     <div class="min-w-0">
       <DataTable columns={comparison.columns} rows={comparison.rows} accent={1} names={1} />
     </div>
   </Section>
 
-  <Section id="docs" pad="section" layout="stack" title="Three places to look things up.">
-    <DocsCards />
-  </Section>
-
-  <Section id="blog" pad="section" layout="stack" title="From the blog." more={{ label: "All articles", href: "/blog/" }}>
+  <Section id="blog" layout="stack" title="From the blog." more={{ label: "All articles", href: "/blog/" }}>
     <PostList
-      posts={posts.slice(0, 4)}
+      posts={posts}
       variant="pictures"
       columns={2}
       as="h3"
@@ -121,15 +84,10 @@ const repo = "https://github.com/freeoxide/gpui-starter";
     />
   </Section>
 
-  <Section id="install" pad="section" layout="center" title="Stop rewriting the shell.">
-    <div class="flex flex-col items-center gap-6">
-      <div class="w-full max-w-xl">
-        <CopyRow value="cargo run" kind="command" size="control" width="wide" copy="icon" />
-      </div>
-      <div class="flex flex-wrap justify-center gap-3">
-        <Button href="/docs/getting-started/" size="lg">Read the docs</Button>
-        <Button href={repo} target="_blank" rel="noopener" variant="outline" size="lg">Clone on GitHub</Button>
-      </div>
+  <Section id="install" band="brand" layout="center" title="Stop rewriting the shell.">
+    <div class="flex flex-wrap justify-center gap-3">
+      <Button href="/docs/getting-started/" size="lg">Read the docs</Button>
+      <Button href={repo} target="_blank" rel="noopener" variant="outline" size="lg">Clone on GitHub</Button>
     </div>
   </Section>
 </Site>

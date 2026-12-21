@@ -1,6 +1,6 @@
 ---
 import "../styles/global.css";
-import SiteLayout from "#brand/blocks/site/site-layout.astro";
+import SiteLayout, { type Props as SiteLayoutProps } from "#brand/blocks/site/site-layout.astro";
 import type { Props as SiteHeadProps } from "#brand/blocks/site/site-head.astro";
 import SiteFoot from "../components/site-foot.astro";
 import SiteNav from "../components/site-nav.astro";
@@ -8,14 +8,16 @@ import { ogImage } from "../lib/site-index";
 
 interface Props {
   head: SiteHeadProps & { title: string };
+  rhythm?: SiteLayoutProps["rhythm"];
+  mainClassName?: string;
 }
 
-const { head } = Astro.props;
+const { head, rhythm = "flush", mainClassName } = Astro.props;
 const path = Astro.url.pathname;
 const card = path.startsWith("/404") ? undefined : ogImage(path, head.title);
 ---
 
-<SiteLayout head={{ image: card, ...head }} rhythm="flush">
+<SiteLayout head={{ image: card, ...head }} rhythm={rhythm} mainClassName={mainClassName}>
   <SiteNav slot="header" />
   <slot name="head" slot="head" />
   <slot />

@@ -46,8 +46,9 @@ const structuredData = {
     description: entry.data.description,
     structuredData,
   }}
+  rhythm="page"
 >
-  <Section pad="section">
+  <Section>
     <PageIntro title={entry.data.question} note={`Category: ${entry.data.category}`} />
   </Section>
 
@@ -57,7 +58,7 @@ const structuredData = {
     </Prose>
   </Section>
 
-  <Section class="pt-12">
+  <Section>
     <div class="flex flex-wrap gap-3">
       <Button href="/faq/" variant="outline">All questions</Button>
       <Button href="/docs/getting-started/" variant="outline">Documentation</Button>
@@ -68,7 +69,7 @@ const structuredData = {
 
   {
     (prev || next) && (
-      <Section pad="section">
+      <Section>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {prev && (
             <PagerLink

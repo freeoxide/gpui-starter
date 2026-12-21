@@ -1,0 +1,44 @@
+---
+import OutlineCard from "#brand/blocks/site/outline-card.astro";
+import Tag from "#brand/components/tag.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+---
+
+<OutlineCard data-query-card class="flex h-full flex-col gap-4 p-6">
+  <div>
+    <h3 class="text-lg font-medium text-foreground">Simple Query</h3>
+    <p class="mt-1 text-sm text-muted-foreground">Simulates 1s async work.</p>
+  </div>
+  <div class="flex min-h-16 flex-col items-start gap-2" aria-live="polite">
+    <Tag tone="success" data-query-status>Success</Tag>
+    <p data-query-data class="font-mono text-sm text-foreground">Alice &lt;alice@test.com&gt;</p>
+  </div>
+  <Button data-query-fetch size="sm" class="mt-auto self-start">Fetch</Button>
+</OutlineCard>
+
+<script>
+  import { mountEach } from "@hmziqrs/brand-core/page";
+
+  mountEach<HTMLElement>("[data-query-card]", (root) => {
+    const button = root.querySelector<HTMLButtonElement>("[data-query-fetch]");
+    const status = root.querySelector<HTMLElement>("[data-query-status]");
+    const data = root.querySelector<HTMLElement>("[data-query-data]");
+    if (!button || !status || !data) return;
+    let timer = 0;
+    const settle = (loading: boolean) => {
+      button.disabled = loading;
+      button.textContent = loading ? "Fetching…" : "Fetch";
+      status.textContent = loading ? "Loading" : "Success";
+      data.hidden = loading;
+    };
+    const fetchAgain = () => {
+      settle(true);
+      timer = window.setTimeout(() => settle(false), 1000);
+    };
+    button.addEventListener("click", fetchAgain);
+    return () => {
+      window.clearTimeout(timer);
+      button.removeEventListener("click", fetchAgain);
+    };
+  });
+</script>

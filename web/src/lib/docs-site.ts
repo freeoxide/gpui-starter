@@ -3,7 +3,7 @@ import { docsSiteFromEntries, type DocsSiteData } from "@hmziqrs/brand-core/docs
 import site from "../site";
 
 const groups: Readonly<Record<string, readonly string[]>> = {
-  "Getting started": ["index", "getting-started"],
+  "Getting started": ["index", "getting-started", "cli"],
   Features: [
     "themes",
     "i18n",

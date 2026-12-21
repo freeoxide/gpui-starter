@@ -1,0 +1,66 @@
+---
+import { Activity, Bell, File, House, Info, Settings2 } from "@lucide/astro";
+import OutlineCard from "#brand/blocks/site/outline-card.astro";
+import CommandPalette from "#brand/components/command-palette.astro";
+import CopyRow from "#brand/components/copy-row.astro";
+import StatTile from "#brand/components/stat-tile.astro";
+import TerminalBody from "#brand/components/terminal-body.astro";
+import TerminalWindow from "#brand/components/terminal-window.astro";
+import { appPages, generatorLines } from "../../lib/home";
+import { themes } from "../../lib/themes";
+import AppScreen from "./AppScreen.astro";
+import OutputLine from "./OutputLine.astro";
+import QueryCard from "./QueryCard.astro";
+import ThemePicker from "./ThemePicker.astro";
+
+const commands = [
+  { id: "home", title: "Home", subtitle: "Open the Home page", icon: House },
+  { id: "form", title: "Form", subtitle: "Open the Form page", icon: File },
+  { id: "settings", title: "Settings", subtitle: "Open the Settings page", icon: Settings2 },
+  { id: "notifications", title: "Notifications", subtitle: "Open the Notifications page", icon: Bell },
+  { id: "diagnostics", title: "Diagnostics", subtitle: "Open diagnostics page", icon: Activity },
+  { id: "about", title: "About", subtitle: "Open the About page", icon: Info },
+];
+
+const labels = Object.entries(appPages.en) as [keyof typeof appPages.zh, string][];
+---
+
+<div class="grid gap-4 lg:grid-cols-12">
+  <div class="min-w-0 lg:col-span-8"><ThemePicker /></div>
+  <div class="flex min-w-0 flex-col gap-4 lg:col-span-4">
+    <StatTile value={String(themes.length)} label="themes, as plain JSON" accent class="flex-1" />
+    <CopyRow value="gpui-starter://settings" kind="text" size="card" copy="icon" class="w-full" />
+  </div>
+
+  <div class="min-w-0 lg:col-span-7">
+    <CommandPalette
+      modal={false}
+      hotkey={false}
+      placeholder="Search pages and commands…"
+      groups={[{ heading: "Pages", items: commands }]}
+      class="h-full rounded-card shadow-none ring-1 ring-foreground/10 [&_[data-command-input]]:border-0"
+    />
+  </div>
+  <OutlineCard class="min-w-0 justify-center lg:col-span-5 lg:p-8">
+    <div inert><AppScreen page="form" id="wall" /></div>
+  </OutlineCard>
+
+  <OutlineCard class="gap-0 lg:col-span-3">
+    <ul class="flex flex-1 flex-col justify-between gap-2">
+      {
+        labels.map(([key, label]) => (
+          <li class="flex justify-between gap-4">
+            <span class="text-muted-foreground">{label}</span>
+            <span lang="zh-CN">{appPages.zh[key]}</span>
+          </li>
+        ))
+      }
+    </ul>
+  </OutlineCard>
+  <div class="min-w-0 lg:col-span-3"><QueryCard /></div>
+  <TerminalWindow title="my-app" class="lg:col-span-6">
+    <TerminalBody>
+      {generatorLines.map((line) => <OutputLine line={line} />)}
+    </TerminalBody>
+  </TerminalWindow>
+</div>

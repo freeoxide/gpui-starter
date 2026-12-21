@@ -32,8 +32,9 @@ const structuredData = {
     description: `Common questions about gpui-starter answered: GPUI basics, themes, i18n, forms, command launcher, data storage, and more. ${entries.length} entries across getting started, features, and advanced topics.`,
     structuredData,
   }}
+  rhythm="landing"
 >
-  <Section pad="section">
+  <Section>
     <PageIntro title="Questions we get asked a lot." accent="asked a lot.">
       <Fragment slot="lede">
         <RichText
@@ -47,11 +48,7 @@ const structuredData = {
     categories.map((category) => {
       const group = entries.filter((entry) => entry.data.category === category);
       return (
-        <Section
-          title={category}
-          lede={`${group.length} ${group.length === 1 ? "question" : "questions"}`}
-          pad="section"
-        >
+        <Section layout="stack" title={category}>
           <div class="flex flex-col divide-y divide-border">
             {group.map((entry) => (
               <ListRow href={faqPath(entry.id)} class="py-6">
@@ -65,7 +62,7 @@ const structuredData = {
     })
   }
 
-  <Section pad="section">
+  <Section>
     <CtaPanel title="Still have questions?" line="Check the docs, browse the blog, or ask on GitHub.">
       <Fragment slot="actions">
         <Button href={issues} target="_blank" rel="noopener" size="lg">Open an issue</Button>
