@@ -32,7 +32,7 @@ export default defineSite({
     variant: "calm",
     columns: [
       {
-        title: "Product",
+        title: "Documentation",
         links: [
           { label: "Get started", href: "/docs/getting-started/" },
           { label: "Download", href: "/download/" },
@@ -40,11 +40,6 @@ export default defineSite({
           { label: "i18n", href: "/docs/i18n/" },
           { label: "Forms", href: "/docs/forms/" },
           { label: "Changelog", href: "/changelog/" },
-        ],
-      },
-      {
-        title: "Resources",
-        links: [
           { label: "Architecture", href: "/docs/architecture/" },
           { label: "Performance", href: "/docs/performance/" },
           { label: "FAQ", href: "/faq/" },

@@ -19,7 +19,7 @@ export const privacy: LegalDocument = {
         ],
         [
           "p",
-          "The app runs locally on your machine. It makes no outbound network calls and collects no telemetry. What happens on your computer stays on your computer.",
+          "The **default build** runs locally on your machine and makes no outbound telemetry calls. Optional features such as `updater`, `telemetry`/`otlp`, and WebSocket collaboration are feature-gated and opt-in depending on what an app author enables.",
         ],
       ],
     },
@@ -42,7 +42,7 @@ export const privacy: LegalDocument = {
         ],
         [
           "p",
-          "No cookies are used for tracking. Firebase Analytics relies on first-party storage. We do not collect names, emails, or any personally identifiable information. The desktop app collects **nothing**.",
+          "Google Analytics (via Firebase) uses first-party analytics cookies and storage (`_ga*`). We do not collect names, emails, or any personally identifiable information. The default desktop build sends no telemetry.",
         ],
       ],
     },
@@ -55,7 +55,7 @@ export const privacy: LegalDocument = {
           [
             "Name, email, or any other personally identifiable information",
             "Cross-site trackers or third-party ad pixels",
-            "Any data from the desktop application",
+            "Any telemetry from the default desktop build (feature-gated `updater`, `telemetry`/`otlp`, and WebSocket features only run when an app author enables them)",
           ],
         ],
       ],

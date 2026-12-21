@@ -1,8 +1,10 @@
-import type { APIRoute } from "astro";
 import { robotsText } from "@hmziqrs/brand-core/i18n/routing";
+import type { APIRoute } from "astro";
 import site from "../site";
 
+const agentFiles = ["llms.txt", "llms-full.txt"].map((name) => `# ${name}: ${site.url}/${name}\n`).join("");
+
 export const GET: APIRoute = () =>
-  new Response(robotsText({ sitemapUrl: `${site.url}/sitemap-index.xml` }), {
+  new Response(`${robotsText({ sitemapUrl: `${site.url}/sitemap-index.xml` }).trimEnd()}\n\n${agentFiles}`, {
     headers: { "content-type": "text/plain; charset=utf-8" },
   });
