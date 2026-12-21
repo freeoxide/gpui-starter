@@ -10,14 +10,14 @@
         "@hmziqrs/brand-textures": "0.3.3",
         "@inlang/paraglide-js": "3.5.1",
         "@inlang/plugin-message-format": "4.6.4",
-        "@resvg/resvg-js": "^2.6.2",
         "@tailwindcss/vite": "^4.3.5",
         "astro": "^7.5.2",
-        "tailwindcss": "^4.3.0",
+        "tailwindcss": "^4.3.5",
       },
       "devDependencies": {
         "@astrojs/check": "^0.9.12",
         "@hmziqrs/brand-check": "0.3.3",
+        "@resvg/resvg-js": "^2.6.2",
         "bun-types": "^1.4.5",
         "cf": "1.1.0",
         "pagefind": "^1.6.0",
@@ -25,6 +25,9 @@
       },
     },
   },
+  "trustedDependencies": [
+    "sharp",
+  ],
   "packages": {
     "@astrojs/astro2tsx": ["@astrojs/astro2tsx@0.1.6", "", { "dependencies": { "@emnapi/core": "2.0.0-beta.3", "@emnapi/runtime": "2.0.0-beta.3", "@napi-rs/wasm-runtime": "1.2.7" } }, "sha512-dbGUIf6YyX7Rba7pdspLMfixXGz0+0jlcs490FJjeupJHKjACC4kFBpPPSBAUbpCNVuZomr9u1/4F0vNCrHmZQ=="],
 

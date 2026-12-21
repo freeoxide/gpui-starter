@@ -3,4 +3,8 @@ import SiteFooter from "#brand/components/site-footer.astro";
 import { latestVersion } from "../lib/release";
 ---
 
-<SiteFooter status={{ label: `v${latestVersion}`, href: "/changelog/" }} />
+<SiteFooter
+  backdrop="heat"
+  command="git clone https://github.com/freeoxide/gpui-starter.git"
+  status={{ label: `v${latestVersion}`, href: "/changelog/" }}
+/>

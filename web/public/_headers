@@ -32,7 +32,11 @@
   ! Cache-Control
   Cache-Control: public, max-age=3600
 
-/sitemap.xml
+/sitemap-index.xml
+  ! Cache-Control
+  Cache-Control: public, max-age=3600
+
+/sitemap-0.xml
   ! Cache-Control
   Cache-Control: public, max-age=3600
 
@@ -55,9 +59,9 @@
 /*.md
   ! Cache-Control
   Cache-Control: public, max-age=3600
-  Content-Type: text/markdown
+  Content-Type: text/markdown; charset=utf-8
 
 /*.txt
   ! Cache-Control
   Cache-Control: public, max-age=3600
-  Content-Type: text/plain
+  Content-Type: text/plain; charset=utf-8
