@@ -104,7 +104,18 @@ export const workflow = [
   },
 ];
 
-export const builtOn = ["Rust", "GPUI", "SQLite", "rust-i18n", "AccessKit", "ed25519", "keyring", "tokio"];
+export const builtOn = [
+  "Rust",
+  "GPUI",
+  "gpui-query",
+  "gpui-form",
+  "SQLite",
+  "rust-i18n",
+  "AccessKit",
+  "ed25519",
+  "keyring",
+  "tokio",
+];
 
 export const subsystems = [
   {
