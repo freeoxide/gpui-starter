@@ -93,7 +93,7 @@ export default defineSite({
     measurementId: "G-9KJX86QRFG",
   },
   feeds: { rss: "/feed.xml", atom: "/feed.atom", title: "gpui-starter Blog" },
-  sitemap: "/sitemap.xml",
+  sitemap: "/sitemap-index.xml",
   og: {
     image: { src: "/og.png", width: 1200, height: 630, alt: "gpui-starter: a Rust desktop app boilerplate for GPUI" },
   },
