@@ -70,19 +70,19 @@ const repo = "https://github.com/freeoxide/gpui-starter";
     </div>
   </Section>
 
-  <Section id="subsystems" pad="section" title="Four subsystems, designed together." accent="designed together." lede="Each one lives behind its own module. tray and telemetry come out cleanly. Nothing else breaks.">
+  <Section id="subsystems" pad="section" layout="stack" title="Four subsystems, designed together." accent="designed together.">
     <SubsystemCards />
   </Section>
 
-  <Section id="pages" pad="section" title="Nine pages, already wired." lede="Sidebar routing, theme switching, form validation and the command palette are all live the first time you run it. Delete the pages you don't need.">
+  <Section id="pages" pad="section" layout="stack" title="Nine pages, already wired.">
     <PageList />
   </Section>
 
-  <Section pad="section" title="The shell you get on the first run." lede="Five screens of it: sidebar routing, the theme picker, the Cmd+K launcher, a localized settings page, and form validation catching a bad email.">
+  <Section pad="section" layout="stack" title="The shell you get on the first run.">
     <AppPreview />
   </Section>
 
-  <Section id="workflow" pad="section" title="One binary, start to ship." lede="Install, develop, test and ship with the same toolchain. Every step below is a real command from this repo.">
+  <Section id="workflow" pad="section" layout="stack" title="One binary, start to ship.">
     <WorkflowSteps />
   </Section>
 
@@ -96,7 +96,7 @@ const repo = "https://github.com/freeoxide/gpui-starter";
     <ApiExplorer />
   </Section>
 
-  <Section pad="section" title="The parts nobody wants to write twice." lede="None of this is a differentiator on its own. All of it is a week you don't spend.">
+  <Section pad="section" layout="stack" title="The parts nobody wants to write twice.">
     <WiringCards />
   </Section>
 
@@ -106,7 +106,7 @@ const repo = "https://github.com/freeoxide/gpui-starter";
     </div>
   </Section>
 
-  <Section id="docs" pad="section" title="Three places to look things up." lede="The docs explain how each subsystem is configured. The blog works through longer builds end to end. The FAQ answers the things people ask before they clone anything.">
+  <Section id="docs" pad="section" layout="stack" title="Three places to look things up.">
     <DocsCards />
   </Section>
 
@@ -114,7 +114,7 @@ const repo = "https://github.com/freeoxide/gpui-starter";
     <PostList posts={posts} variant="rows" lead labels={{ read: "Read the article" }} />
   </Section>
 
-  <Section id="install" pad="section" layout="center" title="Stop rewriting the shell." lede="Clone it, delete what you don't need, and spend the week on your product instead of the update manifest.">
+  <Section id="install" pad="section" layout="center" title="Stop rewriting the shell.">
     <div class="flex flex-col items-center gap-6">
       <div class="w-full max-w-xl">
         <CopyRow value="cargo run" kind="command" size="control" width="wide" copy="icon" />

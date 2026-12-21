@@ -27,6 +27,7 @@ description: Discover, compose, and verify @hmziqrs/brand-* UI components with t
 ## 3. Page Structure, i18n, and Hygiene
 
 - **Page opening (`above-h1`):** Nothing above `<h1>` inside `<main>` (no eyebrows, kickers, or badges).
+- **Section headings (hard rule):** Never use horizontal/split section heading layouts (`layout="split"` is removed from `Section` and `SectionHead`; default is `"stack"`, only `"stack" | "center"` allowed). Omit section `lede` descriptions after headings — let the heading and content speak directly.
 - **Footer and lede (`footer-form`, `duplicate-lede`):** No `<form>` in `SiteFooter`. Keep utility page descriptions in `<head>` meta only; do not duplicate `<meta name="description">` in `page-intro-lede`.
 - **i18n (`literal-text`, `rtl`, `intl`, `messages`, `locale-links`):** Look up existing keys with `bunx hmziq-brand i18n find "<text>"` before adding strings. Use logical CSS (`ms-`, `ps-`, `start-`, `text-start`), pass explicit locales to `Intl`/`.toLocale*`, import individual Paraglide message modules (no barrel/`m`), and use locale link helpers.
 - **Comments and suppressions (`comments`, `suppressions`):** Zero code comments except single-line `// why: ...`, `/* why: ... */`, `/** @deprecated ... */` on exports, `/** @type { ... } */` in JS, `/// <reference ... />`, and bin shebangs; zero `*-ignore`, `*-disable`, or `data-brand-allow`.
