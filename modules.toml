@@ -79,6 +79,7 @@ deps = [
   "objc2-foundation",
   "open",
   "opentelemetry",
+  "raw-window-handle",
   "rust-embed",
   "rust-i18n",
   "serde",
@@ -251,7 +252,16 @@ files = [
   "src/features/pages/settings/notifications_section.rs",
 ]
 exclude = []
-deps = ["ashpd", "async-trait", "notify-rust", "user-notify", "wasm-bindgen", "web-sys"]
+deps = [
+  "ashpd",
+  "async-trait",
+  "block2",
+  "notify-rust",
+  "objc2-user-notifications",
+  "user-notify",
+  "wasm-bindgen",
+  "web-sys",
+]
 dep_features = ["ashpd/async-io", "ashpd/notification"]
 optional_features = ["notifications-portal"]
 requires = []
@@ -1002,7 +1012,7 @@ exclude = []
 deps = ["base64", "ed25519-dalek", "semver", "serde", "serde_json", "sha2"]
 dep_features = []
 optional_features = []
-requires = []
+requires = ["notifications"]
 conflicts = []
 platforms = ["native-only"]
 pages = []

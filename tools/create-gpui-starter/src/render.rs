@@ -571,6 +571,7 @@ fn render_cargo(
             ));
         }
     }
+    out.push_str(&render_build_deps(source)?);
     if features.contains("gpui-query") {
         let mut patched = false;
         if let Some(bytes) = source.read_file("Cargo.toml")?
@@ -586,6 +587,40 @@ fn render_cargo(
         }
         if !patched {
             warnings.push("gpui-query selected but the source Cargo.toml has no patch".to_string());
+        }
+    }
+    Ok(out)
+}
+
+/// `build.rs` is copied into every project, so its dependencies go with it.
+fn render_build_deps(source: &dyn Source) -> GenResult<String> {
+    let Some(bytes) = source.read_file("Cargo.toml")? else {
+        return Ok(String::new());
+    };
+    let document: toml::Value = toml::from_str(&String::from_utf8_lossy(&bytes))
+        .map_err(|e| GenError::usage(format!("parse Cargo.toml: {e}")))?;
+    let mut tables: Vec<(String, &toml::Value)> = Vec::new();
+    if let Some(deps) = document.get("build-dependencies") {
+        tables.push(("build-dependencies".to_string(), deps));
+    }
+    if let Some(targets) = document.get("target").and_then(|value| value.as_table()) {
+        for (target, value) in targets {
+            if let Some(deps) = value.get("build-dependencies") {
+                tables.push((
+                    format!("target.'{}'.build-dependencies", target.replace('\'', "")),
+                    deps,
+                ));
+            }
+        }
+    }
+    let mut out = String::new();
+    for (header, deps) in tables {
+        let Some(deps) = deps.as_table() else {
+            continue;
+        };
+        out.push_str(&format!("\n[{header}]\n"));
+        for (name, spec) in deps {
+            out.push_str(&format!("{} = {}\n", toml_key(name), toml_inline(spec)));
         }
     }
     Ok(out)

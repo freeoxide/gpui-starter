@@ -84,7 +84,7 @@ ELSE IF m = "storage-sqlite" THEN {}
 ELSE IF m = "system-controls" THEN {}
 ELSE IF m = "telemetry-otlp" THEN {}
 ELSE IF m = "tutorial" THEN {}
-ELSE IF m = "updater" THEN {}
+ELSE IF m = "updater" THEN {"notifications"}
 ELSE IF m = "waveform" THEN {}
 ELSE IF m = "wgpu" THEN {}
 ELSE {}]
@@ -548,7 +548,7 @@ ELSE IF m = "storage-sqlite" THEN {}
 ELSE IF m = "system-controls" THEN {}
 ELSE IF m = "telemetry-otlp" THEN {}
 ELSE IF m = "tutorial" THEN {}
-ELSE IF m = "updater" THEN {}
+ELSE IF m = "updater" THEN {"notifications"}
 ELSE IF m = "waveform" THEN {}
 ELSE IF m = "wgpu" THEN {}
 ELSE {}]

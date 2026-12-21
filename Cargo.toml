@@ -176,7 +176,7 @@ platform-pack = [
 ]
 tutorial = []
 locale-zh = []
-updater = ["dep:base64", "dep:ed25519-dalek", "dep:semver", "dep:sha2"]
+updater = ["notifications", "dep:base64", "dep:ed25519-dalek", "dep:semver", "dep:sha2"]
 gpui-form = ["dep:gpui-form", "dep:unic-langid", "dep:koruma", "dep:koruma-collection"]
 gpui-query = ["dep:gpui-query"]
 diagnostics = []

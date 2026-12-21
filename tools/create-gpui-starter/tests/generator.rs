@@ -328,6 +328,23 @@ fn embedded_source_lists_collab_crates_under_demo() -> GenResult<()> {
 }
 
 #[test]
+fn generated_project_declares_what_build_rs_uses() -> GenResult<()> {
+    let root = TempRoot::new("build-deps")?;
+    let project = root.path.join("app");
+    let wizard = new_wizard(&embedded_source(), project.clone(), "minimal")?;
+    apply::apply_plan(&wizard.plan_new(PlanOptions { force: false })?)?;
+    let read = |name: &str| {
+        std::fs::read_to_string(project.join(name)).map_err(|e| GenError::io(e.to_string()))
+    };
+    assert!(read("build.rs")?.contains("winresource::"));
+    let cargo: toml::Value =
+        toml::from_str(&read("Cargo.toml")?).map_err(|e| GenError::usage(e.to_string()))?;
+    let build_deps = &cargo["target"]["cfg(target_os = \"windows\")"]["build-dependencies"];
+    assert!(build_deps.get("winresource").is_some());
+    Ok(())
+}
+
+#[test]
 fn embedded_collab_canvas_round_trip_writes_demo_crates() -> GenResult<()> {
     let source = embedded_source();
     let root = TempRoot::new("embedded-collab")?;
