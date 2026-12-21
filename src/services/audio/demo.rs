@@ -1,3 +1,7 @@
+// The native audio page is the only consumer; wasm compiles the module
+// without it.
+#![cfg_attr(target_family = "wasm", allow(dead_code))]
+
 use std::f64::consts::TAU;
 use std::io::Cursor;
 

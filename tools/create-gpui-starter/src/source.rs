@@ -74,6 +74,9 @@ fn collect_deps(value: &toml::Value, out: &mut BTreeMap<String, Vec<FoundDep>>) 
     if let Some(deps) = root.get("dependencies").and_then(|v| v.as_table()) {
         collect_from_table(deps, None, out);
     }
+    if let Some(deps) = root.get("dev-dependencies").and_then(|v| v.as_table()) {
+        collect_from_table(deps, None, out);
+    }
     if let Some(targets) = root.get("target").and_then(|v| v.as_table()) {
         for (cfg_name, cfg_value) in targets.iter() {
             if let Some(deps) = cfg_value.get("dependencies").and_then(|v| v.as_table()) {

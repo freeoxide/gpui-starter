@@ -267,6 +267,7 @@ impl AudioPage {
 
     /// Generates `seconds` of demo audio off-thread, then loads it; the
     /// generators run hundreds of thousands of sin/powf evaluations.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     fn load_demo(
         &mut self,
         name: &'static str,

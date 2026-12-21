@@ -57,6 +57,7 @@ struct NativeRuntime {
 }
 
 pub struct ModelViewerPage {
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     state: Entity<ViewerState>,
     #[cfg(not(target_family = "wasm"))]
     native: NativeRuntime,

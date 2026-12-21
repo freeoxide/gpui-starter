@@ -39,8 +39,13 @@ pub struct SecureStorageSnapshot {
 impl Global for SecureStorageSnapshot {}
 
 #[cfg(not(target_family = "wasm"))]
+pub(crate) fn entry_probe_ok() -> bool {
+    keyring::Entry::new("gpui-starter", "availability-check").is_ok()
+}
+
+#[cfg(not(target_family = "wasm"))]
 pub fn initialize(cx: &mut App) {
-    let available = keyring::Entry::new("gpui-starter", "availability-check").is_ok();
+    let available = entry_probe_ok();
     let snapshot = SecureStorageSnapshot {
         available,
         last_error: if available {

@@ -108,6 +108,7 @@ pub fn check_pending_swap(cx: &mut gpui_kit::App) {
     apply::check_pending_swap(cx);
 }
 
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 fn set_status(status: UpdateStatus, cx: &mut gpui_kit::App) {
     tracing::debug!(
         target: "gpui_starter::updater",
@@ -119,12 +120,14 @@ fn set_status(status: UpdateStatus, cx: &mut gpui_kit::App) {
     });
 }
 
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 fn reset_check_retry(cx: &mut gpui_kit::App) {
     UpdateSnapshot::update_global(cx, |snap, _cx| {
         snap.check_retry_count = 0;
     });
 }
 
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 fn notify_update_available(version: &str, cx: &mut gpui_kit::App) {
     dispatch_background_notification(
         &format!(
@@ -138,6 +141,7 @@ fn notify_update_available(version: &str, cx: &mut gpui_kit::App) {
 }
 
 /// Permanent update errors only (retries exhausted).
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 fn notify_update_error(cx: &mut gpui_kit::App) {
     dispatch_background_notification(
         &crate::i18n::localize("updates_error_title"),
@@ -147,6 +151,7 @@ fn notify_update_error(cx: &mut gpui_kit::App) {
 }
 
 /// Send a notification via the notification service without requiring a window handle.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 fn dispatch_background_notification(title: &str, body: &str, cx: &mut gpui_kit::App) {
     crate::notifications::inbox::record_attempt(
         crate::notifications::inbox::NotificationAttemptRecord {

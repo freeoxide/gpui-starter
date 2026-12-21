@@ -33,6 +33,7 @@ impl SharedTransport {
         self.playing.store(playing, Ordering::Relaxed);
     }
 
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub(crate) fn volume(&self) -> f32 {
         f32::from_bits(self.volume_bits.load(Ordering::Relaxed))
     }
@@ -41,6 +42,7 @@ impl SharedTransport {
         self.volume_bits.store(volume.to_bits(), Ordering::Relaxed);
     }
 
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub(crate) fn set_eof(&self) {
         self.eof.store(true, Ordering::Relaxed);
     }

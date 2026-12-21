@@ -20,8 +20,10 @@ pub use frame::FpsTracker;
 
 // Shared mesh math for the model viewer page (demos reaches the module
 // directly); still pure, so wasm compiles it too.
+pub(crate) use math::encode_f32_rows;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) use math::{
-    MESH_VERTEX_STRIDE, Mat4, encode_f32_rows, mat4_look_at, mat4_mul, mat4_rotate_y, perspective,
+    MESH_VERTEX_STRIDE, Mat4, mat4_look_at, mat4_mul, mat4_rotate_y, perspective,
 };
 
 // RenderImage builders are native-only by contract: only the native render

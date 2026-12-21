@@ -21,6 +21,7 @@ pub(crate) struct FilterSettings {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ImageEditorEvent {
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     ImageOpened,
     DisplayChanged,
     HistoryChanged,

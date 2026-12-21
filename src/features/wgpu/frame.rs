@@ -1,3 +1,7 @@
+// The bridge's native renderers are the only consumers; wasm compiles the
+// module without them.
+#![cfg_attr(target_family = "wasm", allow(dead_code))]
+
 use std::collections::VecDeque;
 
 #[cfg(not(target_family = "wasm"))]

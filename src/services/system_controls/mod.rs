@@ -131,6 +131,7 @@ impl BluetoothAccess {
         matches!(self, BluetoothAccess::Active)
     }
 
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     fn from_read(state: &ControlState<BluetoothStatus>) -> Self {
         match state {
             ControlState::Ready(_) => BluetoothAccess::Active,
@@ -196,6 +197,7 @@ fn gated_bluetooth() -> ControlState<BluetoothStatus> {
     }
 }
 
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 fn requesting_bluetooth() -> ControlState<BluetoothStatus> {
     ControlState::Unavailable {
         error: SharedString::from("awaiting bluetooth access"),
@@ -379,6 +381,7 @@ fn refresh_with(readers: Readers, cx: &mut App) {
 /// flight is dropped, so it cannot revert the just-written value. The
 /// access state belongs to the handshake and is never changed here, so a
 /// runtime poll failure degrades the row without stopping the poller.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 fn merge_refresh(
     current: &SystemControlsSnapshot,
     captured_generation: u64,

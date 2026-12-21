@@ -19,6 +19,7 @@ pub struct ConnectivitySnapshot {
     pub last_error: Option<String>,
     /// Token of the newest spawned probe; completions carrying an older
     /// token are stale and must not overwrite a fresher result.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     probe_generation: u64,
 }
 

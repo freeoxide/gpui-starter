@@ -4,6 +4,10 @@
 //! origin and scaled so the longest axis spans 2.0 units: the viewer's
 //! camera orbits a fixed shell and needs a model-normalized scene.
 
+// The native render loop is the only consumer; wasm compiles the module
+// without it.
+#![cfg_attr(target_family = "wasm", allow(dead_code))]
+
 use crate::features::wgpu::encode_f32_rows;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

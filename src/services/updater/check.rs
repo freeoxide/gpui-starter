@@ -4,6 +4,7 @@ use std::sync::Arc;
 use super::types::*;
 use gpui_kit::{App, UpdateGlobal as _};
 
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 pub fn check_for_updates(cx: &mut App) {
     let current = super::snapshot(cx);
     if matches!(current.status, UpdateStatus::Checking) {
@@ -149,6 +150,7 @@ pub fn check_for_updates(cx: &mut App) {
 
 /// Returns false when retries are exhausted — the caller owns the terminal
 /// error path and the interim status.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 pub(super) fn schedule_retry<R>(cx: &mut App, retry_kind: &'static str, rearm: R) -> bool
 where
     R: FnOnce(&mut App) + Send + 'static,
@@ -189,6 +191,7 @@ where
     true
 }
 
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 fn handle_check_failure(error: String, cx: &mut App) {
     let scheduled = schedule_retry(cx, "check", check_for_updates);
     super::set_status(UpdateStatus::Error(error.clone()), cx);

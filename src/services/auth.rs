@@ -22,6 +22,7 @@ use gpui_kit::{App, AppContext as _, AsyncApp, Entity, Global, Subscription};
 
 use crate::services::session::SessionState;
 
+#[cfg(not(target_family = "wasm"))]
 const KEYRING_SERVICE: &str = "gpui-starter.auth";
 
 /// App-side [`TokenStore`] over `secure_storage`: service

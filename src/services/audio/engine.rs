@@ -1,5 +1,6 @@
 #[cfg(not(target_family = "wasm"))]
 use std::borrow::Cow;
+#[cfg(not(target_family = "wasm"))]
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -43,6 +44,7 @@ pub struct OutputDevice {
 
 struct LoadState {
     meta: AudioMeta,
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     decoded: Arc<DecodedAudio>,
     render: Arc<[f32]>,
     render_rate: u32,
@@ -96,6 +98,7 @@ fn native_session(request: SessionRequest) -> Result<Arc<dyn output::SessionSink
     )
 }
 
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 enum PlayAction {
     Pause,
     Resume,
@@ -165,6 +168,7 @@ impl AudioEngine {
     }
 
     /// Restarts the tick after it parked itself; call whenever playback starts.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     fn wake_tick(&mut self, cx: &mut Context<Self>) {
         if self.tick.is_none() {
             self.tick = Some(Self::spawn_tick(cx));
@@ -846,6 +850,7 @@ impl AudioEngine {
         cx.notify();
     }
 
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     fn position_secs(&self) -> f64 {
         self.load
             .as_ref()
