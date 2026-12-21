@@ -2,22 +2,14 @@
 import "../styles/global.css";
 import type { DocsLayoutProps } from "@hmziqrs/brand-core/props";
 import DocsLayout from "#brand/blocks/content/docs-layout.astro";
-import DocsSearch from "#brand/blocks/content/docs-search.astro";
+import SiteFoot from "../components/site-foot.astro";
+import SiteNav from "../components/site-nav.astro";
 
 type Props = DocsLayoutProps;
-
-const { site } = Astro.props;
-const items = site.order.flatMap((key) => {
-  const page = site.pages[key];
-  if (!page) return [];
-  const { title, slug, lede } = page;
-  const group = page.group ?? page.groupPath?.join(" / ") ?? null;
-  return [{ title, slug, lede, group, locale: "en", href: slug ? `/docs/${slug}/` : "/docs/" }];
-});
 ---
 
 <DocsLayout {...Astro.props}>
-  {/* why: the kit's header sees its own empty search slot as filled and drops the default search. */}
-  <DocsSearch slot="search" items={items} />
+  <SiteNav slot="header" />
   <slot />
+  <SiteFoot slot="footer" />
 </DocsLayout>

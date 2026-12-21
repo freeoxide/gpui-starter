@@ -1,0 +1,6 @@
+---
+import SiteFooter from "#brand/components/site-footer.astro";
+import { latestVersion } from "../lib/release";
+---
+
+<SiteFooter status={{ label: `v${latestVersion}`, href: "/changelog/" }} />

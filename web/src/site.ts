@@ -12,7 +12,9 @@ export default defineSite({
   name: "gpui-starter",
   wordmark: "gpui-starter",
   maker: "by freeoxide",
+  credit: false,
   signature: false,
+  copyright: { holder: "freeoxide", href: "https://freeoxide.com" },
   tagline:
     "A GPUI desktop boilerplate. Routing, themes, i18n, SQLite and keyring are wired up; tray and signed updates are opt-in features. MIT licensed.",
   description:
@@ -27,7 +29,7 @@ export default defineSite({
   cta: { label: "Download", href: "/download/" },
   github: repo,
   footer: {
-    variant: "columns",
+    variant: "calm",
     columns: [
       {
         title: "Product",

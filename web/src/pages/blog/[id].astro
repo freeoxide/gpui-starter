@@ -56,6 +56,8 @@ const link = (post: typeof prev) => (post?.href ? { title: post.title, href: pos
     post={item}
     url={url}
     toc={toc}
+    contents="float"
+    header={{ width: "wide", align: "start", coverMode: "band" }}
     author={siteConfig.author}
     back={{ label: "All posts", href: "/blog/" }}
     related={related}
