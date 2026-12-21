@@ -29,18 +29,23 @@ selection, and [docs/cli.md](docs/cli.md) for the generator CLI and
 
 ## Quick Start
 
-Generate a new project with the scaffold generator:
+Install the `create-gpui-starter` CLI and generate a project with the
+modules you want:
 
 ```sh
-cargo run --manifest-path tools/create-gpui-starter/Cargo.toml \
-  -p create-gpui-starter -- new my-app --preset standard
+cargo install --git https://github.com/freeoxide/gpui-starter create-gpui-starter --locked
+create-gpui-starter new my-app --preset minimal --features music,canvas
 cd my-app
 cargo run
 ```
 
-Once installed, the binary is `create-gpui-starter` and the same command
-is `create-gpui-starter new my-app --preset standard`. Presets are
-`minimal`, `standard`, and `full`.
+Presets are `minimal` (4 pages), `standard` (9, the default), and `full`
+(25). To run the CLI from a clone without installing it:
+
+```sh
+cargo run --manifest-path tools/create-gpui-starter/Cargo.toml \
+  -p create-gpui-starter -- new my-app
+```
 
 Run this repo directly:
 

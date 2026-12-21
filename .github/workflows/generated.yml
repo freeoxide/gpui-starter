@@ -77,6 +77,12 @@ jobs:
           cargo test --locked --manifest-path "$manifest" -p create-gpui-starter --features tui
           cargo run --manifest-path "$manifest" -p create-gpui-starter -- --help
 
+      - name: Package the publishable crate
+        run: |
+          set -euo pipefail
+          ./scripts/stage-cli-crate.sh "$RUNNER_TEMP/crate"
+          cargo package --locked --manifest-path "$RUNNER_TEMP/crate/Cargo.toml"
+
       - name: Experimental module round-trips (nightly)
         if: github.event_name == 'schedule'
         env:
@@ -222,7 +228,8 @@ jobs:
           mkdir -p "$work"
           cd "$work"
           cargo run --manifest-path "$manifest" -p create-gpui-starter -- new minimal-app --preset minimal --yes
-          bash -c 'source "$GITHUB_WORKSPACE/scripts/wasm-cc-env.sh" && cargo +${{ env.RUST_TOOLCHAIN }} check --target wasm32-unknown-unknown --manifest-path minimal-app/Cargo.toml --lib'
+          # wasm-cc-env.sh reads the starter's own lockfile.
+          bash -c 'cd "$GITHUB_WORKSPACE" && source ./scripts/wasm-cc-env.sh && cd "$RUNNER_TEMP/generated-wasm" && cargo +${{ env.RUST_TOOLCHAIN }} check --target wasm32-unknown-unknown --manifest-path minimal-app/Cargo.toml --lib'
 
       - name: Check showcase wasm (root --all-features, when full exists)
         run: |
@@ -234,7 +241,7 @@ jobs:
           bash -c 'source ./scripts/wasm-cc-env.sh && cargo +${{ env.RUST_TOOLCHAIN }} check --locked --target wasm32-unknown-unknown -p gpui-starter --lib --all-features'
 
   generated-os:
-    name: Generated (minimal, OS nightly)
+    name: Generated (minimal and standard, OS nightly)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
@@ -258,7 +265,7 @@ jobs:
           prefix-key: "v2-generated-os-${{ matrix.os }}"
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
-      - name: Generate and check minimal (POSIX, when present)
+      - name: Generate and check minimal and standard (POSIX, when present)
         if: runner.os != 'Windows'
         run: |
           set -euo pipefail
@@ -270,10 +277,12 @@ jobs:
           work="$RUNNER_TEMP/generated-os"
           mkdir -p "$work"
           cd "$work"
-          cargo run --manifest-path "$manifest" -p create-gpui-starter -- new minimal-app --preset minimal --yes
-          cargo check --manifest-path minimal-app/Cargo.toml
+          for preset in minimal standard; do
+            cargo run --manifest-path "$manifest" -p create-gpui-starter -- new "$preset-app" --preset "$preset" --yes
+            cargo check --manifest-path "$preset-app/Cargo.toml"
+          done
 
-      - name: Generate and check minimal (Windows, when present)
+      - name: Generate and check minimal and standard (Windows, when present)
         if: runner.os == 'Windows'
         shell: pwsh
         env:
@@ -287,7 +296,9 @@ jobs:
           $work = Join-Path $env:RUNNER_TEMP "generated-os"
           New-Item -ItemType Directory -Force $work | Out-Null
           Push-Location $work
-          cargo run --manifest-path $manifest -p create-gpui-starter -- new minimal-app --preset minimal --yes
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo check --manifest-path minimal-app/Cargo.toml
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($preset in "minimal", "standard") {
+            cargo run --manifest-path $manifest -p create-gpui-starter -- new "$preset-app" --preset $preset --yes
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            cargo check --manifest-path "$preset-app/Cargo.toml"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

@@ -6,7 +6,13 @@ This page covers the `create-gpui-starter` scaffold CLI and the root `justfile` 
 
 ### Invocation and build
 
-Run the CLI from the repo root with:
+Install it from git (it is not on crates.io):
+
+```sh
+cargo install --git https://github.com/freeoxide/gpui-starter create-gpui-starter --locked
+```
+
+Or run it from the repo root without installing:
 
 ```sh
 cargo run --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter -- <command>
@@ -18,7 +24,7 @@ Or run it inside `tools/create-gpui-starter/` with:
 cargo run -- <command>
 ```
 
-The installed binary name is `create-gpui-starter`. The crate is a separate Cargo workspace from the starter: `publish = false`, edition 2024, and `default = []`, so the optional `tui` feature is off by default. Build with `--features tui` to enable the interactive wizard.
+The installed binary name is `create-gpui-starter`. The crate is a separate Cargo workspace from the starter: edition 2024 and `default = []`, so the optional `tui` feature is off by default. Build with `--features tui` to enable the interactive wizard. How it is released is in [releasing.md](releasing.md#the-generator-cli).
 
 ### Subcommands
 

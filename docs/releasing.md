@@ -258,6 +258,61 @@ tool sources and stand-in runs on a Linux box. Watch these on the first run
    committed artifacts); its real-tool path stays unverified until someone
    runs it (see open decisions).
 
+## The generator CLI
+
+`create-gpui-starter` has its own version (`tools/create-gpui-starter/Cargo.toml`)
+and its own tags, `cli-v*`. `.github/workflows/cli-release.yml` builds it with the
+`tui` feature for macOS and Linux on arm64 and x86_64 and for Windows on
+x86_64, then uploads the archives and their `.sha256` files to two GitHub
+releases: `cli-v<version>`, and `cli-latest`, which always holds the newest
+build. Neither is marked as the repo's latest release.
+
+| Install | Served by |
+|---|---|
+| `curl -fsSL https://gpui-starter.freeoxide.com/install.sh \| sh` | `web/public/install.sh`, downloads from `cli-latest` |
+| `irm https://gpui-starter.freeoxide.com/install.ps1 \| iex` | `web/public/install.ps1`, same |
+| `cargo install create-gpui-starter` | crates.io |
+| `cargo binstall create-gpui-starter` | crates.io metadata, binaries from `cli-v<version>` |
+| `npm create gpui-starter@latest my-app` | npm: a launcher plus one package per platform |
+
+To release, bump the version in `Cargo.toml` and `Cargo.lock`, merge, then push
+the tag:
+
+```sh
+git tag cli-v0.1.0
+git push origin cli-v0.1.0
+```
+
+Running the workflow by hand builds and packages everything without publishing.
+
+### First publish
+
+The registries only accept a trusted workflow for a package that already
+exists, so the first version goes up by hand after the tag's GitHub release is
+done. Both commands need a logged-in account.
+
+```sh
+# crates.io
+./scripts/stage-cli-crate.sh /tmp/cgs-crate
+cargo publish --locked --manifest-path /tmp/cgs-crate/Cargo.toml
+
+# npm: platform packages first, the main package last
+gh release download cli-v0.1.0 --dir /tmp/cgs-dist
+node packaging/npm/build.mjs /tmp/cgs-dist /tmp/cgs-npm
+for dir in /tmp/cgs-npm/create-gpui-starter-*/ /tmp/cgs-npm/create-gpui-starter/; do
+  (cd "$dir" && npm publish --access public)
+done
+```
+
+Then add `cli-release.yml` in `freeoxide/gpui-starter` as a trusted publisher on
+the crate and on all six npm packages, and set the repository variables
+`CLI_PUBLISH_CRATES_IO` and `CLI_PUBLISH_NPM` to `true`. Later tags publish to
+both without stored tokens.
+
+The crate cannot be published from `tools/create-gpui-starter` directly: it
+embeds starter source from outside its folder, which
+`scripts/stage-cli-crate.sh` copies in.
+
 ## Per-format notes
 
 ### Linux tarball

@@ -6,20 +6,18 @@ use include_dir::{Dir, DirEntry, include_dir};
 use crate::error::{GenError, GenResult};
 use crate::paths::validate_relative_path;
 
-static EMBEDDED_MANIFEST: &str = include_str!("../../../modules.toml");
-static EMBEDDED_CARGO: &str = include_str!("../../../Cargo.toml");
-static EMBEDDED_LOCK: &str = include_str!("../../../Cargo.lock");
-static EMBEDDED_LICENSE: &str = include_str!("../../../LICENSE");
-static EMBEDDED_BUILD_RS: &str = include_str!("../../../build.rs");
-static ROOT_SRC: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../src");
-static ROOT_ASSETS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../assets");
-static ROOT_LOCALES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../locales");
-static ROOT_THEMES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../themes");
-static ROOT_AUTH: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../crates/gpui-auth");
-static ROOT_COLLAB_PROTOCOL: Dir<'static> =
-    include_dir!("$CARGO_MANIFEST_DIR/../../demo/collab-protocol");
-static ROOT_COLLAB_SERVER: Dir<'static> =
-    include_dir!("$CARGO_MANIFEST_DIR/../../demo/collab-server");
+static EMBEDDED_MANIFEST: &str = include_str!(concat!(env!("OUT_DIR"), "/template/modules.toml"));
+static EMBEDDED_CARGO: &str = include_str!(concat!(env!("OUT_DIR"), "/template/Cargo.toml"));
+static EMBEDDED_LOCK: &str = include_str!(concat!(env!("OUT_DIR"), "/template/Cargo.lock"));
+static EMBEDDED_LICENSE: &str = include_str!(concat!(env!("OUT_DIR"), "/template/LICENSE"));
+static EMBEDDED_BUILD_RS: &str = include_str!(concat!(env!("OUT_DIR"), "/template/build.rs"));
+static ROOT_SRC: Dir<'static> = include_dir!("$OUT_DIR/template/src");
+static ROOT_ASSETS: Dir<'static> = include_dir!("$OUT_DIR/template/assets");
+static ROOT_LOCALES: Dir<'static> = include_dir!("$OUT_DIR/template/locales");
+static ROOT_THEMES: Dir<'static> = include_dir!("$OUT_DIR/template/themes");
+static ROOT_AUTH: Dir<'static> = include_dir!("$OUT_DIR/template/crates/gpui-auth");
+static ROOT_COLLAB_PROTOCOL: Dir<'static> = include_dir!("$OUT_DIR/template/demo/collab-protocol");
+static ROOT_COLLAB_SERVER: Dir<'static> = include_dir!("$OUT_DIR/template/demo/collab-server");
 
 #[derive(Debug, Clone)]
 pub struct FoundDep {

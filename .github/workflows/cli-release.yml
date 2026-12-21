@@ -1,0 +1,234 @@
+name: CLI Release
+
+# Ships tools/create-gpui-starter on its own tags, separate from app releases
+# (release.yml, `v*`). See docs/releasing.md, "The generator CLI".
+on:
+  push:
+    tags:
+      - "cli-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RUST_TOOLCHAIN: nightly-2026-10-31
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  version:
+    name: Version
+    if: github.repository == 'freeoxide/gpui-starter'
+    runs-on: ubuntu-24.04
+    outputs:
+      value: ${{ steps.version.outputs.value }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Match the tag to Cargo.toml
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' tools/create-gpui-starter/Cargo.toml | head -1)"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "cli-v$version" ]; then
+            echo "Error: tag $GITHUB_REF_NAME but Cargo.toml says $version" >&2
+            exit 1
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-latest }
+          - { target: x86_64-apple-darwin, os: macos-latest }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-24.04 }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      # The wizard's syntax highlighter builds a C library.
+      - name: Install the musl C toolchain
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: ${{ matrix.target }}
+
+      - name: Build
+        run: >-
+          cargo build --release --locked --features tui
+          --manifest-path tools/create-gpui-starter/Cargo.toml
+          --target ${{ matrix.target }}
+
+      - name: Generate a project with the built binary
+        run: |
+          set -euo pipefail
+          bin="$PWD/tools/create-gpui-starter/target/${{ matrix.target }}/release/create-gpui-starter"
+          cd "$RUNNER_TEMP"
+          "$bin" new smoke-app --preset standard --yes
+          test -f smoke-app/Cargo.toml
+
+      - name: Archive
+        run: |
+          set -euo pipefail
+          name="create-gpui-starter-${{ matrix.target }}"
+          out="$PWD/dist"
+          mkdir -p "$out"
+          cd "tools/create-gpui-starter/target/${{ matrix.target }}/release"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a "$out/$name.zip" create-gpui-starter.exe
+          else
+            tar -czf "$out/$name.tar.gz" create-gpui-starter
+          fi
+          cd "$out"
+          for file in "$name".*; do
+            if command -v sha256sum >/dev/null; then sha256sum "$file"; else shasum -a 256 "$file"; fi > "$file.sha256"
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cli-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+
+  packages:
+    name: Package (crate and npm)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cli-*
+          path: dist
+          merge-multiple: true
+
+      - name: Build the crate from its staged copy
+        run: |
+          set -euo pipefail
+          ./scripts/stage-cli-crate.sh "$RUNNER_TEMP/crate"
+          cargo package --locked --manifest-path "$RUNNER_TEMP/crate/Cargo.toml"
+
+      - name: Build the npm packages
+        run: |
+          set -euo pipefail
+          node packaging/npm/build.mjs dist "$RUNNER_TEMP/npm"
+          for dir in "$RUNNER_TEMP"/npm/*/; do (cd "$dir" && npm pack --dry-run); done
+
+  github-release:
+    name: GitHub release
+    needs: [version, packages]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.version.outputs.value }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cli-*
+          path: dist
+          merge-multiple: true
+
+      # --latest=false: the app's own release stays the repo's "latest".
+      - name: Publish cli-v${{ needs.version.outputs.value }}
+        run: |
+          gh release view "cli-v$VERSION" >/dev/null 2>&1 ||
+            gh release create "cli-v$VERSION" --verify-tag --latest=false \
+              --title "create-gpui-starter $VERSION" \
+              --notes "Prebuilt create-gpui-starter binaries. Install steps: https://gpui-starter.freeoxide.com/docs/cli/"
+          gh release upload "cli-v$VERSION" dist/* --clobber
+
+      - name: Point cli-latest at this version
+        run: |
+          gh release view cli-latest >/dev/null 2>&1 ||
+            gh release create cli-latest --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "create-gpui-starter (latest)" --notes ""
+          gh release upload cli-latest dist/* --clobber
+          gh release edit cli-latest --prerelease \
+            --notes "The files the install scripts download. Currently $VERSION."
+
+  # Off until the first version is published by hand and the registry trusts
+  # this workflow (docs/releasing.md).
+  crates-io:
+    name: crates.io
+    needs: github-release
+    if: vars.CLI_PUBLISH_CRATES_IO == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+
+      - name: Publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          set -euo pipefail
+          ./scripts/stage-cli-crate.sh "$RUNNER_TEMP/crate"
+          cargo publish --locked --manifest-path "$RUNNER_TEMP/crate/Cargo.toml"
+
+  npm:
+    name: npm
+    needs: github-release
+    if: vars.CLI_PUBLISH_NPM == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cli-*
+          path: dist
+          merge-multiple: true
+
+      # Platform packages first: the main package depends on them.
+      - name: Publish
+        run: |
+          set -euo pipefail
+          node packaging/npm/build.mjs dist "$RUNNER_TEMP/npm"
+          for dir in "$RUNNER_TEMP"/npm/create-gpui-starter-*/ "$RUNNER_TEMP/npm/create-gpui-starter/"; do
+            (cd "$dir" && npm publish --access public)
+          done

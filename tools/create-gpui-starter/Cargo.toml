@@ -5,8 +5,27 @@ name = "create-gpui-starter"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-publish = false
-description = "Scaffold and mutate gpui-starter projects by module"
+description = "Generate a GPUI desktop app with the gpui-starter modules you pick"
+repository = "https://github.com/freeoxide/gpui-starter"
+homepage = "https://gpui-starter.freeoxide.com"
+readme = "README.md"
+keywords = ["gpui", "scaffold", "template", "desktop", "gui"]
+categories = ["command-line-utilities", "development-tools", "gui"]
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/cli-v{ version }/create-gpui-starter-{ target }.tar.gz"
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-unknown-linux-gnu]
+pkg-url = "{ repo }/releases/download/cli-v{ version }/create-gpui-starter-x86_64-unknown-linux-musl.tar.gz"
+
+[package.metadata.binstall.overrides.aarch64-unknown-linux-gnu]
+pkg-url = "{ repo }/releases/download/cli-v{ version }/create-gpui-starter-aarch64-unknown-linux-musl.tar.gz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/cli-v{ version }/create-gpui-starter-{ target }.zip"
+pkg-fmt = "zip"
 
 [features]
 default = []
@@ -28,3 +47,6 @@ signal-hook = { version = "0.3", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[profile.release]
+strip = true
