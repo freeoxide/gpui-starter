@@ -18,7 +18,7 @@ The system has four moving parts:
 
 ## Module structure
 
-```
+```tree
 src/services/crash_report.rs      # CrashReport model, file I/O, upload logic
 src/services/storage/mod.rs           # SQLite persistence (crash_reports table)
 src/app/lifecycle.rs              # Panic hook, crash marker, render-path tracking
@@ -99,7 +99,7 @@ The data directory is set once via `lifecycle::set_app_data_dir` right after `ap
 
 The crash marker is a file written to the system temp directory at startup (`gpui-starter.crash-marker`). It contains the PID and a timestamp:
 
-```
+```ini
 pid=12345
 started_at=2026-06-05T14:30:00Z
 ```

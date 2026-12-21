@@ -17,30 +17,30 @@ This approach exists because GPUI renders through an `extern "C"` Metal callback
 
 ### Flow diagram
 
-```
+```flow
 Render pass starts
-  enter_render_path() — set thread-local flag
-    page.render()
-      panic! (or trigger via action)
-  RenderPathGuard drops — clear thread-local flag
+  `enter_render_path()`  # set thread-local flag
+    `page.render()`
+      `panic!`  # or trigger via action
+  `RenderPathGuard` drops  # clear thread-local flag
 
 Panic hook fires
-  Detects in_render_path() == true
-  Sets RENDER_PANIC_OCCURRED atomic flag
+  Detects `in_render_path() == true`
+  Sets `RENDER_PANIC_OCCURRED` atomic flag
   Writes crash report to disk
   Stores panic summary
 
 Next render pass
-  AppRoot::active_page_view()
-    take_render_panic() returns true
-    self.render_error = true
-    Returns RenderErrorPage entity
+  `AppRoot::active_page_view()`
+    `take_render_panic()` returns `true`
+    `self.render_error = true`
+    Returns `RenderErrorPage` entity
 
 User clicks "Reload Page"
-  ReloadCurrentPage action dispatched
-  self.render_error = false
-  self.error_page = None
-  cx.notify() — re-render original page
+  `ReloadCurrentPage` action dispatched
+  `self.render_error = false`
+  `self.error_page = None`
+  `cx.notify()`  # re-render original page
 ```
 
 ## The render guard

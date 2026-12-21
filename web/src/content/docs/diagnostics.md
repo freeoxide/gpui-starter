@@ -42,7 +42,7 @@ The page builds a list of label/value rows by reading snapshots from GPUI global
 
 Capabilities are registered by each subsystem during initialization via `capabilities::set()`. The diagnostics page iterates the full `CapabilityRegistry` and renders one row per capability. Each row shows five fields in a compact format:
 
-```
+```text
 Capability:native_notifications: supported=true enabled=true degraded=false reason=- error=-
 ```
 

@@ -13,21 +13,21 @@ If you are new to the project, the [getting started guide](/docs/getting-started
 
 The guard operates in two phases: a synchronous preflight before GPUI initializes, and an async forwarding pipeline that runs for the lifetime of the primary instance.
 
-```
+```flow
 Second launch starts
-  -> preflight() acquires lock via SingleInstance
-  -> Lock is already held by primary instance
-  -> Deep link argument found (e.g. gpui-starter://open/project-42)
-  -> Send link to primary via IPC local socket
-  -> IPC fails? Append to queue file as fallback
-  -> Second process exits immediately
+  `preflight()` acquires lock via `SingleInstance`
+  Lock is already held by primary instance
+  Deep link argument found  # e.g. gpui-starter://open/project-42
+  Send link to primary via IPC local socket
+  IPC fails? Append to queue file as fallback
+  Second process exits immediately
 
 Primary instance
-  -> preflight() acquires lock successfully
-  -> install() starts IPC listener + queue file poller
-  -> Incoming deep link arrives
-  -> Emits AppEventKind::DeepLinkReceived(link)
-  -> App handles the event (navigate, open file, etc.)
+  `preflight()` acquires lock successfully
+  `install()` starts IPC listener + queue file poller
+  Incoming deep link arrives
+  Emits `AppEventKind::DeepLinkReceived(link)`
+  App handles the event  # navigate, open file, etc.
 ```
 
 The primary instance holds a lock through the `single_instance` crate, which uses platform-specific mutex primitives. On macOS this is a file lock; on Linux it uses abstract Unix domain sockets. The lock is released automatically when the primary process exits.

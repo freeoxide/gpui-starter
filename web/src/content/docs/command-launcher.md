@@ -18,16 +18,17 @@ If you are setting up the project for the first time, the [getting started guide
 
 The launcher opens as a `WindowKind::PopUp` window centered on the primary display. A `LauncherOpen` global tracks whether it is already open. The `Launcher` entity manages the search state and result list. When the user selects a command, the `LauncherRoot` parent handles the `LauncherEvent::Act` event, calls `commands::execute()`, and closes the popup window.
 
-```
+```flow
 User presses Cmd+K
-  -> ToggleSearch action
-  -> open_launcher()
-  -> PopUp window with LauncherRoot entity
-  -> Launcher entity (search input + result list)
-  -> User selects a command
-  -> LauncherEvent::Act(LauncherActionKind::Execute(CommandId))
-  -> commands::execute(command_id, cx)
-  -> Window closes
+  `ToggleSearch` action
+  `open_launcher()`
+  PopUp window with `LauncherRoot` entity
+  `Launcher` entity  # search input + result list
+
+User selects a command
+  `LauncherEvent::Act(LauncherActionKind::Execute(CommandId))`
+  `commands::execute(command_id, cx)`
+  Window closes
 ```
 
 `LauncherRoot` also listens for window deactivation events. When the user clicks outside the popup, macOS changes the blur treatment on the deactivated window, which causes a visible flash. To avoid this, `LauncherRoot` calls `remove_window()` directly on deactivation instead of waiting a frame.

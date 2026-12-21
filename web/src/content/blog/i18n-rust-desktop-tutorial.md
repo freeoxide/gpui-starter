@@ -22,7 +22,7 @@ Fluent solves this by making the `.ftl` file a small language, not a data format
 
 Create an `i18n/` directory at your project root with one subdirectory per locale:
 
-```
+```tree
 i18n/
   en/
     messages.ftl

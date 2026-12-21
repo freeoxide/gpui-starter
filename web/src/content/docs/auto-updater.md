@@ -11,10 +11,13 @@ This page covers the update lifecycle, manifest format, signature verification, 
 
 The updater follows a state machine with five states:
 
-```
-Idle -> Checking -> UpToDate
-                 |       -> Available { version, notes }
-                 |       -> Error (on failure)
+```flow
+`Idle`
+
+`Checking`
+  `UpToDate`
+  `Available { version, notes }`
+  `Error`  # on failure
 ```
 
 Each state is represented by `UpdateStatus`:

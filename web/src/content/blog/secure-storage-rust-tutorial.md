@@ -209,14 +209,14 @@ One pattern worth adopting: keep references in your database, keep values in the
 
 Your SQLite table holds:
 
-```
+```yaml
 key: "github-integration-id"
 value: "account_42"
 ```
 
 The keyring holds:
 
-```
+```yaml
 service: "my-app"
 username: "github-token-account-42"
 password: "ghp_xxxxxxxxxxxx"

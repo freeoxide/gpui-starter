@@ -78,7 +78,7 @@ es-fluent-manager-embedded = "0.16"
 
 Then create your `.ftl` files under an `i18n/` directory:
 
-```
+```tree
 i18n/
   en/
     app.ftl

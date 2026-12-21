@@ -30,7 +30,7 @@ Each of those becomes a module. Some become modules with sub-modules. The point 
 
 Here is the directory structure I use. This is from an actual project built with [GPUI](/blog/getting-started-with-gpui/), but the same split works for Tauri, Dioxus, or anything else running Rust on the desktop.
 
-```
+```tree
 src/
   main.rs
   lib.rs

@@ -189,7 +189,7 @@ impl Render for Counter {
 
 Once you move past a single-file app, you need some structure. After building several GPUI projects, this is what I settled on:
 
-```
+```tree
 src/
   main.rs          # Entry point, window setup
   app.rs           # Root application state

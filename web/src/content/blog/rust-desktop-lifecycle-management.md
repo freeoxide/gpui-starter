@@ -55,7 +55,7 @@ A good startup sequence is a pipeline. Each step depends on the previous one, an
 
 Each step gets its own timing log. The output looks like this:
 
-```
+```text
 component_init done elapsed_ms=12
 app_state_init done elapsed_ms=8
 logging_init done elapsed_ms=3

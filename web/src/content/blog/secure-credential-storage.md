@@ -100,14 +100,14 @@ The pattern gpui-starter uses is straightforward. Store opaque references in you
 
 Your SQLite `kv_store` table might hold:
 
-```
+```yaml
 key: "github-integration-id"
 value: "account_42"
 ```
 
 The keyring holds:
 
-```
+```yaml
 service: "gpui-starter"
 username: "github-token-account-42"
 password: "ghp_xxxxxxxxxxxx"

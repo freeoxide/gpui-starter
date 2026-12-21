@@ -24,7 +24,7 @@ macOS has the strictest requirements. You need an Apple Developer certificate, a
 
 First, build a release binary and package it into an `.app` bundle. The bundle structure is rigid:
 
-```
+```tree
 MyApp.app/
   Contents/
     Info.plist

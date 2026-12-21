@@ -22,7 +22,7 @@ As discussed in the [project structure guide](/docs/architecture/), localization
 
 Here is a basic English plural:
 
-```
+```text
 items-count = { $count ->
     [one] {$count} item
    *[other] {$count} items
@@ -33,7 +33,7 @@ The asterisk marks the default variant. When `$count` is 1, Fluent picks `[one]`
 
 The same message in simplified Chinese. Chinese does not distinguish singular from plural the way English does, so the file only needs the default:
 
-```
+```text
 items-count = { $count ->
    *[other] {$count} 个项目
 }
@@ -43,7 +43,7 @@ You do not need to teach Chinese about English plural rules. Each locale file de
 
 A more elaborate example mixing a variable with a selectable count:
 
-```
+```text
 unread-messages = { $count ->
     [one] {$user} has {$count} unread message
    *[other] {$user} has {$count} unread messages
@@ -56,7 +56,7 @@ The translator controls the sentence structure from the `.ftl` file. The Rust si
 
 Some languages change adjectives or verb forms based on the grammatical gender of a noun. Fluent handles this with the same selector mechanism used for plurals.
 
-```
+```text
 greeting = { $gender ->
     [masculine] Bienvenido, {$name}
     [feminine] Bienvenida, {$name}
@@ -72,7 +72,7 @@ This separation matters. A JSON approach would require either separate keys per 
 
 Translation files live in the `i18n/` directory at the project root, organized by locale:
 
-```
+```tree
 i18n/
   en/
     gpui-starter.ftl
