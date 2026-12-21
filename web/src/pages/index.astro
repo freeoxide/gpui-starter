@@ -110,8 +110,15 @@ const repo = "https://github.com/freeoxide/gpui-starter";
     <DocsCards />
   </Section>
 
-  <Section id="blog" pad="section" title="From the blog." more={{ label: "All articles", href: "/blog/" }}>
-    <PostList posts={posts} variant="rows" lead labels={{ read: "Read the article" }} />
+  <Section id="blog" pad="section" layout="stack" title="From the blog." more={{ label: "All articles", href: "/blog/" }}>
+    <PostList
+      posts={posts.slice(0, 4)}
+      variant="pictures"
+      columns={2}
+      as="h3"
+      pictureClass="w-full aspect-auto h-[clamp(11rem,20vw,13rem)]"
+      labels={{ read: "Read the article" }}
+    />
   </Section>
 
   <Section id="install" pad="section" layout="center" title="Stop rewriting the shell.">
