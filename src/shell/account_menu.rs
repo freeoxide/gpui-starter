@@ -70,10 +70,10 @@ impl Render for AccountMenu {
     }
 }
 
-fn target(key: &'static str, child: impl IntoElement) -> AnyElement {
+fn target(_key: &'static str, child: impl IntoElement) -> AnyElement {
     #[cfg(feature = "tutorial")]
     {
-        crate::features::tutorial::target(key, child).into_any_element()
+        crate::features::tutorial::target(_key, child).into_any_element()
     }
     #[cfg(not(feature = "tutorial"))]
     {

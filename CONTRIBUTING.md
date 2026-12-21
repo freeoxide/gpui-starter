@@ -11,6 +11,14 @@ rationale for the modular starter.
 - Rust toolchain `nightly-2026-10-31`, pinned. Do not use a floating
   `nightly`: upstream nightlies regress in gpui-pre-macros and make runs
   irreproducible. CI and the justfile pin this exact date.
+- Known future-incompat note: builds end with a `proc-macro-error2` 2.0.1
+  warning. It enters only through `koruma-derive` 0.9.0 (via `koruma` /
+  `koruma-collection`, held at 0.9.0 because gpui-form-derive 0.9 emits
+  consumer-resolved koruma code) and re-exports `proc_macro`, which a
+  future rustc will reject (rust#127909; no removal version scheduled).
+  Do not patch it for this alone. Revisit when bumping the nightly pin
+  above, or when migrating gpui-form/koruma off 0.9 (`koruma-derive` 0.15
+  no longer depends on it).
 - macOS, Linux (X11/Wayland), or Windows (MSVC). See the Linux and Windows
   sections of [README.md](README.md) for system dependencies.
 

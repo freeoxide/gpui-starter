@@ -1,5 +1,5 @@
 use gpui_kit::component::{ActiveTheme as _, label::Label, v_flex};
-use gpui_kit::{Context, Div, ElementId, Role, SharedString, Stateful, div, prelude::*};
+use gpui_kit::{Context, Div, Role, SharedString, Stateful, div, prelude::*};
 
 use crate::accessibility::A11yExt as _;
 
@@ -45,7 +45,9 @@ pub(crate) fn status_row(
     let value = value.into();
     let text = format!("{label}: {value}");
     div()
-        .id(ElementId::Name(SharedString::from(format!("{scope}-{id}"))))
+        .id(gpui_kit::ElementId::Name(SharedString::from(format!(
+            "{scope}-{id}"
+        ))))
         .a11y(Role::Paragraph, text)
         .flex()
         .items_center()

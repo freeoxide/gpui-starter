@@ -9,7 +9,9 @@
 //! in app/init.rs, and the hound/symphonia/cpal entries in Cargo.toml plus
 //! regenerated Cargo.lock.
 
-use gpui_kit::{App, AppContext as _};
+use gpui_kit::App;
+#[cfg(not(target_family = "wasm"))]
+use gpui_kit::AppContext as _;
 
 mod decode;
 mod demo;
@@ -20,6 +22,7 @@ mod peaks;
 mod transport;
 
 pub use decode::{AudioError, DecodedAudio, decode_bytes};
+#[cfg(not(target_family = "wasm"))]
 pub(crate) use demo::{chords_wav, sweep_wav};
 pub use engine::{AudioEngine, AudioMeta, OutputDevice, PlaybackStatus};
 pub use peaks::{PEAK_COLUMNS, PeakColumn, WaveformPeaks};

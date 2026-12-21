@@ -347,8 +347,19 @@ mod keyring_store {
         }
     }
 
+    fn secure_storage_available() -> bool {
+        let available = crate::services::secure_storage::entry_probe_ok();
+        if !available {
+            eprintln!("secure storage unavailable; skipping keyring_store test");
+        }
+        available
+    }
+
     #[gpui_kit::test]
     async fn save_then_load_roundtrips_the_token_row() {
+        if !secure_storage_available() {
+            return;
+        }
         KeyringStore
             .save(
                 "keyring-store-roundtrip",
@@ -368,6 +379,9 @@ mod keyring_store {
 
     #[gpui_kit::test]
     async fn a_corrupt_row_loads_as_a_miss_not_an_error() {
+        if !secure_storage_available() {
+            return;
+        }
         crate::services::secure_storage::set_secret_blocking(
             KEYRING_SERVICE,
             "keyring-store-corrupt",
@@ -383,6 +397,9 @@ mod keyring_store {
 
     #[gpui_kit::test]
     async fn deleting_a_missing_key_is_ok() {
+        if !secure_storage_available() {
+            return;
+        }
         KeyringStore.delete("keyring-store-missing").await.unwrap();
     }
 }

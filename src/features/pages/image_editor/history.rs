@@ -79,6 +79,7 @@ impl EditorHistory {
         self.past.last()
     }
 
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub(crate) fn clear(&mut self) {
         self.past.clear();
         self.future.clear();
