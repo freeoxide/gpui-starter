@@ -47,9 +47,14 @@ just demo-wasm                         # showcase in the browser harness
 ```
 
 **Marketing site (optional):** the Astro docs site lives entirely in `web/`
-and is independent of the desktop app - `cd web && bun install && bun run docs:dev`
+and is independent of the desktop app - `cd web && bun install && bun run dev`
 to work on it. Boilerplate users can delete `web/` and
 `.github/workflows/deploy-docs.yml` without affecting the app.
+
+The site is built with the `@hmziqrs/brand-*` design kit. Its gates, run from
+`web/`, are `bun run lint`, `fmt:check`, `check-types`, `build`, `brand:check`,
+`i18n:check`, `doctor` and `test`. Pull requests that touch `web/` run them in
+CI; pushes to `master` also deploy the `gpui-starter` Cloudflare Worker.
 
 **Development workflow (macOS):** `just mac` builds the binary, wraps it in a
 `.app` bundle, and signs it locally. Open the printed `.app` path to run it.

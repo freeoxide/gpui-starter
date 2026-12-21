@@ -1,0 +1,39 @@
+---
+import CodeBlock from "#brand/components/code-block.astro";
+import TabStrip from "#brand/components/tab-strip.astro";
+import Tag from "#brand/components/tag.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import { apiTabs, themeNames } from "../../lib/home";
+
+const items = apiTabs.map(({ value, label }) => ({ value, label }));
+---
+
+<TabStrip driver="panel" variant="segmented" label="Built-in APIs" items={items} value={items[0]?.value}>
+  {
+    apiTabs.map((tab) => (
+      <Fragment slot={`panel-${tab.value}`}>
+        <div class="grid gap-8 lg:grid-cols-5 lg:items-start">
+          <div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
+            <h3 class="font-heading text-xl text-foreground">{tab.title}</h3>
+            <p class="text-muted-foreground">{tab.body}</p>
+            {tab.value === "themes" && (
+              <div class="flex flex-wrap gap-2">
+                {themeNames.map((name) => (
+                  <Tag variant="outline">{name}</Tag>
+                ))}
+              </div>
+            )}
+            <div>
+              <Button href={tab.link.href} variant="link" class="ps-0">
+                {tab.link.label}
+              </Button>
+            </div>
+          </div>
+          <div class="min-w-0 lg:col-span-3">
+            <CodeBlock code={tab.code} lang={tab.lang} label={tab.file} />
+          </div>
+        </div>
+      </Fragment>
+    ))
+  }
+</TabStrip>

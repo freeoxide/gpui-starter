@@ -1,0 +1,33 @@
+---
+import TabStrip from "#brand/components/tab-strip.astro";
+import TerminalBody from "#brand/components/terminal-body.astro";
+import TerminalWindow from "#brand/components/terminal-window.astro";
+import { heroOutputs } from "../../lib/home";
+import OutputLine from "./OutputLine.astro";
+
+const items = heroOutputs.map(({ value, label }) => ({ value, label }));
+---
+
+<div class="flex flex-col gap-4">
+  <TerminalWindow title="gpui-starter">
+    <div class="p-4">
+      <TabStrip driver="panel" variant="segmented" label="Terminal output" items={items} value="run">
+        {
+          heroOutputs.map((output) => (
+            <Fragment slot={`panel-${output.value}`}>
+              <TerminalBody>
+                {output.lines.map((line) => (
+                  <OutputLine line={line} />
+                ))}
+              </TerminalBody>
+            </Fragment>
+          ))
+        }
+      </TabStrip>
+    </div>
+  </TerminalWindow>
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <p class="text-sm text-muted-foreground">illustrative output · your run logs the same subsystems</p>
+    <a href="/docs/getting-started/" class="shrink-0 text-sm text-muted-foreground hover:text-foreground">get started</a>
+  </div>
+</div>

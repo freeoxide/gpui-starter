@@ -1,0 +1,31 @@
+---
+import { render } from "astro:content";
+import { docsForLocale, docsNeighboursV2, docsTocFromMarkdown, docsTrail } from "@hmziqrs/brand-core/docs-reference";
+import Docs from "../../layouts/Docs.astro";
+import { docsEntries, docsSite } from "../../lib/docs-site";
+
+export async function getStaticPaths() {
+  const entries = await docsEntries();
+  return entries.map((entry) => ({ params: { slug: entry.id === "index" ? undefined : entry.id }, props: { entry } }));
+}
+
+const { entry } = Astro.props;
+const data = docsForLocale(await docsSite(), "en");
+const page = data.pages[entry.id === "index" ? "" : entry.id];
+if (!page) throw new Error(`No docs page for ${entry.id}`);
+
+const { Content } = await render(entry);
+const { prev, next } = docsNeighboursV2(data, page);
+---
+
+<Docs
+  site={data}
+  page={page}
+  locale="en"
+  toc={docsTocFromMarkdown(entry.body ?? "", "en")}
+  trail={docsTrail(data, page)}
+  prev={prev}
+  next={next}
+>
+  <Content />
+</Docs>

@@ -1,0 +1,15 @@
+/sitemap-index.xml /sitemap.xml 301
+/sitemap-0.xml /sitemap.xml 301
+/forms /docs/guides/forms/ 301
+/forms/ /docs/guides/forms/ 301
+/docs/docs /docs/ 301
+/docs/docs/* /docs/:splat 301
+/og-image.png /og.png 301
+/og/pages/* /og/:splat 301
+/og/docs/docs/index.png /og/docs.png 301
+/og/docs/docs/* /og/docs/:splat 301
+/og/docs/forms.png /og/docs/guides/forms.png 301
+/android-chrome-192x192.png /icon-192.png 301
+/android-chrome-512x512.png /icon-512.png 301
+/favicon-16x16.png /favicon.ico 301
+/favicon-32x32.png /favicon.ico 301

@@ -1,60 +1,47 @@
 {
-  "name": "gpui-starter",
-  "version": "0.2.0",
-  "description": "A boilerplate for building desktop apps with GPUI",
+  "name": "gpui-starter-web",
+  "private": true,
+  "version": "0.0.0",
   "type": "module",
+  "description": "The gpui-starter website: landing page, docs, blog and FAQ",
+  "packageManager": "bun@1.5.0",
+  "imports": {
+    "#brand/*": "@hmziqrs/brand-astro/*"
+  },
   "scripts": {
-    "docs:dev": "astro dev",
-    "docs:build": "astro build",
-    "docs:preview": "astro preview",
-    "docs:typecheck": "astro check",
-    "lint": "oxlint",
-    "lint:fix": "oxlint --fix",
-    "typecheck": "tsc --noEmit",
-    "deploy": "gh workflow run deploy-docs.yml",
-    "og:gen": "bun scripts/generate-og.ts",
-    "icons:gen": "bun scripts/generate-icons.ts"
-  },
-  "keywords": [
-    "gpui",
-    "rust",
-    "desktop",
-    "starter",
-    "boilerplate"
-  ],
-  "author": "hmziqrs",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/freeoxide/gpui-starter.git"
-  },
-  "homepage": "https://gpui-starter.freeoxide.com",
-  "bugs": {
-    "url": "https://github.com/freeoxide/gpui-starter/issues"
-  },
-  "devDependencies": {
-    "@astrojs/check": "^0.9.10",
-    "@astrojs/sitemap": "^3.7.4",
-    "@astrojs/starlight": "^0.41.10",
-    "@fontsource/archivo": "^5.3.0",
-    "@fontsource/martian-mono": "^5.3.0",
-    "@tailwindcss/vite": "^4.3.0",
-    "@types/node": "^20.0.0",
-    "astro": "^7.2.10",
-    "oxlint": "^1.67.0",
-    "tailwindcss": "^4.3.0",
-    "typescript": "^6.0.3"
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "deploy": "bun run build && cf deploy ./dist",
+    "deploy:preview": "bun run build && cf previews deploy ./dist",
+    "deploy:dry": "bun run build && cf deploy ./dist --dry-run",
+    "lint": "astro sync && bun lint --no-script --type-aware --deny-warnings --report-unused-disable-directives-severity=error",
+    "fmt": "bun fmt --no-script",
+    "fmt:check": "bun fmt --no-script --check",
+    "brand:check": "bunx --bun hmziq-brand check",
+    "brand:check:source": "bunx --bun hmziq-brand check --no-html",
+    "i18n:check": "bunx --bun hmziq-brand i18n --project project.inlang --outdir src/paraglide --strict",
+    "doctor": "bunx --bun hmziq-brand doctor",
+    "check-types": "astro check --minimumFailingSeverity hint",
+    "test": "bun test"
   },
   "dependencies": {
-    "@astrojs/rss": "^4.0.19",
-    "@iconify-json/lucide": "^1.2.109",
-    "@iconify-json/simple-icons": "^1.2.83",
+    "@hmziqrs/brand-astro": "0.3.3",
+    "@hmziqrs/brand-core": "0.3.3",
+    "@hmziqrs/brand-textures": "0.3.3",
+    "@inlang/paraglide-js": "3.5.1",
+    "@inlang/plugin-message-format": "4.6.4",
     "@resvg/resvg-js": "^2.6.2",
-    "astro-icon": "^1.1.5",
-    "satori": "^0.26.0"
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.2",
+    "tailwindcss": "^4.3.0"
   },
-  "engines": {
-    "node": ">=18.0.0",
-    "bun": ">=1.0.0"
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@hmziqrs/brand-check": "0.3.3",
+    "bun-types": "^1.4.5",
+    "cf": "1.1.0",
+    "pagefind": "^1.6.0",
+    "typescript": "~6.0.3"
   }
 }

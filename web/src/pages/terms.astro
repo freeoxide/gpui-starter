@@ -1,0 +1,19 @@
+---
+import LegalDocument from "#brand/blocks/content/legal-document.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import Site from "../layouts/Site.astro";
+import { terms } from "../lib/legal";
+---
+
+<Site
+  head={{
+    title: "Terms of Use - gpui-starter",
+    description: "Terms of use for the gpui-starter open-source desktop app boilerplate. MIT license, no warranty, third-party dependency notices, and trademark information.",
+  }}
+>
+  <LegalDocument doc={terms} class="py-24 sm:py-32 [&_dl>div]:content-start">
+    <Fragment slot="aside">
+      <Button href="/privacy/" variant="secondary">Read the privacy policy</Button>
+    </Fragment>
+  </LegalDocument>
+</Site>

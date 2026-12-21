@@ -1,0 +1,177 @@
+---
+import SitePage from "#brand/blocks/site/site-page.astro";
+import Section from "#brand/blocks/site/section.astro";
+import ListRow from "#brand/components/list-row.astro";
+import Tag from "#brand/components/tag.astro";
+import CopyRow from "#brand/components/copy-row.astro";
+import AssetList from "../components/download/AssetList.astro";
+import BuildStatus from "../components/BuildStatus.astro";
+import DownloadCta from "../components/DownloadCta.astro";
+import Site from "../layouts/Site.astro";
+import { assets, downloadLinks } from "../lib/downloads";
+import { latestVersion } from "../lib/release";
+import { cloneCommand } from "../lib/home";
+
+const stableTag = "v" + downloadLinks.stable.version;
+---
+
+<Site
+  head={{
+    title: "Download gpui-starter · prebuilt macOS and Linux builds",
+    description:
+      "Download gpui-starter: signed macOS DMGs (universal, Apple Silicon, Intel) and Linux tarballs (x86_64, ARM64) for every tagged release, plus a fresh build from every commit to master.",
+  }}
+>
+  <SitePage
+    class="pt-16 md:pt-24"
+    size="headline"
+    title="Grab a build, skip the compile."
+    accent="skip the compile."
+    lede="Two channels: stable follows tagged releases, and latest is rebuilt by CI from every commit to master. These are the same builds CI itself compiles and tests."
+    note="Buttons adapt to your platform. Windows has a debug build on the latest channel only."
+  >
+    <DownloadCta slot="actions" channel="stable" />
+    <DownloadCta slot="actions" channel="latest" variant="outline" />
+  </SitePage>
+
+  <Section
+    id="stable"
+    pad="section"
+    title={"Stable, v" + latestVersion}
+    lede="The release the changelog describes. Notarized when signing secrets are configured, and the channel the in-app updater serves."
+    data-channel="stable"
+    data-tag={stableTag}
+  >
+    <Tag slot="aside" tone="brand" variant="outline">recommended</Tag>
+    <div class="flex flex-col gap-4">
+      <p data-stable-meta hidden class="font-mono text-xs text-muted-foreground"></p>
+      <AssetList assets={assets.stable}>
+        <li class="border-b">
+          <ListRow class="py-6">
+            <span slot="title" class="font-medium">All assets</span>
+            <span slot="meta" class="text-sm text-muted-foreground">
+              Every file for this release, plus the full release notes, on GitHub.
+            </span>
+            <a
+              slot="actions"
+              href={downloadLinks.stable.page}
+              target="_blank"
+              rel="noopener"
+              class="text-sm text-brand-ink underline underline-offset-4">Open the release →</a
+            >
+          </ListRow>
+        </li>
+      </AssetList>
+    </div>
+  </Section>
+
+  <Section
+    id="latest"
+    pad="section"
+    rule
+    title="Latest, built from master"
+    lede="CI compiles and attaches these on every push to master, so they track the code you see in the repo, bugs included. Use them to test fixes before they ship."
+    data-channel="latest"
+    data-tag="latest"
+  >
+    <Tag slot="aside" tone="brand" variant="outline">rebuilt every commit</Tag>
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-wrap gap-2">
+        <Tag variant="outline">not notarized</Tag>
+        <Tag variant="outline">updater stays on the stable channel</Tag>
+        <a
+          href={downloadLinks.latest.page}
+          target="_blank"
+          rel="noopener"
+          class="text-sm text-brand-ink underline underline-offset-4">latest tag on GitHub</a
+        >
+      </div>
+      <BuildStatus workflow="pr-builds.yml" stableTag={stableTag} />
+      <AssetList assets={assets.latest}>
+        <li class="border-b">
+          <ListRow class="py-6">
+            <span slot="title" class="font-medium">What changed?</span>
+            <span slot="meta" class="text-sm text-muted-foreground">
+              Master moves between tagged releases. The changelog covers the last stable cut.
+            </span>
+            <a slot="actions" href="/changelog/" class="text-sm text-brand-ink underline underline-offset-4"
+              >Read the changelog →</a
+            >
+          </ListRow>
+        </li>
+      </AssetList>
+    </div>
+  </Section>
+
+  <Section
+    id="source"
+    pad="section"
+    rule
+    title="Build from source."
+    lede="The whole point of gpui-starter is that the app is the source. Clone it and you have the same binary these builds ship, plus every subsystem as editable code."
+  >
+    <div class="flex flex-col gap-6">
+      <CopyRow value={cloneCommand} kind="command" size="control" width="wide" copy="icon" />
+      <p class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
+        <span><strong class="font-medium text-foreground">macOS:</strong> Xcode Command Line Tools is all you need.</span>
+        <span><strong class="font-medium text-foreground">Linux:</strong> Vulkan + X11/Wayland dev headers.</span>
+        <a href="/docs/getting-started/" class="text-brand-ink underline underline-offset-4">Full build requirements →</a>
+      </p>
+    </div>
+  </Section>
+</Site>
+
+<script>
+  import { mountEach } from "@hmziqrs/brand-core/page";
+  import { formatBytes, formatCount, ghFetch, timeAgo, type GhRelease } from "../lib/github";
+
+  const REVALIDATE_MS = 300_000;
+
+  mountEach<HTMLElement>("[data-channel]", (section) => {
+    const tag = section.dataset.tag;
+    if (!tag) return;
+    let active = true;
+
+    const load = async () => {
+      const res = await ghFetch<GhRelease>(`/releases/tags/${tag}`);
+      if (!active || !res.ok) return;
+      const release = res.data;
+      const byName = new Map(release.assets.map((a) => [a.name, a] as const));
+
+      for (const card of section.querySelectorAll<HTMLElement>("[data-asset]")) {
+        const asset = byName.get(card.dataset.asset ?? "");
+        const meta = card.querySelector<HTMLElement>("[data-asset-meta]");
+        if (!asset || !meta) continue;
+        const bits = [formatBytes(asset.size)];
+        if (asset.download_count > 0) {
+          bits.push(`${formatCount(asset.download_count)} download${asset.download_count === 1 ? "" : "s"}`);
+        }
+        meta.textContent = bits.join(" · ");
+        meta.hidden = false;
+      }
+
+      const stableMeta = section.querySelector<HTMLElement>("[data-stable-meta]");
+      if (stableMeta && section.dataset.channel === "stable") {
+        const total = release.assets.reduce((n, a) => n + a.download_count, 0);
+        const bits = [`published ${timeAgo(release.published_at)}`];
+        if (total > 0) bits.push(`${formatCount(total)} downloads so far`);
+        stableMeta.textContent = bits.join(" · ");
+        stableMeta.hidden = false;
+      }
+    };
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+
+    void load();
+    const intervalId = setInterval(onVisible, REVALIDATE_MS);
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      active = false;
+      clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  });
+</script>

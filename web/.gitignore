@@ -1,0 +1,5 @@
+dist/
+.astro/
+.cloudflare/
+src/paraglide/
+project.inlang/cache/

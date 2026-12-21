@@ -1,0 +1,22 @@
+---
+import BlogIndex from "#brand/blocks/content/blog-index.astro";
+import Site from "../../layouts/Site.astro";
+import { countBy, postItems } from "../../lib/posts";
+
+const posts = await postItems();
+const topics = countBy(posts, (post) => (post.topic ? [post.topic] : [])).map(([topic]) => topic);
+---
+
+<Site
+  head={{
+    title: "Blog · Rust desktop apps, GPUI tutorials and framework comparisons",
+    description: `${posts.length} articles on building desktop apps with Rust and GPUI: tutorials, framework comparisons (GPUI vs Tauri vs Electron), and production patterns.`,
+  }}
+>
+  <BlogIndex
+    posts={posts}
+    topics={topics}
+    title="Rust desktop guides & tutorials"
+    lede="GPUI walkthroughs, framework comparisons, and production patterns from building gpui-starter. Covers state management, SQLite, i18n, accessibility, theming, auto-updates, and the rest of the stack."
+  />
+</Site>

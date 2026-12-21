@@ -1,0 +1,128 @@
+---
+import PostList from "#brand/blocks/content/post-list.astro";
+import ProductHero from "#brand/blocks/sections/product-hero.astro";
+import Section from "#brand/blocks/site/section.astro";
+import CopyRow from "#brand/components/copy-row.astro";
+import DataTable from "#brand/components/data-table.astro";
+import StatTile from "#brand/components/stat-tile.astro";
+import Tag from "#brand/components/tag.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import Site from "../layouts/Site.astro";
+import AppPreview from "../components/AppPreview.astro";
+import ApiExplorer from "../components/home/ApiExplorer.astro";
+import DocsCards from "../components/home/DocsCards.astro";
+import HeroTerminal from "../components/home/HeroTerminal.astro";
+import PageList from "../components/home/PageList.astro";
+import SubsystemCards from "../components/home/SubsystemCards.astro";
+import WiringCards from "../components/home/WiringCards.astro";
+import WorkflowSteps from "../components/home/WorkflowSteps.astro";
+import { builtOn, cloneCommand, comparison, stats, structuredData } from "../lib/home";
+import { postItems } from "../lib/posts";
+import { latestVersion } from "../lib/release";
+
+const posts = (await postItems()).slice(0, 5);
+const repo = "https://github.com/freeoxide/gpui-starter";
+---
+
+<Site
+  head={{
+    title: "gpui-starter: Rust desktop app boilerplate for GPUI",
+    description: "Ship a Rust desktop app with GPUI in minutes, not weeks. 24 themes, i18n, form validation, Cmd+K launcher, SQLite persistence, and feature-gated tray/updater out of the box.",
+    structuredData,
+  }}
+>
+  <ProductHero
+    title="One repo for the whole desktop app."
+    accent="whole desktop app."
+    install={cloneCommand}
+    installLabel={`Clone gpui-starter v${latestVersion}`}
+  >
+    <Fragment slot="lede">
+      Routing, 24 themes, rust-i18n, SQLite, keyring, feature-gated tray/updater and a Cmd+K launcher are already wired. Run <code>cargo run</code>, then start deleting what you don't need.
+    </Fragment>
+    <Fragment slot="actions">
+      <Button href="/docs/getting-started/" size="lg">Read the docs</Button>
+      <Button href={repo} target="_blank" rel="noopener" variant="outline" size="lg">Clone on GitHub</Button>
+    </Fragment>
+    <Fragment slot="note">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex flex-wrap gap-2">
+          <Tag variant="outline">macOS</Tag>
+          <Tag variant="outline">Linux</Tag>
+          <Tag variant="outline">Windows</Tag>
+        </div>
+        <Button href="/docs/getting-started/" variant="link">Build requirements</Button>
+      </div>
+      <p class="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+        <a href="/changelog/" class="text-muted-foreground hover:text-foreground">v{latestVersion} released</a>
+        <a href="#workflow" class="text-muted-foreground hover:text-foreground">Then follow the quickstart</a>
+      </p>
+    </Fragment>
+    <HeroTerminal slot="visual" />
+  </ProductHero>
+
+  <Section>
+    <div class="flex flex-wrap items-center gap-x-12 gap-y-4">
+      <p class="text-sm text-muted-foreground">Built on</p>
+      <ul aria-label="Built on" class="flex flex-wrap gap-x-12 gap-y-4 font-heading text-xl text-foreground">
+        {builtOn.map((name) => <li>{name}</li>)}
+      </ul>
+    </div>
+  </Section>
+
+  <Section id="subsystems" pad="section" title="Four subsystems, designed together." accent="designed together." lede="Each one lives behind its own module. tray and telemetry come out cleanly. Nothing else breaks.">
+    <SubsystemCards />
+  </Section>
+
+  <Section id="pages" pad="section" title="Nine pages, already wired." lede="Sidebar routing, theme switching, form validation and the command palette are all live the first time you run it. Delete the pages you don't need.">
+    <PageList />
+  </Section>
+
+  <Section pad="section" title="The shell you get on the first run." lede="Five screens of it: sidebar routing, the theme picker, the Cmd+K launcher, a localized settings page, and form validation catching a bad email.">
+    <AppPreview />
+  </Section>
+
+  <Section id="workflow" pad="section" title="One binary, start to ship." lede="Install, develop, test and ship with the same toolchain. Every step below is a real command from this repo.">
+    <WorkflowSteps />
+  </Section>
+
+  <Section pad="section" title="What ships in the box.">
+    <div class="grid grid-cols-2 gap-6 md:grid-cols-4">
+      {stats.map((s) => <StatTile {...s} />)}
+    </div>
+  </Section>
+
+  <Section id="explorer" pad="section" title="Real APIs, not a feature checklist.">
+    <ApiExplorer />
+  </Section>
+
+  <Section pad="section" title="The parts nobody wants to write twice." lede="None of this is a differentiator on its own. All of it is a week you don't spend.">
+    <WiringCards />
+  </Section>
+
+  <Section id="compare" pad="section" title="What you get on day one.">
+    <div class="min-w-0">
+      <DataTable columns={comparison.columns} rows={comparison.rows} accent={1} names={1} />
+    </div>
+  </Section>
+
+  <Section id="docs" pad="section" title="Three places to look things up." lede="The docs explain how each subsystem is configured. The blog works through longer builds end to end. The FAQ answers the things people ask before they clone anything.">
+    <DocsCards />
+  </Section>
+
+  <Section id="blog" pad="section" title="From the blog." more={{ label: "All articles", href: "/blog/" }}>
+    <PostList posts={posts} variant="rows" lead labels={{ read: "Read the article" }} />
+  </Section>
+
+  <Section id="install" pad="section" layout="center" title="Stop rewriting the shell." lede="Clone it, delete what you don't need, and spend the week on your product instead of the update manifest.">
+    <div class="flex flex-col items-center gap-6">
+      <div class="w-full max-w-xl">
+        <CopyRow value="cargo run" kind="command" size="control" width="wide" copy="icon" />
+      </div>
+      <div class="flex flex-wrap justify-center gap-3">
+        <Button href="/docs/getting-started/" size="lg">Read the docs</Button>
+        <Button href={repo} target="_blank" rel="noopener" variant="outline" size="lg">Clone on GitHub</Button>
+      </div>
+    </div>
+  </Section>
+</Site>

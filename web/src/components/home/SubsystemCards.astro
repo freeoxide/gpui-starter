@@ -1,0 +1,27 @@
+---
+import { Button } from "#brand/starwind/button/index.ts";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "#brand/starwind/card/index.ts";
+import { subsystems } from "../../lib/home";
+---
+
+<div class="grid gap-6 sm:grid-cols-2">
+  {
+    subsystems.map((s) => (
+      <Card class="h-full pb-0">
+        <CardHeader>
+          <CardTitle>{s.title}</CardTitle>
+          <CardDescription>{s.sub}</CardDescription>
+        </CardHeader>
+        <CardContent class="flex flex-col gap-4">
+          <p class="text-muted-foreground">{s.body}</p>
+          <code class="font-mono text-sm text-foreground">{s.code}</code>
+        </CardContent>
+        <CardFooter class="mt-auto">
+          <Button href={s.href} variant="link" class="ps-0">
+            Read the docs
+          </Button>
+        </CardFooter>
+      </Card>
+    ))
+  }
+</div>

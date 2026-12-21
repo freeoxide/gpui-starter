@@ -4,38 +4,96 @@ on:
   push:
     branches: [master]
     paths:
-      - 'web/**'
-      - 'CHANGELOG.md'
+      - "web/**"
+      - "CHANGELOG.md"
+      - ".github/workflows/deploy-docs.yml"
+  pull_request:
+    branches: [master]
+    paths:
+      - "web/**"
+      - "CHANGELOG.md"
+      - ".github/workflows/deploy-docs.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: web
+
 jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Format check
+        run: bun run fmt:check
+
+      - name: Type check
+        run: bun run check-types
+
+      - name: Build
+        run: bun run build
+
+      - name: Brand check
+        run: bun run brand:check
+
+      - name: i18n check
+        run: bun run i18n:check
+
+      - name: Doctor
+        run: bun run doctor
+
+      - name: Test
+        run: bun run test
+
   deploy:
+    name: Deploy
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     environment: prod
     steps:
       - uses: actions/checkout@v7
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          persist-credentials: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+
+      # why: the cf CLI needs Node 22.23+; install and build stay on Bun.
+      - uses: actions/setup-node@v7
         with:
           node-version: "24.x"
 
       - name: Install dependencies
-        run: bun install
-        working-directory: web
+        run: bun install --frozen-lockfile
 
-      - name: Build docs
-        run: bun run docs:build
-        working-directory: web
+      - name: Build
+        run: bun run build
 
-      - name: Deploy Cloudflare Pages
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy ./web/dist --project-name=gpui-starter --branch=master
+      - name: Deploy Worker
+        run: bunx cf deploy ./dist
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

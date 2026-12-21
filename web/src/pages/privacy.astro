@@ -1,0 +1,19 @@
+---
+import LegalDocument from "#brand/blocks/content/legal-document.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import Site from "../layouts/Site.astro";
+import { privacy } from "../lib/legal";
+---
+
+<Site
+  head={{
+    title: "Privacy Policy - gpui-starter",
+    description: "How the gpui-starter website handles your data. We use Google Analytics for basic page-view stats and nothing else. The desktop app collects nothing.",
+  }}
+>
+  <LegalDocument doc={privacy} class="py-24 sm:py-32 [&_dl>div]:content-start">
+    <Fragment slot="aside">
+      <Button href="/terms/" variant="secondary">Read the terms</Button>
+    </Fragment>
+  </LegalDocument>
+</Site>

@@ -1,0 +1,95 @@
+---
+import { render } from "astro:content";
+import PageIntro from "#brand/blocks/site/page-intro.astro";
+import Prose from "#brand/blocks/site/prose.astro";
+import Section from "#brand/blocks/site/section.astro";
+import PagerLink from "#brand/components/pager-link.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import Site from "../../layouts/Site.astro";
+import { faqEntries, faqPath } from "../../lib/faq";
+
+export async function getStaticPaths() {
+  const sorted = await faqEntries();
+  return sorted.map((entry, i) => ({
+    params: { id: entry.id },
+    props: {
+      entry,
+      prev: i > 0 ? sorted[i - 1] : undefined,
+      next: sorted[i + 1],
+    },
+  }));
+}
+
+const { entry, prev, next } = Astro.props;
+const { Content } = await render(entry);
+const issues = "https://github.com/freeoxide/gpui-starter/issues";
+
+const structuredData = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: [
+    {
+      "@type": "Question",
+      name: entry.data.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: entry.data.description,
+      },
+    },
+  ],
+};
+---
+
+<Site
+  head={{
+    title: `${entry.data.question} - gpui-starter FAQ`,
+    description: entry.data.description,
+    structuredData,
+  }}
+>
+  <Section pad="section">
+    <PageIntro title={entry.data.question} note={`Category: ${entry.data.category}`} />
+  </Section>
+
+  <Section width="narrow">
+    <Prose size="page">
+      <Content />
+    </Prose>
+  </Section>
+
+  <Section class="pt-12">
+    <div class="flex flex-wrap gap-3">
+      <Button href="/faq/" variant="outline">All questions</Button>
+      <Button href="/docs/getting-started/" variant="outline">Documentation</Button>
+      <Button href="/blog/" variant="outline">Blog</Button>
+      <Button href={issues} target="_blank" rel="noopener" variant="outline">Ask on GitHub</Button>
+    </div>
+  </Section>
+
+  {
+    (prev || next) && (
+      <Section pad="section">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {prev && (
+            <PagerLink
+              href={faqPath(prev.id)}
+              kind="prev"
+              class="flex min-w-0 w-full flex-col items-start gap-2 rounded-card p-6 ring-1 ring-foreground/10 hover:ring-primary/50"
+            >
+              <b class="font-medium text-foreground">{prev.data.question}</b>
+            </PagerLink>
+          )}
+          {next && (
+            <PagerLink
+              href={faqPath(next.id)}
+              kind="next"
+              class="flex min-w-0 w-full flex-col items-end gap-2 rounded-card p-6 text-end ring-1 ring-foreground/10 hover:ring-primary/50 sm:col-start-2"
+            >
+              <b class="font-medium text-foreground">{next.data.question}</b>
+            </PagerLink>
+          )}
+        </div>
+      </Section>
+    )
+  }
+</Site>

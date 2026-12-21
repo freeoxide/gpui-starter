@@ -106,3 +106,14 @@ practice. These own their details; this file does not duplicate them.
 - General Rust (borrowing vs cloning, error handling, performance):
   rust-best-practices
 - UI components and design conventions: gpui-kit, gpui-kit-design-guides
+
+## Website (web/)
+
+- Use `bun` and `bunx` in `web/`. Do not run `npm` or `npx` there.
+- Before writing UI, run `bunx --bun hmziq-brand find "<need>" --compact`, then
+  `bunx --bun hmziq-brand show <Name> --props`.
+- Never edit `web/node_modules/@hmziqrs/`. The design kit is read-only here.
+- Gates, run from `web/`: `bun run lint`, `bun run fmt:check`, `bun run check-types`,
+  `bun run build`, `bun run brand:check`, `bun run i18n:check`, `bun run doctor`,
+  `bun run test`.
+- Load `.agents/skills/brand-ui/SKILL.md` before UI work.

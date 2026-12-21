@@ -1,0 +1,69 @@
+---
+import { render } from "astro:content";
+import { blogPosting } from "@hmziqrs/brand-core/structured-data";
+import PostArticle from "#brand/blocks/content/post-article.astro";
+import Site from "../../layouts/Site.astro";
+import { postItems, publishedPosts } from "../../lib/posts";
+import { ogPath } from "../../lib/site-index";
+import { tagPath, topicPath } from "../../lib/topics";
+import siteConfig from "../../site";
+
+export async function getStaticPaths() {
+  const [entries, items] = await Promise.all([publishedPosts(), postItems()]);
+  return entries.flatMap((entry, at) => {
+    const item = items[at];
+    if (!item) return [];
+    const related = items.filter((other) => other.topic === item.topic && other.href !== item.href).slice(0, 3);
+    return [{ params: { id: entry.id }, props: { entry, item, related, prev: items[at + 1], next: items[at - 1] } }];
+  });
+}
+
+const { entry, item, related, prev, next } = Astro.props;
+const { Content, headings } = await render(entry);
+// why: heading text includes the "#" of the kit's appended anchor link.
+const toc = headings.flatMap(({ depth, slug, text }) =>
+  depth === 2 || depth === 3
+    ? [{ id: slug, label: text.replace(/#$/, ""), depth: depth === 2 ? (2 as const) : (3 as const) }]
+    : [],
+);
+const url = new URL(Astro.url.pathname, siteConfig.url).href;
+const link = (post: typeof prev) => (post?.href ? { title: post.title, href: post.href } : undefined);
+---
+
+<Site
+  head={{
+    title: `${entry.data.title} · ${siteConfig.name}`,
+    description: entry.data.description,
+    type: "article",
+    published: entry.data.date,
+    tags: entry.data.tags,
+    twins: { md: `/blog/${entry.id}.md`, txt: `/blog/${entry.id}.txt` },
+    structuredData: blogPosting({
+      headline: entry.data.title,
+      url,
+      description: entry.data.description,
+      image: new URL(ogPath(Astro.url.pathname), siteConfig.url).href,
+      datePublished: entry.data.date,
+      author: { name: "hmziqrs", url: "https://hmziq.rs" },
+      publisher: { name: siteConfig.name, url: siteConfig.url },
+      publisherType: "organization",
+      keywords: entry.data.tags,
+      inLanguage: "en",
+    }),
+  }}
+>
+  <PostArticle
+    post={item}
+    url={url}
+    toc={toc}
+    author={siteConfig.author}
+    back={{ label: "All posts", href: "/blog/" }}
+    related={related}
+    prev={link(prev)}
+    next={link(next)}
+    tagHref={tagPath}
+    topicHref={topicPath}
+  >
+    <Content />
+  </PostArticle>
+</Site>

@@ -1,0 +1,36 @@
+---
+name: brand-ui
+description: Discover, compose, and verify @hmziqrs/brand-* UI components with the hmziq-brand CLI before writing or editing Astro or Svelte UI.
+---
+
+# Brand UI
+
+## 1. Discover and Compose First
+
+- Run `bunx hmziq-brand find "<need>" --compact` (or repeatable `--need "<q>"`, `--limit <n>`, `--with-props`) before writing any component or UI markup. Framework is auto-detected from `AGENTS.md`, config files, or `package.json` (`--framework svelte|astro|all` overrides). Use `bunx hmziq-brand families --compact` if nothing matches.
+- Run `bunx hmziq-brand show <Name> [Name2 ...] --props` (or `--compact`, `--section <name>`, `--full`) for props, sub-parts, slots, drivers, variants, types, and demo examples instead of opening component source files.
+- Import components directly by subpath (`@hmziqrs/brand-svelte/components/*.svelte`, `@hmziqrs/brand-svelte/ui/*`, `#brand/components/*.astro`). Do not read kit barrels or `pieces.json`.
+- Import built-in company/chain logos from `@hmziqrs/brand-core/brand-icons` (41 glyphs) for `<BrandIcon>`; install `simple-icons` in the app only when a logo is not included.
+- Never wrap a kit component only to preset props (`wrapper`); compose it directly or add a recipe to `families.json`.
+- Never copy kit primitives (`Chip`, `TabStrip`, `Rail`) or import vendored `ui/badge` (use `Tag`) or `ui/tabs` (use `TabStrip driver="panel"`) (`primitive-copy`).
+- Never hand-roll padded rounded neutral boxes (`rounded-* bg-muted|secondary p-*`); compose `Card`, `Glass`, or `OutlineCard` (`grey-surface`).
+
+## 2. Tokens, Radii, and Motion
+
+- **Colors (`colors`):** Theme tokens only (`bg-muted`, `text-foreground`, `var(--primary)`). No hex, rgb, oklch, named CSS colors, `*-black`/`*-white`, or Tailwind numbered palettes (`slate-500`).
+- **Scale (`scale`, `scale-names`):** Spacing steps `0 1 2 3 4 6 8 12 16 24 32` only (no `*-0.5`, arbitrary `px`/`rem`, or `p-px`). Weights `font-normal`/`medium`/`semibold`; fonts `font-sans`/`heading`/`mono`; radii and shadows by role (`rounded-button`, `-control`, `-card`, `-overlay`, `-chip`, `-pill`; `shadow-none`/`raised`/`overlay`), never `rounded-sm`..`4xl` or `shadow-sm`..`2xl`.
+- **Concentric radii (`radius-nesting`):** `rounded-control` + `p-1` → `rounded-control-inner`; `rounded-card`/`overlay` + `p-1` → `rounded-overlay-inner`; `p-2` → `rounded-card-inner`; `rounded-control` + `p-2` → `rounded-none`.
+- **Controls (`controls`) and labels (`labels`):** No `rounded-pill` on controls (except `role="switch"`). No `uppercase` with `font-mono` or positive `tracking-*` (use `type.label` / `type.small`).
+- **Motion (`motion`):** Feedback is color-only. No translate, scale, rotate, or border/padding/font-weight changes on hover, focus, active, or state; no `zoom-*`; `slide-*` only in `sheet`/`drawer`.
+- **Lean runtime:** Shader textures live in optional `@hmziqrs/brand-textures`. Ingot `Mark` tiles render flat at `<= 20px` (`INGOT_FLAT_MAX = 20`) and textured above `20px` (e.g. `24px` in `FooterFamily`); `SiteFooter` `family` accepts `boolean | FooterFamilyProps`. `CodeBlock` and `CodeLines` highlight synchronously on SSR and lazy-load Shiki and each language grammar on demand in the browser.
+
+## 3. Page Structure, i18n, and Hygiene
+
+- **Page opening (`above-h1`):** Nothing above `<h1>` inside `<main>` (no eyebrows, kickers, or badges).
+- **Footer and lede (`footer-form`, `duplicate-lede`):** No `<form>` in `SiteFooter`. Keep utility page descriptions in `<head>` meta only; do not duplicate `<meta name="description">` in `page-intro-lede`.
+- **i18n (`literal-text`, `rtl`, `intl`, `messages`, `locale-links`):** Look up existing keys with `bunx hmziq-brand i18n find "<text>"` before adding strings. Use logical CSS (`ms-`, `ps-`, `start-`, `text-start`), pass explicit locales to `Intl`/`.toLocale*`, import individual Paraglide message modules (no barrel/`m`), and use locale link helpers.
+- **Comments and suppressions (`comments`, `suppressions`):** Zero code comments except single-line `// why: ...`, `/* why: ... */`, `/** @deprecated ... */` on exports, `/** @type { ... } */` in JS, `/// <reference ... />`, and bin shebangs; zero `*-ignore`, `*-disable`, or `data-brand-allow`.
+
+## 4. Verify
+
+- Run `bunx hmziq-brand doctor`, `bunx hmziq-brand lint`, and `bunx hmziq-brand check --compact` (with built HTML so `above-h1`, `labels`, `footer-form`, and `duplicate-lede` run). Use `--errors-only` or `--max <n>` to trim output.

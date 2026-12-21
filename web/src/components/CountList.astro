@@ -1,0 +1,20 @@
+---
+interface Props {
+  items: readonly { label: string; count: number; href: string }[];
+}
+
+const { items } = Astro.props;
+---
+
+<ul class="flex flex-col border-t">
+  {
+    items.map(({ label, count, href }) => (
+      <li>
+        <a href={href} class="group flex items-baseline justify-between gap-4 border-b py-4 text-base">
+          <span class="font-medium decoration-brand-ink decoration-1 underline-offset-4 group-hover:underline">{label}</span>
+          <span class="text-sm text-muted-foreground tabular-nums">{count}</span>
+        </a>
+      </li>
+    ))
+  }
+</ul>

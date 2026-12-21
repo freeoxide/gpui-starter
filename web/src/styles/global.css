@@ -1,0 +1,27 @@
+@import "tailwindcss";
+@import "#brand/styles/index.css";
+
+@layer components {
+  [data-slot="prose"] :not(pre) > code {
+    overflow-wrap: anywhere;
+  }
+
+  /* why: fences without a language skip the kit's highlighter and arrive as a bare pre. */
+  [data-slot="prose"] pre:not([class]) {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: calc(var(--spacing) * 4);
+  }
+
+  .heading-anchor {
+    margin-inline-start: calc(var(--spacing) * 2);
+    color: var(--muted-foreground);
+    opacity: 0;
+  }
+
+  :is(h2, h3, h4):hover > .heading-anchor,
+  .heading-anchor:focus-visible {
+    opacity: 1;
+  }
+}

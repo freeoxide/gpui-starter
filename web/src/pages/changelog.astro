@@ -1,0 +1,32 @@
+---
+import { changelogPage } from "@hmziqrs/brand-core/changelog";
+import CtaPanel from "#brand/blocks/content/cta-panel.astro";
+import ReleaseTimelinePage from "#brand/blocks/content/release-timeline-page.astro";
+import Section from "#brand/blocks/site/section.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import Site from "../layouts/Site.astro";
+import { changelog } from "../lib/release";
+---
+
+<Site
+  head={{
+    title: "Changelog - gpui-starter",
+    description: "Release history for gpui-starter: every feature, fix, and change from v0.1 to today",
+  }}
+>
+  <ReleaseTimelinePage
+    {...changelogPage(changelog)}
+    title="What's new."
+    accent="new."
+    lede="Every release, every change. From v0.1 to today."
+  />
+
+  <Section class="pb-24 sm:pb-32">
+    <CtaPanel title="Want to follow along between releases?">
+      <Fragment slot="actions">
+        <Button href="https://github.com/freeoxide/gpui-starter/releases" target="_blank" rel="noopener" size="lg">View on GitHub</Button>
+        <Button href="/docs/getting-started/" variant="outline" size="lg">Get started</Button>
+      </Fragment>
+    </CtaPanel>
+  </Section>
+</Site>

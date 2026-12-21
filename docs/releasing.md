@@ -103,7 +103,7 @@ tarball: desktop entry, full hicolor set, `install-linux.sh`), and
 `gpui-starter-windows-x64-debug.exe` (the debug exe with the
 `build.rs`-embedded icon). Each lane smoke-verifies its own artifact
 before upload. The download page's `latest` cards and the DownloadCta
-button map to exactly these names via `web/util/downloads.ts`.
+button map to exactly these names via `web/src/lib/downloads.ts`.
 
 ## Cutting a release
 

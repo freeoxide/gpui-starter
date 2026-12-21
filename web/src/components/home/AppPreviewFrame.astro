@@ -1,0 +1,31 @@
+---
+import ProductWindow from "#brand/components/product-window.astro";
+import { cn } from "#brand/brand-utils.ts";
+
+interface Props {
+  active: "Home" | "Form" | "Settings" | "About";
+}
+
+const { active } = Astro.props;
+const sections = ["Home", "Form", "Settings", "About"] as const;
+---
+
+<ProductWindow title="gpui-starter">
+  <div class="flex gap-6" inert>
+    <nav aria-label="Sidebar" class="flex w-32 shrink-0 flex-col gap-1 border-e pe-3">
+      {
+        sections.map((name) => (
+          <span
+            class={cn("rounded-control px-2 py-1 text-sm", name === active ? "bg-muted text-foreground" : "text-muted-foreground")}
+            aria-current={name === active ? "page" : undefined}
+          >
+            {name}
+          </span>
+        ))
+      }
+    </nav>
+    <div class="min-w-0 flex-1">
+      <slot />
+    </div>
+  </div>
+</ProductWindow>

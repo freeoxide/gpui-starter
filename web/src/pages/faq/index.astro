@@ -1,0 +1,76 @@
+---
+import CtaPanel from "#brand/blocks/content/cta-panel.astro";
+import RichText from "#brand/blocks/content/rich-text.astro";
+import PageIntro from "#brand/blocks/site/page-intro.astro";
+import Section from "#brand/blocks/site/section.astro";
+import ListRow from "#brand/components/list-row.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import Site from "../../layouts/Site.astro";
+import { faqEntries, faqPath } from "../../lib/faq";
+
+const entries = await faqEntries();
+const categories = [...new Set(entries.map((entry) => entry.data.category))];
+const issues = "https://github.com/freeoxide/gpui-starter/issues";
+
+const structuredData = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: entries.map((entry) => ({
+    "@type": "Question",
+    name: entry.data.question,
+    acceptedAnswer: {
+      "@type": "Answer",
+      text: entry.data.description,
+    },
+  })),
+};
+---
+
+<Site
+  head={{
+    title: "FAQ: gpui-starter Answers | GPUI Desktop App Boilerplate",
+    description: `Common questions about gpui-starter answered: GPUI basics, themes, i18n, forms, command launcher, data storage, and more. ${entries.length} entries across getting started, features, and advanced topics.`,
+    structuredData,
+  }}
+>
+  <Section pad="section">
+    <PageIntro title="Questions we get asked a lot." accent="asked a lot.">
+      <Fragment slot="lede">
+        <RichText
+          text='From "what is GPUI?" to SQLite internals. If your question is not here, try the [docs](/docs/getting-started/), check the [blog](/blog/), or [open an issue](https://github.com/freeoxide/gpui-starter/issues).'
+        />
+      </Fragment>
+    </PageIntro>
+  </Section>
+
+  {
+    categories.map((category) => {
+      const group = entries.filter((entry) => entry.data.category === category);
+      return (
+        <Section
+          title={category}
+          lede={`${group.length} ${group.length === 1 ? "question" : "questions"}`}
+          pad="section"
+        >
+          <div class="flex flex-col divide-y divide-border">
+            {group.map((entry) => (
+              <ListRow href={faqPath(entry.id)} class="py-6">
+                <span slot="title" class="text-base font-medium text-foreground">{entry.data.question}</span>
+                <span slot="meta" class="text-sm text-muted-foreground">{entry.data.description}</span>
+              </ListRow>
+            ))}
+          </div>
+        </Section>
+      );
+    })
+  }
+
+  <Section pad="section">
+    <CtaPanel title="Still have questions?" line="Check the docs, browse the blog, or ask on GitHub.">
+      <Fragment slot="actions">
+        <Button href={issues} target="_blank" rel="noopener" size="lg">Open an issue</Button>
+        <Button href="/docs/getting-started/" variant="outline" size="lg">Read the docs</Button>
+      </Fragment>
+    </CtaPanel>
+  </Section>
+</Site>
