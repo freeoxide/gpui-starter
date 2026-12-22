@@ -9,9 +9,10 @@ pub use native::{
 #[cfg(all(test, not(target_family = "wasm")))]
 pub(crate) use native::{
     AcquireOutcome, ForwardOutcome, MAX_LINE_BYTES, RUNTIME_DIR_ENV, acquire_instance_lock,
-    append_forwarded_link, create_forwarder_listener, drain_forwarded_links, forward_deep_link,
-    link_path_for_log, lock_file_path, queue_file_path, read_bounded_line, request_raise,
-    resolve_ipc_name, retry_until_single, send_forwarded_link_via_ipc,
+    append_forwarded_link, create_forwarder_listener, drain_forwarded_links,
+    filesystem_socket_path, forward_deep_link, ipc_name, link_path_for_log, lock_file_path,
+    queue_file_path, read_bounded_line, request_raise, resolve_ipc_name, retry_until_single,
+    send_forwarded_link_via_ipc,
 };
 
 #[cfg(not(target_family = "wasm"))]
@@ -142,7 +143,7 @@ mod native {
     pub(crate) fn lock_file_path() -> Option<PathBuf> {
         queue_file_path()
             .map(|queue| queue.with_file_name(INSTANCE_NAME))
-            .or_else(|| fallback_runtime_dir().map(|dir| dir.join(INSTANCE_NAME)))
+            .or_else(|| private_temp_dir().map(|dir| dir.join(INSTANCE_NAME)))
     }
 
     fn lock_name() -> Option<String> {
@@ -661,17 +662,19 @@ mod native {
         }
     }
 
-    fn ipc_name() -> Option<String> {
-        if GenericNamespaced::is_supported() && overridden_runtime_dir().is_none() {
-            return Some("com.gpui-starter.app.forwarder".to_string());
+    pub(crate) fn ipc_name() -> Option<String> {
+        if overridden_runtime_dir().is_some() {
+            return queue_file_path()
+                .map(|queue| queue.with_extension("sock").display().to_string());
         }
-        queue_file_path()
-            .map(|queue| queue.with_extension("sock"))
-            .or_else(|| fallback_runtime_dir().map(|dir| dir.join("forwarder.sock")))
-            .map(|path| path.display().to_string())
+        // why: interprocess maps namespaced names to a shared /tmp file on macOS, and a crash leaves it behind.
+        if cfg!(target_os = "macos") {
+            return private_temp_dir().map(|dir| dir.join("forwarder.sock").display().to_string());
+        }
+        Some("com.gpui-starter.app.forwarder".to_string())
     }
 
-    fn fallback_runtime_dir() -> Option<PathBuf> {
+    fn private_temp_dir() -> Option<PathBuf> {
         #[cfg(target_family = "unix")]
         let stem = format!("gpui-starter-{}", unsafe { libc::geteuid() });
         #[cfg(not(target_family = "unix"))]
@@ -728,12 +731,10 @@ mod native {
         payload.chars().take(128).collect()
     }
 
-    fn filesystem_socket_path(ipc_name: Option<&str>) -> Option<PathBuf> {
-        if GenericNamespaced::is_supported() {
-            None
-        } else {
-            ipc_name.map(PathBuf::from)
-        }
+    pub(crate) fn filesystem_socket_path(ipc_name: Option<&str>) -> Option<PathBuf> {
+        ipc_name
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
     }
 
     fn is_socket_live(ipc_name: Option<&str>) -> bool {

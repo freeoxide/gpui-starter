@@ -57,7 +57,7 @@ fn forward(link: &str) -> std::io::Result<()> {
 }
 ```
 
-`GenericNamespaced` means a named pipe on Windows and an abstract socket on Linux. On macOS it is a socket file in a temporary directory that the crate picks. The starter uses `GenericNamespaced` on every platform. To keep the file in your own directory on macOS, use `GenericFilePath` with an absolute path, and keep it short, because Unix limits the length of socket paths.
+`GenericNamespaced` means a named pipe on Windows and an abstract socket on Linux. On macOS it is a socket file in a temporary directory that the crate picks. A crash leaves that file behind, and the next bind fails. The starter uses `GenericFilePath` on macOS instead, with an absolute path in a private per-user directory, and removes a leftover file before it binds. Keep the path short, because Unix limits the length of socket paths.
 
 ## Listen in the first instance
 

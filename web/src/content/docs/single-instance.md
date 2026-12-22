@@ -85,7 +85,7 @@ fn send_forwarded_link_via_ipc(ipc_name: &str, link: &str) -> Result<(), std::io
 
 The primary runs a listener thread named `gpui-ipc-forwarder`. It reads one line per connection, capped at 16 KiB, with a 3-second read timeout where the platform supports one (not on Windows named pipes). Deep links go into a channel with 64 slots. When the channel is full, the link is dropped and a warning is logged. The main async task awaits the channel and emits `AppEventKind::DeepLinkReceived` for each link.
 
-The socket is named `com.gpui-starter.app.forwarder` on every platform. It is an abstract socket on Linux, a named pipe on Windows, and the file `/tmp/com.gpui-starter.app.forwarder` on macOS. When `GPUI_STARTER_SINGLE_INSTANCE_DIR` is set, macOS and Linux use the file `runtime/forwarded-deep-links.sock` in that directory instead.
+On Linux the socket is an abstract socket named `com.gpui-starter.app.forwarder`. On Windows it is a named pipe with the same name. On macOS it is the file `$TMPDIR/gpui-starter-<uid>/forwarder.sock`, in a `0700` directory that the app checks for ownership. If a crash leaves the file behind, the next launch replaces it. When `GPUI_STARTER_SINGLE_INSTANCE_DIR` is set, macOS and Linux use the file `runtime/forwarded-deep-links.sock` in that directory instead.
 
 ## Queue file fallback
 
@@ -120,7 +120,7 @@ pub fn shutdown(cx: &mut App) {
 }
 ```
 
-When `GPUI_STARTER_SINGLE_INSTANCE_DIR` is set, dropping the `SingleInstanceRuntime` also removes a leftover socket file.
+When the socket is a file, dropping the `SingleInstanceRuntime` also removes it.
 
 ## Configuration
 
@@ -128,7 +128,7 @@ When `GPUI_STARTER_SINGLE_INSTANCE_DIR` is set, dropping the `SingleInstanceRunt
 |---------|---------|---------|
 | `INSTANCE_NAME` in `single_instance.rs` | `com.gpui-starter.app.instance` | Lock name. |
 | `APP_URL_SCHEME` in `src/foundation/identity.rs` | `gpui-starter` | Scheme prefix for deep link detection, route parsing, and Windows registration. |
-| IPC socket name in `ipc_name()` | `com.gpui-starter.app.forwarder` | Socket name when `GPUI_STARTER_SINGLE_INSTANCE_DIR` is unset. |
+| IPC socket name in `ipc_name()` | `com.gpui-starter.app.forwarder` | Socket name on Linux and Windows. |
 | Queue poll interval in `start_forwarded_link_poller()` | 450 ms | How often the primary drains the queue file. |
 | `GPUI_STARTER_SINGLE_INSTANCE_DIR` environment variable | Unset | Puts the lock, socket and queue file under this directory. |
 

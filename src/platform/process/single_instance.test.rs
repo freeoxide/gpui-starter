@@ -10,9 +10,10 @@ use tempfile::tempdir;
 
 use super::{
     AcquireOutcome, ForwardOutcome, MAX_LINE_BYTES, RUNTIME_DIR_ENV, acquire_instance_lock,
-    append_forwarded_link, create_forwarder_listener, drain_forwarded_links, forward_deep_link,
-    initial_deep_link, link_path_for_log, lock_file_path, queue_file_path, read_bounded_line,
-    request_raise, resolve_ipc_name, retry_until_single, send_forwarded_link_via_ipc,
+    append_forwarded_link, create_forwarder_listener, drain_forwarded_links,
+    filesystem_socket_path, forward_deep_link, initial_deep_link, ipc_name, link_path_for_log,
+    lock_file_path, queue_file_path, read_bounded_line, request_raise, resolve_ipc_name,
+    retry_until_single, send_forwarded_link_via_ipc,
 };
 use crate::foundation::identity::APP_URL_SCHEME;
 use crate::ipc::{
@@ -481,4 +482,20 @@ fn a_live_listener_keeps_its_socket_under_conflict() {
         "recovery must never steal a live instance's socket file"
     );
     drop(live);
+}
+
+#[test]
+fn only_the_macos_socket_is_a_file_that_needs_cleanup() {
+    let _guard = ENV_MUTEX
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let name = ipc_name().expect("ipc name");
+    let socket = filesystem_socket_path(Some(&name));
+    assert_eq!(socket.is_some(), cfg!(target_os = "macos"));
+    assert!(socket.is_none_or(|path| path.starts_with(std::env::temp_dir())));
+}
+
+#[test]
+fn a_namespaced_socket_has_no_file_to_clean_up() {
+    assert!(filesystem_socket_path(Some("com.example.forwarder")).is_none());
 }

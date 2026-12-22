@@ -62,7 +62,7 @@ The updater's Ed25519 public key is compiled in from `src/services/updater_publi
 The app opens two local sockets, both scoped to the local machine.
 
 - OAuth redirect capture. During social sign-in, a listener binds `127.0.0.1` on a random port and answers 404 until it gets a request with `code=` or `error=`. It answers that one with a short HTML page and exits. It gives up after 300 seconds (`src/services/auth_social/loopback.rs`).
-- Single-instance forwarding. A second launch sends deep links and commands to the running instance over a socket: an abstract socket on Linux, a named pipe on Windows, and the file `/tmp/com.gpui-starter.app.forwarder` on macOS. The name is world-bindable, so both ends check the peer's effective uid on Unix and reject another account's socket (`src/platform/process/single_instance.rs`).
+- Single-instance forwarding. A second launch sends deep links and commands to the running instance over a socket: an abstract socket on Linux, a named pipe on Windows, and a file in a per-user `0700` directory under `$TMPDIR` on macOS. The Linux and Windows names are world-bindable, so both ends check the peer's effective uid on Unix and reject another account's socket (`src/platform/process/single_instance.rs`).
 
 The app opens no other listening sockets.
 
