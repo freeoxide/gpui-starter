@@ -33,7 +33,7 @@ const posts = (await postItems()).slice(0, 2);
   rhythm="landing"
   mainClassName="py-0 md:py-0"
 >
-  <HeroShell asideSize="wide" class="dark py-16 text-foreground lg:py-32">
+  <HeroShell asideSize="wide" class="dark -mt-(--nav-h) pt-[calc(var(--nav-h)+var(--spacing)*16)] pb-16 text-foreground lg:pt-[calc(var(--nav-h)+var(--spacing)*24)] lg:pb-32">
     <Fragment slot="stage">
       <ShaderMaterial preset="copper-sweep" rendering="live" animated={false} controls={false} loading="eager" fetchpriority="high" class="absolute inset-0" />
       <div aria-hidden="true" class="absolute inset-0 bg-background/50"></div>
@@ -48,9 +48,9 @@ const posts = (await postItems()).slice(0, 2);
       <HeroNote>MIT</HeroNote>
       <HeroNote><a href="/changelog/" class="underline underline-offset-4">v{latestVersion}</a></HeroNote>
     </div>
-    <Glass slot="aside" class="min-w-0 rounded-card p-2 shadow-overlay">
-      <AppWindow page="home" class="h-[30rem]" />
-    </Glass>
+    <div slot="aside" class="min-w-0">
+      <AppWindow page="home" class="h-[30rem] rounded-card shadow-overlay" />
+    </div>
     <Glass slot="below" class="w-fit max-w-full rounded-card p-2 shadow-none">
       <CopyRow value={installCli} class="rounded-card-inner border-0" />
     </Glass>

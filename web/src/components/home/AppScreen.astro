@@ -15,7 +15,7 @@ interface Props {
 const { page, locale = "en", errors = false } = Astro.props;
 const t = appSettings[locale];
 
-const base = "inline-flex h-8 items-center justify-center gap-2 rounded-button border px-3 text-sm whitespace-nowrap";
+const base = "inline-flex h-8 shrink-0 items-center justify-center gap-2 rounded-button border px-3 text-sm whitespace-nowrap";
 const outline = cn(base, "bg-foreground/5");
 const solid = cn(base, "border-transparent bg-primary text-primary-foreground");
 const box = "rounded-control border";
@@ -53,7 +53,7 @@ const failures = [
 
 {
   page === "home" && (
-    <div class="flex h-full flex-col items-center justify-center gap-6 text-center">
+    <div class="my-auto flex flex-col items-center gap-6 text-center">
       <p class="text-section font-semibold">Welcome to GPUI Starter</p>
       <p class="text-muted-foreground">A boilerplate for building desktop apps with GPUI</p>
       <span class={solid}>Get Started</span>
@@ -235,7 +235,7 @@ const failures = [
 }
 {
   page === "about" && (
-    <div class="flex h-full flex-col items-center justify-center gap-4 text-center">
+    <div class="my-auto flex flex-col items-center gap-4 text-center">
       <p class="text-xl">About</p>
       <p class="text-muted-foreground">GPUI Starter v{latestVersion}</p>
     </div>
