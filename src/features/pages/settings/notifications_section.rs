@@ -24,8 +24,7 @@ pub(super) fn render_notifications_section(
                 | NotificationPermissionState::Unknown
                 | NotificationPermissionState::Unavailable(_)
         );
-    // Linux and Windows have no per-app permission model, so the button routes
-    // to the OS notification settings; on macOS only once permission is denied.
+    // why: Linux and Windows have no per-app notification permission; macOS does.
     let can_open_settings = cfg!(target_os = "linux")
         || cfg!(target_os = "windows")
         || (cfg!(target_os = "macos")

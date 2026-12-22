@@ -36,7 +36,6 @@ pub struct AudioMeta {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutputDevice {
-    /// Stable cpal device key; two devices may share a display name.
     pub id: String,
     pub name: String,
     pub is_default: bool,
@@ -65,7 +64,6 @@ struct PreparedRender {
     plan_error: Option<AudioError>,
 }
 
-/// Everything a session build needs; the builder runs off-thread.
 #[cfg(not(target_family = "wasm"))]
 struct SessionRequest {
     wanted_device: Option<String>,
@@ -106,8 +104,6 @@ enum PlayAction {
     None,
 }
 
-/// Playback engine. All mutators end with exactly one `cx.notify()`;
-/// consumers re-render via `cx.observe(&engine, |_, _, cx| cx.notify())`.
 pub struct AudioEngine {
     load: Option<LoadState>,
     status: Option<PlaybackStatus>,
@@ -167,7 +163,6 @@ impl AudioEngine {
         })
     }
 
-    /// Restarts the tick after it parked itself; call whenever playback starts.
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     fn wake_tick(&mut self, cx: &mut Context<Self>) {
         if self.tick.is_none() {
@@ -175,8 +170,6 @@ impl AudioEngine {
         }
     }
 
-    /// Sets Loading, decodes and builds peaks off-thread, then prepares the render.
-    /// Success replaces the current load; a decode failure keeps it and sets `last_error`.
     pub fn load_bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &mut Context<Self>) {
         let owned_name = name.to_string();
         let task =
@@ -185,7 +178,6 @@ impl AudioEngine {
         cx.notify();
     }
 
-    /// Native only: reads the file off-thread, then loads it like [`Self::load_bytes`].
     #[cfg(not(target_family = "wasm"))]
     pub fn load_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let name = path
@@ -218,7 +210,6 @@ impl AudioEngine {
         cx.notify();
     }
 
-    /// Stopped at EOF restarts from 0.
     pub fn toggle_play(&mut self, cx: &mut Context<Self>) {
         #[cfg(not(target_family = "wasm"))]
         {
@@ -268,7 +259,6 @@ impl AudioEngine {
                     self.last_error = Some(err);
                 }
             }
-            // Cancel any queued build: it must not honor a stale pending_play.
             self.session_generation += 1;
             self.pending_play = false;
         }
@@ -283,7 +273,6 @@ impl AudioEngine {
         cx.notify();
     }
 
-    /// Seek to `fraction` of the render, clamped 0..=1. Works while paused.
     pub fn seek_fraction(&mut self, fraction: f32, cx: &mut Context<Self>) {
         let Some(load) = &self.load else {
             return;
@@ -295,7 +284,6 @@ impl AudioEngine {
         cx.notify();
     }
 
-    /// Clamps to 0..=1; applied per fill by the output callback.
     pub fn set_volume(&mut self, volume: f32, cx: &mut Context<Self>) {
         self.volume = volume.clamp(0., 1.);
         if let Some(load) = &self.load {
@@ -348,7 +336,6 @@ impl AudioEngine {
         self.load.as_ref().map(|load| load.peaks.clone())
     }
 
-    /// Read once per render; cleared on the next successful action.
     pub fn last_error(&self) -> Option<&AudioError> {
         self.last_error.as_ref()
     }
@@ -361,8 +348,6 @@ impl AudioEngine {
         self.selected_device.clone()
     }
 
-    /// Native: re-enumerates output devices on the background executor
-    /// (the host device scan is synchronous and slow). Wasm: no-op.
     pub fn refresh_devices(&mut self, cx: &mut Context<Self>) {
         #[cfg(not(target_family = "wasm"))]
         cx.spawn(async move |this, cx| {
@@ -382,8 +367,6 @@ impl AudioEngine {
         }
     }
 
-    /// Rebuilds the session on the device whose display name is `name`, keeping
-    /// the position; the device query, channel adapt, and resample run off-thread.
     pub fn select_device(&mut self, name: &str, cx: &mut Context<Self>) {
         #[cfg(not(target_family = "wasm"))]
         {
@@ -432,8 +415,6 @@ impl AudioEngine {
         cx.notify();
     }
 
-    /// Live metering: attaches plan 16's widget on the current load (or the
-    /// next one to land) and feeds it from the output callback.
     pub fn attach_meter(&mut self, meter: &Entity<WaveformState>, cx: &mut Context<Self>) {
         self.meter = Some(meter.clone());
         if self.load.is_some() {
@@ -441,8 +422,6 @@ impl AudioEngine {
         }
     }
 
-    /// Mirrors transport state into status. Returns false when nothing is
-    /// playing; the tick then parks until `wake_tick`.
     fn refresh_from_transport(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(load) = &self.load else {
             self.tick = None;
@@ -457,8 +436,6 @@ impl AudioEngine {
                 .status
                 .is_some_and(|status| status != PlaybackStatus::Stopped)
         {
-            // The stream keeps running silently at EOF; pause it so a later
-            // seek cannot emit audio while the UI reports Stopped.
             #[cfg(not(target_family = "wasm"))]
             if let Some(session) = &self.session {
                 if let Err(err) = session.pause() {
@@ -605,7 +582,6 @@ impl AudioEngine {
         if generation != self.load_generation {
             return;
         }
-        // A newer select_device repointed the engine: this plan is stale.
         if self.selected_device.as_deref() != Some(device.as_str()) {
             return;
         }
@@ -748,8 +724,6 @@ impl AudioEngine {
         }
     }
 
-    /// Returns true only when playback actually resumed; a queued build
-    /// (session still absent) is not yet a success.
     #[cfg(not(target_family = "wasm"))]
     fn resume_session(&mut self, cx: &mut Context<Self>) -> bool {
         match &self.session {
@@ -775,7 +749,6 @@ impl AudioEngine {
 
     #[cfg(not(target_family = "wasm"))]
     fn connect_session(&mut self, cx: &mut Context<Self>) {
-        // A meter is optional: with no producer the stream plays unmetered.
         let producer = self.load.as_mut().and_then(|load| load.producer.take());
         let request = match &self.load {
             Some(load) => SessionRequest {
@@ -840,8 +813,6 @@ impl AudioEngine {
                 self.session = Some(session);
             }
             Err(err) => {
-                // The queued play cannot happen on this build; do not leave
-                // pending_play armed for some later session to honor.
                 self.pending_play = false;
                 self.last_error = Some(err);
                 self.reconnect_meter(cx);

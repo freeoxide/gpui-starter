@@ -106,8 +106,6 @@ pub(super) fn render_mutations_table(
 
             let status_label = mutation_status_label(m.status);
 
-            // MutationDiagnostic carries no unique id (anonymous keys repeat),
-            // so rows key on key+position; they hold no keyed element state.
             let row_id = format!(
                 "v2-mutation-row-{}-{}",
                 m.key.as_deref().unwrap_or("anon"),

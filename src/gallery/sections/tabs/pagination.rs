@@ -1,5 +1,3 @@
-//! Pagination section, ported from the upstream `PaginationStory`.
-
 use gpui_kit::component::{Disableable as _, Sizable as _, Size, pagination::Pagination, v_flex};
 use gpui_kit::*;
 

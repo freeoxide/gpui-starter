@@ -1,5 +1,3 @@
-//! Avatar section, ported from the upstream `AvatarStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Sizable as _, Size, StyledExt as _,
     avatar::{Avatar, AvatarGroup},
@@ -36,7 +34,6 @@ enum AvatarToggle {
     SizeLarge,
 }
 
-/// The story toolbar's size switcher, on the house split button.
 fn size_dropdown(size: Size) -> DropdownButton {
     DropdownButton::new("avatar-size")
         .button(Button::new("avatar-size-trigger").label(format!("Size: {}", size_label(size))))

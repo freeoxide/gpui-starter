@@ -1,5 +1,3 @@
-//! Slider section, ported from the upstream `SliderStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Colorize as _, StyledExt as _, WindowExt,
     button::{Button, DropdownButton},
@@ -114,8 +112,6 @@ impl SliderSection {
                 .default_value(3600.)
         });
 
-        // Only the release latches stay cached: a released-at readout cannot
-        // be derived from the live state. Everything else reads its entity.
         let _subscriptions = vec![
             cx.subscribe(&slider1, |this, _, event: &SliderEvent, cx| {
                 if let SliderEvent::Release(value) = event {
@@ -353,7 +349,6 @@ impl Render for SliderSection {
                                                 .w(rems(2.))
                                                 .items_center()
                                                 .child(
-                                                    // One-device-pixel tick hairline.
                                                     div()
                                                         .w(px(1.))
                                                         .h(if major {
@@ -572,8 +567,7 @@ impl Render for SliderSection {
     }
 }
 
-/// Step snapping just below zero yields IEEE negative zero, whose Display is
-/// "-0"; fold it to +0 for the readouts.
+// why: Display prints IEEE negative zero as "-0".
 fn zero_positive(value: f32) -> f32 {
     if value == 0. { 0. } else { value }
 }

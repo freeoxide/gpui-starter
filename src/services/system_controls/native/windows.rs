@@ -43,8 +43,6 @@ fn unavailable<T>(error: &str) -> ControlState<T> {
     }
 }
 
-// RAII balance for CoInitializeEx: Owned (S_OK or S_FALSE) releases its
-// reference on drop; Foreign (RPC_E_CHANGED_MODE) never acquired one.
 enum ComApartment {
     Owned,
     Foreign,
@@ -54,8 +52,7 @@ impl ComApartment {
     fn new() -> Option<Self> {
         // SAFETY: plain COM init; no pointers escape.
         unsafe {
-            // windows-rs 0.61 returns a raw HRESULT here; ok() yields a
-            // Result, so test the HRESULT directly.
+            // why: windows-rs 0.61 returns a raw HRESULT here, so test it directly instead of calling ok().
             let result = CoInitializeEx(None, COINIT_MULTITHREADED);
             if result == RPC_E_CHANGED_MODE {
                 Some(ComApartment::Foreign)
@@ -77,8 +74,6 @@ impl Drop for ComApartment {
     }
 }
 
-// Runs f on the default endpoint while the COM apartment is held: the
-// interface must not outlive the CoUninitialize that balances the init.
 fn endpoint_volume<T>(
     f: impl FnOnce(&IAudioEndpointVolume) -> windows::core::Result<T>,
 ) -> Option<T> {

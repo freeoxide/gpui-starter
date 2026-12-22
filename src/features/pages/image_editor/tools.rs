@@ -44,8 +44,6 @@ fn is_left(event: &CanvasPointerEvent) -> bool {
     event.button == MouseButton::Left
 }
 
-/// Screen-space distance gate: sub-pixel moves never change what a drag
-/// renders, so skip them before allocating the next shape.
 fn moved_beyond(tool_ctx: &ToolContext, from: Point<Pixels>, to: Point<Pixels>) -> bool {
     let distance = tool_ctx.transform.to_screen(from) - tool_ctx.transform.to_screen(to);
     let distance_sq = distance.x.as_f32().powi(2) + distance.y.as_f32().powi(2);
@@ -160,8 +158,6 @@ impl CanvasTool for BrushTool {
     }
 }
 
-/// What one anchor-to-current drag commits: a rect/ellipse/arrow annotation
-/// with history, or a crop rect that records nothing.
 enum DragKind {
     Rect,
     Ellipse,
@@ -204,7 +200,6 @@ impl DragTool {
         Self::new(DragKind::Arrow, doc, layer, stroke)
     }
 
-    /// Crop drags store the rect only; they add no shapes and no history.
     pub(crate) fn crop(doc: Entity<ImageEditorDocument>, layer: LayerId, color: Hsla) -> Self {
         Self::new(
             DragKind::Crop,
@@ -249,8 +244,6 @@ impl DragTool {
         }
     }
 
-    /// Shapes a finished annotation drag commits; empty when it degenerated
-    /// to a click.
     fn commit_shapes(&self, anchor: Point<Pixels>, current: Point<Pixels>) -> Vec<CanvasShape> {
         match self.kind {
             DragKind::Rect | DragKind::Ellipse => {
@@ -340,7 +333,6 @@ impl CanvasTool for DragTool {
         let current = self.current.take().unwrap_or(anchor);
         state.set_tool_overlay(None, cx);
         if matches!(self.kind, DragKind::Crop) {
-            // A click or sub-minimum drag leaves any stored rect untouched.
             let rect = bounds_from_corners(anchor, current);
             if rect.size.width >= MIN_CROP_PX && rect.size.height >= MIN_CROP_PX {
                 self.doc

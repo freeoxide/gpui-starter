@@ -1,5 +1,4 @@
-// No `use super::*`: gpui's `test` proc-macro glob would make bare `#[test]`
-// recurse infinitely. Import only what we need.
+// why: a `use super::*` glob makes gpui's `test` macro recurse on `#[test]`.
 use std::sync::Arc;
 
 use gpui_kit::{AppContext as _, TestAppContext};
@@ -23,7 +22,6 @@ fn orbit_clamps_pitch_and_keeps_yaw_unbounded(cx: &mut TestAppContext) {
         (s.pitch, s.yaw)
     });
     assert!(near(pitch, -1.45));
-    // Default yaw is 0.6; the orbit adds 0.5 on top.
     assert!(near(yaw, 1.1));
 }
 
@@ -64,7 +62,6 @@ fn paused_state_only_wants_frames_after_a_kick(cx: &mut TestAppContext) {
         }
         s.clear_error(cx);
     });
-    // Fresh state still owes its first frame.
     state.update(cx, |s, cx| {
         s.mark_frame_started(crate::platform::clock::Instant::now(), cx)
     });
@@ -85,7 +82,6 @@ fn viewport_change_quantizes_and_fires_once(cx: &mut TestAppContext) {
     assert!(!state.update(cx, |s, cx| s.viewport_changed((303, 207), cx)));
     assert!(!state.update(cx, |s, cx| s.viewport_changed((297, 200), cx)));
     assert!(state.update(cx, |s, cx| s.viewport_changed((310, 210), cx)));
-    // Degenerate sizes clamp to the minimum instead of zero targets.
     assert!(state.update(cx, |s, cx| s.viewport_changed((0, 0), cx)));
     let job = cx.read(|cx| state.read(cx).take_render_job());
     assert_eq!((job.width, job.height), (64, 64));

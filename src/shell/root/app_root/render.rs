@@ -12,24 +12,24 @@ use gpui_kit::component::{
 use gpui_kit::{prelude::*, *};
 
 use crate::accessibility::A11yExt;
-use crate::app::ToggleSearch;
 use crate::features::pages::{ReloadCurrentPage, RenderErrorPage, TriggerRenderError};
 use crate::page::Page;
 use crate::routes::AppRoute;
+use crate::services::actions::ToggleSearch;
 
-use super::super::actions::{NavigateToPage, RefreshPage, ToggleSidebar, is_rtl_locale};
-use super::super::frame_time;
+use super::super::actions::{RefreshPage, ToggleSidebar, is_rtl_locale};
 use super::state::AppRoot;
+use crate::routes::NavigateToPage;
+use crate::runtime::frame_time;
 
 impl Render for AppRoot {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // gpui has no a11y activation callback (it refreshes the window on AT
-        // connect/disconnect); deferred so refresh runs at App level.
+        // why: gpui has no a11y activation callback; it refreshes the window on AT connect/disconnect.
         if window.is_a11y_active() != crate::accessibility::snapshot(cx).bridge_enabled {
             cx.defer(crate::accessibility::refresh);
         }
 
-        // clock (not std::time): Instant::now panics at runtime on wasm.
+        // why: Instant::now panics at runtime on wasm.
         let render_started = crate::platform::clock::Instant::now();
         let page_title: SharedString = if self.render_error {
             crate::i18n::localize("render_error_title")
@@ -38,11 +38,9 @@ impl Render for AppRoot {
         }
         .into();
         let active_page = self.active_route.page_for_render();
-        let rtl = is_rtl_locale(&crate::app::current_locale(cx));
+        let rtl = is_rtl_locale(&crate::services::locale::current_locale(cx));
         let side = if rtl { Side::Right } else { Side::Left };
 
-        // The rail keeps only the toggle when collapsed; the 32px logo plus a
-        // button cannot fit the 48px icon rail.
         let sidebar_header = h_flex()
             .w_full()
             .gap_2()
@@ -72,7 +70,6 @@ impl Render for AppRoot {
                 SidebarToggleButton::new()
                     .side(side)
                     .collapsed(self.collapsed)
-                    // Icon-only control; the label tracks the panel icon swap.
                     .accessibility_label(if self.collapsed {
                         crate::i18n::localize("sidebar_expand")
                     } else {
@@ -121,8 +118,7 @@ impl Render for AppRoot {
                             page,
                             active: !self.render_error && active_page == page,
                             collapsed: self.collapsed,
-                            // accesskit stores position_in_set 0-based; AT
-                            // bridges report the stored value +1.
+                            // why: accesskit stores position_in_set 0-based, and AT bridges report the stored value +1.
                             position: ix,
                             total: Page::all().len(),
                             on_click: Rc::new(cx.listener(
@@ -153,8 +149,6 @@ impl Render for AppRoot {
                             .id("page-title")
                             .a11y(Role::Heading, page_title.clone())
                             .aria_level(1)
-                            // Navigation focus lands on the content area, which
-                            // announces nothing; the live region speaks the title.
                             .a11y_live(accesskit::Live::Polite)
                             .text_xl()
                             .font_weight(FontWeight::BOLD)
@@ -173,9 +167,7 @@ impl Render for AppRoot {
                     }),
             );
 
-        // Expanded: the resizable panel gives the sidebar's relative width
-        // a definite size. Collapsed: a fixed 48px rail sibling, because a
-        // ResizablePanel child's keyed size would pin it at the panel width.
+        // why: a ResizablePanel child's keyed size would pin a collapsed rail at the panel width.
         let layout: AnyElement = if self.collapsed {
             let rail = div().id("sidebar-rail").h_full().flex_shrink_0().child(
                 div()
@@ -199,8 +191,6 @@ impl Render for AppRoot {
             let sidebar_panel = resizable_panel()
                 .size(px(255.))
                 .size_range(px(180.)..px(400.))
-                // The sidebar keeps the width the user dragged it to; window
-                // resizes are absorbed by the content panel.
                 .fixed()
                 .child(
                     div()
@@ -211,8 +201,7 @@ impl Render for AppRoot {
                             Role::Navigation,
                             crate::i18n::localize("sidebar_main_navigation"),
                         )
-                        // AT-SPI derives each item's setsize from the nearest
-                        // ancestor that declares one; item-level values are ignored.
+                        // why: AT-SPI derives an item's setsize from the nearest ancestor that declares one.
                         .aria_size_of_set(Page::all().len())
                         .child(sidebar),
                 );
@@ -242,8 +231,6 @@ impl Render for AppRoot {
             }))
             .on_action(cx.listener(|this, _: &RefreshPage, _, cx| {
                 let current = this.active_route.page_for_render();
-                // Force a re-render by calling notify, since set_route
-                // no-ops when the route is unchanged.
                 cx.notify();
                 tracing::info!(target: "gpui_starter::root", page = ?current, "page refreshed");
             }))
@@ -256,7 +243,6 @@ impl Render for AppRoot {
                 this.error_page = None;
                 cx.notify();
             }))
-            // Test the boundary UI without a real render panic (fatal in GPUI).
             .on_action(cx.listener(|this, action: &TriggerRenderError, _, cx| {
                 tracing::info!(
                     target: "gpui_starter::root",
@@ -307,8 +293,6 @@ impl Render for AppRoot {
     }
 }
 
-/// Wrapper over [`SidebarMenuItem`] layering set-position metadata and
-/// direct AT activation; the item's own node reports label and selection.
 #[derive(Clone)]
 struct NavItem {
     page: Page,

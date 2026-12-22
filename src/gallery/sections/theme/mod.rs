@@ -1,6 +1,3 @@
-//! Theme and color sections, ported from the upstream `ThemeColorsStory` and
-//! the brush and Oklab color-mix examples.
-
 mod brush;
 mod checkerboard;
 mod color_mix;

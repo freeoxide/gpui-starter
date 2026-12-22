@@ -1,5 +1,3 @@
-//! AlertDialog section, ported from the upstream `AlertDialogStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, StyledExt as _, WindowExt as _,
     button::{Button, ButtonVariant, ButtonVariants as _},
@@ -344,7 +342,6 @@ impl Render for AlertDialogSection {
                                     .ok_text("Close")
                                     .cancel_text("Wait")
                                     .on_ok(|_, window, cx| {
-                                        // Returning false keeps the dialog open.
                                         window.push_notification(
                                             "Cannot close: Process still running",
                                             cx,

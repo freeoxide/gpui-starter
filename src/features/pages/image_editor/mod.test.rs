@@ -33,14 +33,10 @@ fn open_page(cx: &mut TestAppContext) -> (gpui_kit::Entity<ImageEditorPage>, Vis
     (page, cx)
 }
 
-/// Drives the full open flow: the button task's prompt, the disk read, the
-/// decode, the canvas shape, the filtered display, and the fit-to-viewport.
 #[gpui_kit::test]
 fn on_open_mounts_the_picked_image_into_the_canvas(cx: &mut TestAppContext) {
     let (page, mut cx) = open_page(cx);
     cx.run_until_parked();
-    // A paint pass first: on_prepaint must store the canvas-area bounds so the
-    // post-open fit has a real viewport instead of staying deferred.
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
     let file = std::env::temp_dir().join(format!(
@@ -87,7 +83,6 @@ fn on_open_mounts_the_picked_image_into_the_canvas(cx: &mut TestAppContext) {
     });
 }
 
-/// A cancelled prompt must leave the editor untouched: no document, no error.
 #[gpui_kit::test]
 fn on_open_cancel_keeps_the_document_empty(cx: &mut TestAppContext) {
     let (page, mut cx) = open_page(cx);
@@ -147,8 +142,6 @@ fn select_tool_swaps_the_active_editor_tool(cx: &mut TestAppContext) {
     });
 }
 
-/// Commits a brush tap through the mounted tool so tests can assert the
-/// StrokeStyle the page actually wired into it.
 fn commit_brush_tap(
     page: &gpui_kit::Entity<ImageEditorPage>,
     cx: &mut TestAppContext,
@@ -358,7 +351,6 @@ fn failed_apply_crop_drops_the_invalid_rect(cx: &mut TestAppContext) {
             page.select_tool(EditorTool::Crop, cx);
             page.doc.update(cx, |doc, cx| {
                 doc.set_crop_rect(
-                    // Entirely outside the 16x8 image: apply must reject it.
                     Some(Bounds::from_corners(
                         point(px(40.), px(40.)),
                         point(px(60.), px(60.)),
@@ -441,7 +433,6 @@ fn save_captures_edits_made_while_the_dialog_is_open(cx: &mut TestAppContext) {
     assert!(cx.read(|cx| matches!(page.read(cx).save_state, SaveState::Done)));
 }
 
-/// A prompt path the encoder cannot write must land in Failed, not Done.
 #[gpui_kit::test]
 fn save_to_an_unwritable_path_reports_failed(cx: &mut TestAppContext) {
     let (page, mut cx) = open_page(cx);
@@ -457,7 +448,6 @@ fn save_to_an_unwritable_path_reports_failed(cx: &mut TestAppContext) {
         page.update(cx, |page, cx| page.on_save(window, cx));
     });
     cx.run_until_parked();
-    // No parent directory: File::create fails inside save_image.
     let dir = std::env::temp_dir().join(format!(
         "gpui-starter-image-editor-missing-{}",
         std::process::id()

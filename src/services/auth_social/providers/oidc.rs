@@ -35,9 +35,6 @@ struct PendingOidcFlow {
     nonce: SecretString,
 }
 
-/// OIDC provider for Google (`google`) and any discovered issuer
-/// (`generic`). `start_flow` binds the loopback listener, so it must run on
-/// the tokio runtime the controller's `AuthIo::drive` provides.
 pub struct OidcProvider {
     id: &'static str,
     display: &'static str,
@@ -109,8 +106,6 @@ impl OidcProvider {
         lock(&self.pending).as_ref()?.redirect.port
     }
 
-    /// Discovery is two HTTP round trips; cache the client and repeat them
-    /// only after a failed use.
     async fn discovered_client(
         &self,
         http: &reqwest::Client,
@@ -127,8 +122,6 @@ impl OidcProvider {
         *lock(&self.client_cache) = None;
     }
 
-    /// The nonce is per-flow: it is spent only when `launch` is still the
-    /// pending flow, so a superseded flow cannot spend the live one's nonce.
     fn take_pending_nonce(&self, launch: &FlowLaunch) -> Option<SecretString> {
         let mut pending = lock(&self.pending);
         if pending

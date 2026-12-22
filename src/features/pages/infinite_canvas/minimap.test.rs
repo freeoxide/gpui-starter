@@ -132,8 +132,6 @@ fn clicking_an_interior_minimap_point_jumps_there(cx: &mut TestAppContext) {
     assert_doc_at_local_center(&cx, &page, probe_doc);
 }
 
-/// Same count, new seed: the seed alone distinguishes the field, so a cache
-/// key that omits it would keep serving the pre-regenerate dots.
 #[gpui_kit::test]
 fn regenerate_re_rasterizes_the_minimap_dots(cx: &mut TestAppContext) {
     let (page, mut cx) = mounted_host(cx);
@@ -145,7 +143,6 @@ fn regenerate_re_rasterizes_the_minimap_dots(cx: &mut TestAppContext) {
         "an unchanged field must reuse the cached dots"
     );
 
-    // The update itself flushes a paint, so the miss lands there: reset first.
     minimap_probe::reset();
     page.update(&mut cx, |page, cx| page.regenerate(5_000, cx));
     cx.update(|window, cx| window.draw(cx).clear(cx));

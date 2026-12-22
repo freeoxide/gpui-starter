@@ -1,6 +1,3 @@
-//! Tabs-area sections, ported from the upstream stories: Tabs, Resizable,
-//! Scrollbar, Pagination, and Carousel.
-
 mod carousel;
 mod demo;
 mod pagination;

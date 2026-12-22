@@ -153,9 +153,11 @@ impl Render for DiagnosticsPage {
                         .outline()
                         .label(crate::i18n::localize("diagnostics_trigger_test_panic"))
                         .on_click(|_, window, cx| {
-                            // Window-scoped: App::dispatch_action is broken on
-                            // Windows (thread-local active-window lookup).
-                            window.dispatch_action(Box::new(crate::app::TriggerTestPanic), cx);
+                            // why: App::dispatch_action is broken on Windows (thread-local active-window lookup).
+                            window.dispatch_action(
+                                Box::new(crate::services::actions::TriggerTestPanic),
+                                cx,
+                            );
                         }),
                 )
             })
@@ -184,8 +186,6 @@ fn capability_row(capability: Capability, value: &str) -> Stateful<Div> {
 fn row_labeled(identity: &str, label: &str, value: &str) -> Stateful<Div> {
     let text = format!("{label}: {value}");
     div()
-        // The identity (catalog key or `Capability:{name}`) stays English: it
-        // is the row's stable domain id, unlike the localized label.
         .id(ElementId::Name(SharedString::from(format!(
             "diag-{identity}"
         ))))

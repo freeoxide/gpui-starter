@@ -4,11 +4,8 @@ mod types;
 
 use gpui_kit::UpdateGlobal as _;
 
-// Re-exported so external import paths stay stable.
 pub use types::{PlatformAsset, UpdateManifest, UpdateSnapshot, UpdateStatus};
 
-// The loops only exist behind #[cfg(not(target_family = "wasm"))] in
-// initialize, so the pure decision helper is dead code on wasm.
 #[cfg_attr(target_family = "wasm", allow(dead_code))]
 fn auto_checks_enabled(update_check_on_startup: bool, manifest_url: &str) -> bool {
     update_check_on_startup && manifest_url != types::PLACEHOLDER_MANIFEST_URL
@@ -29,17 +26,12 @@ pub fn initialize(cx: &mut gpui_kit::App) {
         ..Default::default()
     });
 
-    // Self-update is desktop-only (binary swap on disk); wasm ships updates
-    // with the page reload.
     #[cfg(not(target_family = "wasm"))]
     {
-        // A placeholder build endpoint must never auto-poll (RCA §7.5); the
-        // config opt-in alone is not enough to arm the loops.
         if auto_checks_enabled(
             crate::app_state::with_config(cx, |config| config.update_check_on_startup),
             types::DEFAULT_MANIFEST_URL,
         ) {
-            // GPUI background-executor timers instead of a spawned tokio sleep task.
             cx.spawn(async move |cx| {
                 cx.background_executor()
                     .timer(std::time::Duration::from_secs(
@@ -140,7 +132,6 @@ fn notify_update_available(version: &str, cx: &mut gpui_kit::App) {
     );
 }
 
-/// Permanent update errors only (retries exhausted).
 #[cfg_attr(target_family = "wasm", allow(dead_code))]
 fn notify_update_error(cx: &mut gpui_kit::App) {
     dispatch_background_notification(
@@ -150,7 +141,6 @@ fn notify_update_error(cx: &mut gpui_kit::App) {
     );
 }
 
-/// Send a notification via the notification service without requiring a window handle.
 #[cfg_attr(target_family = "wasm", allow(dead_code))]
 fn dispatch_background_notification(title: &str, body: &str, cx: &mut gpui_kit::App) {
     crate::notifications::inbox::record_attempt(

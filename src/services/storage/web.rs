@@ -1,18 +1,3 @@
-//! Wasm storage backend: SQLite on OPFS, hosted in a dedicated classic worker
-//! (`wasm/sqlite/worker.js`, vendored `@sqlite.org/sqlite-wasm` engine),
-//! speaking the JSON protocol from [`super::protocol`].
-//!
-//! OPFS sync access handles exist only inside workers, and the harness serves
-//! the COOP/COEP headers the OPFS VFS requires. The trait's `#[async_trait]`
-//! futures must be `Send`, but `Worker`/`Closure`/`JsValue` are not: all JS
-//! state lives in a thread-local (wasm is single-threaded) and only the
-//! `Send` `flume::Receiver` is held across an await.
-//!
-//! Degrade paths: missing Worker API/URL rejection → `boot_storage_worker`
-//! returns `Err`; engine/OPFS init failure inside the worker → every request
-//! answers `{"op":"error"}`; worker crash mid-session → pending requests fail
-//! with the reason and later ones fail fast.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -26,13 +11,8 @@ use super::protocol::{WorkerRequest, WorkerResponse, WorkerResult};
 
 const LOG: &str = "gpui_starter::storage::web";
 
-/// Storage worker script URL, relative to the page — served from the wasm
-/// harness statics root (`wasm/sqlite/worker.js` → `/sqlite/worker.js`).
 const WORKER_URL: &str = "sqlite/worker.js";
 
-/// Informational label for the OPFS database (the worker owns the real
-/// path; snapshots only display it). Matches the flat OPFS file the worker
-/// opens (`new OpfsDb("/gpui-starter-app.db")` in `wasm/sqlite/worker.js`).
 pub(crate) const DB_PATH_LABEL: &str = "opfs:/gpui-starter-app.db";
 
 type Reply = Result<WorkerResult, String>;
@@ -41,29 +21,17 @@ struct WorkerState {
     worker: Worker,
     pending: HashMap<u64, flume::Sender<Reply>>,
     next_id: u64,
-    /// Set once the worker errors out; later requests fail fast with it.
     dead: Option<String>,
-    // The message/error closures must live exactly as long as the worker;
-    // storing them here (not `.forget()`-leaking) ties their lifetime to it.
     _on_message: Closure<dyn FnMut(JsValue)>,
     _on_error: Closure<dyn FnMut(JsValue)>,
 }
 
 thread_local! {
-    /// Thread-local because every field except `next_id` holds `!Send` JS
-    /// values (see the module docs).
     static WORKER: RefCell<Option<WorkerState>> = const { RefCell::new(None) };
 }
 
-/// The wasm backend handle — carries no fields, so the trait's
-/// `Send + Sync` bounds hold trivially; all state lives in [`WORKER`].
 pub(crate) struct WebSqliteStorage;
 
-/// Spawn the storage worker, install its handlers, and ask the browser for
-/// persistent storage.
-///
-/// `Err(reason)` when the Worker API is missing or the script URL is
-/// rejected — the caller degrades to the unavailable-snapshot behavior.
 pub(crate) fn boot_storage_worker() -> Result<WebSqliteStorage, String> {
     install_worker()?;
     request_persistent_storage();
@@ -102,15 +70,11 @@ fn install_worker() -> Result<(), String> {
     Ok(())
 }
 
-/// Ask `navigator.storage.persist()` to keep the OPFS database across
-/// storage-pressure evictions. Best-effort: the result only decides whether
-/// the browser may evict the origin's data, never correctness.
 fn request_persistent_storage() {
     let Some(window) = web_sys::window() else {
         return;
     };
-    // `navigator.storage` is typed non-nullable in web-sys but stays
-    // undefined on old browsers — probe first (house pattern).
+    // why: web-sys types navigator.storage non-nullable, but old browsers leave it undefined.
     let navigator = JsValue::from(window.navigator());
     let manager = match js_sys::Reflect::get(&navigator, &JsValue::from_str("storage")) {
         Ok(value) if !value.is_undefined() && !value.is_null() => value,
@@ -145,10 +109,6 @@ fn request_persistent_storage() {
     on_reject.forget();
 }
 
-/// `None` when the worker was never spawned.
-///
-/// Failures (encode, post, dead worker) return a receiver that resolves to
-/// `Err(reason)` instead of `None`, so callers always have one error path.
 fn send_request(make_request: impl FnOnce(u64) -> WorkerRequest) -> Option<flume::Receiver<Reply>> {
     WORKER.with(|cell| {
         let mut borrow = cell.borrow_mut();
@@ -224,8 +184,6 @@ fn handle_worker_message(value: JsValue) {
     });
 }
 
-/// Worker `error` event: record the reason and fail everything pending —
-/// the worker is gone and will not answer.
 fn handle_worker_error(value: JsValue) {
     let reason = format!("storage worker error: {}", js_value_message(&value));
     tracing::error!(target: LOG, %reason);
@@ -240,7 +198,6 @@ fn handle_worker_error(value: JsValue) {
     });
 }
 
-/// No thread-local borrow is held across the await.
 async fn call(
     op: &'static str,
     make_request: impl FnOnce(u64) -> WorkerRequest,
@@ -253,8 +210,6 @@ async fn call(
     match receiver.recv_async().await {
         Ok(Ok(result)) => Ok(result),
         Ok(Err(message)) => Err(StorageError::Web(message)),
-        // The sender is dropped on worker death with a final Err, so a
-        // disconnect means the state was torn down underneath us.
         Err(_) => Err(StorageError::Web(format!(
             "storage worker dropped the reply for `{op}`"
         ))),

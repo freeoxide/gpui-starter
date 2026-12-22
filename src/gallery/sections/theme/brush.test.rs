@@ -18,8 +18,6 @@ fn dragging_on_the_canvas_records_a_stroke(cx: &mut TestAppContext) {
     let start = bounds.origin + point(px(20.), px(20.));
 
     cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
-    // A half-pixel move stays under the dedup threshold and must not add a
-    // point, so the stroke still carries only the mouse-down position.
     cx.simulate_mouse_move(
         start + point(px(0.5), px(0.)),
         MouseButton::Left,
@@ -59,8 +57,6 @@ fn dragging_on_the_canvas_records_a_stroke(cx: &mut TestAppContext) {
                 1,
                 "one stroke committed after the drag"
             );
-            // Points are canvas-local: the drag visited (20,20), (50,30)
-            // and (80,45) relative to the canvas origin.
             assert_eq!(state.strokes[0].points.len(), 3);
             assert_eq!(state.strokes[0].points[0], point(px(20.), px(20.)));
             assert_eq!(state.strokes[0].points[1], point(px(50.), px(30.)));
@@ -87,8 +83,6 @@ fn releasing_outside_the_canvas_ends_the_stroke(cx: &mut TestAppContext) {
         MouseButton::Left,
         Modifiers::none(),
     );
-    // The button was released off-canvas, so no mouse-up arrives: only a
-    // button-less move when the cursor re-enters.
     cx.simulate_mouse_move(start + point(px(40.), px(15.)), None, Modifiers::none());
     cx.run_until_parked();
 

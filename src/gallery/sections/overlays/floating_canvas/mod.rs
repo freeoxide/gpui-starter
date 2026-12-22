@@ -1,8 +1,3 @@
-//! Floating-canvas gallery section: canvas mini-apps in floating windows.
-//! Removal = delete this directory and revert its single seam touch: the
-//! `mod floating_canvas;` and `floating_canvas::register` lines in
-//! src/gallery/sections/overlays/mod.rs.
-
 mod hud;
 mod paint;
 mod shader;
@@ -44,8 +39,6 @@ impl FloatingCanvasSection {
         let subscriptions = vec![
             cx.observe(&paint_canvas, |_, _, cx| cx.notify()),
             cx.observe(&metrics, |_, _, cx| cx.notify()),
-            // Registry mutations include floats closed by their own window
-            // chrome, so open counts and disabled state recompute from it.
             cx.observe_global::<FloatingWindowRegistry>(|this, cx| {
                 this.sync_hud_demand(cx);
             }),
@@ -147,7 +140,7 @@ fn is_open(id: &str, cx: &App) -> bool {
 }
 
 fn window_anchor(cx: &App, placement: Placement9, offset: Point<Pixels>) -> FloatAnchor {
-    match crate::app::window::root_window(cx) {
+    match crate::runtime::root_window::root_window(cx) {
         Some(window) => FloatAnchor::Window {
             window,
             placement,

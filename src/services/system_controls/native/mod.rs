@@ -9,7 +9,6 @@ pub(crate) enum SystemOp {
     SetBrightness {
         level: f32,
     },
-    // Only the Linux backend reads `powered`; the others no-op the op.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     SetBluetoothPowered {
         powered: bool,
@@ -43,8 +42,7 @@ pub(crate) fn read_bluetooth()
     backend::read_bluetooth()
 }
 
-/// Whether the platform has a Bluetooth reader at all. A cfg constant, not
-/// a read: probing would itself fire the TCC prompt on macOS.
+// why: probing would itself fire the TCC prompt on macOS, so this is a cfg constant.
 pub(crate) fn bluetooth_supported() -> bool {
     cfg!(any(target_os = "macos", target_os = "linux"))
 }

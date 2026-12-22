@@ -1,15 +1,14 @@
-// No glob `use gpui_kit::*` here: it would import gpui's `test` proc-macro and
-// shadow this file's `#[gpui_kit::test]` attribute.
+// why: a glob `use gpui_kit::*` imports gpui's `test` macro and shadows `#[gpui_kit::test]`.
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyWindowHandle, Entity, FocusHandle, TestAppContext, VisualTestContext, Window, div, px, size,
 };
 
 use super::{TourController, TourDefinition, TourHandle, TourStep};
-use crate::app::window::RootWindow;
 use crate::events::AppEventKind;
 use crate::page::Page;
 use crate::routes::AppRoute;
+use crate::runtime::root_window::RootWindow;
 
 #[gpui_kit::test]
 fn start_without_handle_is_a_noop(cx: &mut TestAppContext) {
@@ -209,8 +208,6 @@ fn advance_saturates_closes_on_last_and_restores_focus(cx: &mut TestAppContext) 
 fn start_runs_the_demo_tour_in_the_root_window(cx: &mut TestAppContext) {
     let (tour, _, root, mut cx) = open_tour_window(cx);
 
-    // start re-enters the window via RootWindow; a window-scoped update here
-    // would find the slot already taken and report the window missing.
     let app: &TestAppContext = &cx;
     app.update(|cx| {
         cx.set_global(TourHandle(tour.clone()));
@@ -237,8 +234,6 @@ async fn tour_keystrokes_drive_the_focused_overlay(cx: &mut TestAppContext) {
 
     cx.update(|window, cx| window.focus(&outside, cx));
     cx.update(|window, cx| tour.update(cx, |tour, cx| tour.begin(three_step_tour(), window, cx)));
-    // The overlay (key context, focus trap, action handlers) only exists in
-    // the drawn tree once a tour is active.
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
     cx.simulate_keystrokes("right");

@@ -1,12 +1,14 @@
 #[cfg(not(target_family = "wasm"))]
 mod notify_rust;
-// ashpd has no non-Unix build; the feature exists for Flatpak/Snap Linux runs.
+// why: ashpd has no non-Unix build; the feature exists for Flatpak/Snap Linux runs.
 #[cfg(all(feature = "notifications-portal", target_os = "linux"))]
 mod portal;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod user_notify;
 #[cfg(target_family = "wasm")]
 mod web;
+#[cfg(target_os = "windows")]
+mod win_toast;
 
 #[cfg(not(target_family = "wasm"))]
 pub use notify_rust::NotifyRustBackend;
@@ -24,8 +26,7 @@ use crate::notifications::{
     NotificationRequest,
 };
 
-// nightly clippy flags async_trait's generated #[must_use] wrappers as
-// double_must_use; the allow lives here since the attribute is macro-emitted.
+// why: async_trait emits #[must_use] wrappers that nightly clippy flags as double_must_use.
 #[allow(clippy::double_must_use)]
 #[async_trait]
 pub trait NotificationBackend: Send + Sync {
@@ -35,9 +36,6 @@ pub trait NotificationBackend: Send + Sync {
     async fn request_permission(&self) -> NotificationPermissionState;
     async fn send(&self, request: &NotificationRequest) -> anyhow::Result<()>;
 }
-
-// Web Notifications mapping helpers, kept here (not `service::types`) so the
-// permission mapping stays unit-testable on native builds.
 
 #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
 pub(crate) fn web_permission_to_state(permission: &str) -> NotificationPermissionState {
@@ -49,15 +47,11 @@ pub(crate) fn web_permission_to_state(permission: &str) -> NotificationPermissio
     }
 }
 
-/// `NotificationOptions.tag` for a request: `thread_id` doubles as the web
-/// tag, so same-thread notifications replace each other in the OS tray.
 #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
 pub(crate) fn web_tag_for_request(request: &NotificationRequest) -> Option<String> {
     request.thread_id.clone()
 }
 
-/// Wasm: no OS notification daemon exists — this no-op backend keeps the
-/// secondary slot so every send through it fails into the in-app policy.
 #[cfg(target_family = "wasm")]
 pub struct WasmStubBackend;
 
@@ -130,8 +124,6 @@ mod tests {
 
     #[test]
     fn web_permission_unknown_strings_map_to_unknown() {
-        // The spec enum is lowercase-only; anything else (new spec value,
-        // junk, wrong casing) must not masquerade as a real state.
         for value in ["", "Granted", "GRANTED", "prompt", "unsupported"] {
             assert_eq!(
                 web_permission_to_state(value),
@@ -149,7 +141,6 @@ mod tests {
             Some("settings-reply")
         );
 
-        // Unthreaded requests leave the tag unset so notifications stack.
         let foreground = NotificationRequest::foreground("title", "body");
         assert_eq!(web_tag_for_request(&foreground), None);
     }

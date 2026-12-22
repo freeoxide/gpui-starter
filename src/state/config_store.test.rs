@@ -28,8 +28,6 @@ fn save_and_load_config_uses_json_state_file() {
     assert_eq!(loaded.active_route, AppRoute::page(Page::Settings));
     assert!(loaded.sidebar_collapsed);
 
-    // The write path's hardening: each commit re-tightens 0600 and the
-    // rename replaces a planted symlink instead of writing through it.
     #[cfg(target_family = "unix")]
     {
         use std::os::unix::fs::PermissionsExt as _;
@@ -77,8 +75,6 @@ fn bluetooth_optin_round_trips_through_the_state_file() {
 
 #[test]
 fn config_without_the_bluetooth_optin_key_defaults_off() {
-    // A state file written before the gate exists has no
-    // bluetooth_monitoring_enabled key; it must parse to "off".
     let mut value = serde_json::to_value(AppConfig::default()).unwrap();
     let object = value.as_object_mut().unwrap();
     assert!(object.remove("bluetooth_monitoring_enabled").is_some());
@@ -104,8 +100,6 @@ fn update_check_startup_optin_round_trips_through_the_state_file() {
 
 #[test]
 fn config_without_the_update_check_key_defaults_off() {
-    // A state file written before the gate exists has no
-    // update_check_on_startup key; it must parse to "off".
     let mut value = serde_json::to_value(AppConfig::default()).unwrap();
     let object = value.as_object_mut().unwrap();
     assert!(object.remove("update_check_on_startup").is_some());
@@ -115,8 +109,6 @@ fn config_without_the_update_check_key_defaults_off() {
 
 #[test]
 fn config_without_the_global_shortcut_key_defaults_on() {
-    // A state file written before the field exists must parse to "on"; this
-    // serde default is why no migration step forces the value.
     let mut value = serde_json::to_value(AppConfig::default()).unwrap();
     let object = value.as_object_mut().unwrap();
     assert!(object.remove("global_shortcut_enabled").is_some());
@@ -182,8 +174,6 @@ fn corrupt_config_is_quarantined() {
 fn oversized_config_is_quarantined_without_parsing() {
     let dir = tempdir().unwrap();
     let state_file = dir.path().join("state.json");
-    // Valid JSON past the cap: only the size check can reject it, so this
-    // pins the cap itself rather than the parse-failure path.
     let mut json = serde_json::to_value(AppConfig::default()).unwrap();
     json["theme"] = serde_json::Value::String("a".repeat(MAX_STATE_FILE_BYTES as usize + 1));
     std::fs::write(&state_file, serde_json::to_vec(&json).unwrap()).unwrap();
@@ -202,8 +192,6 @@ fn oversized_config_is_quarantined_without_parsing() {
 
 #[test]
 fn newer_version_config_is_quarantined_not_rewritten() {
-    // Loading a newer schema here would re-save it v1-shaped on the next
-    // flush, destroying the newer fields; the original must be kept aside.
     let dir = tempdir().unwrap();
     let state_file = dir.path().join("state.json");
     let mut json = serde_json::to_value(AppConfig::default()).unwrap();
@@ -283,8 +271,6 @@ fn normalized_drops_implausible_window_bounds() {
 
 #[test]
 fn normalized_keeps_plausible_and_multimonitor_bounds() {
-    // A negative origin is legal (left-of-primary monitor), and a window
-    // wider than the 8192 lint ceiling is still a real window worth keeping.
     let cases = [
         PersistedWindowBounds {
             x: -1920.0,
@@ -318,8 +304,6 @@ fn normalized_keeps_plausible_and_multimonitor_bounds() {
 
 #[test]
 fn load_config_repairs_values_the_validation_tier_only_lints() {
-    // Repair tier: an unknown locale and negative bounds come back fixed, not
-    // just linted. NaN cannot stand in here: serde_json writes it as null.
     let dir = tempdir().unwrap();
     let state_file = dir.path().join("state.json");
     let config = AppConfig {
@@ -343,9 +327,6 @@ fn load_config_repairs_values_the_validation_tier_only_lints() {
     assert_eq!(loaded.window_bounds, None);
 }
 
-/// Hand-built against a throwaway dir because [`initialize`] would point
-/// the store at the real OS config dir; the child module reaches the
-/// private fields directly.
 fn dirty_state(state_file: &std::path::Path) -> AppState {
     let dir = state_file.parent().unwrap().to_path_buf();
     AppState {
@@ -416,7 +397,6 @@ fn commit_flush_remarks_dirty_when_config_changed_midflight() {
     let state_file = dir.path().join("state.json");
     let mut state = dirty_state(&state_file);
     let stale_bytes = serialize_config(&state.config).unwrap();
-    // The write raced a mutation: the flushed bytes are no longer current.
     state.config.sidebar_collapsed = !state.config.sidebar_collapsed;
 
     let needs_rearm = commit_flush(&mut state, stale_bytes, Ok(true));
@@ -492,8 +472,6 @@ fn commit_flush_rearms_when_a_write_was_superseded() {
     );
 }
 
-/// A clean store: nothing pending, the default config already flushed, so
-/// only a real mutation produces bytes.
 fn clean_state(state_file: &std::path::Path) -> AppState {
     let mut state = dirty_state(state_file);
     state.dirty = false;
@@ -507,8 +485,6 @@ fn read_persisted(state_file: &std::path::Path) -> AppConfig {
     serde_json::from_str(&json).expect("persisted state must parse back")
 }
 
-// The debounce task runs on the test scheduler, so these use the async
-// harness and hold the App borrow only for each cx.update call.
 #[gpui_kit::test]
 async fn update_config_persists_after_the_debounce_window(cx: &TestAppContext) {
     let dir = tempdir().unwrap();
@@ -530,8 +506,6 @@ async fn update_config_persists_after_the_debounce_window(cx: &TestAppContext) {
     assert!(!cx.read(|cx| cx.global::<AppState>().dirty));
 }
 
-// The schedule belongs to the App, not the process: a save armed in another
-// App must not keep this one from arming its own.
 #[gpui_kit::test]
 async fn an_armed_save_in_another_app_does_not_block_this_one(cx: &mut TestAppContext) {
     let other = TestAppContext::single();
@@ -648,8 +622,6 @@ async fn force_save_flushes_immediately_and_cancels_the_debounce(cx: &TestAppCon
 #[gpui_kit::test]
 async fn a_failed_write_is_not_retried_until_the_next_mutation(cx: &TestAppContext) {
     let dir = tempdir().unwrap();
-    // A regular file where the state file's parent dir would be makes every
-    // write fail at ensure_parent_dir.
     let blocker = dir.path().join("blocker");
     std::fs::write(&blocker, b"not a dir").unwrap();
     let state_file = blocker.join("state.json");
@@ -664,7 +636,6 @@ async fn a_failed_write_is_not_retried_until_the_next_mutation(cx: &TestAppConte
         "the blocked write must record an error"
     );
 
-    // Unblock and wait far past another window: no retry without a mutation.
     std::fs::remove_file(&blocker).unwrap();
     std::fs::create_dir_all(&blocker).unwrap();
     cx.executor()

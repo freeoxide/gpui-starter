@@ -1,7 +1,3 @@
-//! Removable desktop-widgets manager. `DesktopWidgetsPage`, `WidgetKind`,
-//! and the spawn setters are the only public surfaces; the removal recipe
-//! lives in docs/plans/27-desktop-widgets.md.
-
 use std::collections::BTreeMap;
 
 use gpui_kit::component::button::Toggle;
@@ -370,9 +366,6 @@ fn kind_icon(kind: WidgetKind) -> Option<IconName> {
     }
 }
 
-/// Registers the desktop_widgets row (native supported_enabled; wasm
-/// supported:false, enabled, degraded, overlay reason) and, native only,
-/// runs spawn_persisted. Called once from app::init after floating::init.
 pub fn init(cx: &mut App) {
     #[cfg(target_family = "wasm")]
     let status = crate::capabilities::CapabilityStatus {

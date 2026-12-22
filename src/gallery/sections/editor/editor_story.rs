@@ -1,6 +1,3 @@
-//! Editor section, ported from the upstream `EditorStory`: a tabbed code
-//! editor with font controls plus the text and range decoration collections.
-
 use std::{ops::Range, rc::Rc};
 
 use gpui_kit::component::{
@@ -29,11 +26,8 @@ let ready = true;
 
 const DECORATION_TEXT: &str = "Decoration styles\nColor highlights important text.\nItalic adds emphasis.\nUnderline marks review text.\n\nFill: marks a tracked range.\n\nFrame: outlines a tracked range.";
 
-/// Type hints for `let` bindings, inferred from the literal on the right.
 struct RustInlayHints;
 
-/// One hint per `let <name> =` line: the byte offset just after the name
-/// and a type label guessed from the literal that follows `=`.
 fn rust_inlay_hints(text: &str) -> Vec<(usize, &'static str)> {
     let mut hints = Vec::new();
     let mut line_start = 0usize;
@@ -55,7 +49,6 @@ fn rust_inlay_hints(text: &str) -> Vec<(usize, &'static str)> {
         let Some(eq) = after_name.find('=') else {
             continue;
         };
-        // A typed binding already carries its type, so it gets no hint.
         if !after_name[..eq].trim().is_empty() {
             continue;
         }
@@ -79,7 +72,6 @@ fn rust_inlay_hints(text: &str) -> Vec<(usize, &'static str)> {
     hints
 }
 
-/// Convert a byte offset to an LSP position (UTF-16 columns) by scanning.
 fn offset_to_position(text: &str, offset: usize) -> lsp_types::Position {
     let mut position = lsp_types::Position {
         line: 0,
@@ -174,7 +166,6 @@ impl EditorSection {
         let underline_range = "Underline";
         let fill_range = "marks a tracked range.";
         let frame_range = "outlines a tracked range.";
-        // A silent fallback to byte 0 would highlight the wrong ranges.
         let find_start = |needle: &str| {
             DECORATION_TEXT
                 .find(needle)
@@ -231,8 +222,6 @@ impl EditorSection {
             )
         });
 
-        // Geometry is a separate owner from text styling. Both follow edits,
-        // including newlines inserted before these ranges.
         let range_decorations = decorations_state.update(cx, |state, cx| {
             state.create_range_decorations_collection(
                 vec![
@@ -257,10 +246,8 @@ impl EditorSection {
         }
     }
 
-    /// The font families to offer beside the theme's own monospace one.
     const FONT_FAMILIES: [&'static str; 3] = ["Menlo", "Consolas", "Monaco"];
 
-    /// The font sizes to switch the editor between.
     const FONT_SIZES: [Pixels; 4] = [px(11.), px(13.), px(16.), px(20.)];
 
     fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -331,8 +318,7 @@ impl Render for EditorSection {
                     )
                     .child(self.render_toolbar(cx)),
             )
-            // Native builds highlight via tree-sitter; wasm carries the subset
-            // listed in Cargo.toml. Gutter and font controls work either way.
+            // why: wasm builds carry only the tree-sitter subset listed in Cargo.toml.
             .child(div().min_h_0().h(rems(30.)).child(if self.active_tab == 0 {
                 Editor::new(&self.editor_state)
                     .when_some(self.font_family.clone(), |this, family| {
@@ -400,7 +386,6 @@ mod tests {
         assert_eq!(hints.len(), 2);
         assert_eq!(hints[0].1, ": i32");
         assert_eq!(hints[1].1, ": &str");
-        // Each offset sits just after the variable name, before the " =".
         assert!(snippet[hints[0].0..].starts_with(" ="));
         assert!(snippet[hints[1].0..].starts_with(" ="));
     }

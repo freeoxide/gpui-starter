@@ -1,6 +1,3 @@
-//! Localization catalog guards: every `localize`/`localize_with_args` literal
-//! in src/ resolves in both locale files, and en/zh-CN stay in key lockstep.
-
 #[allow(dead_code)]
 mod common;
 
@@ -10,8 +7,6 @@ use std::path::{Path, PathBuf};
 
 use common::{manifest_path, read_file};
 
-// i18n.test.rs asserts this sentinel renders as the key itself, so it must
-// stay out of the catalogs.
 const MISSING_BY_DESIGN: &[&str] = &["i18n_no_such_key"];
 
 fn catalog_keys(path: &Path) -> BTreeSet<String> {
@@ -61,8 +56,7 @@ fn parse_catalog(text: &str, path: &str) -> BTreeSet<String> {
     keys
 }
 
-// YAML permits a trailing comment after the closing quote, so the scan
-// finds that quote instead of trimming the value.
+// why: YAML permits a trailing comment after the closing quote.
 fn assert_quoted_scalar(value: &str, location: &str, raw_line: &str) {
     assert!(
         value.starts_with('"'),
@@ -127,8 +121,6 @@ fn localize_literals(content: &str) -> Vec<(usize, String)> {
     found
 }
 
-// Contents of a plain or raw string literal at `cursor`, else None.
-// Raw strings must scan or `localize(r"key")` skips the catalog check.
 fn scan_string_literal(bytes: &[u8], cursor: &mut usize) -> Option<String> {
     let raw_hashes = match bytes.get(*cursor) {
         Some(b'"') => {

@@ -1,5 +1,3 @@
-//! Resizable section, ported from the upstream `ResizableStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _,
     button::Button,
@@ -159,8 +157,6 @@ impl Render for ResizableSection {
                                     .child(
                                         h_resizable("resizable-flex")
                                             .child({
-                                                // flex_none keeps a sized panel at its width, so
-                                                // hidden-panel slack lands in the center panel.
                                                 let mut panel = resizable_panel()
                                                     .visible(self.show_left)
                                                     .size(px(200.))

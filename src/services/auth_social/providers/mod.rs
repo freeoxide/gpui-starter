@@ -37,7 +37,6 @@ pub(crate) fn map_token_error(error: impl std::fmt::Display) -> AuthError {
     AuthError::InvalidTokenResponse(error.to_string())
 }
 
-/// A revocation endpoint's HTTP-level rejection; the network itself worked.
 pub(crate) fn revoke_denied(status: reqwest::StatusCode, body: String) -> AuthError {
     AuthError::ProviderDenied {
         error: format!("revocation endpoint returned {status}"),

@@ -1,7 +1,3 @@
-//! Dock section, ported from the upstream `DockStory`: a split center with a
-//! collapsible bottom dock, drag-and-drop between tab groups, and the skin's
-//! close-button setting.
-
 use std::rc::Rc;
 
 use gpui_kit::component::{
@@ -17,7 +13,6 @@ use crate::gallery::registry::GallerySection;
 use super::demo::{DemoPanel, PanelSpec};
 use crate::gallery::demo::section;
 
-/// Knob of the `DockStory` options menu.
 #[derive(Action, Clone, PartialEq, Eq, Deserialize)]
 #[action(namespace = gallery_dock, no_json)]
 pub(crate) enum DockOption {
@@ -130,14 +125,8 @@ impl Render for DockSection {
                 ),
             )
             .child(
-                section("dock-box", "Dock area").child(
-                    div()
-                        .w_full()
-                        .h(rems(37.5))
-                        // The gallery pane is an unbounded scrolling column; a
-                        // dock needs a definite height to split.
-                        .child(self.dock_area.clone()),
-                ),
+                section("dock-box", "Dock area")
+                    .child(div().w_full().h(rems(37.5)).child(self.dock_area.clone())),
             )
     }
 }

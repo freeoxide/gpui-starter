@@ -1,5 +1,4 @@
-// No `use super::*`: gpui's `test` proc-macro glob would make bare `#[test]`
-// recurse infinitely. Import only what we need.
+// why: a glob import pulls in gpui's `test` proc-macro, which makes bare `#[test]` recurse.
 use std::{cell::RefCell, rc::Rc};
 
 use gpui_kit::prelude::*;

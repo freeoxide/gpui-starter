@@ -17,7 +17,6 @@ fn render_image_hands_bgra_bytes_to_the_renderer() {
     let image = render_image();
     let bytes = image.as_bytes(0).expect("one frame");
     assert_eq!(bytes.len(), (SWATCH * SWATCH * 4) as usize);
-    // RenderImage samples BGRA, so the swatch's RGBA cells arrive swapped.
     assert_eq!(&bytes[0..4], &[60, 120, 230, 255][..]);
     let cell = (CELL * 4) as usize;
     assert_eq!(&bytes[cell..cell + 4], &[170, 90, 40, 255][..]);

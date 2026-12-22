@@ -1,5 +1,3 @@
-//! Kit 1.0.0 migration invariants the compiler cannot check: manifest pins, the single-kit lock graph, the gpui-form re-pin, and the facade.
-
 #[allow(dead_code)]
 mod common;
 
@@ -7,7 +5,6 @@ use std::path::PathBuf;
 
 use common::{read_file, repo_file};
 
-/// Returns every `[[package]]` block whose package name matches.
 fn lock_blocks<'a>(lock: &'a str, package: &str) -> Vec<&'a str> {
     lock.split("[[package]]")
         .skip(1)
@@ -27,8 +24,6 @@ fn block_name(block: &str) -> &str {
         .unwrap_or_default()
 }
 
-/// Every `.rs` the root crate compiles (src/, tests/, build.rs) minus
-/// this file. Workspace members keep their own gpui dep; not policed.
 fn app_sources() -> Vec<(String, String)> {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let mut files = Vec::new();
@@ -76,8 +71,7 @@ fn assert_single_version(lock: &str, package: &str, version: &str) {
 fn manifest_declares_only_justified_kit_deps() {
     let manifest = repo_file("Cargo.toml");
 
-    // gpui stays beside gpui-kit for one reason: the pinned gpui-form rev's
-    // derives emit ::gpui::Entity/Window/Context into this crate.
+    // why: gpui-form derives emit ::gpui::Entity/Window/Context into this crate.
     assert!(
         manifest.contains("\ngpui = \"=0.3.0\""),
         "gpui must stay on the official zed 0.3.0 release beside gpui-kit"
@@ -90,9 +84,6 @@ fn manifest_declares_only_justified_kit_deps() {
         !manifest.contains("package = \"gpui-pre\""),
         "the gpui-pre snapshot alias must not return"
     );
-    // The layer crates are reached through gpui-kit's own re-exports, so a
-    // dependency line for one is a regression. Profile tuning entries share
-    // the names and are not dependencies; skip those sections.
     for dropped in ["gpui_platform", "gpui-component", "gpui-kit-assets"] {
         let mut in_profile = false;
         let declared = manifest.lines().any(|line| {
@@ -129,8 +120,7 @@ fn lock_graph_holds_one_kit_family() {
     }
 }
 
-/// Reads the HEAD blob. Cargo rewrites a stale working-tree Cargo.lock
-/// during resolution; only the committed copy reflects a --locked build.
+// why: Cargo rewrites a stale working-tree Cargo.lock during resolution; only the committed copy counts.
 fn committed_file(path: &str) -> String {
     let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let output = std::process::Command::new("git")
@@ -162,7 +152,7 @@ fn committed_lock_carries_no_removed_dependency() {
         "gpui-kit-assets",
         "gpui-pre",
     ] {
-        // Lock v4 spells a second copy `"name version"`; both must miss.
+        // why: Cargo.lock v4 spells a second copy `name version`.
         assert!(
             !own[0].contains(&format!("\"{package}\""))
                 && !own[0].contains(&format!("\"{package} ")),
@@ -412,8 +402,6 @@ fn gpui_form_resolves_from_freeoxide_git_unpatched() {
     );
 }
 
-/// A line reduced to code: string literals blanked and the trailing `//`
-/// comment cut. A `'"'` char literal blanks the rest of its line.
 fn code_only(line: &str) -> String {
     let mut code = String::with_capacity(line.len());
     let mut in_string = false;
@@ -438,8 +426,6 @@ fn code_only(line: &str) -> String {
     code
 }
 
-/// Whether `token` appears word-boundaried on the left, so `my_gpui::`
-/// does not trip the `gpui::` ban.
 fn names_path(code: &str, token: &str) -> bool {
     code.match_indices(token).any(|(at, _)| {
         !code[..at]
@@ -449,12 +435,9 @@ fn names_path(code: &str, token: &str) -> bool {
     })
 }
 
-// The gpui crate is the direct engine dependency because gpui-form derives emit ::gpui:: paths and gpui-auth uses #[gpui::test];
-// application code still reaches it only through gpui_kit, and every spelling is policed per line.
 #[test]
 fn sources_reach_kit_layers_only_through_the_facade() {
     let layer_bans = [
-        // (banned path token, remedy)
         ("gpui_platform::", "import gpui_kit::platform"),
         ("gpui_component::", "import gpui_kit::component"),
         ("gpui_kit_assets::", "import gpui_kit::assets"),

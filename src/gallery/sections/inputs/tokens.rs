@@ -1,6 +1,3 @@
-//! Inline-token composer shared by the Input and Textarea sections (upstream
-//! `input_tokens` story). Element IDs carry the host slug to stay unique.
-
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _,
@@ -21,7 +18,6 @@ use gpui_kit::{
     prelude::FluentBuilder as _, rems,
 };
 
-/// What a token refers to, recovered from the prefix of its ID.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Reference {
     Command,
@@ -58,7 +54,6 @@ impl Reference {
         }
     }
 
-    /// The button that inserts a sample of this reference.
     fn action(self) -> (&'static str, &'static str) {
         match self {
             Self::Command => ("insert-command", "Insert command"),
@@ -68,8 +63,6 @@ impl Reference {
         }
     }
 
-    /// The sample the composer inserts. A real application resolves this from
-    /// a picker or completion; the ID is what it looks up later.
     fn sample(self) -> InlineToken {
         match self {
             Self::Command => InlineToken::new("command:commit-pr", "/commit-pr"),
@@ -80,8 +73,6 @@ impl Reference {
     }
 }
 
-/// Build content from prose, attaching each sample token at its first
-/// occurrence so the byte ranges never drift from the text.
 fn content(text: &str, references: &[Reference]) -> InputContent {
     references
         .iter()
@@ -180,15 +171,12 @@ impl TokenComposer {
         dispatch!(&self.state, |input| input.read(cx).content())
     }
 
-    /// Insert a reference the way a picker would: separated from the
-    /// surrounding words, with the caret ready for the next one.
     fn insert(&mut self, reference: Reference, window: &mut Window, cx: &mut Context<Self>) {
         let result = dispatch!(&self.state, |input| input.update(cx, |input, cx| {
             let start = input.selected_range().start;
             let text = input.value();
             if text[..start].ends_with(|c: char| !c.is_whitespace()) {
-                // insert() touches only the active cursor; replace() would
-                // delete every extra cursor's selection in a multiline field.
+                // why: replace() would delete every extra cursor's selection in a multiline field.
                 input.insert(" ", window, cx);
             }
             input.replace_with_token(reference.sample(), window, cx)?;

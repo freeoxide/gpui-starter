@@ -1,8 +1,5 @@
-//! System controls service (battery, volume, brightness, bluetooth); a
-//! self-contained feature removed with its platform twin and page.
-
 #[cfg(not(target_family = "wasm"))]
-use crate::platform::system_controls::SystemOp;
+use crate::services::system_controls::native::SystemOp;
 #[cfg(not(target_family = "wasm"))]
 use gpui_kit::Task;
 use gpui_kit::{App, Global, SharedString};
@@ -13,8 +10,9 @@ use gpui_kit::{AppContext as _, BorrowAppContext as _};
 #[cfg(not(target_family = "wasm"))]
 use std::sync::Arc;
 
-// Gates mirror the consumers: the wasm snapshot builder and the platform
-// twins in src/platform/system_controls/, plus the test suites.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod native;
+
 #[cfg(any(test, target_family = "wasm"))]
 pub(crate) const REASON_WEB: &str = "system_controls_reason_web";
 #[cfg(any(test, target_os = "macos"))]
@@ -24,9 +22,6 @@ pub(crate) const REASON_WINDOWS_BLUETOOTH: &str = "system_controls_reason_window
 pub(crate) const REASON_MACOS_BLUETOOTH_POWER: &str =
     "system_controls_reason_macos_bluetooth_power";
 
-/// One control's availability. `Unsupported` = platform/API level (never
-/// works here, stable); `Unavailable` = runtime failure (no battery present,
-/// no default audio device, D-Bus error); `Ready` = usable value.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ControlState<T> {
     Unsupported { reason_key: &'static str },
@@ -39,7 +34,6 @@ impl<T> ControlState<T> {
         matches!(self, ControlState::Ready(_))
     }
 
-    /// i18n key or raw error text, for one-line status rows.
     pub fn reason(&self) -> Option<SharedString> {
         match self {
             ControlState::Unsupported { reason_key } => Some(SharedString::from(*reason_key)),
@@ -59,7 +53,6 @@ pub enum BatteryChargeState {
     Unknown,
 }
 
-/// charge: 0.0..=1.0. low_power_mode: None when the OS exposes no status.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BatteryStatus {
     pub charge: f32,
@@ -74,29 +67,23 @@ pub struct PairedDevice {
     pub connected: bool,
 }
 
-/// powered: None when the power state is not readable; the page renders the
-/// switch disabled with a reason when the state is readable but not settable.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BluetoothStatus {
     pub powered: Option<bool>,
     pub devices: Vec<PairedDevice>,
 }
 
-/// level: 0.0..=1.0 master/default-sink/output-device level.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VolumeStatus {
     pub level: f32,
     pub muted: bool,
 }
 
-/// level: 0.0..=1.0 primary display backlight.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BrightnessStatus {
     pub level: f32,
 }
 
-/// Always-on tracks (battery, volume, brightness); none touch a
-/// TCC-gated subsystem, so the poller may read them from launch.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CoreControlsSnapshot {
     pub battery: ControlState<BatteryStatus>,
@@ -104,29 +91,15 @@ pub struct CoreControlsSnapshot {
     pub brightness: ControlState<BrightnessStatus>,
 }
 
-/// Bluetooth read gate (RCA §4). IOBluetooth has no request-permission
-/// API: the TCC prompt fires on first access, so nothing may call the
-/// platform Bluetooth reader until the user opts in. Runtime-only; every
-/// launch restarts at `NotRequested` and redoes the handshake even with a
-/// persisted opt-in (denial state is not queryable, permission may be
-/// revoked).
 #[derive(Clone, Debug, PartialEq)]
 pub enum BluetoothAccess {
-    /// Default at startup; no Bluetooth read has been requested.
     NotRequested,
-    /// The single handshake read is in flight; that read is what fires
-    /// the prompt.
     Requesting,
-    /// The handshake read succeeded at least once; the poller may now
-    /// include the Bluetooth track.
     Active,
-    /// The handshake failed. Never re-polled automatically; `reason` is
-    /// display text for status surfaces.
     Denied { reason: SharedString },
 }
 
 impl BluetoothAccess {
-    /// Whether the periodic refresh may include the Bluetooth track.
     pub fn polls_bluetooth(&self) -> bool {
         matches!(self, BluetoothAccess::Active)
     }
@@ -145,8 +118,6 @@ impl BluetoothAccess {
     }
 }
 
-/// GPUI Global; Default = every control `Unavailable { "pending first read" }`
-/// with the Bluetooth gate at `NotRequested`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SystemControlsSnapshot {
     pub battery: ControlState<BatteryStatus>,
@@ -219,10 +190,6 @@ fn clamp01(value: f32) -> f32 {
     value.clamp(0., 1.)
 }
 
-/// Installs the Global and starts the always-on tracks (battery, volume,
-/// brightness); on wasm every control registers as unsupported. Bluetooth
-/// stays gated behind [`enable_bluetooth`]: with a persisted opt-in the
-/// handshake reruns anyway, because permission may have been revoked.
 pub fn initialize(cx: &mut App) {
     #[cfg(target_family = "wasm")]
     {
@@ -240,8 +207,6 @@ pub fn initialize(cx: &mut App) {
 #[cfg(not(target_family = "wasm"))]
 const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// The one periodic refresh loop, shared by every page and widget; it reads
-/// only while an app window is focused (nobody watches a backgrounded app).
 #[cfg(not(target_family = "wasm"))]
 fn start_poller(cx: &mut App) {
     cx.spawn(async move |cx| {
@@ -275,8 +240,6 @@ pub fn snapshot(cx: &App) -> SystemControlsSnapshot {
         .unwrap_or_default()
 }
 
-/// Background re-read of the always-on tracks, plus Bluetooth only while
-/// the gate is Active; Global swap, capability write; no-op on wasm.
 pub fn refresh(cx: &mut App) {
     #[cfg(not(target_family = "wasm"))]
     refresh_with(seam(cx), cx);
@@ -284,9 +247,6 @@ pub fn refresh(cx: &mut App) {
     let _ = cx;
 }
 
-/// Platform read/apply seam; Arc'd so tests can substitute counting mocks
-/// (the real Bluetooth reader fires the TCC prompt on first call, the real
-/// applier writes to the OS).
 #[cfg(not(target_family = "wasm"))]
 #[derive(Clone)]
 struct Readers {
@@ -302,15 +262,13 @@ impl Global for Readers {}
 impl Readers {
     fn platform() -> Self {
         Self {
-            read_core: Arc::new(crate::platform::system_controls::read_core),
-            read_bluetooth: Arc::new(crate::platform::system_controls::read_bluetooth),
-            apply_op: Arc::new(crate::platform::system_controls::apply),
+            read_core: Arc::new(crate::services::system_controls::native::read_core),
+            read_bluetooth: Arc::new(crate::services::system_controls::native::read_bluetooth),
+            apply_op: Arc::new(crate::services::system_controls::native::apply),
         }
     }
 }
 
-/// The installed seam; production installs the platform readers at
-/// initialize, tests substitute mocks so no test touches the OS.
 #[cfg(not(target_family = "wasm"))]
 fn seam(cx: &App) -> Readers {
     cx.try_global::<Readers>()
@@ -318,9 +276,6 @@ fn seam(cx: &App) -> Readers {
         .unwrap_or_else(Readers::platform)
 }
 
-/// Single-flight for refreshes plus read ordering: the task slot keeps
-/// refreshes from overlapping, and the generation counters drop reads
-/// superseded by a write or a newer handshake while they were in flight.
 #[cfg(not(target_family = "wasm"))]
 #[derive(Default)]
 struct ControlGate {
@@ -362,8 +317,6 @@ fn refresh_with(readers: Readers, cx: &mut App) {
                 .try_global::<ControlGate>()
                 .map_or(0, |gate| gate.refresh_generation);
             let snapshot = cx.update_global::<SystemControlsSnapshot, _>(|global, _| {
-                // A disable that landed while the read was in flight owns the
-                // gate; the closed gate keeps its gated row.
                 let bluetooth = bluetooth.filter(|_| global.bluetooth_access.polls_bluetooth());
                 *global = merge_refresh(global, generation, current_generation, core, bluetooth);
                 global.clone()
@@ -375,12 +328,6 @@ fn refresh_with(readers: Readers, cx: &mut App) {
     cx.default_global::<ControlGate>().task = Some(task);
 }
 
-/// Fold a platform read into the Global: core tracks always replace, the
-/// Bluetooth track only when the read included it (gate Active). A read
-/// whose captured generation was superseded by a write while it was in
-/// flight is dropped, so it cannot revert the just-written value. The
-/// access state belongs to the handshake and is never changed here, so a
-/// runtime poll failure degrades the row without stopping the poller.
 #[cfg_attr(target_family = "wasm", allow(dead_code))]
 fn merge_refresh(
     current: &SystemControlsSnapshot,
@@ -402,10 +349,6 @@ fn merge_refresh(
     next
 }
 
-/// User opt-in: runs the single handshake read (the one that fires the
-/// TCC prompt), persists the choice, and lets the poller join the
-/// Bluetooth track on success. No-op while a handshake is in flight or
-/// the gate is already Active.
 pub fn enable_bluetooth(cx: &mut App) {
     #[cfg(not(target_family = "wasm"))]
     enable_with(seam(cx), cx);
@@ -447,8 +390,6 @@ fn enable_with(readers: Readers, cx: &mut App) {
                 .try_global::<ControlGate>()
                 .map_or(0, |gate| gate.handshake_generation);
             let snapshot = cx.update_global::<SystemControlsSnapshot, _>(|global, _| {
-                // A disable or re-enable that landed while the read was in
-                // flight owns the gate; only the newest handshake commits.
                 if current_generation == generation {
                     global.bluetooth = state.clone();
                     global.bluetooth_access = BluetoothAccess::from_read(&state);
@@ -461,13 +402,9 @@ fn enable_with(readers: Readers, cx: &mut App) {
     .detach();
 }
 
-/// User opt-out: stops Bluetooth polling for this launch and persists the
-/// choice so the next launch starts gated again. A read that was in flight
-/// when this lands is discarded on completion.
 pub fn disable_bluetooth(cx: &mut App) {
     #[cfg(not(target_family = "wasm"))]
     {
-        // Any handshake read still in flight belongs to a superseded gate.
         cx.default_global::<ControlGate>().handshake_generation += 1;
         let snapshot = cx.update_global::<SystemControlsSnapshot, _>(|global, _| {
             global.bluetooth_access = BluetoothAccess::NotRequested;
@@ -481,7 +418,6 @@ pub fn disable_bluetooth(cx: &mut App) {
     let _ = cx;
 }
 
-/// Clamps 0..1, applies to the OS, then reconciles from a re-read.
 pub fn set_volume(level: f32, cx: &mut App) {
     #[cfg(not(target_family = "wasm"))]
     {
@@ -502,7 +438,6 @@ pub fn set_volume(level: f32, cx: &mut App) {
     let _ = (level, cx);
 }
 
-/// Applies the mute switch, then reconciles from a re-read.
 pub fn set_volume_muted(muted: bool, cx: &mut App) {
     #[cfg(not(target_family = "wasm"))]
     {
@@ -526,7 +461,6 @@ pub fn set_volume_muted(muted: bool, cx: &mut App) {
     let _ = (muted, cx);
 }
 
-/// Clamps 0..1, applies to the primary display; no-op when unsupported.
 pub fn set_brightness(level: f32, cx: &mut App) {
     #[cfg(not(target_family = "wasm"))]
     {
@@ -556,9 +490,6 @@ pub fn set_brightness(level: f32, cx: &mut App) {
     let _ = (level, cx);
 }
 
-/// Applies the bluetooth power switch where the OS allows it; no-op when
-/// read-only or unsupported. The `Ready` precondition is reachable only
-/// while the gate is Active (a gated or denied track is never `Ready`).
 pub fn set_bluetooth_powered(powered: bool, cx: &mut App) {
     #[cfg(not(target_family = "wasm"))]
     {
@@ -589,8 +520,6 @@ pub fn set_bluetooth_powered(powered: bool, cx: &mut App) {
     let _ = (powered, cx);
 }
 
-/// Every optimistic mirror write bumps the refresh generation so a read
-/// that was already in flight cannot merge the pre-write value over it.
 #[cfg(not(target_family = "wasm"))]
 fn bump_refresh_generation(cx: &mut App) {
     cx.default_global::<ControlGate>().refresh_generation += 1;
@@ -662,9 +591,6 @@ fn control_capability<T>(state: &ControlState<T>) -> crate::capabilities::Capabi
     }
 }
 
-/// Whether a platform Bluetooth reader exists; false on wasm (the whole
-/// platform module is compiled out there). A cfg constant, never a read:
-/// probing would itself fire the TCC prompt on macOS.
 fn bluetooth_supported() -> bool {
     #[cfg(target_family = "wasm")]
     {
@@ -672,13 +598,10 @@ fn bluetooth_supported() -> bool {
     }
     #[cfg(not(target_family = "wasm"))]
     {
-        crate::platform::system_controls::bluetooth_supported()
+        crate::services::system_controls::native::bluetooth_supported()
     }
 }
 
-/// The Bluetooth capability mirrors the gate, not just the last read:
-/// before opt-in it is off rather than degraded, and a denied handshake
-/// is a terminal error until the user retries.
 fn bluetooth_capability(
     access: &BluetoothAccess,
     state: &ControlState<BluetoothStatus>,

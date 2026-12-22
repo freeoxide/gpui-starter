@@ -4,8 +4,6 @@ use gpui_kit::{Image, ImageFormat};
 
 use super::model::AlbumId;
 
-/// Deterministic SVG cover for one album; no RNG, no text elements, so the
-/// bytes are pure ASCII and stable per id.
 pub(crate) fn album_svg(id: AlbumId) -> String {
     let hue = (id.0 as i32 * 137) % 360;
     let background = format!("hsl({hue}, 45%, 22%)");
@@ -44,7 +42,6 @@ pub(crate) fn album_svg(id: AlbumId) -> String {
     )
 }
 
-/// Image cache key is the hash of the bytes, so identical covers decode once.
 pub(crate) fn album_image(id: AlbumId) -> Arc<Image> {
     Arc::new(Image::from_bytes(
         ImageFormat::Svg,

@@ -1,4 +1,3 @@
-/// Columns in every [`WaveformPeaks`] this version produces.
 pub const PEAK_COLUMNS: usize = 2048;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -13,8 +12,6 @@ pub struct WaveformPeaks {
 }
 
 impl WaveformPeaks {
-    /// Min/max/rms decimation of interleaved `samples` to exactly
-    /// [`PEAK_COLUMNS`] columns, or all-zero columns for empty input.
     pub fn from_interleaved(samples: &[f32], channels: usize) -> Self {
         let channels = channels.max(1);
         let frames = samples.len() / channels;
@@ -52,7 +49,6 @@ impl WaveformPeaks {
         Self { columns }
     }
 
-    /// Decimated column at `ix`, or `None` past [`PEAK_COLUMNS`].
     pub fn peak(&self, ix: usize) -> Option<PeakColumn> {
         self.columns.get(ix).copied()
     }

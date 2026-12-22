@@ -1,8 +1,3 @@
-//! Native-only mesh renderer for the model viewer. One pipeline: Lambert
-//! shading with a UV-checker albedo, rendered into an RGBA8 offscreen
-//! texture (plus depth) and read back for `RenderImage`. The shader-canvas
-//! page's runtime is the structural template (shaders/runtime.rs).
-
 use std::f32::consts::FRAC_PI_4;
 use std::sync::Arc;
 
@@ -88,8 +83,6 @@ fn mesh_buffers(engine: &WgpuEngine, mesh: &Mesh) -> (wgpu::Buffer, wgpu::Buffer
     (vertices, indices, mesh.indices.len() as u32)
 }
 
-/// Reached only from background tasks; mutation is serialized by the page's
-/// one-frame-in-flight rule through the enclosing `Mutex`.
 pub(in crate::features::pages::model_viewer) struct ModelRenderer {
     engine: Arc<WgpuEngine>,
     frame_params: wgpu::Buffer,
@@ -269,8 +262,6 @@ impl ModelRenderer {
         });
     }
 
-    /// Renders one frame and reads it back as tightly packed RGBA bytes.
-    /// BLOCKING: call from a background thread only.
     pub(in crate::features::pages::model_viewer) fn render(
         &mut self,
         job: RenderJob,

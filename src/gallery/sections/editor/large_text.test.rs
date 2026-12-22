@@ -3,9 +3,6 @@ use gpui_kit::{AnyWindowHandle, Entity, Focusable as _, TestAppContext, WindowOp
 
 use super::LargeTextSection;
 
-// Sections read kit globals and per-window Root plugin state, so the window
-// opens through gpui_kit::open_window (see buttons/mod.test.rs). The kit
-// opens windows asynchronously; block_test sees the open through.
 fn open_section(cx: &TestAppContext) -> (AnyWindowHandle, Entity<LargeTextSection>) {
     cx.foreground_executor()
         .block_test(cx.update(|cx| {
@@ -14,7 +11,6 @@ fn open_section(cx: &TestAppContext) -> (AnyWindowHandle, Entity<LargeTextSectio
         .expect("test window must open")
 }
 
-/// Draws one frame and lets what it deferred run.
 fn settle(handle: AnyWindowHandle, cx: &TestAppContext) {
     cx.update(|cx| handle.update(cx, |_, window, cx| window.draw(cx).clear(cx)))
         .expect("the window stays open");
@@ -34,9 +30,6 @@ fn input_is_focused(
     .expect("the window stays open")
 }
 
-/// The dialog's builder re-runs on every layer rebuild. A focus that is not
-/// guarded to the first run pulls the user back into the input on the next
-/// frame, so Tab can never reach the dialog's buttons.
 #[gpui_kit::test]
 async fn tab_leaves_the_input_of_the_go_to_line_dialog(cx: &TestAppContext) {
     cx.update(gpui_kit::init);

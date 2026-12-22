@@ -7,7 +7,6 @@ use super::LOG;
 use super::spec::WidgetLayer;
 use crate::ui::floating::spec::{FloatAnchor, FloatingSpec, Placement9};
 
-/// Compositor rule key for widget surfaces (the layer-shell namespace).
 const NAMESPACE: &str = "gpui-starter.widgets";
 
 pub(crate) fn anchor_bits(placement: Placement9) -> Anchor {
@@ -64,8 +63,6 @@ pub(crate) struct LayerSpawnPlan {
     pub(crate) display_id: Option<DisplayId>,
 }
 
-/// The layer-surface options for a widget float: namespace, z-order band,
-/// anchor and margins from the placement. Pure: testable off a live session.
 pub(crate) fn layer_surface_options(
     layer: WidgetLayer,
     placement: Placement9,
@@ -124,8 +121,6 @@ pub(crate) fn plan(spec: &FloatingSpec, cx: &App) -> LayerSpawnPlan {
     }
 }
 
-/// True when the error is the compositor's layer-shell rejection; the Display-text
-/// match backs up the downcast in case a future context wrap breaks the chain.
 pub fn is_layer_shell_unsupported(err: &anyhow::Error) -> bool {
     err.downcast_ref::<LayerShellNotSupportedError>().is_some()
         || err.to_string().contains("zwlr_layer_shell_v1")

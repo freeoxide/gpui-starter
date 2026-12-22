@@ -1,7 +1,3 @@
-//! Stream Markdown section, ported from the upstream `stream-markdown`
-//! example: replay a document that arrives in short chunks, with the fade
-//! the text view applies to streamed text.
-
 use std::convert::Infallible;
 use std::time::Duration;
 
@@ -19,18 +15,13 @@ use crate::gallery::registry::GallerySection;
 
 const EXAMPLE: &str = include_str!("fixtures/test.md");
 
-/// Cadence between chunks, from the upstream example.
 const CHUNK_INTERVAL: Duration = Duration::from_millis(50);
 
-/// Seed for the deterministic chunk lengths (5 to 19 characters), standing in
-/// for the example's `rand` crate, which this app does not depend on.
 const CHUNK_SEED: u64 = 0x9E3779B97F4A7C15;
 
 pub struct StreamSection {
     markdown_state: Entity<TextViewState>,
     stream_fade: bool,
-    /// The receiver task of the stream in flight; replacing it drops the
-    /// channel, which is what stops the producer.
     _receiver_task: Task<()>,
 }
 
@@ -44,8 +35,6 @@ impl StreamSection {
         })
     }
 
-    /// Simulate streaming: one chunk of 5 - 19 characters every 50ms, instead
-    /// of the network source a real app would stream from.
     fn replay(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.markdown_state
             .update(cx, |state, cx| state.set_text("", cx));
@@ -113,8 +102,6 @@ impl Render for StreamSection {
                             })),
                     ),
             )
-            // The gallery pane owns scrolling, so the document grows at its
-            // natural height instead of scrolling inside a fixed viewport.
             .child(
                 TextView::new(&self.markdown_state)
                     .selectable(true)

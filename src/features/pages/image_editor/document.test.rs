@@ -30,8 +30,6 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> CanvasShape {
     )
 }
 
-/// Raw geometry of a seeded rect; doc_bounds pads by half the stroke width,
-/// which the translate/rotate/clamp assertions must not see.
 fn rect_bounds(shape: &CanvasShape) -> Bounds<Pixels> {
     match shape {
         CanvasShape::Rect { bounds, .. } => *bounds,
@@ -85,8 +83,6 @@ fn rgba_to_render_round_trips_dimensions_and_bytes(cx: &mut TestAppContext) {
         assert_eq!(render.size(0).height.0, 8);
         assert_eq!(render.as_bytes(0).map(<[u8]>::len), Some(16 * 8 * 4));
 
-        // The renderer consumes BGRA: a 1x1 RGBA [1,2,3,255] must land as
-        // [3,2,1,255], pinning the channel swap into_raw_bgra performs.
         let img = RgbaImage::from_pixel(1, 1, image::Rgba([1, 2, 3, 255]));
         let render = rgba_to_render(img);
         assert_eq!(render.as_bytes(0), Some(&[3u8, 2, 1, 255][..]));

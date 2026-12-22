@@ -1,6 +1,3 @@
-//! Installs a macOS 26+ Liquid Glass `NSGlassEffectView` inside a GPUI
-//! window's native view hierarchy.
-
 use gpui_kit::Window;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, NSObjectProtocol};
@@ -16,8 +13,6 @@ const NS_VIEW_HEIGHT_SIZABLE: u64 = 1 << 4;
 pub struct LiquidGlass;
 
 impl LiquidGlass {
-    /// Insert an `NSGlassEffectView` behind all other subviews of `window`.
-    /// No-op when unavailable (macOS < 26 or a non-AppKit backend).
     pub fn install(window: &Window) {
         let Some(glass_cls) = AnyClass::get(c"NSGlassEffectView") else {
             return;
@@ -55,7 +50,7 @@ impl LiquidGlass {
             ];
             let _: () = objc2::msg_send![glass, setTintColor: tint];
 
-            // Layer-backed content view — required for the glass effect to render.
+            // why: the glass effect only renders on a layer-backed content view.
             let view_cls = AnyClass::get(c"NSView").expect("NSView class should exist");
             let content: *mut objc2::runtime::AnyObject = objc2::msg_send![view_cls, alloc];
             let content: *mut objc2::runtime::AnyObject =
@@ -72,8 +67,7 @@ impl LiquidGlass {
                 setAutoresizingMask: NS_VIEW_WIDTH_SIZABLE | NS_VIEW_HEIGHT_SIZABLE
             ];
 
-            // Remove any existing NSVisualEffectView that GPUI created for the
-            // Blurred background — it clashes with the glass effect.
+            // why: the NSVisualEffectView GPUI creates for blur clashes with the glass effect.
             if let Some(blur_cls) = AnyClass::get(c"NSVisualEffectView") {
                 let subviews: Retained<NSArray<NSView>> =
                     objc2::msg_send![&*content_view, subviews];
@@ -86,8 +80,6 @@ impl LiquidGlass {
                 }
             }
 
-            // Insert below all other subviews so it acts as a background.
-            // NSWindowBelow = -1
             let _: () = objc2::msg_send![
                 &*content_view,
                 addSubview: glass,
@@ -100,8 +92,7 @@ impl LiquidGlass {
     }
 
     fn get_ns_view(window: &Window) -> Option<&NSView> {
-        // Use the HasWindowHandle trait method explicitly — Window has an inherent
-        // window_handle() that returns AnyWindowHandle, which shadows the trait method.
+        // why: Window's inherent window_handle() returns AnyWindowHandle and shadows the trait method.
         let handle = HasWindowHandle::window_handle(window).ok()?;
         let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
             tracing::debug!(target: LOG, "Not an AppKit window");

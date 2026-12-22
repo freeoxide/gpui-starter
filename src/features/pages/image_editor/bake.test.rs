@@ -176,8 +176,6 @@ fn stroke_ellipse_sets_extremes_and_leaves_center() {
     assert_eq!(buf.get_pixel(4, 4).0[0], 0);
 }
 
-/// The semi-transparent case real annotations hit via hsla_to_rgba: each
-/// channel is src*sa + dst*(1-sa), alpha is max, neighbors stay untouched.
 #[test]
 fn fill_circle_blends_semi_transparent_src_over_the_background() {
     let mut buf = solid(9, 9, [200, 100, 50, 40]);
@@ -264,8 +262,6 @@ fn rasterize_ellipse_strokes_the_ring() {
     assert_eq!(buf.get_pixel(4, 4).0[0], 0);
 }
 
-/// Apex at top-center, base corners at bottom-left/bottom-right: each edge
-/// midpoint is painted while the interior and the space above the apex are not.
 #[test]
 fn rasterize_triangle_strokes_the_three_edges() {
     let mut buf = solid(17, 17, [0, 0, 0, 255]);

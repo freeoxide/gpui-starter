@@ -1,7 +1,5 @@
 use gpui_kit::*;
 
-/// Document coordinates are logical pixels at zoom 1.0; screen is viewport
-/// space (element-local): `screen = doc * zoom + pan`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CanvasTransform {
     pub pan: Point<Pixels>,
@@ -44,7 +42,6 @@ impl CanvasTransform {
     }
 }
 
-/// Distance from `point` to segment `a`..`b`, in the input units.
 pub fn segment_distance(point: Point<Pixels>, a: Point<Pixels>, b: Point<Pixels>) -> Pixels {
     let (px_, py_) = (point.x.as_f32(), point.y.as_f32());
     let (ax, ay) = (a.x.as_f32(), a.y.as_f32());

@@ -20,8 +20,6 @@ pub(crate) fn record_unsupported(err: &anyhow::Error, cx: &mut App) {
     );
 }
 
-/// Called once from `floating::init`. Writes the two capability rows for
-/// the current platform and session; idempotent.
 pub fn init(cx: &mut App) {
     #[cfg(not(target_os = "linux"))]
     {
@@ -58,7 +56,7 @@ pub fn init(cx: &mut App) {
             );
             set_unsupported(
                 Capability::LAYER_SHELL_INPUT_PASSTHROUGH,
-                "input regions are Wayland-only; X11 click-through is plan 25's XShape shim",
+                "input regions are Wayland-only; X11 click-through uses the XShape shim",
                 cx,
             );
         }

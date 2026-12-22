@@ -1,5 +1,3 @@
-// The native render loop is the only consumer; wasm compiles the module
-// without it.
 #![cfg_attr(target_family = "wasm", allow(dead_code))]
 
 use std::sync::Arc;
@@ -14,8 +12,6 @@ pub(in crate::features::wgpu) const PARTICLE_COUNTS: [u32; 3] = [100_000, 500_00
 const FRAME_INTERVAL: Duration = Duration::from_millis(1000 / 60);
 const STALE_FRAME_CAP: usize = 4;
 
-/// Playback and sizing state for the wgpu page. Platform-neutral: holds no
-/// wgpu or `DemoId` values, so it compiles on wasm too.
 pub(in crate::features::wgpu) struct WgpuPageState {
     demo_ix: usize,
     playing: bool,
@@ -131,8 +127,6 @@ impl WgpuPageState {
         cx: &mut Context<Self>,
     ) {
         if !self.playing {
-            // Pause must not reopen the kick gate while the task is still
-            // in flight; the landing task releases it here instead.
             self.frame_in_flight = false;
             return;
         }
@@ -147,8 +141,6 @@ impl WgpuPageState {
         self.engine_ms_ema += 0.2 * (engine_ms - self.engine_ms_ema);
         self.frames_rendered += 1;
         self.frame_in_flight = false;
-        // The deadline advances from the previous deadline, not now, so
-        // render time overlaps the sleep; the clamp drops missed-slot debt.
         self.next_frame_at = Some(match self.next_frame_at {
             Some(previous) => (previous + FRAME_INTERVAL).max(now),
             None => now + FRAME_INTERVAL,

@@ -6,11 +6,8 @@ use rustfft::num_complex::Complex;
 pub(crate) const FFT_SIZE: usize = 1024;
 pub(crate) const MIN_DB: f32 = -60.;
 
-/// Bar count of every [`SpectrumFrame`] this version produces.
 pub const SPECTRUM_BARS: usize = 64;
 
-/// One computed spectrum. `bars()` holds normalized 0.0..=1.0 heights mapped
-/// from [MIN_DB, 0] dB, log-spaced from max(20 Hz, fft bin width) to Nyquist.
 pub struct SpectrumFrame {
     bars: Vec<f32>,
     fft_size: usize,
@@ -30,7 +27,6 @@ impl SpectrumFrame {
         self.sample_rate
     }
 
-    /// Inclusive Hz range bar `ix` aggregates; None when out of range.
     pub fn bar_band(&self, ix: usize) -> Option<(f32, f32)> {
         bar_edges(ix, self.sample_rate, self.fft_size)
     }

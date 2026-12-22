@@ -15,13 +15,10 @@ const LOG: &str = "gpui_starter::microphone";
 const GAIN_MIN_DB: f32 = -24.;
 const GAIN_MAX_DB: f32 = 24.;
 
-/// Linear multiplier for the q8 fixed-point gain cell (dB x 256).
 pub(crate) fn gain_multiplier(q8: i32) -> f32 {
     10f32.powf(q8 as f32 / 256. / 20.)
 }
 
-/// Plain-value view of the [`MicrophoneState`] global; while capturing, the
-/// `waveform` entity drives the 30 Hz redraw.
 #[derive(Clone)]
 pub struct MicrophoneSnapshot {
     pub devices: Vec<InputDeviceInfo>,
@@ -36,8 +33,6 @@ pub struct MicrophoneSnapshot {
 #[cfg(not(target_family = "wasm"))]
 struct SessionHandle {
     stop: flume::Sender<super::capture::SessionCommand>,
-    // Held for ownership: dropping the task cancels the event loop, which
-    // drops the runner and the cpal stream with it.
     _task: Task<()>,
 }
 
@@ -46,7 +41,6 @@ pub struct MicrophoneState {
     meter: Arc<LevelMeter>,
     gain_q8: Arc<AtomicI32>,
     demo_task: Option<Task<()>>,
-    // Dropping it cancels the in-flight TCC request so Stop during Starting wins.
     #[cfg(target_os = "macos")]
     pending_start: Option<Task<()>>,
     #[cfg(not(target_family = "wasm"))]
@@ -55,8 +49,6 @@ pub struct MicrophoneState {
 
 impl Global for MicrophoneState {}
 
-/// Installs the global with device and gain from AppConfig and registers the
-/// `microphone_input` capability; native kicks off enumeration, wasm runs demo-only.
 pub fn initialize(cx: &mut App) {
     let waveform = cx.new(|_| WaveformState::new());
     let (selected_device, gain_db) = crate::app_state::with_config(cx, |config| {
@@ -118,7 +110,6 @@ pub fn meter(cx: &App) -> Arc<LevelMeter> {
     cx.global::<MicrophoneState>().meter.clone()
 }
 
-/// Native: re-enumerates input devices on the background executor. Wasm: no-op.
 pub fn refresh_devices(cx: &mut App) {
     #[cfg(not(target_family = "wasm"))]
     {
@@ -162,15 +153,11 @@ pub fn refresh_devices(cx: &mut App) {
     }
 }
 
-/// Persists the choice; a running session is unaffected (selection UI is
-/// disabled while capturing).
 pub fn select_device(id: Option<String>, cx: &mut App) {
     crate::app_state::update_config(cx, |config| config.mic_device_id = id.clone());
     mutate(cx, |state| state.snapshot.selected_device = id);
 }
 
-/// Live gain for slider drags: clamps, stores the audio-side cell, updates
-/// the label state. No persistence; the drag runs at pointer-move frequency.
 pub fn set_gain_db_live(db: f32, cx: &mut App) {
     let db = db.clamp(GAIN_MIN_DB, GAIN_MAX_DB);
     if cx.global::<MicrophoneState>().snapshot.gain_db == db {
@@ -182,8 +169,6 @@ pub fn set_gain_db_live(db: f32, cx: &mut App) {
     mutate(cx, |state| state.snapshot.gain_db = db);
 }
 
-/// Clamps to [-24, +24] dB, persists, and stores the live gain the audio
-/// callback reads per invocation: no session restart.
 pub fn set_gain_db(db: f32, cx: &mut App) {
     let db = db.clamp(GAIN_MIN_DB, GAIN_MAX_DB);
     crate::app_state::update_config(cx, |config| config.mic_gain_db = db);
@@ -193,27 +178,22 @@ pub fn set_gain_db(db: f32, cx: &mut App) {
     mutate(cx, |state| state.snapshot.gain_db = db);
 }
 
-/// Borrowed device list for hot observers; avoids cloning the snapshot.
 pub fn devices(cx: &App) -> &[InputDeviceInfo] {
     &cx.global::<MicrophoneState>().snapshot.devices
 }
 
-/// Borrowed status for hot observers; avoids cloning the snapshot.
 pub fn status(cx: &App) -> &CaptureStatus {
     &cx.global::<MicrophoneState>().snapshot.status
 }
 
-/// Borrowed permission for hot observers; avoids cloning the snapshot.
 pub fn permission_state(cx: &App) -> &MicrophonePermissionState {
     &cx.global::<MicrophoneState>().snapshot.permission
 }
 
-/// Current gain in dB (label state; the audio side reads the q8 cell).
 pub fn gain_db(cx: &App) -> f32 {
     cx.global::<MicrophoneState>().snapshot.gain_db
 }
 
-/// True when only the synthetic demo signal is available (wasm).
 pub fn demo_only(cx: &App) -> bool {
     cx.global::<MicrophoneState>().snapshot.demo_only
 }
@@ -223,7 +203,6 @@ pub fn refresh_permission(cx: &mut App) {
     mutate(cx, |state| state.snapshot.permission = status);
 }
 
-/// macOS only (TCC); no-op elsewhere.
 pub fn request_permission(cx: &mut App) {
     cx.spawn(async move |cx| {
         let status = permission::request().await;
@@ -232,8 +211,6 @@ pub fn request_permission(cx: &mut App) {
     .detach();
 }
 
-/// Wasm: runs the synthetic demo signal. Native: starts the cpal session,
-/// gated on TCC permission for macOS (NotDetermined requests first).
 pub fn start(cx: &mut App) {
     if matches!(
         cx.global::<MicrophoneState>().snapshot.status,
@@ -275,8 +252,6 @@ pub fn start(cx: &mut App) {
     }
 }
 
-/// Always runs to completion: signals the session, drops the task (dropping
-/// the stream), detaches the source, resets the meter, sets Idle.
 pub fn stop(cx: &mut App) {
     let state = cx.global::<MicrophoneState>();
     let demo_only = state.snapshot.demo_only;
@@ -292,8 +267,6 @@ pub fn stop(cx: &mut App) {
             if let Some(handle) = handle {
                 let _ = handle.stop.send(super::capture::SessionCommand::Stop);
             }
-            // No session exists yet during the TCC wait; dropping the task
-            // cancels the pending request so Stop is honored.
             #[cfg(target_os = "macos")]
             mutate(cx, |state| state.pending_start = None);
         }
@@ -303,16 +276,13 @@ pub fn stop(cx: &mut App) {
     mutate(cx, |state| state.snapshot.status = CaptureStatus::Idle);
 }
 
-/// Opens the OS privacy pane for microphone access, then re-checks permission
-/// until the grant lands (bounded); failures to open are logged.
 pub fn open_microphone_settings(cx: &mut App) {
     if let Err(err) = permission::open_microphone_settings() {
         tracing::warn!(target: LOG, error = %err, "failed to open microphone settings");
         return;
     }
     cx.spawn(async move |cx| {
-        // The grant happens out-of-process in the privacy pane; nothing
-        // notifies this process, so poll the re-query for a bounded window.
+        // why: the grant happens in the privacy pane and nothing notifies this process, so poll the re-query.
         for _ in 0..30 {
             cx.background_executor().timer(Duration::from_secs(2)).await;
             let granted = cx.update(|cx| {
@@ -398,8 +368,6 @@ fn spawn_session(cx: &mut App) {
         .as_deref()
         != Some(resolved.as_str())
     {
-        // A stale or absent persisted id resolved to a live device: adopt it
-        // so the next launch selects what actually captured.
         crate::app_state::update_config(cx, |config| config.mic_device_id = Some(resolved.clone()));
         mutate(cx, |state| {
             state.snapshot.selected_device = Some(resolved);

@@ -104,8 +104,6 @@ pub(crate) fn paint_grid(
     }
 }
 
-/// Smallest dash handed to gpui, in screen px: dashes below a pixel vanish
-/// at low zoom.
 const MIN_SCREEN_DASH: f32 = 1.;
 
 fn stroke_builder(stroke: &StrokeStyle, zoom: f32) -> PathBuilder {
@@ -129,8 +127,6 @@ fn stroke_builder(stroke: &StrokeStyle, zoom: f32) -> PathBuilder {
     }
 }
 
-/// Stroke points in screen space, measured from the shape's doc-bounds origin;
-/// the paint origin then places the built path.
 fn scaled_stroke_points(
     points: &[Point<Pixels>],
     doc_origin: Point<Pixels>,
@@ -370,8 +366,6 @@ pub(crate) fn paint_shape(
                 || {
                     let run = TextRun {
                         len: text.len(),
-                        // The default font is the one measure_text shapes
-                        // with, so painted glyphs stay inside doc_bounds.
                         font: TextStyle::default().font(),
                         color: *color,
                         background_color: None,
@@ -411,8 +405,6 @@ pub(crate) fn paint_shape(
     }
 }
 
-/// Selection slots share the vector with document and overlay shapes; mixing in
-/// the id stops a slot matching a generation another domain stored there.
 fn selection_generation(doc_generation: u64, id: ShapeId) -> u64 {
     doc_generation ^ id.0.wrapping_mul(0x9E37_79B9_7F4A_7C15)
 }

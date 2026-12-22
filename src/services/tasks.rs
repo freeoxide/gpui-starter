@@ -8,7 +8,6 @@ use crate::platform::clock::Instant;
 
 use crate::{ids::TaskId, time::AppTimestamp};
 
-/// Cap on retained task records; the newest are kept.
 const MAX_TASKS: usize = 200;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -307,8 +306,6 @@ enum DemoTaskNotificationKind {
     Cancelled,
 }
 
-/// Toast identity is shared (`id1`) so re-pushing replaces rather than
-/// stacks; kit-standard constructors keep the visual language in the kit.
 fn build_demo_task_notification(id: TaskId, kind: DemoTaskNotificationKind) -> Notification {
     match kind {
         DemoTaskNotificationKind::Loading => {

@@ -1,6 +1,3 @@
-//! Scroll bounce section, ported from the upstream `scroll_bounce` example:
-//! edge-stretch scrolling over a virtual list and over short content.
-
 use gpui_kit::base::ScrollBounce;
 use gpui_kit::component::{ActiveTheme as _, button::Button, h_flex, v_flex};
 use gpui_kit::*;
@@ -11,8 +8,6 @@ use crate::gallery::demo::section;
 
 const ROWS: usize = 120;
 
-/// Example-only adapter: keep targeting the viewport where the drag began,
-/// even when the pointer moves over another column or outside that viewport.
 struct MouseScroll {
     anchor: Point<Pixels>,
     previous: Point<Pixels>,
@@ -36,8 +31,7 @@ impl MouseScroll {
 }
 
 fn send_scroll(event: ScrollEvent, window: &Window, cx: &mut App) {
-    // Mouse listeners are temporarily taken out during dispatch. Re-entering
-    // dispatch synchronously would miss the viewport's scroll listeners.
+    // why: mouse listeners are taken out during dispatch, so synchronous re-entry misses them.
     window.defer(cx, move |window, cx| {
         window.dispatch_event(PlatformInput::Scroll(event), cx);
     });
@@ -242,8 +236,6 @@ impl ScrollBounceSection {
                                         ),
                                 ),
                         )
-                        // With no overflow the wrapper-owned wheel cannot
-                        // stretch, so this pane keeps the child-owned path.
                         .enabled(self.enabled)
                         .scroll_wheel(false),
                     ),

@@ -33,13 +33,10 @@ struct StateAtoms {
 const STATE_ADD: u32 = 1;
 const STATE_REMOVE: u32 = 0;
 
-/// ABOVE alone is not the contract: a pinned float also leaves the taskbar
-/// and sticks to every workspace. Pinned here so the bundle cannot drift.
 fn always_on_top_states(atoms: &StateAtoms) -> [Atom; 3] {
     [atoms.above, atoms.skip_taskbar, atoms.sticky]
 }
 
-/// The _NET_WM_STATE message action for an enable/disable toggle.
 fn state_action(enabled: bool) -> u32 {
     if enabled { STATE_ADD } else { STATE_REMOVE }
 }

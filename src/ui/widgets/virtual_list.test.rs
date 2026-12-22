@@ -1,5 +1,4 @@
-// No `use super::*`: gpui's `test` proc-macro glob would make bare `#[test]`
-// recurse infinitely. Import only what we need.
+// why: a glob import pulls in gpui's test proc-macro, so bare #[test] recurses infinitely.
 use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
@@ -163,8 +162,6 @@ impl Render for ListHarness {
     }
 }
 
-// The kit measures item 0 before prepaint, so the last recorded range is the
-// one actually painted.
 fn draw_list(
     cx: &mut TestAppContext,
     item_sizes: Rc<Vec<Size<Pixels>>>,
@@ -187,8 +184,6 @@ fn draw_list(
             }
         })
         .into();
-    // An untyped handle: a typed one would lease ListHarness for the whole
-    // closure, and the list's prepaint re-enters that entity to request rows.
     cx.update(|cx| {
         window
             .update(cx, |_, window, cx| window.draw(cx).clear(cx))
@@ -201,7 +196,6 @@ fn draw_list(
 async fn render_virtual_list_requests_every_row_of_a_short_list_with_gap(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
     let item_sizes = uniform_item_sizes(6, px(20.));
-    // The same gap feeds the height math and the list, as at the call sites.
     let gap = px(4.);
     let list_height = bounded_list_height(&item_sizes, gap, px(200.));
     assert_eq!(list_height, px(140.));

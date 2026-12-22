@@ -1,6 +1,3 @@
-//! Shell story punt section: the upstream story renders a gpui-shell script
-//! view, and this app does not depend on gpui-shell.
-
 use gpui_kit::component::IconName;
 use gpui_kit::*;
 

@@ -1,5 +1,3 @@
-//! Sheet section, ported from the upstream `SheetStory`.
-
 use std::{sync::Arc, time::Duration};
 
 use gpui_kit::component::{
@@ -79,14 +77,10 @@ const SHEET_ITEMS: [&str; 49] = [
 
 struct SheetListDelegate {
     story: WeakEntity<SheetSection>,
-    // The confirmed item, not its row: searches replace `matches`, so a row
-    // index can point at a different item than the one that was confirmed.
     confirmed_item: Option<Arc<str>>,
     selected_index: Option<usize>,
     items: Vec<Arc<str>>,
     matches: Vec<Arc<str>>,
-    // Search tasks are not cancelled, so each carries its query's generation
-    // and a stale task discards its result instead of stacking filters.
     search_generation: usize,
 }
 
@@ -107,8 +101,6 @@ impl ListDelegate for SheetListDelegate {
         self.search_generation += 1;
         let generation = self.search_generation;
         cx.spawn(async move |this, cx| {
-            // Simulates a slow search with a fixed delay (upstream drew the
-            // duration from the `fake` crate).
             cx.background_executor()
                 .timer(Duration::from_millis(75))
                 .await;

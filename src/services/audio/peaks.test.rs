@@ -2,7 +2,6 @@ use super::{PEAK_COLUMNS, PeakColumn, WaveformPeaks};
 
 #[test]
 fn ramp_columns_track_their_own_frame() {
-    // One frame per column: column i must hold exactly sample i.
     let samples: Vec<f32> = (0..PEAK_COLUMNS)
         .map(|i| i as f32 / PEAK_COLUMNS as f32)
         .collect();
@@ -18,7 +17,6 @@ fn ramp_columns_track_their_own_frame() {
 
 #[test]
 fn ramp_max_increases_and_ends_on_the_global_max() {
-    // Two frames per column: no empty columns, so column maxes climb.
     let samples: Vec<f32> = (0..PEAK_COLUMNS * 2)
         .map(|i| i as f32 / (PEAK_COLUMNS * 2) as f32)
         .collect();
@@ -35,8 +33,6 @@ fn ramp_max_increases_and_ends_on_the_global_max() {
 
 #[test]
 fn sparse_ramp_keeps_the_global_max_in_the_last_column() {
-    // Fewer frames than columns leaves empty columns; the tail bucket must
-    // still cover the final (loudest) frame.
     let samples: Vec<f32> = (0..1000).map(|i| i as f32 / 1000.).collect();
     let peaks = WaveformPeaks::from_interleaved(&samples, 1);
     let last = peaks.peak(2047).unwrap();

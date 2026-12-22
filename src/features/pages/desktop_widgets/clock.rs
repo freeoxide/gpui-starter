@@ -1,8 +1,6 @@
 use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::{prelude::*, *};
 
-/// Generic over the zone so tests can pin a fixed offset instead of the
-/// host timezone.
 pub(crate) fn clock_parts<Tz: chrono::TimeZone>(
     now: chrono::DateTime<Tz>,
 ) -> (SharedString, SharedString)

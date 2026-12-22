@@ -45,8 +45,6 @@ fn pan_and_draw(page: &Entity<InfiniteCanvasPage>, vcx: &mut VisualTestContext, 
     vcx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
-/// Two pans returning to the starting offset; warmup over the same pair
-/// keeps cull-boundary first appearances out of the measured pass.
 fn pan_pair(page: &Entity<InfiniteCanvasPage>, vcx: &mut VisualTestContext) {
     pan_and_draw(page, vcx, 0);
     pan_and_draw(page, vcx, 1);
@@ -59,8 +57,6 @@ fn set_zoom(page: &Entity<InfiniteCanvasPage>, vcx: &mut VisualTestContext, zoom
     vcx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
-/// A gpui path cannot be moved once built, so a pan rebuilds the visible
-/// paths; content keys, labels and anchors depend on document and zoom only.
 fn assert_content_work_skipped_on_pan(
     page: &Entity<InfiniteCanvasPage>,
     vcx: &mut VisualTestContext,
@@ -100,11 +96,9 @@ fn pan_frames_rebuild_paths_but_nothing_else(cx: &mut TestAppContext) {
     );
     assert_content_work_skipped_on_pan(&page, &mut vcx);
 
-    // A redundant zoom write keeps the generation, so nothing revalidates.
     set_zoom(&page, &mut vcx, 0.6);
     assert_content_work_skipped_on_pan(&page, &mut vcx);
 
-    // A real zoom change revalidates every visible shape exactly once...
     perf_probe::reset();
     minimap_probe::reset();
     set_zoom(&page, &mut vcx, 0.7);
@@ -118,11 +112,8 @@ fn pan_frames_rebuild_paths_but_nothing_else(cx: &mut TestAppContext) {
         0,
         "zoom does not move minimap anchors"
     );
-    // ...and the new generation is then steady across pans.
     assert_content_work_skipped_on_pan(&page, &mut vcx);
 
-    // A document edit bumps the revision; the revalidating paint keeps
-    // unchanged shapes cached, and pans stay quiet afterwards.
     let labels = vcx.read(|cx| page.read(cx).layers.1);
     page.update(&mut vcx, |page, cx| {
         page.state.update(cx, |state, cx| {
@@ -133,13 +124,10 @@ fn pan_frames_rebuild_paths_but_nothing_else(cx: &mut TestAppContext) {
     assert_content_work_skipped_on_pan(&page, &mut vcx);
 }
 
-/// Wall-clock guard: medians are per `window.draw` (the harness paints the
-/// tree twice per draw). Host timings vary ~2x, so `just perf` opts in.
 #[gpui_kit::test]
 #[ignore = "wall-clock budgets vary ~2x between hosts; run via `just perf`"]
 fn pan_frame_budget_stays_under_ceiling(cx: &mut TestAppContext) {
     let frames = if cfg!(debug_assertions) { 5 } else { 24 };
-    // Release is the tuned lane; debug keeps >4x headroom on its ~60ms medians.
     let ceiling_us = if cfg!(debug_assertions) {
         250_000
     } else {
@@ -169,13 +157,9 @@ fn pan_frame_budget_stays_under_ceiling(cx: &mut TestAppContext) {
         );
     };
 
-    // Fit view: fit wants ~0.04 zoom but clamps to 0.1, the most-visible
-    // zoom the page allows (~1.3k of the bodies on screen); labels LOD'd off.
     page.update(&mut vcx, |page, cx| page.fit_view(cx));
     scenario("fit_5k_pan", None, &mut vcx);
-    // Labels-on view: the label layer is visible from zoom 0.5 up.
     scenario("labels_5k_pan", Some(0.6), &mut vcx);
-    // 20k preset, fit view: the heaviest shipped field (same visible count).
     page.update(&mut vcx, |page, cx| page.regenerate(20_000, cx));
     page.update(&mut vcx, |page, cx| page.fit_view(cx));
     scenario("fit_20k_pan", None, &mut vcx);

@@ -21,8 +21,6 @@ const BLUEZ: &str = "org.bluez";
 const ADAPTER_INTERFACE: &str = "org.bluez.Adapter1";
 const DEVICE_INTERFACE: &str = "org.bluez.Device1";
 
-// Worst case is three waits per read (wait_ready plus two pumps), so this
-// budget keeps a hung pulse server under the service's 2s poll cadence.
 const PULSE_TICKS: u32 = 50;
 const PULSE_TICK: Duration = Duration::from_millis(10);
 const PULSE_APP_NAME: &str = "gpui-starter";
@@ -84,13 +82,10 @@ fn unavailable<T>(error: String) -> ControlState<T> {
     }
 }
 
-// Called only through the service-side Bluetooth gate (RCA §4).
 pub(super) fn read_bluetooth() -> ControlState<BluetoothStatus> {
     let read = || -> Result<BluetoothStatus, String> {
         let objects = bluetooth_objects(&system_connection()?)?;
         let devices = paired_devices(&objects);
-        // GetManagedObjects carries every interface's properties, so Powered
-        // is a dict lookup, not a second bus round trip.
         let powered = find_adapter(&objects)
             .map(|path| adapter_powered(&objects, &path))
             .transpose()?;
@@ -156,8 +151,6 @@ fn paired_devices(objects: &ManagedObjects) -> Vec<PairedDevice> {
                 .iter()
                 .find(|(interface, _)| interface.as_str() == DEVICE_INTERFACE)
                 .map(|(_, properties)| properties)?;
-            // `?` alone drops only a missing Paired; bluez always sends it,
-            // so an unpaired device needs the value checked too.
             if !property_bool(properties, "Paired")? {
                 return None;
             }

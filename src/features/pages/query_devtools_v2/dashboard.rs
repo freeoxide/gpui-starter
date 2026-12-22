@@ -25,8 +25,7 @@ pub struct QueryDevToolsV2Page {
 impl QueryDevToolsV2Page {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut subscriptions = Vec::new();
-        // Refreshes only on QueryClient global mutations; gpui-query writes
-        // completions straight to resource entities, so statuses go stale here.
+        // why: gpui-query writes completions straight to resource entities, so statuses go stale.
         subscriptions.push(cx.observe_global_in::<QueryClient>(window, |_, _, cx| {
             cx.notify();
         }));
@@ -113,7 +112,7 @@ fn render_dashboard(
     let muted = theme.muted;
     let muted_foreground = theme.muted_foreground;
 
-    // Actual collected lengths, not bucket.count() which includes stale weak refs.
+    // why: bucket.count() includes stale weak refs.
     let query_count = diagnostic.as_ref().map(|d| d.queries.len()).unwrap_or(0);
     let mutation_count = diagnostic.as_ref().map(|d| d.mutations.len()).unwrap_or(0);
     let cache_entries = diagnostic
@@ -162,8 +161,6 @@ fn render_dashboard(
                 .child(hero_subtitle),
         );
 
-    // Cards keep a floor width so narrow containers wrap them 2-up instead
-    // of squeezing one card into a sliver.
     let overview = h_flex().gap_4().flex_wrap().children(vec![
         stat_card(
             "v2-stat-total-queries",
@@ -228,8 +225,6 @@ fn render_dashboard(
         .child(mutations)
 }
 
-/// Stat read-out card. `id` is the per-card ElementId (static, namespaced);
-/// the visible `label` is not identity and may be reworded freely.
 fn stat_card(
     id: &'static str,
     label: &str,

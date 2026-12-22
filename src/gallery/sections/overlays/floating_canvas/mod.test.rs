@@ -189,8 +189,6 @@ fn close_ours_closes_only_this_sections_floats(cx: &mut TestAppContext) {
     let mut cx = VisualTestContext::from_window(window.into(), cx);
     let section = cx.update(super::FloatingCanvasSection::view);
 
-    // A sibling section's float shares the registry and must survive the
-    // close, so the is_ours filter is exercised against a foreign id.
     let foreign_spec = FloatingSpec::new(
         FloatingWindowId("window-shims-demo".into()),
         size(px(320.), px(180.)),

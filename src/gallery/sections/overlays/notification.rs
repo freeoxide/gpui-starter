@@ -1,5 +1,3 @@
-//! Notification section, ported from the upstream `NotificationStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Theme, WindowExt as _,
     button::{Button, ButtonVariants as _, DropdownButton},
@@ -325,8 +323,7 @@ impl Render for NotificationSection {
                                         window.push_notification("on_click fired.", cx);
                                     })
                                     .on_close(|window, cx| {
-                                        // on_close fires inside the NotificationList's own update;
-                                        // a synchronous push re-enters that entity and panics.
+                                        // why: on_close fires inside the list's update; a synchronous push re-enters it and panics.
                                         window.defer(cx, |window, cx| {
                                             window.push_notification("on_close fired.", cx);
                                         });
@@ -355,8 +352,6 @@ impl Render for NotificationSection {
                     })),
             )
             .child({
-                // Distinct marker types: one id would let the system-only
-                // push strand the in-app toast instead of replacing it.
                 struct SystemOnlyKind;
                 struct InAppAndSystemKind;
 

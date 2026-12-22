@@ -1,7 +1,3 @@
-//! Selection-and-focus sections, ported from the upstream sources: the
-//! `text_selection` and `touch_selection` examples, the base-layer
-//! text-selection showcase, and the `focus_trap` example.
-
 mod focus_trap;
 mod selectable_text;
 mod text_selection;

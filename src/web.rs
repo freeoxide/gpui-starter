@@ -1,15 +1,9 @@
-//! Application entry points: one [`bootstrap`] shared by the native binary
-//! and the wasm `start` entry, so both boot the same code path.
-
 use gpui_kit::App;
 
 #[cfg(target_family = "wasm")]
 use wasm_bindgen::prelude::*;
 
-/// Shared application bootstrap, invoked by the native `main` and the wasm
-/// `start` entry alike.
 pub fn bootstrap() {
-    // First, so early failures surface.
     #[cfg(target_family = "wasm")]
     gpui_kit::platform::web_init();
 
@@ -22,15 +16,14 @@ pub fn bootstrap() {
 
     #[cfg(not(target_family = "wasm"))]
     let app_runtime =
-        gpui_kit::application().with_assets(crate::app::assets::CombinedAssets::new());
+        gpui_kit::application().with_assets(crate::platform::assets::CombinedAssets::new());
 
-    // Wasm: force WebGL2 — Auto/WebGPU dies with "device lost" on software
-    // rasterizers; WebGL2 is stable everywhere and renders identically.
+    // why: Auto/WebGPU dies with "device lost" on software rasterizers; WebGL2 is stable.
     #[cfg(target_family = "wasm")]
     let app_runtime = gpui_kit::platform::application_with_web_backend(
         gpui_kit::platform::WebBackendPreference::WebGl,
     )
-    .with_assets(crate::app::assets::CombinedAssets::new());
+    .with_assets(crate::platform::assets::CombinedAssets::new());
     let launch = move |cx: &mut App| {
         crate::app::init(cx);
         if let Some(runtime) = startup_runtime {
@@ -50,25 +43,19 @@ pub fn bootstrap() {
         crate::app::create_new_window("My App", cx);
     };
 
-    // Native: `Platform::run` blocks for the whole app lifetime, so the stack
-    // frame keeps the App alive.
     #[cfg(not(target_family = "wasm"))]
     app_runtime.run(launch);
 
-    // Wasm: `run` returns immediately; leak the `run_embedded` handle so the
-    // App lives for the page lifetime.
+    // why: wasm run returns immediately, so the run_embedded handle is leaked to outlive the page.
     #[cfg(target_family = "wasm")]
     std::mem::forget(app_runtime.run_embedded(launch));
 
-    // Runs post-run only: the instance-mutex Global drops inside run()'s
-    // frame, and spawning outside any App borrow avoids gpui's Win32
-    // message-pump re-entrancy hazard. Never spawn from the Restart handler.
+    // why: spawning outside any App borrow avoids gpui's Win32 message-pump re-entrancy hazard.
     #[cfg(not(target_family = "wasm"))]
     {
         if crate::app::is_reload_requested()
             && let Err(err) = crate::app::perform_reload()
         {
-            // stderr + recent-errors carry why (tracing is torn down).
             let reason = format!("reload failed: {err:#}");
             eprintln!("[gpui_starter::reload] {reason}");
             crate::lifecycle::track_recent_error(reason);

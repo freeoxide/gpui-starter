@@ -1,5 +1,3 @@
-//! Settings section, ported from the upstream `SettingsStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, Size, Theme, ThemeMode,
     button::{Button, ButtonVariants as _},
@@ -23,8 +21,6 @@ struct AppSettings {
     font_family: SharedString,
     font_size: f64,
     line_height: f64,
-    /// Demonstrates a custom element field driving its own state, with reset
-    /// support wired up via [`SettingField::on_reset`].
     density: SharedString,
     notifications_enabled: bool,
     auto_update: bool,
@@ -390,8 +386,7 @@ impl SettingsSection {
                                     ))
                                 }
                             })
-                            // A custom element field manages its own state, so reset
-                            // support must be wired up explicitly via `on_reset`.
+                            // why: a custom element field manages its own state, so reset needs an explicit on_reset.
                             .on_reset(
                                 {
                                     let default_density = default_settings.density.clone();
@@ -532,8 +527,6 @@ impl SettingsSection {
 
 impl Render for SettingsSection {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // The component renders its own resizable sidebar, so it needs a
-        // bounded frame instead of the pane's unbounded column height.
         v_flex().id("settings-section").w_full().p_4().child(
             div().h(rems(30.)).child(
                 Settings::new("settings-panel")

@@ -24,8 +24,6 @@ impl FloatingShell {
         cx: &mut Context<Self>,
     ) -> Self {
         let focus_handle = cx.focus_handle();
-        // The float owns its keyboard from birth; without this Esc needs a
-        // click first (the "floating" key context rides on this handle).
         let deferred_focus = focus_handle.clone();
         window.defer(cx, move |window, cx| deferred_focus.focus(window, cx));
         Self {
@@ -53,8 +51,6 @@ impl Render for FloatingShell {
                 window.remove_window();
             }));
         if self.chromeless {
-            // Invisible drag: Alt/Option+left-drag anywhere; macOS also keeps
-            // its hidden titlebar drag. Plain clicks fall through to the body.
             shell
                 .on_mouse_down(MouseButton::Left, |event, window, _| {
                     if event.modifiers.alt {
@@ -77,8 +73,6 @@ impl Focusable for FloatingShell {
     }
 }
 
-/// The float header carries the title and the drag affordance only; no
-/// window-control button (widgets are chromeless; Esc dismisses).
 pub(crate) fn float_header(title: &SharedString, cx: &App) -> Div {
     let header = h_flex()
         .w_full()

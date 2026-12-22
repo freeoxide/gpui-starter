@@ -11,13 +11,9 @@ impl Focusable for AppRoot {
     }
 }
 
-/// Persist current window bounds immediately, bypassing the debounce; no-op
-/// without an open window. Called from the app-quit observer in `app::init`.
 pub fn flush_window_bounds(cx: &mut App) {
-    // Quit can fire while the palette is the active window; persist the
-    // recorded root window's bounds, not whichever window is active
-    // (thread-local GetActiveWindow on Windows).
-    let Some(window_handle) = crate::app::window::root_window(cx).or_else(|| cx.active_window())
+    let Some(window_handle) =
+        crate::runtime::root_window::root_window(cx).or_else(|| cx.active_window())
     else {
         return;
     };
@@ -31,8 +27,6 @@ pub fn flush_window_bounds(cx: &mut App) {
         .ok();
 }
 
-/// The config shape for a window's bounds; shared by the debounced observer
-/// in `state`.
 fn persisted_bounds(
     bounds: &WindowBounds,
     display_id: Option<String>,
@@ -52,8 +46,6 @@ fn persisted_bounds(
     }
 }
 
-/// Stable per-monitor identity for the saved bounds; `None` where the
-/// platform cannot name the display.
 fn display_uuid(window: &Window, cx: &App) -> Option<String> {
     window
         .display(cx)

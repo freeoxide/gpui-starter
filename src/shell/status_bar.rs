@@ -14,7 +14,6 @@ pub fn render(route: &AppRoute, cx: &App) -> impl IntoElement {
     #[cfg(not(feature = "notifications"))]
     let unread = 0;
 
-    // Borrow globals directly instead of cloning snapshot structs.
     let connectivity_state = cx
         .try_global::<connectivity::ConnectivitySnapshot>()
         .map(|s| &s.state);
@@ -96,8 +95,6 @@ pub fn render(route: &AppRoute, cx: &App) -> impl IntoElement {
         .px_3()
         .py_2()
         .border_t_1()
-        // Same surface roles the kit's StatusBar consumes, so a theme
-        // customizing the status bar applies here too.
         .border_color(cx.theme().status_bar_border)
         .bg(cx.theme().tokens.status_bar)
         .text_xs()
@@ -147,8 +144,6 @@ pub fn render(route: &AppRoute, cx: &App) -> impl IntoElement {
                     "status-degraded",
                     format!("{}: {degraded}", crate::i18n::localize("status_degraded")),
                 ),
-                // New errors should be spoken; the rest of the bar is
-                // browse-only, so no other row is live.
                 status_row(
                     "status-last-error",
                     format!(
@@ -170,16 +165,12 @@ pub fn render(route: &AppRoute, cx: &App) -> impl IntoElement {
             }
             for child in children {
                 if !segments.is_empty() {
-                    // Separators keep the read-outs from reading as one
-                    // run-on line.
                     segments.push(separator(cx).into_any_element());
                 }
                 segments.push(child.into_any_element());
             }
             div()
                 .flex()
-                // Segments wrap as whole units instead of shrinking to
-                // fragments; a lone oversized segment still truncates.
                 .flex_wrap()
                 .min_w_0()
                 .overflow_x_hidden()
@@ -188,8 +179,7 @@ pub fn render(route: &AppRoute, cx: &App) -> impl IntoElement {
         })
 }
 
-/// One read-out row. Paragraph, not Label: Label-role nodes draw their AT
-/// name from the value property, so these rows would read unnamed.
+// why: Label-role nodes draw their AT name from the value property, so rows would read unnamed.
 fn status_row(id: &'static str, text: String) -> Stateful<Div> {
     div()
         .id(id)
@@ -199,7 +189,6 @@ fn status_row(id: &'static str, text: String) -> Stateful<Div> {
         .child(text)
 }
 
-/// Decoration only, no a11y node.
 fn separator(cx: &App) -> Div {
     div()
         .flex_shrink_0()
@@ -241,8 +230,8 @@ fn render_frame_time(cx: &App) -> Option<Div> {
         return None;
     }
 
-    let us = crate::root::last_frame_time_us();
-    let threshold = crate::root::slow_frame_threshold_us();
+    let us = crate::runtime::frame_time::last_frame_time_us();
+    let threshold = crate::runtime::frame_time::slow_frame_threshold_us();
 
     let ms = us as f64 / 1000.0;
     let label = format!("Frame: {ms:.2}ms");

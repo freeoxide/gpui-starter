@@ -7,8 +7,6 @@ use gpui_kit::{
 
 use super::WgpuPage;
 
-/// Pins the init seam for the test's lifetime; resets to Real on drop,
-/// including on panic.
 struct SeamGuard;
 
 impl SeamGuard {
@@ -24,8 +22,6 @@ impl Drop for SeamGuard {
     }
 }
 
-/// Pins the frame seam for the test's lifetime; resets to Real on drop,
-/// including on panic.
 struct FrameSeamGuard;
 
 impl FrameSeamGuard {
@@ -41,8 +37,6 @@ impl Drop for FrameSeamGuard {
     }
 }
 
-/// Mounts the page the way AppRoot does: constructed at window open, but
-/// rendered only once `visited` flips, so construction stays GPU-free.
 struct PageHost {
     page: gpui_kit::Entity<WgpuPage>,
     visited: bool,
@@ -65,8 +59,6 @@ fn open_hosted_page(
     gpui_kit::Entity<PageHost>,
     VisualTestContext,
 ) {
-    // gpui_kit::init installs the base globals the click path needs (e.g.
-    // text-selection suppression); theme::init is what render_native reads.
     cx.update(gpui_kit::init);
     cx.update(gpui_kit::component::theme::init);
     let mut page_slot = None;
@@ -98,7 +90,6 @@ fn runtime_error(page: &gpui_kit::Entity<WgpuPage>, cx: &VisualTestContext) -> O
 async fn engine_init_waits_for_the_first_render(cx: &mut TestAppContext) {
     let (page, host, mut cx) = open_hosted_page(cx);
     cx.run_until_parked();
-    // Constructed but never rendered: no attempt started, no outcome landed.
     cx.read(|cx| {
         let page_view = page.read(cx);
         assert!(
@@ -135,7 +126,6 @@ async fn hung_init_times_out_into_the_error_panel_and_retry_re_enters(cx: &mut T
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.run_until_parked();
 
-    // Pre-deadline: the watchdog stays silent and the page keeps waiting.
     cx.executor().advance_clock(Duration::from_secs(14));
     cx.run_until_parked();
     assert!(
@@ -143,7 +133,6 @@ async fn hung_init_times_out_into_the_error_panel_and_retry_re_enters(cx: &mut T
         "the watchdog must not fire before the deadline"
     );
 
-    // Later frames must not re-arm the watchdog (init is once per visit).
     for _ in 0..3 {
         cx.update(|window, cx| window.draw(cx).clear(cx));
     }
@@ -159,8 +148,6 @@ async fn hung_init_times_out_into_the_error_panel_and_retry_re_enters(cx: &mut T
         "the hung init must land in the error panel with the timeout message"
     );
 
-    // The panel's Retry button is the only interactive element in the
-    // centered column; scanning it proves the click path re-enters init.
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let mut retried = false;
     for y in (240..560usize).step_by(8) {
@@ -202,7 +189,6 @@ async fn a_failed_init_lands_its_cause_in_the_error_panel(cx: &mut TestAppContex
         "the landed failure must name its cause, not a generic outcome"
     );
 
-    // The watchdog stays silent once an attempt has landed, whatever it said.
     cx.executor().advance_clock(Duration::from_secs(16));
     cx.run_until_parked();
     assert_eq!(
@@ -275,8 +261,6 @@ async fn a_landed_frame_re_renders_the_page_without_a_manual_notify(cx: &mut Tes
     cx.run_until_parked();
     let before = repaints.get();
 
-    // Only the state notifies here; the page's own subscription must carry
-    // it into a repaint, or landed frames never reach the screen.
     let image = super::super::frame::bgra_to_render_image(1, 1, vec![10, 10, 10, 255]);
     cx.update(|_window, cx| {
         state.update(cx, |s, cx| {
@@ -311,7 +295,6 @@ async fn a_wedged_frame_poisons_the_engine_and_retry_builds_a_fresh_one(cx: &mut
     });
     assert!(!first_engine.poisoned());
 
-    // One kicked frame parks inside the fence until the deadline trips.
     cx.update(|window, cx| {
         window.draw(cx).clear(cx);
         window.simulate_next_frame(cx);
@@ -332,9 +315,7 @@ async fn a_wedged_frame_poisons_the_engine_and_retry_builds_a_fresh_one(cx: &mut
         "the missed deadline must poison the engine"
     );
 
-    // Retry must build a fresh engine; a poisoned one is never reused.
     super::set_frame_seam(super::FrameSeam::Real);
-    // The 100k tier keeps the resumed frames comfortably inside the fence.
     page.update(&mut cx, |p, cx| {
         p.state
             .update(cx, |s, cx| s.set_particle_count(100_000, cx))
@@ -404,7 +385,6 @@ async fn a_wedged_renderer_creation_poisons_the_engine_and_retry_rebuilds(cx: &m
             .expect("adapter hosts must land an engine")
     });
 
-    // The first kicked frame wedges inside the fenced renderer creation.
     cx.update(|window, cx| {
         window.draw(cx).clear(cx);
         window.simulate_next_frame(cx);
@@ -429,10 +409,7 @@ async fn a_wedged_renderer_creation_poisons_the_engine_and_retry_rebuilds(cx: &m
         "a wedged creation must not leave a renderer behind"
     );
 
-    // Retry must build a fresh engine and renderer; the poisoned one is
-    // never reused.
     super::set_frame_seam(super::FrameSeam::Real);
-    // The 100k tier keeps the resumed frames comfortably inside the fence.
     page.update(&mut cx, |p, cx| {
         p.state
             .update(cx, |s, cx| s.set_particle_count(100_000, cx))

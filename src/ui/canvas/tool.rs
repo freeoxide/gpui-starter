@@ -23,8 +23,6 @@ pub struct CanvasScrollEvent {
     pub modifiers: Modifiers,
 }
 
-/// Per-event tool snapshot. `viewport` is element-local at origin (0,0); `hit` is
-/// set on pointer_down only, sparing moves and scrolls the document hit-test.
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub struct ToolContext {
@@ -33,11 +31,7 @@ pub struct ToolContext {
     pub hit: Option<ShapeId>,
 }
 
-/// Pluggable tool, called inside the state's update: mutate `state` directly
-/// (`state.pan_by(d, cx)`); re-entering via `cx.entity().update(cx, ..)` panics.
 pub trait CanvasTool: 'static {
-    /// Stable identifier ("pan", "select", "brush"); shown by diagnostics
-    /// only, never UI copy.
     fn id(&self) -> &'static str;
     fn cursor(&self) -> CursorStyle {
         CursorStyle::Arrow
@@ -66,8 +60,6 @@ pub trait CanvasTool: 'static {
         _: &mut Context<CanvasState>,
     ) {
     }
-    /// Return true when consumed; false falls through to the engine default
-    /// (wheel pans, ctrl/cmd+wheel zooms at the cursor).
     fn scroll(
         &mut self,
         _: &CanvasScrollEvent,
@@ -387,8 +379,6 @@ pub struct ShapeConfig {
     pub style: ShapeStyle,
 }
 
-/// Drag-to-draw tool: anchors on pointer-down, previews through the tool
-/// overlay, and commits the shape on pointer-up when the drag has extent.
 pub struct ShapeTool {
     config: ShapeConfig,
     anchor: Option<Point<Pixels>>,

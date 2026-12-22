@@ -6,8 +6,6 @@ use super::scene::ShapeId;
 use super::state::{CanvasState, HIT_TOLERANCE};
 use super::tool::{CanvasPointerEvent, CanvasScrollEvent, ToolContext};
 
-/// Fills its parent; `id` keys the path caches and must be unique among siblings.
-/// The mounting view must `cx.observe(&state, |_, _, cx| cx.notify())` to repaint.
 pub struct Canvas {
     id: ElementId,
     state: Entity<CanvasState>,
@@ -199,8 +197,6 @@ impl Element for CanvasElement {
                             s,
                             s.hit_test(doc, px(HIT_TOLERANCE.as_f32() / s.zoom())),
                         );
-                        // Tools only start gestures on the left button; a
-                        // chorded click must not arm one.
                         if e.button == MouseButton::Left {
                             s.pointer_active = true;
                         }
@@ -232,8 +228,6 @@ impl Element for CanvasElement {
                 }
                 if hitbox.is_hovered(window) || state.read(cx).is_pointer_active() {
                     state.update(cx, |s, cx| {
-                        // The gesture's up was consumed above the canvas; end
-                        // it here rather than drag with no button held.
                         if s.pointer_active && e.pressed_button.is_none() {
                             let doc = s.transform().to_doc(position);
                             let event =
@@ -266,8 +260,6 @@ impl Element for CanvasElement {
         window.on_mouse_event({
             let state = state.clone();
             move |e: &MouseUpEvent, phase, _, cx| {
-                // Capture phase: an element above the canvas must not swallow
-                // the up that ends an in-flight gesture.
                 if !phase.capture() {
                     return;
                 }
@@ -280,8 +272,6 @@ impl Element for CanvasElement {
                     }
                     return;
                 }
-                // Only a left-down arms a gesture, so a non-left up while armed
-                // is a chorded release; dispatching it would commit mid-gesture.
                 if e.button != MouseButton::Left {
                     return;
                 }

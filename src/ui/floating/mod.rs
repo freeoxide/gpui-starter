@@ -1,10 +1,3 @@
-//! Removable floating-window toolkit. Removal: delete this directory and
-//! revert `pub mod floating;` in `src/ui/mod.rs`, the `floating::init(cx)`
-//! line in `src/app/init.rs`, the `floating_host` field/child in
-//! `src/shell/root/app_root/{state,render}.rs`, the gallery section hooks in
-//! `src/gallery/sections/overlays/`, and the macOS `NSScreen` feature in
-//! `Cargo.toml`.
-
 use gpui_kit::{Action, App, KeyBinding};
 
 pub mod layer_shell;
@@ -30,13 +23,10 @@ pub use spawn::{
 };
 pub use spec::{FloatAnchor, FloatLevel, FloatingSpec, FloatingWindowId, Placement9};
 
-/// Esc action inside a floating shell or overlay pane; bound by `init`.
 #[derive(Action, Clone, PartialEq, Eq, serde::Deserialize)]
 #[action(namespace = floating, no_json)]
 pub struct DismissFloating;
 
-/// Call once from `app::init` before any spawn: capabilities, Esc binding,
-/// window-close tracking.
 pub fn init(cx: &mut App) {
     registry::install_close_tracker(cx);
     cx.bind_keys([KeyBinding::new("escape", DismissFloating, Some("floating"))]);

@@ -3,9 +3,8 @@ use std::rc::Rc;
 
 use gpui_kit::SharedString;
 
-/// (file, theme names) of every theme inside every embedded themes/*.json.
 fn embedded_theme_names() -> Vec<(SharedString, Vec<SharedString>)> {
-    crate::app::assets::embedded_themes()
+    crate::platform::assets::embedded_themes()
         .into_iter()
         .map(|(file, json)| {
             let names = serde_json::from_str::<gpui_kit::component::theme::ThemeSet>(&json)
@@ -21,16 +20,12 @@ fn embedded_theme_names() -> Vec<(SharedString, Vec<SharedString>)> {
 
 #[test]
 fn embedded_theme_file_count_is_24() {
-    // Tripwire: coverage in the tests below derives from the embed iterator;
-    // this pins the shipped count so a dropped themes/*.json cannot slide by.
-    assert_eq!(crate::app::assets::embedded_themes().len(), 24);
+    assert_eq!(crate::platform::assets::embedded_themes().len(), 24);
 }
 
-/// kit 0.7 adds `chart.grid` (ThemeColor::chart_grid); every embedded theme
-/// must resolve a grid color through apply_config, with or without the token.
 #[test]
 fn apply_config_resolves_chart_grid_for_every_embedded_theme() {
-    for (file, json) in crate::app::assets::embedded_themes() {
+    for (file, json) in crate::platform::assets::embedded_themes() {
         let set = serde_json::from_str::<gpui_kit::component::theme::ThemeSet>(&json)
             .unwrap_or_else(|err| panic!("{file}: {err}"));
         for config in set.themes {
@@ -40,10 +35,8 @@ fn apply_config_resolves_chart_grid_for_every_embedded_theme() {
             theme.apply_config(&Rc::new(config));
 
             let expected = match explicit.as_deref() {
-                // 0.6 dropped this key silently; 0.7 parses it natively.
                 Some(value) => gpui_kit::component::theme::try_parse_color(value)
                     .unwrap_or_else(|err| panic!("{file} {name}: {value}: {err}")),
-                // The documented 0.7 fallback for themes without chart.grid.
                 None => theme.border.opacity(0.6),
             };
             assert_eq!(theme.chart_grid, expected, "{file}: {name}");
@@ -51,8 +44,6 @@ fn apply_config_resolves_chart_grid_for_every_embedded_theme() {
     }
 }
 
-// Kit apply_config derives every chart/danger/success/warning/info/sidebar
-// fallback from these keys; miss one and the family renders as kit Default.
 const SEMANTIC_FALLBACK_FEEDS: &[&str] = &[
     "background",
     "border",
@@ -68,7 +59,7 @@ const SEMANTIC_FALLBACK_FEEDS: &[&str] = &[
 
 #[test]
 fn every_embedded_theme_sets_the_palette_semantic_families_derive_from() {
-    for (file, json) in crate::app::assets::embedded_themes() {
+    for (file, json) in crate::platform::assets::embedded_themes() {
         let set = serde_json::from_str::<serde_json::Value>(&json)
             .unwrap_or_else(|err| panic!("{file}: {err}"));
         let themes = set
@@ -97,7 +88,7 @@ fn every_embedded_theme_sets_the_palette_semantic_families_derive_from() {
 #[test]
 fn every_embedded_theme_registers_and_resolves_by_name() {
     let mut registry = gpui_kit::component::ThemeRegistry::default();
-    for (file, json) in crate::app::assets::embedded_themes() {
+    for (file, json) in crate::platform::assets::embedded_themes() {
         registry
             .load_themes_from_str(&json)
             .unwrap_or_else(|err| panic!("{file}: {err}"));
@@ -123,8 +114,6 @@ fn every_embedded_theme_registers_and_resolves_by_name() {
 
 #[test]
 fn embedded_themes_do_not_collide_with_registry_defaults() {
-    // load_themes_from_str skips already-present names; the real registry
-    // boots with these two crate defaults, so an embedded name must differ.
     for (file, names) in embedded_theme_names() {
         for name in names {
             assert!(
@@ -137,11 +126,12 @@ fn embedded_themes_do_not_collide_with_registry_defaults() {
 
 #[test]
 fn restore_reloads_every_embedded_file_into_a_cleared_registry() {
-    // A kit watcher reload clears `themes` back to defaults + dir contents;
-    // a bare registry is the post-clear state with an empty themes/ dir.
     let mut registry = gpui_kit::component::ThemeRegistry::default();
     let dropped = super::dropped_embedded_themes(&registry);
-    assert_eq!(dropped.len(), crate::app::assets::embedded_themes().len());
+    assert_eq!(
+        dropped.len(),
+        crate::platform::assets::embedded_themes().len()
+    );
     super::restore_embedded_themes(&mut registry, &dropped);
     for (file, names) in embedded_theme_names() {
         for name in names {
@@ -160,7 +150,7 @@ fn restore_reloads_every_embedded_file_into_a_cleared_registry() {
 #[test]
 fn restore_reloads_only_files_with_missing_themes() {
     let mut registry = gpui_kit::component::ThemeRegistry::default();
-    let files = crate::app::assets::embedded_themes();
+    let files = crate::platform::assets::embedded_themes();
     let (head, tail) = files.split_at(files.len() / 2);
     for (file, json) in head {
         registry
@@ -181,8 +171,6 @@ fn restore_reloads_only_files_with_missing_themes() {
     }
 }
 
-/// Serde drops unknown `colors` keys and apply_config silently falls back
-/// to the default color, so a bad key or value in a shipped theme never shows.
 #[test]
 fn every_embedded_theme_color_is_a_known_key_and_parses() {
     let default_config = gpui_kit::component::theme::ThemeConfigColors::default();
@@ -195,7 +183,7 @@ fn every_embedded_theme_color_is_a_known_key_and_parses() {
         .collect();
     assert!(!known.is_empty(), "an empty key set would pass every file");
 
-    for (file, json) in crate::app::assets::embedded_themes() {
+    for (file, json) in crate::platform::assets::embedded_themes() {
         let set = serde_json::from_str::<serde_json::Value>(&json)
             .unwrap_or_else(|err| panic!("{file}: {err}"));
         let themes = set

@@ -1,7 +1,7 @@
 use gpui_kit::{Bounds, TestAppContext, WindowOptions, point, px, size};
 
 use super::{POPOVER_ID, anchor, toggle_popover};
-use crate::app::window::RootWindow;
+use crate::runtime::root_window::RootWindow;
 use crate::ui::floating::{FloatAnchor, Placement9, floating_snapshot};
 
 fn visible(origin_x: f32, origin_y: f32) -> Bounds<gpui_kit::Pixels> {

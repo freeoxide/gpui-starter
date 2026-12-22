@@ -49,8 +49,6 @@ struct GithubEndpoints {
     api: String,
 }
 
-/// GitHub OAuth app provider. Default tokens are non-expiring with no
-/// refresh (`RefreshPolicy::None`), so `refresh` always refuses.
 pub struct GitHubProvider {
     client_id: String,
     client_secret: Option<SecretString>,

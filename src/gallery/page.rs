@@ -1,6 +1,3 @@
-//! Gallery root view: a searchable section navigator plus the active section,
-//! patterned on the upstream gpui-kit story gallery.
-
 use gpui_kit::component::{
     ActiveTheme as _, ThemeStyled as _, h_flex,
     input::{Input, InputEvent, InputState},
@@ -52,8 +49,6 @@ impl GalleryPage {
             .collect()
     }
 
-    /// Recompute matches for the current query and notify; keep the active
-    /// section while it matches, else jump to the first match.
     fn apply_search(&mut self, cx: &mut Context<Self>) {
         let query = self.query(cx);
         self.matches = self.matching_indexes(&query);
@@ -101,8 +96,6 @@ impl Render for GalleryPage {
                 }))),
         );
 
-        // `active_ix` always points into `matches` while it is non-empty;
-        // apply_search and item clicks only pick matching indexes.
         let content = if matches.is_empty() {
             v_flex()
                 .id("gallery-empty")
@@ -165,15 +158,12 @@ impl Render for GalleryPage {
                 )
                 .child(
                     div()
-                        // Keyed by the section slug so element state (scroll
-                        // offset) resets when switching sections.
                         .id(SharedString::from(format!(
                             "gallery-section-view-{}",
                             section.id()
                         )))
                         .flex_1()
                         .min_h_0()
-                        // Single scroll owner for section content.
                         .overflow_y_scroll()
                         .child(section.view()),
                 )
@@ -182,8 +172,6 @@ impl Render for GalleryPage {
         h_flex()
             .id("gallery-page")
             .size_full()
-            // Children are full-height columns; stretch pins their headers
-            // instead of cross-axis centering them.
             .items_stretch()
             .child(nav)
             .child(content)

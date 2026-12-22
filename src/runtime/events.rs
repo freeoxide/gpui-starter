@@ -2,7 +2,7 @@ use gpui_kit::{App, Global};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    errors::AppError, ids::EventId, ipc::command::ForwardedCommand, routes::AppRoute,
+    errors::AppError, ids::EventId, routes::AppRoute, runtime::remote_command::ForwardedCommand,
     time::AppTimestamp,
 };
 
@@ -10,8 +10,6 @@ use crate::{
 pub enum AppEventKind {
     Navigate(AppRoute),
     DeepLinkReceived(String),
-    /// Typed command forwarded from a second instance over IPC; the dispatch
-    /// layer translates it into app actions.
     RemoteCommand(ForwardedCommand),
     AppError {
         message: String,
@@ -73,8 +71,7 @@ pub fn emit_error(error: AppError, cx: &mut App) {
 }
 
 pub fn drain(cx: &mut App) -> Vec<AppEvent> {
-    // Read-only early return: default_global() mutates on every call, which
-    // re-fires observe_global callbacks whose drain() would loop forever.
+    // why: default_global() mutates on every call, re-firing observe_global callbacks whose drain() loops.
     if cx
         .try_global::<AppEventQueue>()
         .is_none_or(|q| q.0.is_empty())

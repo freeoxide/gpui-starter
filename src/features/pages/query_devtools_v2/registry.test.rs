@@ -1,5 +1,4 @@
-// No `use super::*` here: the parent's gpui_kit::* glob would make `#[test]`
-// resolve to the kit's `test` macro recursively.
+// why: a `use super::*` glob makes gpui's `test` macro recurse on `#[test]`.
 use super::{QuerySort, RegistryRowCache, cached_registry_rows};
 use gpui_query::client::{ClientDiagnostic, QueryDiagnostic};
 use gpui_query::core::QueryStatus;
@@ -69,8 +68,6 @@ fn sort_or_filter_changes_rebuild_the_cache() {
     );
 }
 
-/// Same sort, same filter, one changed field: only the diagnostic signature
-/// can invalidate, so a signature that ignored live fields serves stale rows.
 #[test]
 fn changed_diagnostic_fields_invalidate_the_cache() {
     let mut cache = RegistryRowCache::default();

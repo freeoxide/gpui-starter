@@ -1,5 +1,4 @@
-// No `use super::*`: gpui's `test` proc-macro glob would make bare `#[test]`
-// recurse infinitely. Import only what we need.
+// why: a glob import pulls in gpui's test proc-macro, so bare #[test] recurses infinitely.
 use super::CanvasDocument;
 use super::CanvasShape;
 use super::ShapeStyle;
@@ -228,8 +227,6 @@ fn triangle_hit_test_accepts_interior_and_edges_but_rejects_notches() {
     assert!(shape.hit_test(point(px(50.), px(2.)), tolerance));
     assert!(!shape.hit_test(point(px(5.), px(5.)), tolerance));
     assert!(!shape.hit_test(point(px(95.), px(5.)), tolerance));
-    // Across the left edge (50,0)-(0,50), within and beyond tolerance, on its
-    // perpendicular through (25,25) toward the origin-side notch.
     assert!(shape.hit_test(point(px(23.6), px(23.6)), tolerance));
     assert!(!shape.hit_test(point(px(20.8), px(20.8)), tolerance));
     assert!(!shape.hit_test(point(px(50.), px(56.)), tolerance));
@@ -274,7 +271,6 @@ fn path_hit_test_covers_the_painted_stroke_width() {
         stroke(px(6.)),
     );
     let tolerance = px(4.);
-    // 6px off the centerline is within half the stroke (3) plus tolerance (4).
     assert!(shape.hit_test(point(px(50.), px(6.)), tolerance));
     assert!(!shape.hit_test(point(px(50.), px(7.5)), tolerance));
 }
@@ -301,8 +297,6 @@ fn text_hit_test_honors_tolerance_like_every_other_variant() {
         black(),
         size(px(28.5), px(12.)),
     );
-    // Production passes 4/zoom; a click 3px past the measured box must
-    // still grab, one 5px past must not.
     assert!(shape.hit_test(point(px(31.5), px(10.)), px(4.)));
     assert!(!shape.hit_test(point(px(33.5), px(10.)), px(4.)));
 }

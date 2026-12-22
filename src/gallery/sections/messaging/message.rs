@@ -1,5 +1,3 @@
-//! Message section, ported from the upstream `MessageStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     attachment::{

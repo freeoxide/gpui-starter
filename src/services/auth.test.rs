@@ -62,7 +62,6 @@ async fn install_sets_the_email_capability_entry(cx: &mut TestAppContext) {
         .get(&Capability::AUTH_EMAIL)
         .expect("auth_email entry");
     assert!(email.supported && email.enabled && !email.degraded);
-    // auth_social::install owns the entry, so the adapter sets none.
     assert!(!snapshot.contains_key(&Capability::AUTH_SOCIAL));
 }
 
@@ -323,8 +322,6 @@ mod email_suites {
     }
 }
 
-// KeyringStore is the only app-owned logic here; these hit the real OS
-// keyring (session-keyed on Linux), so each test uses its own provider id.
 #[cfg(not(target_family = "wasm"))]
 mod keyring_store {
     use super::*;

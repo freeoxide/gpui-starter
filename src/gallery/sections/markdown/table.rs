@@ -1,6 +1,3 @@
-//! Markdown Table section, ported from the upstream `markdown_table`
-//! example: one report cycled through the three table layouts.
-
 use gpui_kit::component::{
     button::Button,
     text::{TextView, TextViewStyle},
@@ -36,8 +33,6 @@ impl TableMode {
         }
     }
 
-    /// The three layouts: wrap fits cells to the frame, adaptive scrolls once
-    /// columns reach their floor, nowrap keeps every cell on one line.
     fn style(self) -> TextViewStyle {
         if self == Self::Wrap {
             return TextViewStyle::default();
@@ -83,8 +78,6 @@ impl Render for TableSection {
                         cx.notify();
                     })),
             )
-            // The gallery pane owns scrolling, so the document flows at its
-            // full height and wide tables scroll inside their own frame.
             .child(
                 TextView::markdown("markdown-table-report", SOURCE)
                     .style(self.mode.style())

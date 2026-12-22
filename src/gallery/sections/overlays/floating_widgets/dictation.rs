@@ -26,8 +26,6 @@ pub(crate) fn speech_sample(t: f32) -> f32 {
     (carrier * syllable * phrase * 0.6).clamp(-1., 1.)
 }
 
-/// Synthetic mic signal. Frozen (reduced motion) keeps `t` at zero, so every
-/// chunk is identical and the painted trace never moves.
 pub(crate) struct SpeechSynth {
     frozen: bool,
     t: f32,
@@ -58,8 +56,7 @@ pub(crate) struct DictationHud {
     producer: Option<SampleProducer>,
     push_task: Option<Task<()>>,
     listening: bool,
-    // Wall-clock listening time: tick sums undercount behind coalesced timers,
-    // and the waveform's own refresh observer already re-renders the HUD.
+    // why: tick sums undercount behind coalesced timers, so listening time uses the wall clock.
     listened_base: Duration,
     listened_since: Option<Instant>,
     _subscriptions: Vec<Subscription>,
@@ -202,7 +199,6 @@ pub(crate) fn dictation_spec() -> FloatingSpec {
     .movable(true)
 }
 
-/// Open the dictation HUD as a screen float; idempotent per id.
 pub fn spawn_dictation(cx: &mut App) -> anyhow::Result<FloatingHandle> {
     super::spawn_idempotent(DICTATION_ID, dictation_spec(), DictationHud::new_view, cx)
 }

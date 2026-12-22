@@ -1,5 +1,3 @@
-//! Breadcrumb section, ported from the upstream `BreadcrumbStory`.
-
 use gpui_kit::component::{
     breadcrumb::{Breadcrumb, BreadcrumbItem},
     v_flex,

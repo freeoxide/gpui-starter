@@ -1,12 +1,8 @@
-//! Wasm clipboard bridge: `navigator.clipboard.writeText`, fire-and-forget —
-//! writes dispatch, rejections log, `Ok` returns immediately.
-
 use js_sys::Promise;
 use wasm_bindgen::{JsValue, prelude::Closure};
 
 const LOG: &str = "gpui_starter::web::clipboard";
 
-/// Whether `navigator.clipboard` exists (secure contexts only).
 pub fn is_available() -> bool {
     clipboard_handle().is_some()
 }
@@ -22,8 +18,7 @@ pub fn write_text_fire_and_forget(text: &str) {
     log_rejection(&clipboard.write_text(text), "clipboard.writeText");
 }
 
-/// `navigator.clipboard`, probed with `Reflect::has`: browsers leave the
-/// property `undefined` in insecure contexts despite the web-sys typing.
+// why: browsers leave navigator.clipboard undefined in insecure contexts despite the web-sys typing.
 fn clipboard_handle() -> Option<web_sys::Clipboard> {
     let navigator = web_sys::window()?.navigator();
     let has_clipboard =
@@ -35,8 +30,6 @@ fn clipboard_handle() -> Option<web_sys::Clipboard> {
     }
 }
 
-/// Attach a rejection logger. Ownership of the closure passes to the JS GC:
-/// the promise reaction holds the only reference once this returns.
 fn log_rejection(promise: &Promise, what: &'static str) {
     let on_reject: Closure<dyn FnMut(JsValue)> = Closure::new(move |err: JsValue| {
         tracing::warn!(

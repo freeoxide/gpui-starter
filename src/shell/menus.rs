@@ -6,10 +6,11 @@ use gpui_kit::{App, Entity, Menu, MenuItem, OwnedMenu, OwnedMenuItem, OwnedOsMen
 #[cfg(target_os = "macos")]
 use gpui_kit::{SystemMenuType, actions};
 
-use crate::{
-    app::{About, ExecuteCommand, LocaleState, Quit, SelectLocale, SwitchTheme, SwitchThemeMode},
-    commands::{self, CommandId},
+use crate::commands::{self, CommandId};
+use crate::services::actions::{
+    About, ExecuteCommand, Quit, SelectLocale, SwitchTheme, SwitchThemeMode,
 };
+use crate::services::locale::LocaleState;
 
 #[cfg(target_os = "macos")]
 actions!(menus, [Hide, HideOthers, ShowAll]);
@@ -74,8 +75,6 @@ fn update_app_menu(title: impl Into<SharedString>, app_menu_bar: Entity<AppMenuB
     });
 }
 
-// Menu is not Clone (actions are boxed), so the second menu sink clones the
-// owned form of a single build instead of rebuilding the whole tree.
 fn owned_menus(menus: &[Menu]) -> Vec<OwnedMenu> {
     menus.iter().map(owned_menu).collect()
 }
@@ -159,7 +158,7 @@ fn build_menus(title: impl Into<SharedString>, cx: &App) -> Vec<Menu> {
             items: vec![
                 MenuItem::action(
                     crate::i18n::localize("menu_window_toggle_search"),
-                    crate::app::ToggleSearch,
+                    crate::services::actions::ToggleSearch,
                 ),
                 MenuItem::action(
                     crate::i18n::localize("menu_window_diagnostics"),
@@ -221,8 +220,7 @@ fn app_menu_items(title: &SharedString, cx: &App) -> Vec<MenuItem> {
         theme_menu(cx),
         language_menu(),
     ];
-    // Windows' hide_other_apps() is unimplemented!(), so the NSApp
-    // conventions ship on macOS only.
+    // why: Windows' hide_other_apps() is unimplemented!(), so NSApp conventions ship on macOS only.
     #[cfg(target_os = "macos")]
     items.extend([
         MenuItem::Separator,

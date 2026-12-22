@@ -1,38 +1,23 @@
 use gpui_kit::component::TitleBar;
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, Bounds, DisplayId, Focusable as _, Global, QuitMode,
+    AnyWindowHandle, App, AppContext as _, Bounds, DisplayId, Focusable as _, QuitMode,
     SharedString, Size, WindowBounds, WindowId, WindowKind, WindowOptions, point, px, size,
 };
 
-/// The main app window, recorded at creation so code off the OS-input path
-/// (tray, shutdown) can reach it without `active_window()`, which resolves
-/// via thread-local `GetActiveWindow()` on Windows.
-#[derive(Clone, Copy)]
-pub struct RootWindow(pub AnyWindowHandle);
-
-impl Global for RootWindow {}
+use crate::runtime::root_window::{RootWindow, root_window};
 
 fn note_root_window(handle: AnyWindowHandle, cx: &mut App) {
     cx.set_global(RootWindow(handle));
 }
 
-/// The recorded main window, if one has been opened.
-pub fn root_window(cx: &App) -> Option<AnyWindowHandle> {
-    cx.try_global::<RootWindow>().map(|root| root.0)
-}
-
-/// Root-window close wiring, called once from `app::init`: quit policy plus
-/// stale-global cleanup.
 pub fn install_close_tracker(cx: &mut App) {
-    // Off macOS gpui quits when the last window closes, floats included;
-    // Explicit hands that decision to the root close path alone.
+    // why: off macOS gpui quits when the last window closes, floats included.
     cx.set_quit_mode(QuitMode::Explicit);
     cx.on_window_closed(|cx, window_id| forget_root_window(window_id, cx))
         .detach();
 }
 
-// A stale root global reads as live to tray routing and float anchors; the
-// guard exists because remove_global panics on a missing global.
+// why: remove_global panics on a missing global.
 fn forget_root_window(window_id: WindowId, cx: &mut App) {
     let Some(root) = root_window(cx) else {
         return;
@@ -41,16 +26,12 @@ fn forget_root_window(window_id: WindowId, cx: &mut App) {
         return;
     }
     cx.remove_global::<RootWindow>();
-    // Float-only sessions must outlive the root; a normal session ends via
-    // the Quit action so the drain-then-flush shutdown runs on this path.
     #[cfg(not(target_os = "macos"))]
     if cx.windows().is_empty() {
-        cx.dispatch_action(&crate::app::Quit);
+        cx.dispatch_action(&crate::services::actions::Quit);
     }
 }
 
-/// macOS hides instead of closing so the root (and its tray/quit routing)
-/// survives a red-button click; cmd-Q still quits, the Dock icon restores.
 fn should_close_root_window(cx: &App) -> bool {
     if cfg!(target_os = "macos") {
         cx.hide();
@@ -59,23 +40,6 @@ fn should_close_root_window(cx: &App) -> bool {
     true
 }
 
-/// Dispatch Quit at the recorded root, falling back to app-level dispatch:
-/// `App::dispatch_action` routes at `active_window()`, which still reports a
-/// closing palette after Esc and drops the action.
-pub fn dispatch_quit(cx: &mut App) {
-    let routed = root_window(cx).is_some_and(|root| {
-        root.update(cx, |_, window, cx| {
-            window.dispatch_action(Box::new(crate::app::Quit), cx)
-        })
-        .is_ok()
-    });
-    if !routed {
-        cx.dispatch_action(&crate::app::Quit);
-    }
-}
-
-/// Restored placement for saved bounds: size clamped to the window minimum,
-/// origin honored only on a live containing display; Linux always centers.
 fn restored_bounds(
     persisted: &crate::app_state::PersistedWindowBounds,
     cx: &App,
@@ -137,23 +101,17 @@ pub fn create_new_window(title: &str, cx: &mut App) {
                 height: px(320.),
             }),
             kind: WindowKind::Normal,
-            // The app id becomes Wayland app_id / X11 WM_CLASS, matching the
-            // shipped .desktop's StartupWMClass so grouping + icons work.
+            // why: the app id becomes Wayland app_id / X11 WM_CLASS and must match the .desktop StartupWMClass.
             app_id: Some("gpui-starter".to_string()),
-            // Linux-only fields stay inline-qualified: hoisting the names into
-            // the import list turns them unused on every other target.
             #[cfg(target_os = "linux")]
             window_background: gpui_kit::WindowBackgroundAppearance::Transparent,
             #[cfg(target_os = "linux")]
             window_decorations: Some(gpui_kit::WindowDecorations::Client),
             #[cfg(target_os = "linux")]
-            icon: crate::app::assets::window_icon(),
+            icon: crate::platform::assets::window_icon(),
             ..Default::default()
         };
 
-        // gpui_kit::open_window needs &mut App, so from this async context it
-        // runs inside cx.update per the kit contract; it hosts the Base Root.
-        // The window opens asynchronously, so the task resolves once it exists.
         let root_title = title.clone();
         let opened = cx.update(|cx| {
             gpui_kit::open_window(options, cx, move |window, cx| {
@@ -179,8 +137,6 @@ pub fn create_new_window(title: &str, cx: &mut App) {
             window.activate_window();
             window.set_window_title(&title);
         })?;
-        // App level (not inside the window update) so the new window reports
-        // as active in the accessibility snapshot.
         cx.update(crate::accessibility::refresh);
 
         Ok::<_, anyhow::Error>(())

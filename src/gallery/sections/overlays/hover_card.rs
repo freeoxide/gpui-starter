@@ -1,5 +1,3 @@
-//! HoverCard section, ported from the upstream `HoverCardStory`.
-
 use std::time::Duration;
 
 use gpui_kit::component::{

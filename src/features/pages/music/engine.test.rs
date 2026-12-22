@@ -115,8 +115,6 @@ fn ticks_advance_position_while_playing(cx: &mut TestAppContext) {
     cx.read(|cx| assert_eq!(engine.read(cx).position_ms(), 750));
 }
 
-// The tick task spawns with the engine; its entity updates are legal only
-// once the timer elapses, never at construction time.
 #[gpui_kit::test]
 fn engine_updates_only_when_the_tick_timer_fires(cx: &mut TestAppContext) {
     let engine = engine(cx);
@@ -408,8 +406,6 @@ fn mutators_notify_exactly_once_and_noops_stay_silent(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(notifications.get(), 10);
 
-    // The clock moves only below, so every count above comes from the
-    // mutators alone, never a stray tick.
     cx.executor().advance_clock(Duration::from_millis(TICK_MS));
     cx.run_until_parked();
     assert_eq!(notifications.get(), 10, "a stopped tick must not notify");

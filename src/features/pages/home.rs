@@ -26,7 +26,7 @@ impl Default for HomePage {
 impl Render for HomePage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let first_run_pending = crate::first_run::is_pending(cx);
-        let locale = crate::app::current_locale(cx);
+        let locale = crate::services::locale::current_locale(cx);
         #[cfg(feature = "notifications")]
         let notifications_enabled = crate::notifications::snapshot(cx).enabled_by_user;
         #[cfg(not(feature = "notifications"))]
@@ -127,12 +127,12 @@ impl Render for HomePage {
                                         .child(
                                             Button::new("first-run-locale-en")
                                                 .outline()
-                                                .selected(locale.as_ref() == crate::app::LOCALE_EN)
-                                                .toggled(locale.as_ref() == crate::app::LOCALE_EN)
+                                                .selected(locale.as_ref() == crate::foundation::identity::LOCALE_EN)
+                                                .toggled(locale.as_ref() == crate::foundation::identity::LOCALE_EN)
                                                 .label("English")
                                                 .on_click(|_, _, cx| {
-                                                    crate::app::set_locale(
-                                                        crate::app::LOCALE_EN,
+                                                    crate::services::locale::set_locale(
+                                                        crate::foundation::identity::LOCALE_EN,
                                                         cx,
                                                     );
                                                 }),
@@ -141,15 +141,15 @@ impl Render for HomePage {
                                             Button::new("first-run-locale-zh-cn")
                                                 .outline()
                                                 .selected(
-                                                    locale.as_ref() == crate::app::LOCALE_ZH_CN,
+                                                    locale.as_ref() == crate::foundation::identity::LOCALE_ZH_CN,
                                                 )
                                                 .toggled(
-                                                    locale.as_ref() == crate::app::LOCALE_ZH_CN,
+                                                    locale.as_ref() == crate::foundation::identity::LOCALE_ZH_CN,
                                                 )
                                                 .label("简体中文")
                                                 .on_click(|_, _, cx| {
-                                                    crate::app::set_locale(
-                                                        crate::app::LOCALE_ZH_CN,
+                                                    crate::services::locale::set_locale(
+                                                        crate::foundation::identity::LOCALE_ZH_CN,
                                                         cx,
                                                     );
                                                 }),

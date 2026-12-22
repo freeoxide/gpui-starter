@@ -1,5 +1,3 @@
-//! Number Input section, ported from the upstream `NumberInputStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
@@ -33,8 +31,7 @@ impl NumberInputSection {
     }
 
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        // `set_step(None)` opts out of internal stepping, so this section
-        // applies the values the NumberInputEvent::Step events carry.
+        // why: set_step(None) opts out of internal stepping, so the section applies the Step event values.
         let number_input1_value = 1;
         let number_input1 = cx.new(|cx| {
             InputState::new(window, cx)
@@ -43,8 +40,6 @@ impl NumberInputSection {
         });
         number_input1.update(cx, |state, cx| state.set_step(None, window, cx));
 
-        // With min, the NumberInput steps the value internally (step
-        // default: 1) and clamps it to the range, no event handling needed.
         let number_input2 = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("Unsized Integer")
@@ -64,8 +59,6 @@ impl NumberInputSection {
                 .min(0.)
         });
 
-        // The step varies by direction at the boundary 1.0: 0.1 going down,
-        // 0.5 going up.
         let number_input4 = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("Styling")
@@ -95,8 +88,6 @@ impl NumberInputSection {
                 .placeholder("Disabled")
         });
 
-        // Typing keeps the section's copy of the value in step with the
-        // field, so the Step handler applies deltas from the edited value.
         let _subscriptions = vec![
             cx.subscribe_in(&number_input1, window, Self::on_input_event),
             cx.subscribe_in(&number_input1, window, Self::on_number_input_event),

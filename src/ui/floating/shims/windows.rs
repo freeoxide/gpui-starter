@@ -10,8 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 #[path = "windows.test.rs"]
 mod windows_test;
 
-// windows-rs 0.61's BitOr for WINDOW_EX_STYLE is not const; tuple-struct
-// construction over the primitive `|` is the const-legal form.
+// why: windows-rs 0.61's BitOr for WINDOW_EX_STYLE is not const, so build the tuple struct from primitives.
 const CLICK_THROUGH_BITS: WINDOW_EX_STYLE =
     WINDOW_EX_STYLE(WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0);
 

@@ -5,26 +5,20 @@ use gpui_kit::component::scroll::{ScrollableElement, ScrollbarAxis};
 use gpui_kit::component::{VirtualListScrollHandle, v_flex, v_virtual_list};
 use gpui_kit::{prelude::*, *};
 
-/// Width is `px(0.)` so each row's flex layout controls it.
 fn uniform_item_sizes(count: usize, height: Pixels) -> Rc<Vec<Size<Pixels>>> {
     Rc::new(vec![size(px(0.), height); count])
 }
 
-/// Width is `px(0.)` as above.
 fn variable_item_sizes(heights: &[Pixels]) -> Rc<Vec<Size<Pixels>>> {
     Rc::new(heights.iter().map(|&h| size(px(0.), h)).collect())
 }
 
-/// A view's memoized size table: hands back the same `Rc` until the
-/// requested sizes change, so steady-state renders allocate nothing.
 #[derive(Default)]
 pub struct ItemSizeCache {
     sizes: Option<Rc<Vec<Size<Pixels>>>>,
 }
 
 impl ItemSizeCache {
-    /// A uniform table is fully determined by `count` plus `height`, so the
-    /// cached first row's height is enough to detect a change.
     pub fn uniform(&mut self, count: usize, height: Pixels) -> Rc<Vec<Size<Pixels>>> {
         if let Some(sizes) = &self.sizes
             && sizes.len() == count
@@ -59,8 +53,6 @@ pub fn bounded_list_height(item_sizes: &[Size<Pixels>], gap: Pixels, max_height:
     px((content_h + gap_total).min(max_height.as_f32()))
 }
 
-/// Precondition: items pinned to declared heights. `Role::List` sits on an inner
-/// node (the kit list has none); items get `Role::ListItem` from [`virtual_list_item`].
 pub fn render_virtual_list<R, V>(
     cx: &mut Context<V>,
     id: impl Into<ElementId>,
@@ -90,8 +82,7 @@ where
         .id((list_id, "list-region"))
         .role(Role::List)
         .aria_orientation(Orientation::Vertical)
-        // AT-SPI derives each item's setsize from the nearest ancestor that
-        // declares one; item-level values are ignored.
+        // why: AT-SPI derives each item's setsize from the nearest ancestor that declares one.
         .aria_size_of_set(total)
         .size_full()
         .child(list);
@@ -103,8 +94,6 @@ where
     v_flex().relative().w_full().h(list_height).child(region)
 }
 
-/// A `Role::ListItem` row at 0-based `index`; its setsize comes from the nearest
-/// `Role::List` ancestor. Text children get no a11y node, so pass that text as `label`.
 pub fn virtual_list_item(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -114,8 +103,7 @@ pub fn virtual_list_item(
         .id(id)
         .role(Role::ListItem)
         .aria_label(label)
-        // accesskit stores position_in_set 0-based; AT bridges report the
-        // stored value +1.
+        // why: accesskit stores position_in_set 0-based and AT bridges report the stored value + 1.
         .aria_position_in_set(index)
 }
 

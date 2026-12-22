@@ -1,5 +1,4 @@
-//! Platform time source: native builds re-export `std::time`; wasm builds
-//! re-export `web-time` (std's clocks compile on wasm but panic at runtime).
+// why: std clocks compile on wasm but panic at runtime, so wasm uses web-time.
 
 #[cfg(not(target_family = "wasm"))]
 pub use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};

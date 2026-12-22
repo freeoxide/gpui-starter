@@ -1,5 +1,3 @@
-//! Marker section, ported from the upstream `MarkerStory`.
-
 use std::time::Duration;
 
 use gpui_kit::component::{

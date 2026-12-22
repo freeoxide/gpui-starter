@@ -1,15 +1,14 @@
 use gpui_kit::component::{ActiveTheme as _, Root, WindowExt as _, text::markdown};
 use gpui_kit::{App, KeyBinding};
 
-use crate::app::actions::*;
-use crate::app::locale::set_locale;
-use crate::app::theme::set_theme_mode;
+use crate::services::actions::*;
+use crate::services::locale::set_locale;
+use crate::services::theme::set_theme_mode;
 
-/// Time and log a named startup step; the log name always matches the step.
 macro_rules! startup_step {
     ($cx:expr, $name:expr, $body:block) => {{
         crate::lifecycle::set_startup_step($name, $cx);
-        // clock (not std::time): Instant::now panics at runtime on wasm.
+        // why: Instant::now panics at runtime on wasm.
         let _t = crate::platform::clock::Instant::now();
         $body;
         tracing::info!(
@@ -22,14 +21,13 @@ macro_rules! startup_step {
 }
 
 pub fn init(cx: &mut App) {
-    // clock (not std::time): Instant::now panics at runtime on wasm.
+    // why: Instant::now panics at runtime on wasm.
     let startup_start = crate::platform::clock::Instant::now();
 
-    // Wasm: register embedded fonts before any text layout, or the first
-    // render panics in `resolve_font` (browser tabs have no system fonts).
+    // why: browser tabs have no system fonts, so resolve_font panics unless fonts register first.
     #[cfg(target_family = "wasm")]
     {
-        let fonts = crate::app::assets::embedded_font_bytes();
+        let fonts = crate::platform::assets::embedded_font_bytes();
         let count = fonts.len();
         if let Err(err) = cx.text_system().add_fonts(fonts) {
             tracing::error!(
@@ -48,19 +46,15 @@ pub fn init(cx: &mut App) {
 
     crate::lifecycle::install_panic_hook();
 
-    // First subscriber wins, so this must precede every other startup step:
-    // tracing events emitted before it are dropped silently.
+    // why: the first tracing subscriber wins, and events emitted before it are dropped.
     startup_step!(cx, "logging_init", {
         crate::logging::initialize(cx);
     });
 
-    // Must precede any kit usage.
     startup_step!(cx, "component_init", {
         gpui_kit::init(cx);
     });
 
-    // After gpui_kit::init so kit-provided renderers stay available; no-op
-    // unless the devtools feature is compiled in.
     #[cfg(feature = "devtools")]
     startup_step!(cx, "devtools_init", {
         gpui_devtools::init(cx);
@@ -71,8 +65,6 @@ pub fn init(cx: &mut App) {
         crate::app_state::initialize(cx);
     });
 
-    // Marker data must be user-owned, never $TMPDIR (symlink planting);
-    // install it before the marker write so startup crashes stay detectable.
     crate::lifecycle::set_app_data_dir(crate::app_state::paths(cx).data_dir.clone());
     let previous_crash = crate::lifecycle::check_previous_crash();
     if let Some(marker) = &previous_crash {
@@ -84,7 +76,6 @@ pub fn init(cx: &mut App) {
     }
     crate::lifecycle::write_crash_marker();
 
-    // Best-effort per-user gpui-starter:// registration; never block startup.
     #[cfg(all(target_os = "windows", feature = "platform-pack"))]
     startup_step!(cx, "deep_link_registration", {
         if let Err(reason) = crate::platform::deep_link_registration::ensure_deep_link_registered()
@@ -136,7 +127,6 @@ pub fn init(cx: &mut App) {
     #[cfg(feature = "menubar-charts")]
     crate::features::menubar_charts::init(cx);
 
-    // Offscreen wgpu is native-only; the wasm page renders a reason panel.
     #[cfg(target_family = "wasm")]
     crate::capabilities::set(
         crate::capabilities::Capability::WGPU_EMBED,
@@ -152,7 +142,6 @@ pub fn init(cx: &mut App) {
         cx,
     );
 
-    // The shader canvas rides the same native-only bridge.
     #[cfg(target_family = "wasm")]
     crate::capabilities::set(
         crate::capabilities::Capability::CANVAS_SHADERS,
@@ -178,12 +167,9 @@ pub fn init(cx: &mut App) {
     gpui_form::i18n::init(cx);
 
     let persisted = crate::app_state::config(cx);
-    // None = follow the OS locale until a locale is chosen explicitly.
     let locale_to_use = persisted.locale.unwrap_or(system_locale);
     set_locale(&locale_to_use, cx);
 
-    // After set_locale so the wasm reason string is captured already
-    // localized; the default-list loop above runs before it.
     #[cfg(target_family = "wasm")]
     crate::capabilities::set(
         crate::capabilities::Capability::IMAGE_EDITOR,
@@ -199,9 +185,7 @@ pub fn init(cx: &mut App) {
         cx,
     );
 
-    // Embedded themes are the bundle's only portable theme source; they
-    // register before any registry lookup, on native and wasm alike.
-    crate::app::theme::register_embedded_themes(cx);
+    crate::services::theme::register_embedded_themes(cx);
     if let Some(theme) = gpui_kit::component::ThemeRegistry::global(cx)
         .themes()
         .get(persisted.theme.as_str())
@@ -210,31 +194,25 @@ pub fn init(cx: &mut App) {
         gpui_kit::component::Theme::update(cx, |t| t.apply_config(&theme));
     }
 
-    // Hot reload of themes/ is dev-checkout-only: the watcher create_dir_all()s
-    // missing dirs, so never point it at a path that should not exist.
+    // why: the theme watcher create_dir_all()s missing dirs, so never point it at an absent path.
     #[cfg(not(target_family = "wasm"))]
     {
         let themes_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("themes");
         if themes_dir.exists() {
-            // watch_dir never returns Err (it logs internally); on_load
-            // re-registers embedded themes after the initial reload.
             let _ = gpui_kit::component::ThemeRegistry::watch_dir(
                 themes_dir,
                 cx,
-                crate::app::theme::register_embedded_themes,
+                crate::services::theme::register_embedded_themes,
             );
 
-            // Watcher reloads clear the registry without re-running on_load,
-            // so a deleted dev theme file must not strand the embedded set.
             cx.observe_global::<gpui_kit::component::ThemeRegistry>(|cx| {
-                crate::app::theme::ensure_embedded_themes(cx);
+                crate::services::theme::ensure_embedded_themes(cx);
             })
             .detach();
         }
     }
 
     if let Some(show) = persisted.scrollbar_show {
-        // Routes through Theme::update, which already refreshes every window.
         gpui_kit::component::Theme::set_scrollbar_mode(show, cx);
     }
 
@@ -270,15 +248,40 @@ pub fn init(cx: &mut App) {
         crate::tasks::initialize(cx);
         crate::error_surface::initialize(cx);
         crate::undo_stack::initialize(cx);
-        crate::shortcuts::initialize(cx);
+        #[cfg(feature = "menubar-charts")]
+        crate::commands::set_handler(
+            crate::commands::CommandId::OpenMenubarCharts,
+            |cx| {
+                crate::features::menubar_charts::open_sheet(cx);
+            },
+            cx,
+        );
+        #[cfg(feature = "tutorial")]
+        crate::commands::set_handler(
+            crate::commands::CommandId::StartTour,
+            |cx| {
+                crate::features::tutorial::start(cx);
+            },
+            cx,
+        );
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        if let Err(err) = crate::shortcuts::set_handler(
+            crate::shortcuts::LAUNCHER,
+            crate::features::command_palette::open_launcher,
+            cx,
+        ) {
+            tracing::warn!(target: "gpui_starter::shortcuts", error = %err, "launcher shortcut handler registration failed");
+        }
+        crate::shortcuts::initialize(
+            crate::app_state::with_config(cx, |c| c.global_shortcut_enabled),
+            cx,
+        );
         cx.set_global(crate::services::tokio_runtime::TokioRuntimeGlobal(
             crate::services::tokio_runtime::TokioRuntime::new(),
         ));
         crate::connectivity::initialize(cx);
         #[cfg(feature = "system-controls")]
         crate::system_controls::initialize(cx);
-        // Probe once at startup so the status bar and the update checker see
-        // a real state instead of Unknown (the updater refuses while Unknown).
         crate::connectivity::check_now(cx);
         crate::desktop_actions::initialize(cx);
         crate::accessibility::initialize(cx);
@@ -304,14 +307,10 @@ pub fn init(cx: &mut App) {
 
         crate::telemetry::initialize(cx);
     });
-    // Window counts in the a11y snapshot go stale on close; refresh keeps the
-    // diagnostics page honest.
     cx.on_window_closed(|cx, _| crate::accessibility::refresh(cx))
         .detach();
     crate::app::window::install_close_tracker(cx);
     crate::crash_report::initialize(cx);
-    // The panic hook writes files; only the sqlite table feeds the uploader.
-    // Native storage boots in the background, so these wait for its global.
     #[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
     {
         let had_previous_crash = previous_crash.is_some();
@@ -350,39 +349,38 @@ pub fn init(cx: &mut App) {
     #[cfg(feature = "updater")]
     crate::services::updater::check_pending_swap(cx);
 
-    // Wasm bridges (hash router, favicon/title, connectivity) install after
-    // the globals they observe exist; native builds skip this.
     #[cfg(target_family = "wasm")]
     startup_step!(cx, "web_integrations", {
-        crate::platform::web::install(cx);
+        crate::shell::web::install(cx);
     });
 
     cx.bind_keys([
-        crate::app::keys::binding(crate::app::keys::TOGGLE_SEARCH, ToggleSearch, None, cx),
-        // !Input: a bare "/" must type into a text field, not open the launcher.
+        crate::services::keys::binding(
+            crate::services::keys::TOGGLE_SEARCH,
+            ToggleSearch,
+            None,
+            cx,
+        ),
         KeyBinding::new("/", ToggleSearch, Some("!Input")),
-        crate::app::keys::binding(
-            crate::app::keys::TOGGLE_QUICK_FLOAT,
+        crate::services::keys::binding(
+            crate::services::keys::TOGGLE_QUICK_FLOAT,
             crate::shortcuts::ToggleQuickFloat,
             None,
             cx,
         ),
         #[cfg(target_os = "macos")]
-        crate::app::keys::binding("secondary-q", Quit, None, cx),
+        crate::services::keys::binding("secondary-q", Quit, None, cx),
         #[cfg(not(target_os = "macos"))]
         KeyBinding::new("alt-f4", Quit, None),
         #[cfg(any(unix, windows))]
         KeyBinding::new("ctrl-r", Restart, None),
     ]);
 
-    // Fallback lane for the quick-float accelerator: the KeyBinding above
-    // fires while the app has focus; the OS-global hotkey converges here.
     cx.on_action(|_: &crate::shortcuts::ToggleQuickFloat, cx| {
         crate::shortcuts::trigger(crate::shortcuts::QUICK_FLOAT, cx);
     });
 
-    // Runs on every quit path (Quit action, last window close, tray); the
-    // sync body executes before App::shutdown clears the window list.
+    // why: the sync body must run before App::shutdown clears the window list.
     cx.on_app_quit(|cx| {
         crate::lifecycle::set_stage(crate::lifecycle::LifecycleStage::ShuttingDown, cx);
         crate::lifecycle::set_shutdown_step("flush_window_bounds", cx);
@@ -404,8 +402,6 @@ pub fn init(cx: &mut App) {
         crate::lifecycle::set_shutdown_step("flush_logs", cx);
         crate::logging::shutdown(cx);
         crate::lifecycle::set_shutdown_step("flush_crash_reports", cx);
-        // Returned as the quit future: App::shutdown awaits it (bounded
-        // internally) so the process cannot exit mid-upload.
         let crash_flush = crate::crash_report::shutdown(cx);
         crate::lifecycle::set_shutdown_step("remove_crash_marker", cx);
         crate::lifecycle::remove_crash_marker();
@@ -424,8 +420,7 @@ pub fn init(cx: &mut App) {
         cx.spawn(async move |cx| {
             drain.await;
 
-            // The final crash flush is awaited here because on_app_quit
-            // futures only get gpui's 200ms SHUTDOWN_TIMEOUT.
+            // why: on_app_quit futures only get gpui's 200ms SHUTDOWN_TIMEOUT.
             let crash_flush = cx.update(crate::crash_report::shutdown);
             crash_flush.await;
 
@@ -438,12 +433,8 @@ pub fn init(cx: &mut App) {
     });
 
     cx.on_action(|_: &Restart, cx| {
-        // Flag the relaunch, then reuse the full Quit shutdown path so every
-        // flush runs before the process exits.
         #[cfg(any(unix, windows))]
         {
-            // RCA §5.4 budget check: refuse before arming so a capped restart
-            // keeps the app running instead of quitting into a dead relaunch.
             if crate::app::reload::relaunch_verdict_now()
                 == crate::app::reload::RelaunchVerdict::SafeMode
             {
@@ -469,9 +460,7 @@ pub fn init(cx: &mut App) {
         }
         #[cfg(any(unix, windows))]
         {
-            // The handler window is mid-teardown or on the update stack, so
-            // defer Quit, routed at the recorded root (active is the palette).
-            cx.defer(crate::app::window::dispatch_quit);
+            cx.defer(crate::services::actions::dispatch_quit);
         }
     });
 
@@ -482,8 +471,6 @@ pub fn init(cx: &mut App) {
                     .update(cx, |_, window, cx| {
                         window.defer(cx, |window, cx| {
                             window.open_alert_dialog(cx, |alert, _, _| {
-                                // env!, not a literal: must track Cargo.toml
-                                // and features/pages/about.rs.
                                 alert
                                     .title(crate::i18n::localize("about_title"))
                                     .description(markdown(format!(

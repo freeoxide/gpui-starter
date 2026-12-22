@@ -1,6 +1,3 @@
-//! Browser-tab tray equivalent: canvas favicon with unread/connectivity badge
-//! plus a `document.title` mirror, driven by the app globals.
-
 use std::cell::RefCell;
 use std::sync::Mutex;
 
@@ -16,23 +13,16 @@ use crate::{
 
 const LOG: &str = "gpui_starter::web::document_meta";
 
-/// Attribute marking the favicon `<link>` this module owns.
 const FAVICON_MARKER: &str = "data-app-favicon";
 
-/// Canvas side length in pixels (browsers downscale as needed).
 const ICON_SIZE: u32 = 64;
 
-/// Last applied favicon inputs — skips canvas redraws on no-op updates.
 static LAST: Mutex<Option<(usize, ConnectivityState)>> = Mutex::new(None);
 
-/// Last applied title — skips document.title writes on no-op updates.
 static LAST_TITLE: Mutex<Option<String>> = Mutex::new(None);
 
-/// Asset-source path of the embedded 64px branded PNG drawn as canvas base.
 const BASE_ICON_PATH: &str = "app-icon/hicolor/64x64/apps/gpui-starter.png";
 
-// HtmlImageElement is !Send, so unlike LAST it cannot live in a static
-// Mutex; thread-local storage matches the single JS thread.
 thread_local! {
     static BASE_IMAGE: RefCell<Option<web_sys::HtmlImageElement>> = RefCell::new(None);
 }
@@ -49,8 +39,6 @@ pub fn install(cx: &mut App) {
         .detach();
 }
 
-/// Start the one-time branded-base load (embedded PNG -> blob URL -> image
-/// element); completion is async and lands via [`render_favicon`].
 fn load_base_image(cx: &App) {
     if BASE_IMAGE.with(|cell| cell.borrow().is_some()) {
         return;
@@ -93,7 +81,7 @@ fn load_base_image(cx: &App) {
         let _ = web_sys::Url::revoke_object_url(&load_url);
         let base = loaded.clone();
         BASE_IMAGE.with(|cell| *cell.borrow_mut() = Some(base));
-        super::dispatch::dispatch(|cx| {
+        crate::platform::web::dispatch::dispatch(|cx| {
             if let Ok(mut last) = LAST.lock() {
                 *last = None;
             }
@@ -110,8 +98,6 @@ fn load_base_image(cx: &App) {
             .add_event_listener_with_callback(event, handler.as_ref().unchecked_ref())
             .is_ok();
         if registered {
-            // Leaked for the page lifetime, past the one-shot load event
-            // (see web::connectivity).
             handler.forget();
         } else {
             tracing::warn!(target: LOG, event, "favicon base listener not installed");
@@ -120,7 +106,6 @@ fn load_base_image(cx: &App) {
     image.set_src(&url);
 }
 
-/// Recompute title + favicon from the current globals and apply them.
 fn update(cx: &App) {
     let route_title = crate::app_state::config_handle(cx)
         .map(|config| config.active_route.localized_title())
@@ -158,7 +143,6 @@ fn update(cx: &App) {
     }
 }
 
-/// `"<app> — <route> [(unread)] [— Offline|Filtered]"`.
 fn compose_title(route_title: &str, unread: usize, state: &ConnectivityState) -> String {
     let mut title = format!("{} — {}", env!("CARGO_PKG_NAME"), route_title);
     if unread > 0 {
@@ -189,8 +173,6 @@ fn set_title(title: &str) {
 }
 
 fn render_favicon(unread: usize, state: &ConnectivityState) -> Option<String> {
-    // None until the branded base loads: the static icon <link> then keeps
-    // serving the tab instead of a synthetic canvas mark.
     let image = BASE_IMAGE.with(|cell| cell.borrow().clone())?;
     let document = web_sys::window()?.document()?;
     let canvas: web_sys::HtmlCanvasElement =
@@ -203,7 +185,6 @@ fn render_favicon(unread: usize, state: &ConnectivityState) -> Option<String> {
     ctx.draw_image_with_html_image_element(&image, 0.0, 0.0)
         .ok()?;
 
-    // Connectivity dot, bottom-right, white ring for contrast on any tab bar.
     let dot = state_color(state);
     ctx.begin_path();
     ctx.set_fill_style_str("#ffffff");
@@ -245,7 +226,6 @@ fn render_favicon(unread: usize, state: &ConnectivityState) -> Option<String> {
     canvas.to_data_url().ok()
 }
 
-/// Create (or reuse) the `<link rel="icon">` and point it at `data_url`.
 fn apply_favicon(data_url: &str) {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         tracing::debug!(target: LOG, "no document; favicon not applied");

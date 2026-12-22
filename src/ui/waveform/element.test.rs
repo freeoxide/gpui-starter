@@ -1,5 +1,4 @@
-// No glob `use gpui_kit::*` here: it would import gpui's `test` proc-macro and
-// shadow the built-in `#[test]` that `#[gpui_kit::test]` expands to.
+// why: a glob import of gpui_kit brings gpui's test proc-macro, which shadows the built-in #[test].
 use gpui_kit::prelude::*;
 use gpui_kit::{AppContext, Entity, Quad, TestAppContext, VisualTestContext, Window, px, size};
 
@@ -51,11 +50,8 @@ fn mounted_host(
     cx
 }
 
-/// Logical-pixel `(x, y, w, h)` of one painted quad.
 type QuadGeom = (f32, f32, f32, f32);
 
-/// The scene holds device pixels (the test platform paints at 2x); dividing by
-/// the scale lets the helpers below reason in the window's logical size.
 fn draw_quads(cx: &mut VisualTestContext) -> Vec<QuadGeom> {
     cx.update(|window, cx| {
         let clear = window.draw(cx);
@@ -80,7 +76,6 @@ fn quad_geom(quad: &Quad, scale: f32) -> QuadGeom {
     )
 }
 
-/// Y centers of full-width horizontal hairlines (grid centers, dividers).
 fn hairline_mids(quads: &[QuadGeom]) -> Vec<f32> {
     quads
         .iter()
@@ -93,7 +88,6 @@ fn has_vertical_gridlines(quads: &[QuadGeom]) -> bool {
     quads.iter().any(|(_, _, w, h)| *w <= 1.01 && *h >= 100.)
 }
 
-/// Spectrum bar heights: narrow data quads between the hairlines.
 fn bar_heights(quads: &[QuadGeom]) -> Vec<f32> {
     quads
         .iter()

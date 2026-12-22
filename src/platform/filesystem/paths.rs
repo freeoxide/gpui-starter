@@ -4,8 +4,6 @@ use directories::ProjectDirs;
 
 use crate::errors::AppError;
 
-/// Plain free fn, safe to call
-/// before any GPUI `App` exists (e.g. single-instance preflight).
 pub fn project_dirs() -> Option<ProjectDirs> {
     ProjectDirs::from("com", "gpui-starter", "GPUI Starter")
 }
@@ -21,14 +19,10 @@ pub struct AppPaths {
 }
 
 impl AppPaths {
-    /// Resolve the app's directories: rooted at `$GPUI_STARTER_HOME` when
-    /// set (tests, sandboxes), else the OS-standard ProjectDirs locations.
     pub fn new() -> Result<Self, AppError> {
-        // Empty counts as unset: GPUI_STARTER_HOME="" keeps the real dirs.
         let home = std::env::var_os("GPUI_STARTER_HOME")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from);
-        // The override is the single root: config, data, and cache share it.
         let (config_dir, data_dir, cache_dir) = if let Some(home) = home {
             (home.clone(), home.clone(), home)
         } else {
@@ -57,8 +51,6 @@ impl AppPaths {
         })
     }
 
-    /// In-memory wasm fallback: `directories` cannot resolve OS directories,
-    /// so every path is empty and persistence layers treat writes as no-ops.
     #[cfg(target_family = "wasm")]
     pub fn fallback() -> Self {
         Self {

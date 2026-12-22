@@ -63,17 +63,14 @@ pub struct DesktopActionsState {
 
 struct DesktopActionsInner {
     next_watcher_id: u64,
-    // Keyed by canonical path so repeated clicks reuse one OS watcher.
     watchers: BTreeMap<PathBuf, WatcherEntry>,
-    // Linux X11/Wayland host the clipboard inside the owning instance; one
-    // retained Clipboard keeps copied text pasteable for the app's lifetime.
+    // why: X11/Wayland clipboards live in the owning instance, so one retained Clipboard keeps text pasteable.
     #[cfg(not(target_family = "wasm"))]
     clipboard: Option<Clipboard>,
 }
 
 struct WatcherEntry {
     id: u64,
-    // Held alive to keep notify watching; nothing reads it.
     #[allow(dead_code)]
     watcher: RecommendedWatcher,
 }
@@ -81,8 +78,6 @@ struct WatcherEntry {
 impl Global for DesktopActionsState {}
 
 pub fn initialize(cx: &mut App) {
-    // Wasm swaps in `navigator.clipboard` (see platform::web::clipboard) and
-    // compiles out `open`; path prompts report unavailable, watchers never fire.
     #[cfg(not(target_family = "wasm"))]
     let clipboard = Clipboard::new();
     #[cfg(not(target_family = "wasm"))]
@@ -121,8 +116,6 @@ pub fn snapshot(cx: &App) -> DesktopActionsSnapshot {
 }
 
 pub fn copy_text(text: &str, cx: &mut App) -> Result<(), DesktopActionError> {
-    // Wasm: the Promise result of `navigator.clipboard.writeText` can't be
-    // observed from this sync signature — the write is fire-and-forget.
     #[cfg(target_family = "wasm")]
     {
         crate::platform::web::clipboard::write_text_fire_and_forget(text);
@@ -175,16 +168,13 @@ pub fn open_config_folder(cx: &mut App) -> Result<(), DesktopActionError> {
 }
 
 pub fn open_url(url: &str, cx: &mut App) -> Result<(), DesktopActionError> {
-    // Only web URLs are ever expected here; rejecting other schemes keeps
-    // `xdg-open` from being aimed at files, or custom/fictional handlers.
     let scheme_ok = {
         let (scheme, rest) = url.split_once(':').unwrap_or(("", ""));
         !rest.is_empty() && matches!(scheme, "http" | "https")
     };
     #[cfg(target_family = "wasm")]
     {
-        // No `open` crate on wasm (it hits compile_error); a future web entry
-        // could use window.open here instead.
+        // why: the open crate hits compile_error! on wasm.
         let result = if scheme_ok {
             Err(DesktopActionError::Unavailable)
         } else {
@@ -220,21 +210,14 @@ pub fn open_url(url: &str, cx: &mut App) -> Result<(), DesktopActionError> {
     }
 }
 
-/// Opens the platform open-file dialog. Returns the picked path, or `None` on
-/// cancel/wasm. The prompt resolves on GPUI's run loop, so callers may update
-/// entities from the awaiting task (RCA §5.2.1: dialog callbacks must never
-/// re-enter the app outside a task turn).
 pub async fn pick_file(cx: &mut AsyncApp) -> Option<PathBuf> {
     prompt_paths("pick_file", pick_file_options(), cx).await
 }
 
-/// Opens the platform directory-pick dialog; same contract as [`pick_file`].
 pub async fn pick_folder(cx: &mut AsyncApp) -> Option<PathBuf> {
     prompt_paths("pick_folder", pick_folder_options(), cx).await
 }
 
-/// Opens the platform save dialog starting at the user's home directory.
-/// Returns the target path, or `None` on cancel/wasm.
 pub async fn save_file(cx: &mut AsyncApp) -> Option<PathBuf> {
     #[cfg(target_family = "wasm")]
     {
@@ -275,8 +258,6 @@ fn pick_folder_options() -> PathPromptOptions {
     }
 }
 
-// The prompt result mappers run only where a platform prompt exists; wasm
-// arms return before reaching them.
 #[cfg(not(target_family = "wasm"))]
 enum PickOutcome {
     Picked(PathBuf),
@@ -326,7 +307,6 @@ async fn prompt_paths(
     }
 }
 
-// Only the wasm pick arms call this; every native path has a real prompt.
 #[cfg(target_family = "wasm")]
 fn report_dialog_unavailable(action: &'static str, cx: &mut AsyncApp) {
     tracing::debug!(
@@ -396,7 +376,6 @@ fn register_watcher(path: &Path, cx: &mut App) -> Result<u64, DesktopActionError
         .inner
         .lock()
         .map_err(|_| DesktopActionError::LockPoisoned)?;
-    // Canonicalize fails for a missing directory; `watch` reports that below.
     let key = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     if let Some(entry) = inner.watchers.get(&key) {
         return Ok(entry.id);
@@ -500,7 +479,6 @@ fn build_diagnostics_text(cx: &App) -> String {
 pub fn open_path(path: PathBuf, cx: &mut App) -> Result<(), DesktopActionError> {
     #[cfg(target_family = "wasm")]
     {
-        // No `open` crate on wasm; degrade to an explicit error instead.
         let result = Err(DesktopActionError::Unavailable);
         update_result(
             "open_path",

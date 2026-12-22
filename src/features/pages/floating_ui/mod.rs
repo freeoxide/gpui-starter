@@ -62,7 +62,7 @@ impl FloatingUiPage {
         let session = cx.new(PaletteSession::new);
         let panel_host = cx.new(|cx| PalettePanelHost::new(session.clone(), window, cx));
         let subscriptions = vec![
-            cx.observe_global::<crate::app::window::RootWindow>(|this, cx| {
+            cx.observe_global::<crate::runtime::root_window::RootWindow>(|this, cx| {
                 this.session
                     .update(cx, |session, cx| session.restore_windows(cx));
             }),

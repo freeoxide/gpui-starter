@@ -1,7 +1,3 @@
-//! Assets section, ported from the app_assets example and the assets-crate
-//! source recipes: an embedded rust-embed folder, selected catalog icons,
-//! a composite source, and the full catalog.
-
 use std::borrow::Cow;
 
 use gpui_kit::assets::icon_assets;
@@ -19,20 +15,15 @@ const ALARM_CLOCK: &str = "icons/alarm-clock.svg";
 
 icon_assets!(SelectedIcons, [Accessibility, AlarmClock]);
 
-/// The section's own asset folder, embedded the way the app embeds themes/
-/// (debug builds read the live folder; release embeds it).
 #[derive(RustEmbed)]
 #[folder = "src/gallery/sections/media/assets"]
 struct GalleryAssets;
 
-/// Composite lookup order: selected catalog icons first, then the embedded
-/// folder. The app's own source composes project files over kit icons the
-/// same way; nothing here is registered app-wide.
 struct GallerySource;
 
 impl AssetSource for GallerySource {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        // Debug rust-embed reads the live fs, so reject traversal before it.
+        // why: debug rust-embed reads the live filesystem, so reject traversal before the lookup.
         if path.is_empty() || path.split('/').any(|seg| seg == "..") {
             return Ok(None);
         }
@@ -54,8 +45,6 @@ impl AssetSource for GallerySource {
     }
 }
 
-/// Bytes from the full catalog source: a unit value on native, an on-demand
-/// client on the web build.
 fn catalog_bytes(path: &str) -> Option<Cow<'static, [u8]>> {
     #[cfg(not(target_family = "wasm"))]
     return gpui_kit::assets::AllAssets.load(path).ok().flatten();
@@ -73,26 +62,22 @@ pub struct AssetsSection {
 
 impl AssetsSection {
     pub fn view(_window: &mut Window, cx: &mut App) -> Entity<Self> {
-        cx.new(|_| {
-            // Read once at page build: debug rust-embed serves every get from
-            // the live folder, which must not run per render frame.
-            Self {
-                folder_keys: GalleryAssets::iter()
-                    .map(|key| key.to_string())
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                folder_files: ["icons/bot.svg", "icons/inbox.svg"]
-                    .into_iter()
-                    .map(|path| {
-                        (
-                            path,
-                            GalleryAssets::get(path)
-                                .expect("key exists in the embedded folder")
-                                .data,
-                        )
-                    })
-                    .collect(),
-            }
+        cx.new(|_| Self {
+            folder_keys: GalleryAssets::iter()
+                .map(|key| key.to_string())
+                .collect::<Vec<_>>()
+                .join(", "),
+            folder_files: ["icons/bot.svg", "icons/inbox.svg"]
+                .into_iter()
+                .map(|path| {
+                    (
+                        path,
+                        GalleryAssets::get(path)
+                            .expect("key exists in the embedded folder")
+                            .data,
+                    )
+                })
+                .collect(),
         })
     }
 

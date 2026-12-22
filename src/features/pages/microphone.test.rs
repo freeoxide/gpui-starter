@@ -53,7 +53,6 @@ fn device_refresh_reconciles_the_select_items(cx: &mut TestAppContext) {
         crate::app_state::initialize(cx);
         microphone::initialize(cx);
     });
-    // Let initialize's background enumeration land so it cannot race the seeds.
     cx.executor().run_until_parked();
     cx.update(gpui_kit::component::theme::init);
     let mut page = None;

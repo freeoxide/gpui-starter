@@ -4,9 +4,6 @@ use std::sync::Mutex;
 use crate::error::AuthError;
 use crate::token::TokenSet;
 
-/// Persisted-token storage keyed by provider id. Methods run on whatever
-/// thread awaits them (callers keep OS-keyring I/O off the UI thread), so
-/// implementations must not touch main-thread-only state.
 #[cfg_attr(not(target_family = "wasm"), async_trait::async_trait)]
 #[cfg_attr(target_family = "wasm", async_trait::async_trait(?Send))]
 pub trait TokenStore: Send + Sync {
@@ -15,8 +12,6 @@ pub trait TokenStore: Send + Sync {
     async fn delete(&self, provider_id: &str) -> Result<(), AuthError>;
 }
 
-/// Process-lifetime store: tokens vanish when the process exits. The default
-/// on targets without an OS credential store.
 #[derive(Default)]
 pub struct InMemoryStore {
     entries: Mutex<HashMap<String, TokenSet>>,

@@ -1,6 +1,3 @@
-//! Tree section, ported from the upstream `TreeStory`: a file tree with
-//! expand/collapse, keyboard navigation, and a context menu.
-
 use gpui_kit::component::{
     ActiveTheme as _, IconName, WindowExt as _,
     button::Button,
@@ -24,8 +21,6 @@ pub(crate) fn init(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("enter", Rename, Some(CONTEXT))]);
 }
 
-// The gallery module's own layout, standing in for the upstream story's walk
-// of the repository working directory from disk.
 fn file_items() -> Vec<TreeItem> {
     vec![
         TreeItem::new("gallery", "gallery")

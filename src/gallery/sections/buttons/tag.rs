@@ -1,5 +1,3 @@
-//! Tag section, ported from the upstream `TagStory`.
-
 use gpui_kit::component::{ColorName, Sizable as _, Size, h_flex, tag::Tag, v_flex};
 use gpui_kit::{
     App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,

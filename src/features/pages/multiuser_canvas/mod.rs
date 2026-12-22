@@ -1,15 +1,3 @@
-//! Removable collaborative-canvas page. `MultiuserCanvasPage` is the only
-//! public surface; the session, tools, net thread, and fake peers stay
-//! private. Removal = delete this directory, the collab-protocol and
-//! collab-server workspace members, and revert the seam touches: the
-//! Page::MultiuserCanvas arms and all() entry in shell/page.rs, the
-//! Page::host entry in shell/page.rs, the AppRoot wiring in
-//! shell/root/app_root/state.rs, the mod/pub use lines in
-//! features/pages/mod.rs, the nav/multiuser locale keys, the page count in
-//! tests/e2e_navigation.rs, the workspace members + two dependency lines +
-//! the justfile collab-server recipe in Cargo.toml/justfile, and the
-//! regenerated Cargo.lock.
-
 pub(crate) mod fake;
 pub(crate) mod session;
 pub(crate) mod tools;
@@ -29,12 +17,10 @@ use tools::PenTool;
 
 const DEFAULT_SERVER_URL: &str = "http://127.0.0.1:3001";
 
-/// Delete every selected shape on the shared board.
 #[derive(Action, Clone, PartialEq, Eq, serde::Deserialize)]
 #[action(namespace = multiuser, no_json)]
 pub struct DeleteSelection;
 
-/// Remove every shape from the shared board.
 #[derive(Action, Clone, PartialEq, Eq, serde::Deserialize)]
 #[action(namespace = multiuser, no_json)]
 pub struct ClearBoard;
@@ -49,8 +35,6 @@ pub struct MultiuserCanvasPage {
 }
 
 impl MultiuserCanvasPage {
-    /// Mounts the canvas engine and the collab session, starts the demo
-    /// peers, and activates the pen. Constructed once by AppRoot.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let canvas = cx.new(|_| CanvasState::new());
         let session = cx.new(|cx| CollabSession::new(canvas.clone(), cx));

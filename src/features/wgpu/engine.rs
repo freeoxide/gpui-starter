@@ -16,8 +16,6 @@ use std::cell::Cell;
 
 #[cfg(test)]
 thread_local! {
-    /// Test seam for the fenced init: Park wedges the init thread below
-    /// any deadline a test can afford.
     static INIT_SEAM: Cell<InitSeam> = const { Cell::new(InitSeam::Real) };
 }
 
@@ -33,9 +31,7 @@ fn set_init_seam(seam: InitSeam) {
     INIT_SEAM.with(|slot| slot.set(seam));
 }
 
-/// Device-wide error state installed once per engine. Without these
-/// callbacks wgpu's default turns uncaptured errors into panics and device
-/// loss surfaces only as an unexplained hang on the next driver call.
+// why: wgpu's default turns uncaptured errors into panics and device loss into a silent hang.
 #[derive(Default)]
 struct DeviceErrors {
     lost: AtomicBool,
@@ -69,8 +65,6 @@ impl DeviceErrors {
     }
 }
 
-/// Headless wgpu device shared by this feature and future consumers.
-/// `Send + Sync`; every handle wraps the same underlying device.
 pub struct WgpuEngine {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -81,11 +75,8 @@ pub struct WgpuEngine {
 }
 
 impl WgpuEngine {
-    /// Requests a surface-less adapter and device with default limits.
-    /// Async; poll on any executor. Errors name the failing step.
     pub async fn new() -> Result<Self> {
-        // The debug flags (object naming, validation layers) crash the software
-        // Vulkan driver when the suite drives several devices in parallel.
+        // why: debug flags (object naming, validation layers) crash the software Vulkan driver in parallel.
         #[cfg(test)]
         let flags = wgpu::InstanceFlags::empty();
         #[cfg(not(test))]
@@ -99,8 +90,7 @@ impl WgpuEngine {
         });
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
-                // None: headless readback needs no discrete GPU, and the
-                // dGPU path is a known wedge vector on dual-GPU Macs.
+                // why: the dGPU path is a known wedge vector on dual-GPU Macs; headless readback needs none.
                 power_preference: wgpu::PowerPreference::None,
                 force_fallback_adapter: false,
                 compatible_surface: None,
@@ -127,29 +117,19 @@ impl WgpuEngine {
         })
     }
 
-    /// Blocking [`Self::new`] bounded by `INIT_DEADLINE`: the init runs on
-    /// a dedicated thread, so a hung `request_adapter` cannot outlive its
-    /// caller; on timeout that thread is detached. Never call from a UI
-    /// thread.
     pub fn new_fenced() -> Result<Self> {
         Self::new_fenced_with_deadline(INIT_DEADLINE)
     }
 
-    /// Deadline-taking core of [`Self::new_fenced`]; tests pass
-    /// sub-second deadlines so the timeout path runs fast.
     pub(in crate::features::wgpu) fn new_fenced_with_deadline(deadline: Duration) -> Result<Self> {
         #[cfg(test)]
         let seam = INIT_SEAM.with(Cell::get);
         let engine = run_bounded("wgpu-init", deadline, move || {
             #[cfg(test)]
             if matches!(seam, InitSeam::Park) {
-                // Stands in for request_adapter wedged inside the driver;
-                // the fence trips while this parks.
                 let (_tx, rx) = mpsc::channel::<()>();
                 let _ = rx.recv();
             }
-            // One current-thread runtime per init: gpui's executor is not
-            // tokio and this thread owns nothing else to poll.
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .build()
                 .context("building wgpu init runtime")?;
@@ -173,15 +153,10 @@ impl WgpuEngine {
         &self.queue
     }
 
-    /// Human-readable adapter and backend label for diagnostics.
     pub fn adapter_label(&self) -> &str {
         &self.adapter_label
     }
 
-    /// Runs one unit of blocking render/readback work on a dedicated OS
-    /// thread bounded by `FRAME_DEADLINE`. A missed deadline poisons the
-    /// engine: later fenced calls refuse work without touching wgpu, and
-    /// the wedged thread stays detached. Never call from a UI thread.
     pub fn render_fenced<T, F>(&self, work: F) -> Result<T>
     where
         F: FnOnce() -> Result<T> + Send + 'static,
@@ -190,8 +165,6 @@ impl WgpuEngine {
         self.render_fenced_with_deadline(FRAME_DEADLINE, work)
     }
 
-    /// Deadline-taking core of [`Self::render_fenced`]; tests pass
-    /// sub-second deadlines so the deadline path runs fast.
     pub(in crate::features::wgpu) fn render_fenced_with_deadline<T, F>(
         &self,
         deadline: Duration,
@@ -206,14 +179,10 @@ impl WgpuEngine {
             .map_err(FenceError::into_anyhow)
     }
 
-    /// True once a fenced render missed its deadline; a poisoned engine
-    /// refuses all fenced work until the caller builds a replacement.
     pub fn poisoned(&self) -> bool {
         self.fence.poisoned()
     }
 
-    /// Fails with a distinct cause once the device is lost, so the error
-    /// panel can tell a driver loss from a render failure.
     fn ensure_device_alive(&self) -> Result<()> {
         if !self.errors.device_lost() {
             return Ok(());
@@ -225,9 +194,6 @@ impl WgpuEngine {
         anyhow::bail!("wgpu device lost ({detail}); rebuild the engine to retry")
     }
 
-    /// Reads a COPY_SRC RGBA8 2D texture as tightly packed rows (width*4
-    /// per row). BLOCKING; background thread only. The readback buffer is
-    /// reused per size, so calls on one engine serialize behind its lock.
     pub fn read_texture_bytes(
         &self,
         texture: &wgpu::Texture,

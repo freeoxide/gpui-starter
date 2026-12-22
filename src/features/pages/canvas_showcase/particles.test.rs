@@ -100,8 +100,6 @@ async fn playing_renders_advance_with_elapsed_time_and_re_renders_do_not(cx: &mu
     let handle = cx.add_window(|_, cx| ParticleFieldDemo::new(cx));
     let demo: Entity<ParticleFieldDemo> = handle.root(cx).expect("demo root entity");
     let mut cx = VisualTestContext::from_window(handle.into(), cx);
-    // The render guard requires an active window; activation lands on the
-    // parked executor.
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     assert!(

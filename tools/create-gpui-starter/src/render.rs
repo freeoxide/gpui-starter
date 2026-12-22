@@ -592,7 +592,6 @@ fn render_cargo(
     Ok(out)
 }
 
-/// `build.rs` is copied into every project, so its dependencies go with it.
 fn render_build_deps(source: &dyn Source) -> GenResult<String> {
     let Some(bytes) = source.read_file("Cargo.toml")? else {
         return Ok(String::new());

@@ -1,5 +1,7 @@
+use std::collections::HashMap;
+
 use gpui_kit::component::{IconName, ThemeMode};
-use gpui_kit::{App, SharedString};
+use gpui_kit::{App, Global, SharedString};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -46,6 +48,34 @@ pub struct CommandSpec {
     pub title_key: &'static str,
     pub subtitle_key: &'static str,
     pub icon: IconName,
+}
+
+const MENUBAR_CHARTS_AVAILABLE: bool =
+    cfg!(all(feature = "menubar-charts", not(target_family = "wasm")));
+
+type Handler = fn(&mut App);
+
+#[derive(Default)]
+struct FeatureHandlers(HashMap<CommandId, Handler>);
+
+impl Global for FeatureHandlers {}
+
+pub fn set_handler(id: CommandId, handler: Handler, cx: &mut App) {
+    cx.default_global::<FeatureHandlers>().0.insert(id, handler);
+}
+
+fn run_handler(id: CommandId, cx: &mut App) {
+    let handler = cx
+        .try_global::<FeatureHandlers>()
+        .and_then(|handlers| handlers.0.get(&id).copied());
+    match handler {
+        Some(handler) => handler(cx),
+        None => tracing::warn!(
+            target: "gpui_starter::commands",
+            command = ?id,
+            "no handler registered for command"
+        ),
+    }
 }
 
 pub fn availability(id: CommandId, cx: &App) -> CommandAvailability {
@@ -119,10 +149,10 @@ pub fn availability(id: CommandId, cx: &App) -> CommandAvailability {
             ),
         },
         CommandId::OpenMenubarCharts => CommandAvailability {
-            enabled: cfg!(not(target_family = "wasm")),
+            enabled: MENUBAR_CHARTS_AVAILABLE,
             disabled_reason: disabled_reason(
                 "command_reason_menubar_charts_unavailable",
-                cfg!(target_family = "wasm"),
+                !MENUBAR_CHARTS_AVAILABLE,
             ),
         },
         CommandId::SignOut => {
@@ -145,8 +175,6 @@ pub fn availability(id: CommandId, cx: &App) -> CommandAvailability {
     }
 }
 
-/// Static command table: ids, i18n keys and icons only, so callers localize
-/// at the rendering boundary and a locale switch needs no invalidation.
 pub const REGISTRY: &[CommandSpec] = &[
     command(
         CommandId::OpenHome,
@@ -282,15 +310,11 @@ pub const REGISTRY: &[CommandSpec] = &[
     ),
 ];
 
-/// Borrowed single-command lookup for callers that need one row (menu
-/// rebuilds) without localizing the whole table.
 pub fn spec(id: CommandId) -> Option<&'static CommandSpec> {
     REGISTRY.iter().find(|spec| spec.id == id)
 }
 
 pub fn execute(id: CommandId, cx: &mut App) {
-    // Dispatch surfaces render disabled state, but execute is the one choke
-    // point they all funnel through, so availability must hold here too.
     let availability = availability(id, cx);
     if !availability.enabled {
         tracing::warn!(
@@ -309,14 +333,12 @@ pub fn execute(id: CommandId, cx: &mut App) {
         CommandId::OpenDiagnostics => navigate(Page::Diagnostics, cx),
         CommandId::OpenAbout => navigate(Page::About, cx),
         CommandId::OpenSystemControls => navigate(Page::SystemControls, cx),
-        CommandId::ThemeLight => crate::app::set_theme_mode(ThemeMode::Light, cx),
-        CommandId::ThemeDark => crate::app::set_theme_mode(ThemeMode::Dark, cx),
+        CommandId::ThemeLight => crate::services::theme::set_theme_mode(ThemeMode::Light, cx),
+        CommandId::ThemeDark => crate::services::theme::set_theme_mode(ThemeMode::Dark, cx),
         CommandId::StartDemoTask => crate::tasks::start_demo_task(cx),
         CommandId::CheckConnectivity => crate::connectivity::check_now(cx),
         CommandId::CopyDiagnostics => {
             if let Err(error) = crate::desktop_actions::copy_diagnostics(cx) {
-                // update_result inside desktop_actions already reports this
-                // failure; a second record would double every toast.
                 tracing::warn!(target: "gpui_starter::commands", %error, "copy diagnostics failed");
             }
         }
@@ -338,16 +360,9 @@ pub fn execute(id: CommandId, cx: &mut App) {
         }
         CommandId::Restart => {
             #[cfg(any(unix, windows))]
-            cx.dispatch_action(&crate::app::Restart);
+            cx.dispatch_action(&crate::services::actions::Restart);
         }
-        CommandId::OpenMenubarCharts => {
-            #[cfg(feature = "menubar-charts")]
-            crate::features::menubar_charts::open_sheet(cx);
-        }
-        CommandId::StartTour => {
-            #[cfg(feature = "tutorial")]
-            crate::features::tutorial::start(cx);
-        }
+        CommandId::OpenMenubarCharts | CommandId::StartTour => run_handler(id, cx),
         CommandId::SignIn => navigate(Page::SignIn, cx),
         CommandId::OpenDesktopWidgets => navigate(Page::DesktopWidgets, cx),
         CommandId::SignOut =>

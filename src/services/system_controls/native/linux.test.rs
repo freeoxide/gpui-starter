@@ -36,8 +36,6 @@ fn device_props(paired: bool, address: &str, alias: &str) -> InterfaceProps {
     ])
 }
 
-// Shaped like a bluez GetManagedObjects reply: every interface's full
-// property set, adapter and devices alike, on one response.
 fn bluez_objects(adapter_props: Option<InterfaceProps>) -> ManagedObjects {
     let mut adapter = props(&[("Address", OwnedValue::from(Str::from("00:11:22:33:44:55")))]);
     if let Some(extra) = adapter_props {

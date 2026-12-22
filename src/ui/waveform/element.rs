@@ -15,8 +15,6 @@ const GRID_TARGET_LINES: usize = 6;
 const PEAK_OPACITY: f32 = 0.45;
 const RMS_OPACITY: f32 = 0.9;
 
-/// Fills its parent; no hitbox, pointer handling, or a11y node. The mounting view
-/// must `cx.observe(&state, |_, _, cx| cx.notify())` so refreshes repaint.
 pub struct Waveform {
     id: ElementId,
     state: Entity<WaveformState>,
@@ -32,8 +30,6 @@ impl Waveform {
         }
     }
 
-    /// Overrides the theme colorway for every lane and the spectrum bars. Defaults:
-    /// mono lane and bars `theme.primary`, stereo lanes `theme.chart_1`/`theme.chart_2`.
     pub fn accent(mut self, color: impl Into<Hsla>) -> Self {
         self.accent = Some(color.into());
         self
@@ -142,8 +138,6 @@ fn stereo_lane_bounds(
     )
 }
 
-/// Gridline xs depend only on the left edge, width, window and scale, so they
-/// hash to a key instead of being recomputed per lane per frame.
 fn gridline_key(bounds: Bounds<Pixels>, window_secs: f32, scale: f32) -> u64 {
     let mut hasher = DefaultHasher::new();
     for bits in [
@@ -157,8 +151,6 @@ fn gridline_key(bounds: Bounds<Pixels>, window_secs: f32, scale: f32) -> u64 {
     hasher.finish()
 }
 
-/// The tessellation inputs of one lane's stroke: geometry, scale, the sample
-/// window it is spread across, and the samples themselves.
 fn line_path_key(lane: Bounds<Pixels>, scale: f32, window_samples: usize, samples: &[f32]) -> u64 {
     let mut hasher = DefaultHasher::new();
     for bits in [
@@ -196,8 +188,6 @@ fn build_line_path(
     builder.build().ok()
 }
 
-/// Per-element paint scratch held in window keyed state so it outlives the element
-/// value; gridline xs and line paths rebuild only when their key changes.
 #[derive(Default)]
 struct PaintCaches {
     grid_key: Option<u64>,
@@ -239,8 +229,6 @@ impl PaintCaches {
     }
 }
 
-/// Thread-local work counters for tests: paints driven by one test thread are
-/// deterministic; global atomics would race sibling tests.
 #[cfg(test)]
 pub(crate) mod test_probe {
     use std::cell::Cell;

@@ -9,7 +9,6 @@ use super::bake::apply_filters_until;
 use super::history::{AnnotationSnapshot, DocSnapshot, EditLabel, EditOp, EditorHistory};
 use crate::ui::canvas::{CanvasShape, CanvasState, LayerId, ShapeId, rgba_to_render};
 
-/// Minimum crop size in doc px per axis.
 pub(crate) const MIN_CROP_PX: Pixels = px(8.);
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -188,8 +187,6 @@ impl ImageEditorDocument {
         cx: &mut Context<Self>,
     ) {
         let (w, h) = img.dimensions();
-        // One conversion seeds the base shape and the display; a default-
-        // filter derive would rebuild pixel-identical output.
         let display = rgba_to_render(img.clone());
         self.filters = FilterSettings::default();
         self.history.clear();
@@ -434,8 +431,6 @@ impl ImageEditorDocument {
         canvas: &Entity<CanvasState>,
         cx: &mut Context<Self>,
     ) {
-        // Snapshots only ever carry Arcs cloned from self.base, so pointer
-        // identity is sound and skips a whole-image content compare.
         let display_stale = self.base.as_ref().map(Arc::as_ptr) != Some(Arc::as_ptr(&snap.base))
             || self.filters != snap.filters;
         self.base = Some(snap.base.clone());
@@ -506,8 +501,6 @@ fn rotate_point(p: Point<Pixels>, old_height: f32) -> Point<Pixels> {
     point(px(old_height - p.y.as_f32()), p.x)
 }
 
-/// The crop rect clipped to the image, as integer pixel bounds, when the
-/// intersection still clears MIN_CROP_PX on both axes.
 fn clipped_crop((bw, bh): (u32, u32), rect: Bounds<Pixels>) -> Option<(u32, u32, u32, u32)> {
     let image_bounds = Bounds {
         origin: Point::default(),
@@ -532,8 +525,6 @@ fn clamp_point(p: Point<Pixels>, bounds: Bounds<Pixels>) -> Point<Pixels> {
     )
 }
 
-/// Keeps crop survivors inside the cropped image so the canvas preview and
-/// the rasterized export render the same pixels.
 fn clamp_shape(shape: &CanvasShape, bounds: Bounds<Pixels>) -> CanvasShape {
     match shape {
         CanvasShape::Path { points, style } => CanvasShape::Path {

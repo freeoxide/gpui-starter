@@ -113,8 +113,6 @@ async fn panes_paint_at_the_same_absolute_bounds_alone_and_inside_the_app_column
     draw_window(cx, column_window.into());
     let column_bounds = *slot.borrow();
 
-    // One registry feeds both windows; equal absolute bounds in each prove the
-    // app column cannot squash the host's absolute layer.
     assert_eq!(
         alone_bounds,
         Some(Bounds {
@@ -136,8 +134,6 @@ async fn panes_paint_at_the_same_absolute_bounds_alone_and_inside_the_app_column
 
 type ProbeSlot = Rc<RefCell<Option<Bounds<Pixels>>>>;
 
-/// Records the bounds layout hands it, so tests can assert where the pane
-/// places the body without reading pixels.
 struct BoundsProbe {
     slot: ProbeSlot,
 }

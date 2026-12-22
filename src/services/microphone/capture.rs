@@ -52,7 +52,6 @@ pub(crate) enum SessionEvent {
     Stopped,
 }
 
-/// Resolution order wanted-id, then default, then first.
 pub(crate) fn pick_device<'a>(
     devices: impl Iterator<Item = &'a InputDeviceInfo>,
     wanted: Option<&str>,
@@ -224,8 +223,6 @@ fn build_and_play(
     Ok(stream)
 }
 
-/// Cancellation-safe: dropping the owning `Task` drops this future at its
-/// await, dropping the stream (cpal streams pause on drop).
 pub(crate) async fn run_session(
     device_id: String,
     producer: SampleProducer,
@@ -237,7 +234,6 @@ pub(crate) async fn run_session(
     match build_and_play(&device_id, producer, meter, gain_q8, ev_tx.clone()) {
         Ok(stream) => {
             let _ = ev_tx.send(SessionEvent::Started);
-            // Parks until the one command arrives or the sender drops.
             let _ = cmd_rx.recv_async().await;
             drop(stream);
             let _ = ev_tx.send(SessionEvent::Stopped);

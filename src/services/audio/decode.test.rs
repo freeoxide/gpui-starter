@@ -178,8 +178,6 @@ fn symphonia_path_decodes_wav_like_hound() {
 #[test]
 fn symphonia_tolerates_a_mid_stream_eof() {
     let full = demo::sweep_wav(1);
-    // Cut inside the declared data chunk: packets read so far decode, the
-    // eof read must break the loop instead of failing the whole decode.
     let truncated = full[..44 + 4608 * 4].to_vec();
     let (samples, rate, channels) =
         super::decode_symphonia(truncated, Some("wav".to_string())).unwrap();

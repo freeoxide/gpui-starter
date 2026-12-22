@@ -52,8 +52,7 @@ exclude = [
   "src/persistence/sqlite/**",
   "src/platform/deep_link_registration.rs",
   "src/platform/deep_link_registration.test.rs",
-  "src/platform/desktop_shell/**",
-  "src/platform/system_controls/**",
+  "src/shell/tray/**",
   "src/shell/account_menu.rs",
   "src/shell/account_menu.test.rs",
 ]
@@ -425,7 +424,6 @@ order = 100
 files = [
   "src/features/pages/system_controls.rs",
   "src/services/system_controls/**",
-  "src/platform/system_controls/**",
 ]
 exclude = []
 deps = [
@@ -455,7 +453,6 @@ server = {}
 tests = [
   "src/features/pages/system_controls.test.rs",
   "src/services/system_controls/**/*.test.rs",
-  "src/platform/system_controls/**/*.test.rs",
 ]
 
 [module.gallery]
@@ -1032,7 +1029,7 @@ tier = "supported"
 experimental = false
 order = 310
 files = [
-  "src/platform/desktop_shell/**",
+  "src/shell/tray/**",
   "src/platform/deep_link_registration.rs",
 ]
 exclude = []
@@ -1050,7 +1047,7 @@ assets = []
 migrations = []
 server = {}
 tests = [
-  "src/platform/desktop_shell/**/*.test.rs",
+  "src/shell/tray/**/*.test.rs",
   "src/platform/deep_link_registration.test.rs",
 ]
 

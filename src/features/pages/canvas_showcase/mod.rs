@@ -1,12 +1,3 @@
-//! Removable canvas showcase page. `CanvasShowcasePage` is the only public
-//! surface; everything else stays private to the crate. Removal = delete this
-//! directory and revert its seam touches: the `mod`/`pub use` pair in
-//! features/pages/mod.rs, the Page::CanvasShowcase arms and all() entry in
-//! shell/page.rs, the Page::host entry in shell/page.rs, the AppRoot
-//! wiring in shell/root/app_root/state.rs, the page count in
-//! tests/e2e_navigation.rs, the nav_canvas_showcase/showcase_* keys in both
-//! locale files, and the common-table image line in Cargo.toml.
-
 mod bezier;
 mod geometry;
 mod image;
@@ -102,8 +93,6 @@ pub struct CanvasShowcasePage {
 }
 
 impl CanvasShowcasePage {
-    /// Page view; `AppRoot` constructs it once per window. Nothing in the
-    /// page needs `Window`, so the constructor takes only the context.
     pub fn new(cx: &mut Context<Self>) -> Self {
         let demos = vec![
             (CanvasDemo::Shapes, cx.new(ShapesDemo::new).into()),
@@ -169,8 +158,6 @@ impl Render for CanvasShowcasePage {
     }
 }
 
-/// Shared toolbar readout of the canvas selection size; one a11y contract
-/// for every demo that shows it.
 fn selected_count_readout(id: &'static str, selected: usize, cx: &App) -> AnyElement {
     let count = selected.to_string();
     let readout =

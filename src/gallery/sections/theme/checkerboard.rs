@@ -1,12 +1,6 @@
-//! The transparency checkerboard behind the color swatches, ported from the
-//! upstream story support element of the same name.
-
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 
-/// A checkerboard surface that reveals how much alpha a swatch carries. The
-/// greys are the demo's data: they must stay fixed and theme-neutral, or the
-/// transparency readout stops meaning anything.
 #[derive(IntoElement)]
 pub(crate) struct Checkerboard {
     children: Vec<AnyElement>,

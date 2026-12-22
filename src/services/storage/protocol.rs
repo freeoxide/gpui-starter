@@ -1,25 +1,8 @@
-//! JSON wire protocol between the wasm storage backend
-//! ([`super::web::WebSqliteStorage`]) and the sqlite worker
-//! (`wasm/sqlite/worker.js`).
-//!
-//! Target-neutral on purpose: the types are plain serde so the
-//! encode/decode round-trips (and the exact op strings the classic worker
-//! script switches on) are unit-testable on native builds, while the wasm
-//! backend serializes the very same values onto `Worker.postMessage`.
-//!
-//! Both directions are JSON strings — the Rust side sends
-//! `WorkerRequest`-shaped JSON, the worker answers with
-//! `WorkerResponse`-shaped JSON, and every message is correlated by its
-//! `id` (allocated by the Rust side).
-
 use serde::{Deserialize, Serialize};
 
 use crate::error_surface::ErrorRecord;
 use crate::services::crash_report::CrashReport;
 
-/// Op names serialize kebab-case (`"schema-version"`, …) and payload fields
-/// camelCase (`reportId`, `uploadedAt`, …) — the exact strings the worker's
-/// `switch (op)` matches on. The tests below lock them in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "kebab-case")]
 pub enum WorkerRequest {
@@ -59,8 +42,6 @@ pub enum WorkerRequest {
     },
 }
 
-/// [`WorkerResponse::Error`] is the single failure shape for every op,
-/// worker-side SQL errors included.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "kebab-case")]
 pub enum WorkerResponse {
@@ -142,8 +123,6 @@ pub enum WorkerResult {
 }
 
 impl WorkerResult {
-    /// Op name this payload answers — read only by the wasm backend's
-    /// protocol-mismatch path (gated so native test builds don't see it dead).
     #[cfg(target_family = "wasm")]
     pub fn op_name(&self) -> &'static str {
         match self {
@@ -182,8 +161,6 @@ mod tests {
         )
     }
 
-    /// Every request variant must survive a JSON string round-trip
-    /// unchanged — that string is exactly what crosses the worker boundary.
     #[test]
     fn requests_round_trip_through_json() {
         let requests = vec![
@@ -252,10 +229,6 @@ mod tests {
         }
     }
 
-    /// The op strings and camelCase field names are the cross-language
-    /// contract with `wasm/sqlite/worker.js` — lock the wire format so a
-    /// rename on either side fails here instead of at runtime in the
-    /// browser.
     #[test]
     fn wire_format_op_and_field_names_are_locked() {
         let json = serde_json::to_string(&WorkerRequest::SchemaVersion { id: 1 }).unwrap();
@@ -294,9 +267,6 @@ mod tests {
         assert_eq!(json, r#"{"op":"error","id":5,"message":"boom"}"#);
     }
 
-    /// `into_result` maps success variants to typed payloads and the error
-    /// shape to `Err(message)` — the exact split the correlation table
-    /// forwards to the awaiting trait call.
     #[test]
     fn responses_convert_to_trait_results() {
         assert_eq!(
@@ -326,8 +296,6 @@ mod tests {
         );
     }
 
-    /// An unknown op tag must be rejected outright (not silently dropped) —
-    /// the worker and this module upgrade together or not at all.
     #[test]
     fn unknown_op_tags_are_rejected() {
         let bad_request = serde_json::from_str::<WorkerRequest>(r#"{"op":"vacuum","id":1}"#);

@@ -1,5 +1,3 @@
-//! Popover section, ported from the upstream `PopoverStory`.
-
 use std::time::Duration;
 
 use gpui_kit::component::{
@@ -343,8 +341,6 @@ impl Render for PopoverSection {
                             .outline()
                             .label("Async Menu")
                             .dropdown_menu(|menu, window, cx| {
-                                // The submenu is attached as a plain menu value; its
-                                // content is loaded asynchronously via `rebuild`.
                                 let submenu = PopupMenu::build(window, cx, |menu, _, _| {
                                     menu.label("Loading...")
                                 });

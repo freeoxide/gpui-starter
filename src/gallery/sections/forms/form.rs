@@ -1,5 +1,3 @@
-//! Form section, ported from the upstream `FormStory`.
-
 use gpui_kit::component::{
     AxisExt, IndexPath, Sizable as _, Size,
     button::{Button, DropdownButton},

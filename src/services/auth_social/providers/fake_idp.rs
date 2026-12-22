@@ -279,8 +279,6 @@ fn mint_id_token(key: &ed25519_dalek::SigningKey, claims: &str) -> String {
     )
 }
 
-/// Shared with the crash-report upload sink test: full header/body parse of
-/// a single HTTP request.
 pub(crate) async fn read_request(stream: &mut TcpStream) -> Option<FullRequest> {
     let mut buf = Vec::with_capacity(1024);
     let mut chunk = [0u8; 1024];

@@ -8,10 +8,7 @@ pub struct FloatingWindowId(pub SharedString);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FloatLevel {
-    /// Above the app's normal windows. Not OS-topmost on Windows/X11.
     Floating,
-    /// PopUp window kind: NSPopUp level + all spaces (macOS), WS_EX_TOPMOST (Windows),
-    /// notification type (X11). Implies non-activating on macOS, non-resizable on Windows.
     AlwaysOnTop,
 }
 
@@ -30,13 +27,11 @@ pub enum Placement9 {
 
 #[derive(Clone, Debug)]
 pub enum FloatAnchor {
-    /// Place relative to a window's current bounds (usually `root_window(cx)`).
     Window {
         window: AnyWindowHandle,
         placement: Placement9,
         offset: Point<Pixels>,
     },
-    /// Place relative to a display's visible bounds; None = primary display.
     Screen {
         display: Option<DisplayId>,
         placement: Placement9,
@@ -128,22 +123,16 @@ impl FloatingSpec {
         self
     }
 
-    /// Drops the shell chrome: no header or drag strip, the body is the
-    /// whole window. Esc still dismisses; native drag is Alt+drag; wasm panes cannot move.
     pub fn chromeless(mut self, enabled: bool) -> Self {
         self.chromeless = enabled;
         self
     }
 
-    /// Spawn-time click-through: the float ignores all pointer input. Advisory where no
-    /// platform shim exists (wasm overlays, test windows).
     pub fn click_through(mut self, enabled: bool) -> Self {
         self.click_through = enabled;
         self
     }
 
-    /// Requests a Wayland layer-shell surface instead of a normal window.
-    /// Inert (ignored, one info log per process) off Wayland sessions.
     pub fn layer_shell(mut self, spec: LayerShellSpec) -> Self {
         self.layer_shell = Some(spec);
         self
@@ -272,8 +261,6 @@ fn clamp_axis(value: Pixels, size: Pixels, min: Pixels, available: Pixels) -> Pi
     }
 }
 
-/// Why an anchor did or did not resolve. `DispatchBlocked` is the anchor
-/// window's dispatch holding the update lease; it clears once the cycle settles.
 pub(crate) enum AnchorResolution {
     Resolved((Bounds<Pixels>, Bounds<Pixels>)),
     DispatchBlocked,
@@ -323,7 +310,6 @@ pub(crate) fn resolve_anchor(anchor: &FloatAnchor, cx: &mut App) -> AnchorResolu
     }
 }
 
-/// Whether `handle` refers to a window that is still open.
 pub(crate) fn window_is_open(handle: &AnyWindowHandle, cx: &App) -> bool {
     cx.windows().contains(handle)
 }

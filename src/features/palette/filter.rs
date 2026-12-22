@@ -1,11 +1,8 @@
-//! Fuzzy scoring and filtering for palette items, wrapping `SkimMatcherV2`.
-
 use fuzzy_matcher::FuzzyMatcher;
 use fuzzy_matcher::skim::SkimMatcherV2;
 
 use crate::features::palette::items::PaletteEntry;
 
-/// A scored filter hit: the index into the original item slice plus its score.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct FilteredItem {
     index: usize,
@@ -14,13 +11,8 @@ struct FilteredItem {
 
 const EXACT_MATCH_BONUS: i64 = 1000;
 const PREFIX_MATCH_BONUS: i64 = 500;
-/// Added when the query matches the start of any whitespace-delimited word.
 const WORD_PREFIX_BONUS: i64 = 250;
-/// Maximum bonus for contiguous matched characters, scaled by the observed
-/// contiguity ratio.
 const CONTIGUITY_BONUS: i64 = 100;
-/// Multiplier for description-only matches; below 1.0 it demotes them under
-/// name hits.
 const DESCRIPTION_PENALTY: f64 = 0.6;
 
 pub struct ItemFilter {
@@ -30,15 +22,13 @@ pub struct ItemFilter {
 impl Default for ItemFilter {
     fn default() -> Self {
         Self {
-            // Skim is smart-case by default; callers hand over the raw
-            // query, and uppercase input must stay case-insensitive.
+            // why: skim is smart-case by default, so raw uppercase input would miss lowercase names.
             matcher: SkimMatcherV2::default().ignore_case(),
         }
     }
 }
 
 impl ItemFilter {
-    /// Return just the matching indices, sorted by descending score.
     pub fn filter_indices<E: PaletteEntry>(&self, items: &[E], query: &str) -> Vec<usize> {
         self.filter_with_scores(items, query)
             .into_iter()
@@ -46,8 +36,6 @@ impl ItemFilter {
             .collect()
     }
 
-    /// Score and sort all items against `query`; empty query returns every item
-    /// in original order, otherwise matching items by descending score.
     fn filter_with_scores<E: PaletteEntry>(&self, items: &[E], query: &str) -> Vec<FilteredItem> {
         if query.is_empty() {
             return (0..items.len())
@@ -55,7 +43,6 @@ impl ItemFilter {
                 .collect();
         }
 
-        // Lowercase the query once per pass instead of once per item.
         let query_lower = query.to_lowercase();
 
         let mut scored: Vec<FilteredItem> = items
@@ -71,8 +58,6 @@ impl ItemFilter {
         scored
     }
 
-    /// Score a single entry, preferring name matches and falling back to the
-    /// description with a penalty. `query_lower` is pre-lowercased by the caller.
     fn score_entry<E: PaletteEntry>(
         &self,
         item: &E,
@@ -91,8 +76,6 @@ impl ItemFilter {
         self.score_text(desc, &desc_lower, query, query_lower, true)
     }
 
-    /// `text_lower`/`query_lower` are pre-lowercased by the
-    /// caller; returns `None` when the matcher reports no hit.
     fn score_text(
         &self,
         text: &str,
@@ -102,8 +85,6 @@ impl ItemFilter {
         is_description: bool,
     ) -> Option<i64> {
         let matched = self.matcher.fuzzy_indices(text, query).or_else(|| {
-            // Normalize whitespace: "foo bar" -> "foobar" and "foo-bar", which
-            // lets "counter strike" match "Counter-Strike".
             if !query.contains(' ') {
                 return None;
             }
@@ -145,7 +126,6 @@ impl ItemFilter {
         (ratio * CONTIGUITY_BONUS as f64) as i64
     }
 
-    /// Both arguments must already be lowercased.
     fn matches_word_start(text_lower: &str, query_lower: &str) -> bool {
         text_lower
             .split_whitespace()
@@ -263,8 +243,6 @@ mod tests {
 
     #[test]
     fn uppercase_query_matches_lowercase_items() {
-        // Regression: skim is smart-case, so without ignore_case the raw
-        // query "Set" would miss all-lowercase names entirely.
         let f = ItemFilter::default();
         let items = [
             Entry {

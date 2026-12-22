@@ -2,9 +2,6 @@ use gpui_kit::{App, Global, SharedString};
 #[cfg(feature = "gpui-form")]
 use unic_langid::LanguageIdentifier;
 
-pub const LOCALE_EN: &str = "en";
-pub const LOCALE_ZH_CN: &str = "zh-CN";
-
 #[derive(Clone, Debug)]
 pub struct LocaleState(pub SharedString);
 

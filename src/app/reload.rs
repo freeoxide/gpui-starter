@@ -1,44 +1,30 @@
-//! Native self-relaunch: [`request_reload`] arms a flag the host polls after
-//! GPUI shutdown; [`perform_reload`] execs (Unix) or spawns (Windows) the same
-//! argv. RCA §5.4 rate limits keep a crashing build from restart-looping.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use tracing::{error, info};
 
+#[cfg(windows)]
+use crate::platform::process::single_instance::RESTART_HANDOFF_ENV;
+
 const LOG: &str = "gpui_starter::reload";
 
-/// Set by [`request_reload`], polled by the host after GPUI has shut down.
 static RELOAD_REQUESTED: AtomicBool = AtomicBool::new(false);
 
-/// Set child-only by the Windows spawner so preflight retries the instance
-/// lock while the old process dies.
-pub const RESTART_HANDOFF_ENV: &str = "GPUI_STARTER_RESTART_HANDOFF";
-
-/// Restart timestamps (unix millis, comma-separated), set child-only: statics
-/// reset across exec, so this env var is the child's only memory of the chain.
+// why: statics reset across exec, so this env var is the child's only memory of the chain.
 const RESTART_HISTORY_ENV: &str = "GPUI_STARTER_RESTART_HISTORY";
 
 const RESTART_WINDOW_MS: u64 = 60_000;
 const MAX_RESTARTS_PER_WINDOW: usize = 3;
 const BACKOFF_BASE_MS: u64 = 1_000;
-/// Bounds the sleep if MAX_RESTARTS_PER_WINDOW ever grows past the shift width.
 const BACKOFF_CAP_MS: u64 = 10_000;
 
-/// What [`perform_reload`] should do given the recent restart history.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RelaunchVerdict {
-    /// The relaunch may proceed after waiting out `delay_ms`.
     Proceed { delay_ms: u64 },
-    /// The restart budget inside the window is spent: no relaunch (safe mode).
     SafeMode,
 }
 
-/// Decide a relaunch from an explicit clock so the policy is testable:
-/// first restart immediate, then exponential backoff, and a hard cap of
-/// [`MAX_RESTARTS_PER_WINDOW`] inside [`RESTART_WINDOW_MS`].
 pub fn relaunch_verdict(now_ms: u64, prior_restarts_ms: &[u64]) -> RelaunchVerdict {
     let recent = prior_restarts_ms
         .iter()
@@ -55,13 +41,10 @@ pub fn relaunch_verdict(now_ms: u64, prior_restarts_ms: &[u64]) -> RelaunchVerdi
     RelaunchVerdict::Proceed { delay_ms }
 }
 
-/// [`relaunch_verdict`] against the real clock and the inherited history.
 pub fn relaunch_verdict_now() -> RelaunchVerdict {
     relaunch_verdict(now_unix_ms(), &inherited_restarts())
 }
 
-/// Arm a relaunch; the host calls [`perform_reload`] once GPUI is torn down,
-/// and that re-checks the budget, so arming alone cannot bypass the cap.
 pub fn request_reload() {
     RELOAD_REQUESTED.store(true, Ordering::SeqCst);
     info!(target: LOG, "reload requested");
@@ -71,14 +54,10 @@ pub fn is_reload_requested() -> bool {
     RELOAD_REQUESTED.load(Ordering::SeqCst)
 }
 
-/// Relaunch after GPUI shutdown: sleeps out the backoff, then execs (Unix) or
-/// spawns and returns (Windows); safe mode returns Ok without relaunching.
 pub fn perform_reload() -> Result<()> {
     let history = inherited_restarts();
     match relaunch_verdict(now_unix_ms(), &history) {
         RelaunchVerdict::SafeMode => {
-            // A capped relaunch stays down rather than feeding a restart
-            // loop; stderr + recent-errors carry why (tracing is torn down).
             let reason = format!(
                 "relaunch refused: {} restarts within {} s (safe mode)",
                 MAX_RESTARTS_PER_WINDOW,
@@ -93,7 +72,6 @@ pub fn perform_reload() -> Result<()> {
                 info!(target: LOG, delay_ms, "backing off before relaunch");
                 std::thread::sleep(Duration::from_millis(delay_ms));
             }
-            // Record the exec time (post-sleep), not the verdict time.
             let updated = history_with(now_unix_ms(), &history);
             #[cfg(unix)]
             {
@@ -120,8 +98,6 @@ fn parse_history(raw: &str) -> Vec<u64> {
         .collect()
 }
 
-/// Pure half of the env round-trip: append `now_ms`, dropping entries the
-/// window would expire anyway so the inherited value stays bounded.
 fn history_with(now_ms: u64, prior_restarts_ms: &[u64]) -> String {
     let mut history: Vec<u64> = prior_restarts_ms
         .iter()
@@ -142,14 +118,11 @@ fn inherited_restarts() -> Vec<u64> {
         .unwrap_or_default()
 }
 
-/// Spawn the replacement with the original argv, then return so the caller
-/// can exit; the child retries the instance lock while this process dies.
 #[cfg(windows)]
 fn spawn_reload(restart_history: &str) -> Result<()> {
     let exe = std::env::current_exe().context("failed to resolve current executable path")?;
     let mut cmd = std::process::Command::new(exe);
-    // Skip argv[0] (the program name) since Command::new already supplies
-    // argv[0] from `exe`; args_os round-trips non-UTF8 argv where args() panics.
+    // why: args_os round-trips non-UTF8 argv where args() panics.
     cmd.args(std::env::args_os().skip(1));
     cmd.env(RESTART_HANDOFF_ENV, "1");
     cmd.env(RESTART_HISTORY_ENV, restart_history);
@@ -159,12 +132,10 @@ fn spawn_reload(restart_history: &str) -> Result<()> {
         err
     })?;
     info!(target: LOG, pid = child.id(), "spawned replacement process");
-    drop(child); // releasing the handle does not kill the child
+    drop(child);
     Ok(())
 }
 
-/// Re-exec with the original argv after GPUI shutdown; never returns on
-/// success, returns `Err` without panicking otherwise.
 #[cfg(unix)]
 fn exec_reload(restart_history: &str) -> Result<()> {
     use std::os::unix::process::CommandExt;
@@ -173,15 +144,13 @@ fn exec_reload(restart_history: &str) -> Result<()> {
 
     let exe = std::env::current_exe().context("failed to resolve current executable path")?;
 
-    // Skip argv[0] (the program name) since Command::new already supplies
-    // argv[0] from `exe`; args_os round-trips non-UTF8 argv where args() panics.
+    // why: args_os round-trips non-UTF8 argv where args() panics.
     let mut cmd = std::process::Command::new(exe);
     cmd.args(std::env::args_os().skip(1));
     cmd.env(RESTART_HISTORY_ENV, restart_history);
 
     let err = cmd.exec();
 
-    // exec() returns the io::Error only when it fails — success never returns.
     error!(target: LOG, error = %err, "exec failed");
     Err(anyhow::anyhow!("failed to exec reload: {err}"))
 }
@@ -192,8 +161,6 @@ mod tests {
 
     #[test]
     fn flag_roundtrip() {
-        // Reset to a known state; tests run concurrently on the same static,
-        // but this process does not actually exec so a benign toggle is fine.
         RELOAD_REQUESTED.store(false, Ordering::SeqCst);
         assert!(!is_reload_requested());
         request_reload();

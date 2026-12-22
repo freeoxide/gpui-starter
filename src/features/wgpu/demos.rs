@@ -213,8 +213,6 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
 }
 "#;
 
-/// The (label, source) pairs the renderer compiles; the naga tests consume
-/// this same table, so they validate exactly what the driver compiles.
 fn shader_modules() -> [(&'static str, String); 5] {
     [
         (
@@ -381,7 +379,6 @@ fn output_groups(
     scene_sampler: &wgpu::Sampler,
     output_layout: &wgpu::BindGroupLayout,
 ) -> (wgpu::BindGroup, wgpu::BindGroup) {
-    // One entries array serves both groups: they differ only in pipeline.
     let entries = scene_entries(frame_params, scene_view, scene_sampler);
     (
         device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -420,8 +417,6 @@ fn buffer_resource(buffer: &wgpu::Buffer) -> wgpu::BindingResource<'_> {
     })
 }
 
-/// Every wgpu pipeline and buffer for the three demos; reached only from
-/// background tasks, serialized by the page's one-frame-in-flight rule.
 pub(in crate::features::wgpu) struct SceneRenderer {
     engine: Arc<WgpuEngine>,
     frame_params: wgpu::Buffer,
@@ -862,8 +857,6 @@ impl SceneRenderer {
         self.output_post_group = post_group;
     }
 
-    /// Renders one frame and reads it back as tightly packed BGRA bytes.
-    /// BLOCKING: call from a background thread only.
     pub(in crate::features::wgpu) fn render(&mut self, job: RenderJob) -> Result<Vec<u8>> {
         let spec = spec_for(job.demo);
         self.reconfigure(job.width, job.height, spec.uses_mesh);
@@ -884,8 +877,6 @@ impl SceneRenderer {
         let projection = math::perspective(FRAC_PI_4, aspect, 0.1, 100.0);
         let mvp = math::mat4_mul(&projection, &math::mat4_mul(&view, &model));
         let light_dir = [0.6f32, 1.0, 0.4, 0.0];
-        // misc.z sizes billboards; misc.w must be the viewport's
-        // height/width or quads stretch on wide viewports.
         let misc = [
             job.dt,
             job.elapsed,

@@ -1,8 +1,3 @@
-//! Markdown section, ported from the upstream `markdown` example: a source
-//! editor beside its live preview, with custom Markdown plugins (mentions,
-//! ticker quotes, user cards, math), per-block copy actions, table export,
-//! find-in-preview with range highlights, and preview zoom.
-
 use std::ops::Range;
 
 use gpui_kit::component::{
@@ -98,7 +93,6 @@ fn html_tag_name(value: &str) -> Option<&str> {
 }
 
 fn html_attr(value: &str, name: &str) -> Option<String> {
-    // The leading space keeps `uid=` and `data-id=` from reading as `id=`.
     let pattern = format!(" {name}=\"");
     let start = value.find(&pattern)? + pattern.len();
     let end = value[start..].find('"')?;
@@ -142,8 +136,6 @@ fn math_node(source: String, inline: bool, markdown: impl Into<String>) -> Markd
 fn block_math_source(source: &str) -> Option<&str> {
     let source = source.trim();
     let body = source.strip_prefix("$$")?.strip_suffix("$$")?.trim();
-    // A second $$ means the paragraph only starts and ends with a block
-    // formula; treating it as one would swallow the prose between them.
     (!body.is_empty() && !body.contains("$$")).then_some(body)
 }
 
@@ -398,8 +390,7 @@ fn script_char(ch: char, superscript: bool) -> char {
     }
 }
 
-// Math renders as prettified formula text: the SVG path shells out to a local
-// Node.js + MathJax install the application cannot depend on.
+// why: the SVG math path shells out to a local Node.js + MathJax install the app cannot depend on.
 fn render_math_text(source: &str, inline: bool, font_size: f32, color: Hsla) -> AnyElement {
     let font_size = if inline {
         font_size.max(10.0)
@@ -627,8 +618,6 @@ impl MarkdownPlugin for UserCardPlugin {
     }
 }
 
-/// Serialize a table to CSV: `,` separated, quoting only cells that contain
-/// `"`, `,` or a newline, with `"` doubled inside quotes.
 fn table_to_csv(headers: &[String], rows: &[Vec<String>]) -> String {
     let field = |cell: &str| {
         if cell.contains(['"', ',', '\n']) {
@@ -645,8 +634,6 @@ fn table_to_csv(headers: &[String], rows: &[Vec<String>]) -> String {
         .join("\n")
 }
 
-/// Serialize a table to TSV: tab separated, never quoted; tabs and newlines
-/// inside a cell become literal `\t` / `\n` so rows stay intact.
 fn table_to_tsv(headers: &[String], rows: &[Vec<String>]) -> String {
     let field = |cell: &str| {
         cell.replace('\t', "\\t")
@@ -671,17 +658,11 @@ pub struct MarkdownSection {
     input_state: Entity<EditorState>,
     text_view: Entity<TextViewState>,
     preview_zoom: f32,
-    /// When `true`, tables wrap cell content to fit the width; when `false`
-    /// (the default), tables keep cells on one line and scroll horizontally.
     table_wrap: bool,
-    /// Whether copying a selection yields the rendered text or its Markdown
-    /// source.
     selection_format: SelectionFormat,
     find_state: Entity<InputState>,
-    /// The preview text the find query was last searched in.
     searched: Option<RenderedText>,
     matches: Vec<Range<usize>>,
-    /// The index of the current match in `matches`.
     current_match: usize,
     _subscriptions: Vec<Subscription>,
 }
@@ -719,7 +700,6 @@ impl MarkdownSection {
                 InputEvent::PressEnter { shift, .. } => this.go_to_match(!shift, cx),
                 _ => {}
             }),
-            // Search again whenever the preview's content changes.
             cx.observe(&text_view, |this, _, cx| this.highlight_matches(cx)),
         ];
         Self {
@@ -736,8 +716,6 @@ impl MarkdownSection {
         }
     }
 
-    /// Search the preview for the find query, unless the preview text it
-    /// was last searched in is still current, and highlight the matches.
     fn highlight_matches(&mut self, cx: &mut Context<Self>) {
         let text = self.text_view.read(cx).rendered_text();
         if self.searched.as_ref() == Some(&text) {
@@ -756,12 +734,9 @@ impl MarkdownSection {
         self.current_match = self.current_match.min(self.matches.len().saturating_sub(1));
         let query_changed = self.searched.is_none();
         self.searched = Some(text);
-        // Typing a query scrolls to its first match; content changing
-        // under an unchanged query leaves the view where it is.
         self.paint_matches(query_changed, cx);
     }
 
-    /// Step to the next match, or the previous one, and scroll to it.
     fn go_to_match(&mut self, forward: bool, cx: &mut Context<Self>) {
         let count = self.matches.len();
         if count == 0 {
@@ -775,8 +750,6 @@ impl MarkdownSection {
         self.paint_matches(true, cx);
     }
 
-    /// Highlight the matches, the current one stronger, and scroll to it
-    /// when `reveal` is set.
     fn paint_matches(&mut self, reveal: bool, cx: &mut Context<Self>) {
         let Some(searched) = self.searched.clone() else {
             return;
@@ -795,7 +768,6 @@ impl MarkdownSection {
         });
         let current = self.matches.get(self.current_match).cloned();
         let result = self.text_view.update(cx, |state, cx| {
-            // The matches are ranges of the text they were found in.
             if state.rendered_text() != searched {
                 return Ok(());
             }
@@ -815,8 +787,6 @@ impl MarkdownSection {
         cx.notify();
     }
 
-    /// Build the markdown style: tables scroll horizontally unless `table_wrap`
-    /// is on, in which case the default wrapping layout is used.
     fn text_view_style(&self) -> TextViewStyle {
         if self.table_wrap {
             return TextViewStyle::default();
@@ -860,8 +830,6 @@ impl MarkdownSection {
                     })
             })
             .table_actions(|table, _window, cx| {
-                // The hook hands the table over as plain data; it runs on
-                // every render, so only cheap clones belong here.
                 let markdown = table.markdown.clone();
                 let headers = table.headers.clone();
                 let rows = table.rows.clone();
@@ -889,8 +857,6 @@ impl MarkdownSection {
                             .ghost()
                             .xsmall()
                             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                                // The builder is a `Fn`, so captured values
-                                // are cloned on every rebuild.
                                 let (csv_headers, csv_rows) = (headers.clone(), rows.clone());
                                 let (tsv_headers, tsv_rows) = (headers.clone(), rows.clone());
 
@@ -940,8 +906,6 @@ impl MarkdownSection {
             .px_5()
             .selectable(true)
             .selection_format(self.selection_format)
-            // Virtualized scrolling inside the fixed-height pane; it is also
-            // what lets reveal_range jump to a search match.
             .scrollable(true)
     }
 }

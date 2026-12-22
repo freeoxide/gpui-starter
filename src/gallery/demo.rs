@@ -1,7 +1,3 @@
-//! Scaffolding shared by every gallery area: the titled demo box (ported
-//! from the story crate's `section()` helper), the section toolbar, the
-//! size switcher, and the punt page for examples this app does not port.
-
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Size, StyledExt as _,
     button::{Button, DropdownButton},
@@ -12,7 +8,6 @@ use gpui_kit::component::{
 };
 use gpui_kit::{prelude::FluentBuilder as _, *};
 
-/// Toolbar row for a section, right-aligned like the upstream story toolbar.
 pub(crate) fn demo_toolbar(children: Vec<AnyElement>) -> Div {
     h_flex().w_full().justify_end().gap_1().children(children)
 }
@@ -27,9 +22,6 @@ pub(crate) fn size_label(size: Size) -> &'static str {
     }
 }
 
-/// The four standard toolbar sizes every area's toggle set carries. The
-/// action type stays per-area so a section never reacts to another area's
-/// toolbar.
 pub(crate) trait SizeToggle: Sized {
     fn xsmall() -> Self;
     fn small() -> Self;
@@ -37,8 +29,6 @@ pub(crate) trait SizeToggle: Sized {
     fn large() -> Self;
 }
 
-/// The size switcher the story toolbars carried, on the published split
-/// button instead of the story crate's custom Popover trigger.
 pub(crate) fn size_dropdown<T: SizeToggle + Action>(
     id: &'static str,
     size: Size,
@@ -53,8 +43,6 @@ pub(crate) fn size_dropdown<T: SizeToggle + Action>(
         })
 }
 
-/// One titled demo box, ported from the story crate's `section()` helper;
-/// the `sub_title` slot rides the title row.
 #[derive(IntoElement)]
 pub(crate) struct DemoSection {
     id: SharedString,
@@ -145,9 +133,6 @@ impl RenderOnce for DemoSection {
     }
 }
 
-/// The section a story renders when the upstream example is deliberately
-/// not ported: its icon and lead, the code shape it would need, and the
-/// notes that explain the punt.
 pub(crate) fn punt_page(
     id: &'static str,
     title: &'static str,

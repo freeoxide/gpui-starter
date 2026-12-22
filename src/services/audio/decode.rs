@@ -29,7 +29,6 @@ pub enum AudioError {
     Unavailable,
 }
 
-/// Fully decoded, normalized audio: interleaved f32 in ±1.0, 1 or 2 channels.
 #[derive(Debug)]
 pub struct DecodedAudio {
     source_name: String,
@@ -63,14 +62,11 @@ impl DecodedAudio {
         &self.samples
     }
 
-    /// Cheap `Arc` clone of the sample buffer; no copy.
     pub fn share_samples(&self) -> Arc<[f32]> {
         self.samples.clone()
     }
 }
 
-/// Synchronous decode. `name` supplies the extension hint (".wav" routes to
-/// hound, everything else to symphonia). Runs on the caller's thread.
 pub fn decode_bytes(name: &str, bytes: Vec<u8>) -> Result<DecodedAudio, AudioError> {
     let ext = Path::new(name)
         .extension()
@@ -84,7 +80,6 @@ pub fn decode_bytes(name: &str, bytes: Vec<u8>) -> Result<DecodedAudio, AudioErr
     if samples.is_empty() {
         return Err(AudioError::NoAudioTrack);
     }
-    // A zero rate makes every duration computation divide by zero.
     if sample_rate == 0 {
         return Err(AudioError::Decode("sample rate must be nonzero".into()));
     }

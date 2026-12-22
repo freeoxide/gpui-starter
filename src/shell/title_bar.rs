@@ -11,8 +11,8 @@ use gpui_kit::{
 };
 
 use crate::accessibility::A11yExt;
-use crate::app::{SelectFont, SelectRadius};
 use crate::menus;
+use crate::services::actions::{SelectFont, SelectRadius};
 #[cfg(feature = "auth-core")]
 use crate::shell::account_menu::AccountMenu;
 
@@ -44,8 +44,6 @@ impl AppTitleBar {
 
 impl Render for AppTitleBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Window controls eat a fixed ~105px beside the title bar, so at small
-        // viewports the decorative label is the first thing to yield space.
         let show_theme_label = window.viewport_size().width >= px(640.);
         div()
             .id("title-bar")
@@ -53,9 +51,6 @@ impl Render for AppTitleBar {
             .child(
                 TitleBar::new()
                     .child(
-                        // The menu bar scrolls internally once width-bound;
-                        // without flex_1/min_w_0 its content width pushes the
-                        // right cluster out of the window at small sizes.
                         div()
                             .flex()
                             .flex_1()
@@ -144,8 +139,6 @@ impl SettingsDropdown {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // update() rebuilds the Base projection and refreshes every window,
-        // not just this one; a manual window.refresh() would be partial.
         Theme::update(cx, |theme| theme.font_size = px(font_size.0 as f32));
     }
 
@@ -218,12 +211,10 @@ impl Render for SettingsDropdown {
     }
 }
 
-/// Announced name for the icon-only search button, derived from the
-/// ToggleSearch binding so the modifier matches the platform keymap.
 fn search_a11y_label(cx: &App) -> String {
     format!(
         "{} ({})",
         crate::i18n::localize("titlebar_search"),
-        crate::app::keys::label(crate::app::keys::TOGGLE_SEARCH, cx.platform_info().os)
+        crate::services::keys::label(crate::services::keys::TOGGLE_SEARCH, cx.platform_info().os)
     )
 }

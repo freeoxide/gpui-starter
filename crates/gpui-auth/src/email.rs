@@ -1,32 +1,23 @@
-//! Email+password auth over `AuthBackend`; `DemoBackend` (native) is the
-//! demo implementation.
-
 use std::sync::Arc;
 
 use crate::error::AuthError;
 use crate::provider::{AuthProvider, FlowLaunch, RedirectParams};
 use crate::token::{RefreshPolicy, SecretString, TokenSet};
 
-/// Provider id for the email+password flow; also the store key.
 pub const EMAIL_PROVIDER_ID: &str = "email";
 
-/// Account state as the backend reports it. `verified` is a modeled state in
-/// the demo (nothing is sent); it never gates sign-in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EmailAccountStatus {
     pub email: String,
     pub verified: bool,
 }
 
-/// Tokens plus account status from one successful credential exchange.
 #[derive(Clone, Debug)]
 pub struct AuthenticatedSession {
     pub tokens: TokenSet,
     pub status: EmailAccountStatus,
 }
 
-/// App-owned backend seam. Every method takes `now_unix` (unix seconds) so
-/// implementations stay deterministic; none touch GPUI contexts.
 #[cfg_attr(not(target_family = "wasm"), async_trait::async_trait)]
 #[cfg_attr(target_family = "wasm", async_trait::async_trait(?Send))]
 pub trait AuthBackend: Send + Sync {
@@ -54,7 +45,6 @@ pub trait AuthBackend: Send + Sync {
     async fn revoke(&self, http: reqwest::Client, token: &str) -> Result<(), AuthError>;
 }
 
-/// Controller-facing credential seam. Same Send split as `AuthProvider`.
 #[cfg_attr(not(target_family = "wasm"), async_trait::async_trait)]
 #[cfg_attr(target_family = "wasm", async_trait::async_trait(?Send))]
 pub trait PasswordAuth: Send + Sync {
@@ -72,15 +62,12 @@ pub trait PasswordAuth: Send + Sync {
     ) -> Result<AuthenticatedSession, AuthError>;
 }
 
-/// `AuthProvider` adapter over an [`AuthBackend`]: no browser flow, tokens
-/// and credential calls delegated to the backend with the injected clock.
 pub struct EmailPasswordProvider {
     backend: Arc<dyn AuthBackend>,
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
 }
 
 impl EmailPasswordProvider {
-    /// `clock` supplies unix seconds; the host injects a real clock.
     pub fn new(backend: Arc<dyn AuthBackend>, clock: Arc<dyn Fn() -> i64 + Send + Sync>) -> Self {
         Self { backend, clock }
     }

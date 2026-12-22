@@ -110,7 +110,6 @@ fn garbage_requests_get_a_404_and_the_listener_survives() {
     rt.block_on(async {
         let handle = LoopbackServer::spawn(rt.handle()).expect("spawn loopback");
 
-        // Exactly the 8 KiB header cap, with no terminator: rejected, 404.
         let mut oversized = tokio::net::TcpStream::connect(("127.0.0.1", handle.port))
             .await
             .expect("connect oversized");
@@ -126,7 +125,6 @@ fn garbage_requests_get_a_404_and_the_listener_survives() {
         let response = String::from_utf8_lossy(&response);
         assert!(response.contains("404 Not Found"), "{response}");
 
-        // A connection dying mid-request-line must not kill the listener.
         let mut aborted = tokio::net::TcpStream::connect(("127.0.0.1", handle.port))
             .await
             .expect("connect aborted");

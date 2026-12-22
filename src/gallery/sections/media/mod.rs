@@ -1,6 +1,3 @@
-//! Media and asset sections, ported from the upstream stories and asset
-//! examples: Attachment, Assets, Avatar, Clipboard, Image, and WebView.
-
 mod assets;
 mod attachment;
 mod avatar;

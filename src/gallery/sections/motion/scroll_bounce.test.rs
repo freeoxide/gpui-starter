@@ -54,8 +54,6 @@ fn mouse_drag_scrolls_and_stretches_the_example_list(cx: &mut TestAppContext) {
         "release must end the drag"
     );
 
-    // Pull past the top again, then release without reversing. Verify real
-    // prepaint displacement decreases as the spring clock advances.
     cx.simulate_mouse_down(anchor, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(
         anchor + point(px(0.), px(140.)),
@@ -70,9 +68,7 @@ fn mouse_drag_scrolls_and_stretches_the_example_list(cx: &mut TestAppContext) {
         MouseButton::Left,
         Modifiers::none(),
     );
-    // The shared overscroll engine steps on the executor's virtual clock, so
-    // the return needs clock advances between frames. A spring that settles
-    // between polls also passes.
+    // why: the overscroll engine steps on the executor's virtual clock, so returns need clock advances.
     let mut returning = stretched;
     for _ in 0..60 {
         cx.executor().advance_clock(Duration::from_millis(16));

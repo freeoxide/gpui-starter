@@ -1,5 +1,3 @@
-//! Kbd section, ported from the upstream `KbdStory`.
-
 use gpui_kit::component::{h_flex, kbd::Kbd, v_flex};
 use gpui_kit::{
     App, AppContext, Context, Entity, IntoElement, Keystroke, ParentElement, Render, Styled,

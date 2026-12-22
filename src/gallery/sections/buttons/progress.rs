@@ -1,5 +1,3 @@
-//! Progress section, ported from the upstream `ProgressStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Sizable as _, Size,
     button::{Button, DropdownButton},
@@ -59,7 +57,6 @@ impl ProgressSection {
 
                         this.value >= 100.
                     })
-                    // A failed update means the section is gone; stop the timer.
                     .unwrap_or(true);
 
                 if done {

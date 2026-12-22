@@ -1,5 +1,4 @@
-// Auto-trait analysis of wgpu 29's type graph exceeds the default 128 on
-// nightly (rust-lang/rust#159228); 256 suffices, the old 8192 masked real bugs.
+// why: auto-trait analysis of wgpu 29 exceeds the default 128 on nightly (rust-lang/rust#159228).
 #![recursion_limit = "256"]
 #![allow(
     clippy::map_unwrap_or,
@@ -22,8 +21,7 @@
     clippy::redundant_closure_call
 )]
 
-// Must stay at the crate root: rust_i18n::t! (also emitted inside gpui-form
-// derive output) resolves crate::_rust_i18n_t! relative to this module.
+// why: rust_i18n::t! resolves crate::_rust_i18n_t! relative to this module, so it stays at the crate root.
 rust_i18n::i18n!("locales", fallback = "en");
 
 pub mod app;
@@ -41,16 +39,9 @@ pub mod state;
 pub mod ui;
 pub mod web;
 
-pub use app::lifecycle;
 pub use foundation::{errors, ids, time};
-// SQLite migrations are native-only (no rusqlite on wasm).
 #[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 pub use persistence::sqlite::db_migrations;
-#[cfg(all(
-    any(target_os = "macos", target_os = "windows"),
-    feature = "platform-pack"
-))]
-pub use platform::desktop_shell::tray;
 pub use platform::filesystem::paths;
 pub use platform::input::shortcuts;
 pub use platform::ipc;
@@ -72,10 +63,15 @@ pub use services::system_controls;
 pub use services::updater;
 pub use services::{
     accessibility, commands, connectivity, crash_report, desktop_actions, error_surface, first_run,
-    i18n, logging, tasks, telemetry, undo_stack,
+    i18n, lifecycle, logging, tasks, telemetry, undo_stack,
 };
 #[cfg(feature = "auth-core")]
 pub use services::{auth, auth_ui, secure_storage, session};
 pub use shell::route as routes;
+#[cfg(all(
+    any(target_os = "macos", target_os = "windows"),
+    feature = "platform-pack"
+))]
+pub use shell::tray;
 pub use shell::{menus, page, root, status_bar, title_bar};
 pub use state::config_store as app_state;

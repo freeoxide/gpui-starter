@@ -12,9 +12,6 @@ pub(crate) struct TargetRegistry {
 
 impl Global for TargetRegistry {}
 
-/// Store `bounds` for `id`, notifying the subscribed controller only when the
-/// value changed, so steady-state frames schedule no renders. Returns whether
-/// the stored value changed.
 pub(crate) fn publish(id: &'static str, bounds: Bounds<Pixels>, cx: &mut App) -> bool {
     let subscriber = {
         let registry = cx.default_global::<TargetRegistry>();
@@ -34,12 +31,10 @@ pub(crate) fn publish(id: &'static str, bounds: Bounds<Pixels>, cx: &mut App) ->
     true
 }
 
-/// Last published bounds for `id`, or None if it has never painted.
 pub fn resolve(id: &str, cx: &App) -> Option<Bounds<Pixels>> {
     cx.try_global::<TargetRegistry>()?.bounds.get(id).copied()
 }
 
-/// Point change notifications at `subscriber`, replacing any previous one.
 pub(crate) fn set_subscriber(subscriber: WeakEntity<TourController>, cx: &mut App) {
     cx.default_global::<TargetRegistry>().subscriber = Some(subscriber);
 }
@@ -49,9 +44,6 @@ pub struct TourTarget {
     child: Option<AnyElement>,
 }
 
-/// Publish the wrapped child's resolved bounds under `key` every drawn frame.
-/// Adds no layout node and no element id, so the child keeps its element-id
-/// path and a11y node unchanged. `key` must be unique per parent.
 pub fn target(key: &'static str, child: impl IntoElement) -> TourTarget {
     TourTarget {
         key,
@@ -59,8 +51,6 @@ pub fn target(key: &'static str, child: impl IntoElement) -> TourTarget {
     }
 }
 
-// Delegation shape from gpui's elements/animation.rs: returning the child's
-// LayoutId makes the bounds passed to this prepaint the child's own.
 impl Element for TourTarget {
     type RequestLayoutState = AnyElement;
     type PrepaintState = ();

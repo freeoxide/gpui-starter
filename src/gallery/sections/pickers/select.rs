@@ -1,5 +1,3 @@
-//! Select section, ported from the upstream `SelectStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, IconName, IndexPath, Sizable as _, Size,
     button::{Button, ButtonVariants as _, DropdownButton},
@@ -15,8 +13,6 @@ use crate::gallery::registry::GallerySection;
 
 use super::demo::{DemoToggle, demo_toolbar, section, size_dropdown};
 
-// Ported from the story crate's countries.json fixture; the gallery module
-// must stay self-contained, so the data lives here instead of include_str!.
 const COUNTRIES: &[(&str, &str)] = &[
     ("Afghanistan", "AF"),
     ("Åland Islands", "AX"),
@@ -290,8 +286,6 @@ impl SelectItem for Country {
     }
 }
 
-/// A running group merges only consecutive equal prefixes, matching the
-/// upstream chunk_by grouping (not one group per distinct prefix).
 fn country_groups() -> SearchableVec<SelectGroup<Country>> {
     let mut groups: Vec<SelectGroup<Country>> = Vec::new();
     for &(name, code) in COUNTRIES {
@@ -387,7 +381,6 @@ impl SelectSection {
             select
         });
 
-        // The Values readout reads these states, so a commit must repaint.
         let _subscriptions = vec![
             cx.subscribe(&country_select, |_, _, _: &SelectEvent<_>, cx| cx.notify()),
             cx.subscribe(&fruit_select, |_, _, _: &SelectEvent<_>, cx| cx.notify()),

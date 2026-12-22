@@ -1,7 +1,3 @@
-//! Button-family and indicator sections, ported from the upstream stories:
-//! Button, DropdownButton, Badge, Tag, Kbd, Label, Icon, Spinner, Progress,
-//! and Toolbar.
-
 mod badge;
 mod button;
 mod demo;

@@ -5,8 +5,6 @@ use rtrb::{Consumer, Producer, RingBuffer};
 
 pub(crate) const SOURCE_RING_FRAMES: usize = 1 << 14;
 
-/// Audio-thread half of the sample channel: `Send`, single-owner, not `Sync`.
-/// Takes interleaved f32 frames normalized to ±1.0; never blocks, counts overflow.
 pub struct SampleProducer {
     producer: Producer<f32>,
     dropped: Arc<AtomicU64>,
@@ -15,12 +13,8 @@ pub struct SampleProducer {
 }
 
 impl SampleProducer {
-    /// Pushes whole frames only, returning how many it copied. Uncopied samples, a
-    /// trailing partial frame included, add to [`SampleProducer::dropped_samples`].
     pub fn push_interleaved(&mut self, samples: &[f32]) -> usize {
         let usable = samples.len() - samples.len() % self.channels;
-        // The push is frame-aligned so the ring never holds a partial frame;
-        // an unaligned split would desync the channel deinterleave forever.
         let slots = self.producer.slots();
         let push_len = usable.min(slots - slots % self.channels);
         let (copied, _) = self.producer.push_partial_slice(&samples[..push_len]);
@@ -45,7 +39,6 @@ impl SampleProducer {
         self.dropped.load(Ordering::Relaxed)
     }
 
-    /// False once the UI side detached or the state entity was dropped.
     pub fn is_attached(&self) -> bool {
         !self.producer.is_abandoned()
     }

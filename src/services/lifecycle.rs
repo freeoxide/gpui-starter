@@ -74,20 +74,14 @@ pub fn set_startup_error(error: impl Into<String>, cx: &mut App) {
 
 static LAST_PANIC_SUMMARY: OnceLock<Mutex<Option<String>>> = OnceLock::new();
 
-/// Application data directory, set once during startup so the panic hook can
-/// write crash report files without needing GPUI context.
 static APP_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
 
-/// Ring buffer of recent errors attached to the next crash report.
 static RECENT_ERRORS: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
 
-/// Point the panic hook at the app data dir; call once, after app_state init.
 pub fn set_app_data_dir(path: PathBuf) {
     let _ = APP_DATA_DIR.set(path);
 }
 
-/// Record a recent error message so it can be attached to the next crash
-/// report. Keeps at most 20 entries (oldest are dropped).
 pub fn track_recent_error(msg: String) {
     let slot = RECENT_ERRORS.get_or_init(|| Mutex::new(Vec::new()));
     if let Ok(mut guard) = slot.lock() {
@@ -110,7 +104,6 @@ impl Drop for RenderPathGuard {
     }
 }
 
-/// Only render-originating panics trigger the error boundary.
 pub fn enter_render_path() -> impl Drop {
     IN_RENDER_PATH.with(|c| c.set(true));
     RenderPathGuard
@@ -120,7 +113,6 @@ pub fn in_render_path() -> bool {
     IN_RENDER_PATH.with(|c| c.get())
 }
 
-/// Set by the panic hook; the next render swaps in the error boundary view.
 static RENDER_PANIC_OCCURRED: AtomicBool = AtomicBool::new(false);
 
 pub fn last_panic_summary() -> Option<String> {
@@ -133,8 +125,6 @@ pub fn take_render_panic() -> bool {
     RENDER_PANIC_OCCURRED.swap(false, Ordering::SeqCst)
 }
 
-/// Set while the panic handler runs its stdlib-only report path; a nested
-/// panic bails instead of escalating into a panic-in-panic abort (RCA §5.3).
 static HANDLING_PANIC: AtomicBool = AtomicBool::new(false);
 
 pub fn install_panic_hook() {
@@ -145,11 +135,9 @@ pub fn install_panic_hook() {
     }));
 }
 
-/// Stdlib-only by construction (std::fs/std::time/static Mutexes): GPUI,
-/// tracing, and serialization crates can all be mid-borrow mid-panic.
 fn handle_panic(summary: &str, is_render: bool) {
     if HANDLING_PANIC.swap(true, Ordering::SeqCst) {
-        return; // panic while reporting: write nothing, keep the bail cheap
+        return;
     }
 
     let slot = LAST_PANIC_SUMMARY.get_or_init(|| Mutex::new(None));
@@ -157,8 +145,6 @@ fn handle_panic(summary: &str, is_render: bool) {
         *value = Some(summary.to_string());
     }
 
-    // Only render-originating panics swap in the error boundary; other
-    // panics (background tasks, init) must not.
     if is_render {
         RENDER_PANIC_OCCURRED.store(true, Ordering::SeqCst);
     }
@@ -188,13 +174,12 @@ fn handle_panic(summary: &str, is_render: bool) {
         }
     }
 
-    // stderr, not tracing: the subscriber may be the borrowed state.
+    // why: the tracing subscriber may be the borrowed state mid-panic, so write to stderr.
     eprintln!("[gpui_starter::lifecycle] panic captured: {summary}");
     HANDLING_PANIC.store(false, Ordering::SeqCst);
 }
 
-// Native-only: path APIs panic on wasm. The marker lives under the app data
-// dir, never $TMPDIR (symlink planting); an unset dir disables the feature.
+// why: the marker lives under the app data dir, never $TMPDIR (symlink planting).
 #[cfg(not(target_family = "wasm"))]
 fn crash_marker_path() -> Option<PathBuf> {
     APP_DATA_DIR.get().map(|dir| dir.join("crash-marker"))
@@ -207,8 +192,7 @@ pub fn write_crash_marker() {
     };
     let pid = std::process::id();
     let timestamp = chrono::Utc::now().to_rfc3339();
-    // Unlink first, then create_new 0600: a marker left by an older build or
-    // a symlink planted on the path is replaced, never written through.
+    // why: unlink before create_new so a planted symlink is replaced, never written through.
     let _ = fs::remove_file(&path);
     let mut options = fs::File::options();
     options.write(true).create_new(true);
@@ -268,17 +252,14 @@ pub fn remove_crash_marker() {
     }
 }
 
-/// Wasm: no filesystem — a crash marker can never be written. No-op.
 #[cfg(target_family = "wasm")]
 pub fn write_crash_marker() {}
 
-/// Wasm: no crash marker can ever exist; report no previous crash.
 #[cfg(target_family = "wasm")]
 pub fn check_previous_crash() -> Option<String> {
     None
 }
 
-/// Wasm: no crash marker to remove. No-op.
 #[cfg(target_family = "wasm")]
 pub fn remove_crash_marker() {}
 

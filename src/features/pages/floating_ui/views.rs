@@ -187,8 +187,6 @@ impl Render for StickyNoteView {
     }
 }
 
-/// Content factory handed to plan 02's `spawn_floating`; callable more than
-/// once (respawn), creates a fresh view entity per call.
 pub(crate) fn palette_view_factory(id: PaletteId) -> Rc<dyn Fn(&mut Window, &mut App) -> AnyView> {
     match id {
         PaletteId::Color => {

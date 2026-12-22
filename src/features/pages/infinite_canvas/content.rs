@@ -149,8 +149,6 @@ pub(crate) fn note_palette(cx: &App) -> [Hsla; PALETTE_LEN] {
     [t.accent, t.primary, t.secondary, t.info, t.success]
 }
 
-/// Rebuilds the whole note document in one `edit_document` batch: one
-/// revision bump, one `DocumentChanged`, one notify.
 pub(crate) fn build_field(
     state: &mut CanvasState,
     field: &NoteField,
@@ -160,7 +158,6 @@ pub(crate) fn build_field(
     let border = cx.theme().border;
     let text_color = cx.theme().foreground.opacity(0.9);
     let text_system = WindowTextSystem::new(cx.text_system().clone());
-    // Regeneration keeps the HUD's grid toggle; only spacing resets.
     let grid_visible = state.grid().visible;
     let (bodies, labels) = state.edit_document(cx, |doc: &mut CanvasDocument| {
         doc.clear();

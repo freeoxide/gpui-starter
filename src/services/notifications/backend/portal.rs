@@ -1,6 +1,3 @@
-//! XDG Desktop Portal notification backend (Flatpak/Snap, `notifications-portal`
-//! feature), selected when sandboxed. ashpd/zbus drive their own executor thread.
-
 #![cfg(all(feature = "notifications-portal", target_os = "linux"))]
 
 use async_trait::async_trait;
@@ -17,8 +14,6 @@ mod portal_test;
 
 const LOG: &str = "gpui_starter::notifications::portal";
 
-/// Portal notification backend (no runtime handle needed — ashpd drives
-/// zbus's own async-io executor thread).
 pub struct PortalBackend;
 
 impl PortalBackend {
@@ -39,7 +34,6 @@ impl NotificationBackend for PortalBackend {
             can_read_permission_state: false,
             can_send_immediate_native: true,
             can_send_interactive: false,
-            // The portal is the correct path inside a packaged (Flatpak/Snap) runtime.
             requires_packaged_runtime: true,
         }
     }
@@ -55,8 +49,6 @@ impl NotificationBackend for PortalBackend {
     async fn send(&self, request: &NotificationRequest) -> anyhow::Result<()> {
         tracing::info!(target: LOG, title = %request.title, "sending notification through the XDG portal");
 
-        // A successful AddNotification only means the portal accepted it —
-        // there is no display confirmation.
         let proxy = ashpd::desktop::notification::NotificationProxy::new().await?;
         let notification = portal_notification(request);
         match proxy.add_notification(DESKTOP_ENTRY_ID, notification).await {
@@ -77,7 +69,6 @@ fn portal_notification(
 ) -> ashpd::desktop::notification::Notification {
     ashpd::desktop::notification::Notification::new(&request.title)
         .body(request.body.as_str())
-        // Themed name resolved inside the sandbox through the flatpak icon
-        // export; byte icons are deprecated by the portal spec.
+        // why: the portal spec deprecates byte icons; a themed name resolves through the flatpak icon export.
         .icon(ashpd::desktop::Icon::with_names([APP_ICON_NAME]))
 }

@@ -113,8 +113,6 @@ fn spectrum_switch_flips_the_monitor_mode(cx: &mut TestAppContext) {
     });
 }
 
-// Demo loads must defer their work off the invoking turn; the click itself
-// may not decode or touch the engine synchronously.
 #[gpui_kit::test]
 fn load_demo_touches_the_engine_only_after_the_click_turn(cx: &mut TestAppContext) {
     let page = open_page(cx);

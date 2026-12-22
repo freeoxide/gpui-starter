@@ -7,11 +7,8 @@ use super::LOG;
 #[path = "macos.test.rs"]
 mod macos_test;
 
-// 36px is the macOS menu-bar glyph canvas at 2x.
 const ICON_SIZE: usize = 36;
 
-// Brand G from assets/app-icon/gpui-starter.svg (ring + crossbar, square
-// dropped: only alpha survives templating), as canvas fractions at 80% fill.
 const RING_INNER: f32 = 0.256;
 const RING_OUTER: f32 = 0.4;
 const BAR_X0: f32 = 0.603;
@@ -50,8 +47,6 @@ fn icon_pixels(size: usize) -> Vec<u8> {
             } else {
                 (1.0 - (dist - r_outer)).clamp(0.0, 1.0)
             };
-            // The mouth removes the ring's right ±45°; feathered over ~1px
-            // of arc length at the ring's mid radius.
             let arc_past_mouth = (dy.atan2(dx).abs() - std::f32::consts::FRAC_PI_4) * r_mid;
             let mouth_a = (0.5 + arc_past_mouth).clamp(0.0, 1.0);
 
@@ -76,17 +71,12 @@ pub(super) fn build_tray() -> Result<tray_icon::TrayIcon, String> {
     TrayIconBuilder::new()
         .with_icon(icon(ICON_SIZE))
         .with_icon_as_template(true)
-        .with_tooltip(format!(
-            "{}  (⌥Space)",
-            crate::i18n::localize("menubar_charts_tooltip")
-        ))
+        .with_tooltip(crate::i18n::localize("menubar_charts_tooltip"))
         .with_menu_on_left_click(false)
         .build()
         .map_err(|err| err.to_string())
 }
 
-// Left-button release toggles the charts popover at the click's x position;
-// no menu is attached on macOS, so every other event is ignored.
 fn action_from_tray_event(event: &TrayIconEvent) -> Option<TrayAction> {
     if let TrayIconEvent::Click {
         button: MouseButton::Left,
@@ -101,8 +91,6 @@ fn action_from_tray_event(event: &TrayIconEvent) -> Option<TrayAction> {
     None
 }
 
-// The drain parks on tray-icon's global crossbeam receiver for the process
-// lifetime and forwards over flume: AsyncApp is !Send, so no cx.update here.
 pub(super) fn spawn_event_drain(tx: flume::Sender<TrayAction>) -> Result<(), String> {
     std::thread::Builder::new()
         .name("gpui-tray-events".into())

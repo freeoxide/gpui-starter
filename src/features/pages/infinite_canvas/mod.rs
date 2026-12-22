@@ -1,12 +1,3 @@
-//! Removable infinite-canvas page over the ui::canvas engine.
-//! `InfiniteCanvasPage` is the only public surface. Removal = delete this
-//! directory and revert its six seam touches: the `mod`/`pub use` lines in
-//! features/pages/mod.rs, the Page::InfiniteCanvas arms and all() entry in
-//! shell/page.rs, the Page::host entry in shell/page.rs, the AppRoot
-//! wiring in shell/root/app_root/state.rs, the page count in
-//! tests/e2e_navigation.rs, and the nav_infinite_canvas/canvas_* keys in
-//! locales/en.yml and locales/zh-CN.yml.
-
 mod content;
 mod explore_tool;
 mod minimap;
@@ -62,8 +53,6 @@ pub struct InfiniteCanvasPage {
 }
 
 impl InfiniteCanvasPage {
-    /// Mounts the engine, builds the default 5,000-note field, installs
-    /// ExploreTool. Constructed once by AppRoot; nothing else required.
     pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
         let field = NoteField {
             seed: 0x06C0FFEE,
@@ -230,8 +219,6 @@ fn icon_button(
 impl Render for InfiniteCanvasPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let started = crate::platform::clock::Instant::now();
-        // Colors bake into the document; rebuild once when the theme flips so
-        // notes and the minimap follow runtime theme switches.
         let palette = note_palette(cx);
         if palette != self.palette {
             self.palette = palette;
@@ -359,7 +346,7 @@ impl Render for InfiniteCanvasPage {
                                 .text_color(cx.theme().muted_foreground)
                                 .child(format!(
                                     "Frame: {:.2}ms · Page: {:.2}ms · Gen: {:.2}ms",
-                                    crate::root::last_frame_time_us() as f64 / 1000.,
+                                    crate::runtime::frame_time::last_frame_time_us() as f64 / 1000.,
                                     perf::last_page_render_us() as f64 / 1000.,
                                     perf::last_gen_us() as f64 / 1000.,
                                 )),

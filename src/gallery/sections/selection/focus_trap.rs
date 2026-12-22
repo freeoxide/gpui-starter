@@ -1,6 +1,3 @@
-//! Focus Trap section, ported from the upstream `focus_trap` example: Tab
-//! cycles inside a `.focus_trap()` container and cannot escape it.
-
 use gpui_kit::component::{
     ActiveTheme as _, FocusTrapElement as _, button::Button, h_flex, v_flex,
 };

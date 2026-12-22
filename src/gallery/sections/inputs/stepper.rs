@@ -1,5 +1,3 @@
-//! Stepper section, ported from the upstream `StepperStory`.
-
 use gpui_kit::component::{
     IconName, Sizable as _, Size, StyledExt as _,
     stepper::{Stepper, StepperItem},

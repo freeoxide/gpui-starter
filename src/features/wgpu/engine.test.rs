@@ -3,8 +3,6 @@ use std::time::Duration;
 use super::*;
 use crate::features::wgpu::fence::FenceError;
 
-/// Pins the init seam for the test's lifetime; resets to Real on drop,
-/// including on panic.
 struct SeamGuard;
 
 impl SeamGuard {
@@ -20,8 +18,6 @@ impl Drop for SeamGuard {
     }
 }
 
-/// Creates an 8x8 RGBA8 texture cleared to `clear`; the shared body of
-/// the readback tests.
 fn cleared_texture(engine: &WgpuEngine, label: &'static str, clear: wgpu::Color) -> wgpu::Texture {
     let texture = engine.device().create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
@@ -104,8 +100,6 @@ fn missed_render_deadline_poisons_the_engine() {
     let engine = std::sync::Arc::new(WgpuEngine::new_fenced().expect("fenced init"));
     let err = engine
         .render_fenced_with_deadline(Duration::from_millis(150), || -> anyhow::Result<()> {
-            // Stand-in for readback wedged inside the driver; the fence
-            // trips while this parks.
             let (_tx, rx) = std::sync::mpsc::channel::<()>();
             let _ = rx.recv();
             unreachable!("the live sender keeps recv blocking")
@@ -156,8 +150,6 @@ async fn clears_and_reads_back_a_texture(_cx: &mut gpui_kit::TestAppContext) {
     }
 }
 
-/// The readback buffer is reused per size; overlapping calls on one engine
-/// must serialize behind its lock instead of double-mapping that buffer.
 #[gpui_kit::test]
 #[ignore = "needs a wgpu adapter (GPU or lavapipe); run with --ignored locally"]
 async fn overlapping_readbacks_serialize_on_one_engine(_cx: &mut gpui_kit::TestAppContext) {

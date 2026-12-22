@@ -21,7 +21,6 @@ impl RippleTool {
     }
 
     fn forward(&self, event: &CanvasPointerEvent, cx: &mut Context<CanvasState>) {
-        // set_mouse owns the unit-square clamp; forwarding stays raw.
         let uv = (
             event.doc_position.x.as_f32() / self.dims.0,
             event.doc_position.y.as_f32() / self.dims.1,

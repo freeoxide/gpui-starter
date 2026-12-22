@@ -1,22 +1,14 @@
-//! Non-fatal config validation: lints an [`AppConfig`] into [`ConfigLint`]
-//! warnings without ever rejecting the load.
-
 use std::collections::HashSet;
 
-use crate::app::{LOCALE_EN, LOCALE_ZH_CN};
+use crate::foundation::identity::{LOCALE_EN, LOCALE_ZH_CN};
 use crate::state::config_store::{AppConfig, PersistedWindowBounds};
 
 const LOG_TARGET: &str = "gpui_starter::config_validation";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LintSeverity {
-    /// Informational note; no action required (e.g. an unusual-but-legal value).
     Info,
-    /// Something looks off and probably warrants attention, but the app will
-    /// still run correctly (e.g. a window position that may be off-screen).
     Warning,
-    /// A value the app cannot interpret; it will fall back to a default
-    /// (e.g. an unknown locale or update channel).
     Error,
 }
 
@@ -38,9 +30,7 @@ impl std::fmt::Display for LintSeverity {
 
 #[derive(Clone, Debug)]
 pub struct ConfigLint {
-    /// Dotted path to the offending field (e.g. `theme`, `window_bounds.x`).
     pub field: String,
-    /// Human-readable description of the issue and the likely fallback.
     pub message: String,
     pub severity: LintSeverity,
 }
@@ -58,18 +48,11 @@ impl ConfigLint {
 #[cfg(feature = "updater")]
 const KNOWN_UPDATE_CHANNELS: &[&str] = &["stable", "beta", "nightly"];
 
-/// Locales the app ships translations for. Mirrors the two constants the rest
-/// of the crate treats as authoritative (`LOCALE_EN`, `LOCALE_ZH_CN`).
 const KNOWN_LOCALES: &[&str] = &[LOCALE_EN, LOCALE_ZH_CN];
 
-/// Permission keys the app understands; extend when a new permission ships.
 const KNOWN_PERMISSIONS: &[&str] = &["notifications"];
 
-/// Below this the window is unusably small; above this it likely exceeds a
-/// typical display and will be clamped by the platform.
 const MIN_WINDOW_DIM: f32 = 100.0;
-/// Lint ceiling for one window dimension; the store's corruption ceiling
-/// (`MAX_PLAUSIBLE_DIM` in config_store) is what drops bounds outright.
 const MAX_WINDOW_DIM: f32 = 8192.0;
 
 pub fn validate_config(cfg: &AppConfig) -> Vec<ConfigLint> {
@@ -122,8 +105,6 @@ fn validate_window_bounds(bounds: Option<&PersistedWindowBounds>) -> Vec<ConfigL
                 format!("{field} is infinite; falling back to default window placement"),
             ));
         } else if value < 0.0 {
-            // A negative x/y is legal on some multi-monitor setups, but a
-            // negative width/height is never meaningful.
             let severity = if field.ends_with("width") || field.ends_with("height") {
                 LintSeverity::Error
             } else {
@@ -160,7 +141,6 @@ fn validate_window_bounds(bounds: Option<&PersistedWindowBounds>) -> Vec<ConfigL
         ));
     }
 
-    // Complements the per-dimension ceiling: two legal-but-large dimensions.
     if b.width.is_finite()
         && b.height.is_finite()
         && b.width > 0.0
@@ -225,8 +205,6 @@ fn validate_locale(locale: &str) -> Vec<ConfigLint> {
     Vec::new()
 }
 
-/// `theme` must be non-empty; registry existence needs GPUI context this
-/// pure-data tier deliberately avoids (the runtime handles unknown names).
 fn validate_theme(theme: &str) -> Vec<ConfigLint> {
     if theme.trim().is_empty() {
         return vec![ConfigLint::new(
@@ -241,7 +219,6 @@ fn validate_theme(theme: &str) -> Vec<ConfigLint> {
 fn validate_granted_permissions(granted: &HashSet<String>) -> Vec<ConfigLint> {
     let known: HashSet<&str> = KNOWN_PERMISSIONS.iter().copied().collect();
     let mut out = Vec::new();
-    // Sort for deterministic lint ordering (HashSet iteration is randomized).
     let mut unknown: Vec<&String> = granted
         .iter()
         .filter(|p| !known.contains(p.as_str()))

@@ -1,10 +1,3 @@
-//! Wayland layer-shell surface option for floats. Removal: delete this
-//! directory and drop `pub mod layer_shell;`, the re-exports, and the
-//! `layer_shell::init(cx)` call from `src/ui/floating/mod.rs`, the
-//! `layer_shell` field and builders from `src/ui/floating/spec.rs`, the
-//! `surface` field from `src/ui/floating/registry.rs`, and the layer arms
-//! from `src/ui/floating/spawn.rs`.
-
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 

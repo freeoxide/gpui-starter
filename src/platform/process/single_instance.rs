@@ -1,12 +1,11 @@
-// Native: single-instance lock + local-socket forwarding between instances.
-// Wasm has one instance per tab, so `preflight()` always reports start.
+#[cfg(not(target_family = "wasm"))]
+pub const RESTART_HANDOFF_ENV: &str = "GPUI_STARTER_RESTART_HANDOFF";
 
 #[cfg(not(target_family = "wasm"))]
 pub use native::{
     Preflight, SingleInstanceRuntime, initial_deep_link, install, preflight, shutdown,
 };
 
-// Test-only internals (the ipc round-trip tests exercise these directly).
 #[cfg(all(test, not(target_family = "wasm")))]
 pub(crate) use native::{
     AcquireOutcome, ForwardOutcome, MAX_LINE_BYTES, RUNTIME_DIR_ENV, acquire_instance_lock,
@@ -45,17 +44,10 @@ mod native {
 
     const INSTANCE_NAME: &str = "com.gpui-starter.app.instance";
     const LOG: &str = "gpui_starter::single_instance";
-    // Deep links and typed commands are tiny; anything longer is hostile or
-    // corrupt, so the reader stops at this cap instead of growing unbounded.
     pub(crate) const MAX_LINE_BYTES: usize = 16 * 1024;
-    // Backpressure between the blocking listener thread and the UI task: a
-    // local flood must hit a bounded queue, not grow memory.
     const FORWARD_QUEUE_CAP: usize = 64;
-    // Past this deadline a peer is stalled and must not wedge the single
-    // forwarder thread; Windows named pipes cannot set it and stay blocking.
+    // why: Windows named pipes cannot set a read deadline and stay blocking.
     const IPC_READ_TIMEOUT: Duration = Duration::from_secs(3);
-    /// Tests (tests/e2e_lifecycle.rs) redirect every single-instance artifact
-    /// at a throwaway dir through this env var; unset in production.
     pub(crate) const RUNTIME_DIR_ENV: &str = "GPUI_STARTER_SINGLE_INSTANCE_DIR";
     static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -63,16 +55,12 @@ mod native {
         _instance: SingleInstance,
         ipc_name: Option<String>,
         queue_file: Option<PathBuf>,
-        /// Filesystem path of the forwarder socket, if a namespaced socket is
-        /// unavailable. Stored so a [`Drop`] impl can remove a stale socket.
         socket_path: Option<PathBuf>,
         ipc_running: Arc<AtomicBool>,
     }
 
     impl Drop for SingleInstanceRuntime {
         fn drop(&mut self) {
-            // Wake the listener so it observes the flag, then remove the
-            // socket file a leftover would break the next startup with.
             self.ipc_running.store(false, Ordering::SeqCst);
             if let Some(ipc_name) = &self.ipc_name {
                 let _ = send_forwarded_link_via_ipc(ipc_name, "__shutdown__");
@@ -94,16 +82,12 @@ mod native {
         pub initial_deep_link: Option<String>,
     }
 
-    /// One lock-acquisition attempt: `Failed` (lock subsystem error) must not
-    /// be retried, while `Busy` (another instance holds the lock) may be.
     pub(crate) enum AcquireOutcome<T> {
         Acquired(T),
         Busy,
         Failed,
     }
 
-    // Restart-handoff budget: 50 tries x 100ms while the dying parent's last
-    // mutex handle closes; every other launch stays single-shot.
     const RESTART_LOCK_ATTEMPTS: u32 = 50;
     const RESTART_LOCK_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -135,24 +119,15 @@ mod native {
         AcquireOutcome::Busy
     }
 
-    /// Deep-link argument prefix, built from the one scheme constant in
-    /// `shell::route` so registration and routing cannot drift apart.
     pub(crate) fn scheme_prefix() -> String {
-        format!("{}://", crate::shell::route::APP_URL_SCHEME)
+        format!("{}://", crate::foundation::identity::APP_URL_SCHEME)
     }
 
-    /// The launch's deep-link argument, if any: the first argv entry that
-    /// starts with the scheme. Protocol launches pass the URL as its own argv
-    /// entry after the exe path (quotes are gone once the command line is
-    /// parsed), so argv[0] alone must never match.
     pub fn initial_deep_link(args: &[String]) -> Option<String> {
         let scheme = scheme_prefix();
         args.iter().find(|arg| arg.starts_with(&scheme)).cloned()
     }
 
-    /// One lock-acquisition attempt. Every platform primitive (flock file,
-    /// abstract socket, named mutex) is kernel-reclaimed on holder death, so
-    /// a leftover lock file is inert and no pidfile check applies.
     pub(crate) fn acquire_instance_lock(lock_name: &str) -> AcquireOutcome<SingleInstance> {
         match SingleInstance::new(lock_name) {
             Ok(instance) if instance.is_single() => AcquireOutcome::Acquired(instance),
@@ -164,7 +139,6 @@ mod native {
         }
     }
 
-    /// Fixed per-user home of the lock file, beside the forwarder artifacts.
     pub(crate) fn lock_file_path() -> Option<PathBuf> {
         queue_file_path()
             .map(|queue| queue.with_file_name(INSTANCE_NAME))
@@ -172,8 +146,6 @@ mod native {
     }
 
     fn lock_name() -> Option<String> {
-        // A flock name is a file path, so it must be absolute and per-user or
-        // launches from two CWDs both win; the test seam isolates it the same way.
         if cfg!(target_os = "macos") || overridden_runtime_dir().is_some() {
             lock_file_path().map(|path| {
                 if let Some(parent) = path.parent() {
@@ -187,7 +159,7 @@ mod native {
     }
 
     pub fn preflight() -> Preflight {
-        // args() panics on any non-UTF-8 argv entry; skip those instead.
+        // why: std::env::args() panics on a non-UTF-8 argv entry.
         let args: Vec<String> = std::env::args_os()
             .filter_map(|arg| arg.into_string().ok())
             .collect();
@@ -197,25 +169,21 @@ mod native {
 
         let acquire = || match lock_name() {
             Some(name) => acquire_instance_lock(&name),
-            // No per-user location at all: same degrade as a broken lock
-            // subsystem; a cache-less machine must not lose the app.
             None => AcquireOutcome::Failed,
         };
-        let outcome = if std::env::var_os(crate::app::reload::RESTART_HANDOFF_ENV).is_some() {
+        let outcome = if std::env::var_os(super::RESTART_HANDOFF_ENV).is_some() {
             retry_until_single(acquire, RESTART_LOCK_ATTEMPTS, RESTART_LOCK_INTERVAL)
         } else {
             acquire()
         };
 
         match outcome {
-            // Degraded unlocked start: the lock subsystem itself failed.
             AcquireOutcome::Failed => Preflight {
                 should_start: true,
                 runtime: None,
                 initial_deep_link: deep_link,
             },
             AcquireOutcome::Acquired(instance) => {
-                // Pre-fix macOS builds left a CWD-relative lock file behind.
                 #[cfg(target_os = "macos")]
                 let _ = fs::remove_file(INSTANCE_NAME);
                 if let Some(path) = &queue_file
@@ -223,8 +191,6 @@ mod native {
                 {
                     let _ = fs::create_dir_all(parent);
                 }
-                // Probe a filesystem socket left by a crashed run and remove it
-                // when nothing answers; namespaced sockets have no file to clean.
                 let socket_path = filesystem_socket_path(ipc_name.as_deref());
                 if let Some(path) = &socket_path
                     && path.exists()
@@ -253,7 +219,6 @@ mod native {
                 if let Some(link) = deep_link.as_deref() {
                     forward_deep_link(ipc_name.as_deref(), queue_file.as_deref(), link);
                 }
-                // A relaunch of a running app raises its window, like tray Show.
                 if let Some(name) = ipc_name.as_deref() {
                     request_raise(name);
                 }
@@ -266,18 +231,13 @@ mod native {
         }
     }
 
-    /// How a Busy launch's deep link left this process.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub(crate) enum ForwardOutcome {
-        /// Delivered to the primary instance over its socket.
         Sent,
-        /// Socket send failed; appended to the queue file the primary drains.
         Queued,
-        /// Delivered nowhere (no socket path, or no queue to fall back to).
         Dropped,
     }
 
-    /// Forward a second instance's deep link to the primary instance.
     pub(crate) fn forward_deep_link(
         ipc_name: Option<&str>,
         queue: Option<&Path>,
@@ -386,9 +346,6 @@ mod native {
         .detach();
     }
 
-    /// Bind the forwarder listener with stale-file recovery: EADDRINUSE plus
-    /// a refused connect unlinks the leftover and retries once; a live peer
-    /// keeps its socket (`try_overwrite` displaces a live listener too).
     pub(crate) fn create_forwarder_listener(ipc_name: &str) -> Option<Listener> {
         let try_bind = || -> std::io::Result<Listener> {
             let name = resolve_ipc_name(ipc_name)?;
@@ -405,8 +362,6 @@ mod native {
                     );
                     return None;
                 }
-                // Only a real file path can be unlinked; a bare namespaced
-                // name must never resolve against the CWD.
                 if !Path::new(ipc_name).is_absolute() || fs::remove_file(ipc_name).is_err() {
                     tracing::error!(
                         target: LOG,
@@ -448,8 +403,6 @@ mod native {
             tracing::warn!(target: LOG, "no safe socket path; ipc forwarding disabled");
             return false;
         };
-        // Bind on the calling thread: a failed bind must degrade the
-        // capability, not die silently inside the listener thread.
         let Some(listener) = create_forwarder_listener(&ipc_name) else {
             return false;
         };
@@ -489,8 +442,6 @@ mod native {
                     }
                     if let Some(req) = decode_request(&trimmed) {
                         let id = req.id;
-                        // A full queue means the UI task is wedged: report the
-                        // failure instead of pretending the command was taken.
                         let accepted = tx.try_send(ForwardedPayload::Request(req)).is_ok();
                         let resp = if accepted {
                             ForwardedResponse::ok(id)
@@ -501,8 +452,6 @@ mod native {
                             let _ = conn.write_all(encoded.as_bytes());
                         }
                     } else if trimmed.starts_with(&scheme_prefix()) {
-                        // Legacy raw deep-link line: no response channel exists,
-                        // so a full queue is logged, not silently dropped.
                         if let Err(flume::TrySendError::Full(ForwardedPayload::DeepLink(link))) =
                             tx.try_send(ForwardedPayload::DeepLink(trimmed))
                         {
@@ -530,7 +479,6 @@ mod native {
             loop {
                 let payload = match rx.recv_async().await {
                     Ok(payload) => payload,
-                    // Sender half dropped (runtime shutting down): exit cleanly.
                     Err(_) => break,
                 };
                 cx.update(move |cx| match payload {
@@ -559,15 +507,11 @@ mod native {
         true
     }
 
-    /// Payload pushed from the blocking forwarder thread to the gpui task.
     enum ForwardedPayload {
         Request(ForwardedRequest),
-        /// Legacy raw deep-link line (starts with the app scheme).
         DeepLink(String),
     }
 
-    /// The socket name is world-bindable: both ends check the peer's euid so
-    /// a squatter neither harvests links nor feeds us commands. No creds => accept.
     #[cfg(target_family = "unix")]
     fn peer_is_same_user(conn: &Stream) -> bool {
         match conn.peer_creds().ok().and_then(|creds| creds.euid()) {
@@ -581,9 +525,6 @@ mod native {
         true
     }
 
-    /// Read one newline-terminated frame, capped at [`MAX_LINE_BYTES`].
-    /// `Ok(None)` is EOF or an unterminated oversized line; `Err` is a read
-    /// failure, deadline expiry included.
     pub(crate) fn read_bounded_line(conn: &Stream) -> std::io::Result<Option<String>> {
         let mut reader = BufReader::new(conn);
         let mut line = String::new();
@@ -602,7 +543,6 @@ mod native {
 
         let mut options = fs::OpenOptions::new();
         options.create(true).append(true);
-        // Don't create the queue world-readable; content is app-scheme URLs.
         #[cfg(target_family = "unix")]
         options.mode(0o600);
 
@@ -616,8 +556,6 @@ mod native {
         }
     }
 
-    /// Connect to the primary's socket, verifying the listener belongs to
-    /// this app's user before any payload is written to it.
     fn connect_verified(ipc_name: &str) -> Result<Stream, std::io::Error> {
         let name = resolve_ipc_name(ipc_name)?;
         let stream = Stream::connect(name)?;
@@ -630,7 +568,6 @@ mod native {
         Ok(stream)
     }
 
-    /// Send a single deep-link to the primary instance over a local socket.
     pub(crate) fn send_forwarded_link_via_ipc(
         ipc_name: &str,
         link: &str,
@@ -639,7 +576,6 @@ mod native {
         writeln!(stream, "{link}")
     }
 
-    /// Ask the running primary to raise its window; true once it acked.
     pub(crate) fn request_raise(ipc_name: &str) -> bool {
         let mut stream = match connect_verified(ipc_name) {
             Ok(stream) => stream,
@@ -657,8 +593,6 @@ mod native {
             tracing::warn!(target: LOG, error = %err, "raise request write failed");
             return false;
         }
-        // Wait for the ack so the raise lands before exit; pipes cannot set
-        // a deadline but a healthy primary answers instantly.
         let _ = stream.set_recv_timeout(Some(IPC_READ_TIMEOUT));
         let ack = match read_bounded_line(&stream) {
             Ok(Some(line)) => decode_line::<ForwardedResponse>(&line).ok().flatten(),
@@ -687,14 +621,11 @@ mod native {
 
     pub(crate) fn drain_forwarded_links(path: &Path) -> Vec<String> {
         let drained = path.with_extension("drained");
-        // Windows rename refuses an existing target; a crashed run's leftover
-        // must not wedge every later drain.
+        // why: Windows rename refuses an existing target, so a crashed run's leftover would wedge every drain.
         let _ = fs::remove_file(&drained);
         if fs::rename(path, &drained).is_err() {
             return Vec::new();
         }
-        // Rename claims the queue atomically (a racing append recreates it)
-        // and moves a planted symlink aside instead of writing through it.
         let content = fs::read_to_string(&drained).unwrap_or_default();
         let _ = fs::remove_file(&drained);
         content
@@ -709,8 +640,6 @@ mod native {
         std::env::var_os(RUNTIME_DIR_ENV).map(PathBuf::from)
     }
 
-    /// Queue lives in the user-owned cache dir, never a predictable temp dir;
-    /// the test seam env var replaces that base dir wholesale.
     pub(crate) fn queue_file_path() -> Option<PathBuf> {
         if let Some(dir) = overridden_runtime_dir() {
             return Some(dir.join("runtime").join("forwarded-deep-links.queue"));
@@ -725,8 +654,6 @@ mod native {
     pub(crate) fn resolve_ipc_name<'a>(
         ipc_name: &'a str,
     ) -> std::io::Result<interprocess::local_socket::Name<'a>> {
-        // An absolute path is a filesystem socket by definition; only bare
-        // names may use the abstract/named-pipe namespace.
         if GenericNamespaced::is_supported() && !Path::new(ipc_name).is_absolute() {
             ipc_name.to_ns_name::<GenericNamespaced>()
         } else {
@@ -738,16 +665,12 @@ mod native {
         if GenericNamespaced::is_supported() && overridden_runtime_dir().is_none() {
             return Some("com.gpui-starter.app.forwarder".to_string());
         }
-        // Prefer the user-owned cache dir; the no-XDG fallback is an
-        // app-owned 0700 runtime dir, never a predictable $TMPDIR socket.
         queue_file_path()
             .map(|queue| queue.with_extension("sock"))
             .or_else(|| fallback_runtime_dir().map(|dir| dir.join("forwarder.sock")))
             .map(|path| path.display().to_string())
     }
 
-    /// 0700 uid-scoped dir under the temp root: another user cannot
-    /// pre-create it or write into it. `None` disables forwarding.
     fn fallback_runtime_dir() -> Option<PathBuf> {
         #[cfg(target_family = "unix")]
         let stem = format!("gpui-starter-{}", unsafe { libc::geteuid() });
@@ -783,8 +706,6 @@ mod native {
         }
     }
 
-    /// Must be a real dir (not a symlink) owned by this uid with no
-    /// group/other write bits, or it could host a squatted socket.
     #[cfg(target_family = "unix")]
     fn runtime_dir_is_app_owned(dir: &std::path::Path) -> bool {
         use std::os::unix::fs::MetadataExt as _;
@@ -803,13 +724,10 @@ mod native {
         true
     }
 
-    /// Log-friendly prefix of a forwarded payload; URLs can carry long params.
     fn truncate_for_log(payload: &str) -> String {
         payload.chars().take(128).collect()
     }
 
-    /// Filesystem path of the forwarder socket, but only when namespaced
-    /// sockets are unavailable (no file to clean up for abstract sockets).
     fn filesystem_socket_path(ipc_name: Option<&str>) -> Option<PathBuf> {
         if GenericNamespaced::is_supported() {
             None
@@ -830,8 +748,6 @@ mod native {
 mod wasm {
     use gpui_kit::{App, Global};
 
-    /// Unit runtime: no lock, no IPC — keeps the uniform `install(runtime, cx)`
-    /// shape for callers.
     pub struct SingleInstanceRuntime;
 
     impl Global for SingleInstanceRuntime {}
@@ -842,7 +758,6 @@ mod wasm {
         pub initial_deep_link: Option<String>,
     }
 
-    /// Always start: there is no cross-tab single-instance contract.
     pub fn preflight() -> Preflight {
         Preflight {
             should_start: true,
@@ -851,7 +766,6 @@ mod wasm {
         }
     }
 
-    /// Record the capability as unsupported-and-disabled; nothing to install.
     pub fn install(_runtime: SingleInstanceRuntime, cx: &mut App) {
         let status = crate::capabilities::CapabilityStatus {
             supported: false,
@@ -872,7 +786,6 @@ mod wasm {
         );
     }
 
-    /// No-op: nothing was installed.
     pub fn shutdown(_cx: &mut App) {}
 }
 

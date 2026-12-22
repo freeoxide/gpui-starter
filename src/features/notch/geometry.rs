@@ -1,5 +1,3 @@
-//! Pure placement math for the notch floater window geometry.
-
 use gpui_kit::{Bounds, Pixels, point, px, size};
 
 #[cfg(test)]
@@ -12,8 +10,6 @@ pub(crate) struct NotchLayout {
     pub expanded: Bounds<Pixels>,
 }
 
-// px() here is the audited exception to the rem-scale rule: this geometry
-// must match the physical screen (design guides "Zoom, base font, and rem").
 pub(crate) fn notch_layout(
     screen: Bounds<Pixels>,
     safe_top: Option<Pixels>,

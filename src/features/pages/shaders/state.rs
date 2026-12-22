@@ -1,5 +1,3 @@
-// The native render loop is the only consumer; wasm compiles the module
-// without it.
 #![cfg_attr(target_family = "wasm", allow(dead_code))]
 
 use std::sync::Arc;
@@ -152,8 +150,6 @@ impl ShaderState {
         self.fps.push(now);
         self.frames_rendered += 1;
         self.frame_in_flight = false;
-        // The deadline advances from the previous deadline, not now, so
-        // render time overlaps the sleep; the clamp drops missed-slot debt.
         self.next_frame_at = Some(match self.next_frame_at {
             Some(previous) => (previous + FRAME_INTERVAL).max(now),
             None => now + FRAME_INTERVAL,
@@ -221,7 +217,6 @@ impl ShaderState {
         std::mem::take(&mut self.fit_pending)
     }
 
-    /// Queues a zoom-to-fit on the next ticker paint.
     pub(in crate::features::pages::shaders) fn request_fit(&mut self, cx: &mut Context<Self>) {
         self.fit_pending = true;
         cx.notify();

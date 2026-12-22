@@ -42,7 +42,6 @@ fn open_menu(cx: &mut TestAppContext) -> (Entity<AccountMenu>, VisualTestContext
 async fn sign_in_action_navigates_to_the_sign_in_page(cx: &mut TestAppContext) {
     install_mock_auth(cx);
     let (_menu, mut cx) = open_menu(cx);
-    // Boot wiring queues its own events; drain so only the action's remain.
     cx.update(|_, cx| events::drain(cx));
     cx.update(|window, cx| window.dispatch_action(Box::new(AccountSignIn), cx));
     let mut routes = Vec::new();

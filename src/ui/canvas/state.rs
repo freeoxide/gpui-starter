@@ -8,18 +8,13 @@ use super::tool::{BuiltinTool, CanvasTool, NoopTool, PanTool};
 
 pub const MIN_ZOOM: f32 = 0.05;
 pub const MAX_ZOOM: f32 = 32.0;
-/// Minimum hit-test tolerance in screen pixels; doc-space tolerance = this / zoom.
 pub const HIT_TOLERANCE: Pixels = px(4.);
 
 static NEXT_DOC_NONCE: AtomicU64 = AtomicU64::new(1);
 
-/// Cache domains: the overlay slot index lands on slots freed by shape-count
-/// drops, so its generation must never equal a stored doc generation.
 const DOC_CACHE_DOMAIN: u64 = 0;
 const OVERLAY_CACHE_DOMAIN: u64 = 1;
 
-/// Finalizer over the cache-invalidating inputs (identity, revision, zoom —
-/// never pan); bit 63 is the domain tag, so cross-domain generations differ.
 fn mix_paint_generation(nonce: u64, domain: u64, revision: u64, zoom: f32) -> u64 {
     let mut z = nonce ^ revision.rotate_left(32) ^ u64::from(zoom.to_bits()).rotate_left(13);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -53,8 +48,6 @@ pub enum CanvasEvent {
     ToolChanged,
 }
 
-/// Retained canvas state, created with `cx.new(|_| CanvasState::new())` and
-/// mounted via `Canvas`, whose docs give the observe wiring repaints need.
 pub struct CanvasState {
     document: CanvasDocument,
     transform: CanvasTransform,
@@ -94,8 +87,6 @@ impl CanvasState {
         }
     }
 
-    /// Cache generation covering every mutation path of the document
-    /// (`edit_document` bumps `doc_revision`; nothing else mutates it).
     pub(crate) fn doc_paint_generation(&self) -> u64 {
         mix_paint_generation(
             self.doc_nonce,
@@ -105,8 +96,6 @@ impl CanvasState {
         )
     }
 
-    /// Cache generation for the tool overlay, which mutates without touching
-    /// the document.
     pub(crate) fn overlay_paint_generation(&self) -> u64 {
         mix_paint_generation(
             self.doc_nonce,
@@ -216,8 +205,6 @@ impl CanvasState {
         cx.notify();
     }
 
-    /// Fits `doc_bounds` into `viewport` with a 0.9 margin; empty or
-    /// zero-size bounds reset the view.
     pub fn zoom_to_fit(
         &mut self,
         doc_bounds: Bounds<Pixels>,
@@ -294,8 +281,6 @@ impl CanvasState {
         cx.notify();
     }
 
-    /// Transient shape painted between the document and the selection outline;
-    /// never hit-tested or stored in the document. `set_tool` clears it.
     pub fn set_tool_overlay(&mut self, overlay: Option<CanvasShape>, cx: &mut Context<Self>) {
         self.overlay = overlay;
         self.overlay_revision += 1;

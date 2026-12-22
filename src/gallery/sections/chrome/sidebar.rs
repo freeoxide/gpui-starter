@@ -1,6 +1,3 @@
-//! Sidebar section, ported from the upstream `SidebarStory` and the
-//! `sidebar` example (its collapsible-modes demo).
-
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Selectable as _, Side, Sizable as _, StyledExt as _,
     ThemeStyled as _,
@@ -25,12 +22,10 @@ use crate::gallery::registry::GallerySection;
 
 use crate::gallery::demo::section;
 
-/// Payload of the header company dropdown (upstream `SelectCompany`).
 #[derive(Action, Clone, PartialEq, Eq, Deserialize)]
 #[action(namespace = gallery_chrome, no_json)]
 struct SelectCompany(SharedString);
 
-/// Knobs of the upstream `SidebarStory` options menu.
 #[derive(Action, Clone, PartialEq, Eq, Deserialize)]
 #[action(namespace = gallery_chrome, no_json)]
 enum SidebarOption {
@@ -87,7 +82,6 @@ impl SidebarSection {
         })
     }
 
-    /// Menu of the collapsible-modes demo, from the `sidebar` example.
     fn menu() -> SidebarMenu {
         SidebarMenu::new().children([
             SidebarMenuItem::new("Dashboard")
@@ -108,7 +102,6 @@ impl SidebarSection {
         ])
     }
 
-    /// Per-mode copy of the collapsible-modes demo, from the `sidebar` example.
     fn modes_description(&self) -> &'static str {
         match self.modes_collapsible {
             SidebarCollapsible::Icon => {
@@ -503,8 +496,6 @@ impl Render for SidebarSection {
                     .v_flex()
                     .gap_3()
                     .child(
-                        // The gallery pane is an unbounded column; the demo
-                        // frame bounds the sidebar's h_full and the pane's flex.
                         h_flex()
                             .w_full()
                             .h(rems(37.5))
@@ -513,8 +504,7 @@ impl Render for SidebarSection {
                             .border_color(cx.theme().border)
                             .when(self.side.is_right(), |this| this.flex_row_reverse())
                             .child(
-                                // A pixel width drives the collapse animation's
-                                // width transition; non-pixel widths skip it.
+                                // why: the collapse animation transitions only pixel widths.
                                 Sidebar::new("sidebar-demo")
                                     .side(self.side)
                                     .collapsible(collapsible)
@@ -600,8 +590,6 @@ impl Render for SidebarSection {
                                                     .active(is_active)
                                                     .default_open(ix == 0)
                                                     .click_to_open(self.click_to_open_submenu)
-                                                    // Upstream outlined the active item in
-                                                    // white; foreground stays theme-aware.
                                                     .when(is_active, |this| {
                                                         this.border_1().border_color(
                                                             cx.theme().foreground,

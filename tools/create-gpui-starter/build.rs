@@ -18,8 +18,7 @@ const FILES: &[&str] = &[
     "build.rs",
 ];
 
-/// Cargo leaves nested packages out of a published crate, so
-/// `scripts/stage-cli-crate.sh` ships their manifests under this name.
+// why: Cargo leaves nested packages out of a published crate, so manifests ship under another name.
 const PACKED_MANIFEST: &str = "Cargo.toml.packed";
 
 fn copy_file(from: &Path, to_dir: &Path) -> io::Result<()> {

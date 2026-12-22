@@ -22,12 +22,9 @@ pub(crate) enum DetailSource {
     Playlist(PlaylistId),
 }
 
-// `v_virtual_list` positions rows purely from `item_sizes`, so the row
-// renderer must stay pinned to this height.
+// why: v_virtual_list positions rows only from item_sizes, so renderers must match those heights.
 const TRACK_ROW_H: f32 = 40.0;
 
-/// Library view with an albums grid and playlist detail. `player` is observed
-/// for re-render; playback state itself lives in the engine.
 pub struct MusicPage {
     player: Entity<PlayerEngine>,
     now_playing_bar: Entity<NowPlayingBar>,

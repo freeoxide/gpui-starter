@@ -1,6 +1,3 @@
-//! Shared scaffolding for the tabs-area sections: the area's shared action
-//! set and the toolbar items built on it.
-
 use gpui_kit::component::{Size, button::DropdownButton};
 use gpui_kit::*;
 use serde::Deserialize;
@@ -9,7 +6,6 @@ use crate::gallery::demo::{self, SizeToggle};
 
 pub(crate) use crate::gallery::demo::{demo_toolbar, section};
 
-/// Knobs of the tabs, scrollbar, and per-section options toolbars.
 #[derive(Action, Clone, PartialEq, Eq, Deserialize)]
 #[action(namespace = gallery_tabs, no_json)]
 pub(crate) enum DemoToggle {
@@ -30,7 +26,6 @@ pub(crate) enum DemoToggle {
 }
 
 impl DemoToggle {
-    /// The size this toggle selects.
     pub(crate) fn size(&self) -> Option<Size> {
         match self {
             DemoToggle::SizeXSmall => Some(Size::XSmall),
@@ -57,7 +52,6 @@ impl SizeToggle for DemoToggle {
     }
 }
 
-/// The size switcher over this area's toggle namespace.
 pub(crate) fn size_dropdown(id: &'static str, size: Size) -> DropdownButton {
     demo::size_dropdown::<DemoToggle>(id, size)
 }

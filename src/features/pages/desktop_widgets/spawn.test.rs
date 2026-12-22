@@ -148,8 +148,6 @@ async fn a_spawned_widget_window_is_chromeless_but_esc_dismisses_it(cx: &mut Tes
         panic!("expected a native widget window");
     };
     let mut cx = VisualTestContext::from_window(window, cx);
-    // The widget body click focuses the shell (the header is the drag
-    // surface, unimplemented on the test platform); Esc then dismisses.
     cx.simulate_click(point(px(110.), px(60.)), Modifiers::none());
     cx.simulate_keystrokes("escape");
     assert!(

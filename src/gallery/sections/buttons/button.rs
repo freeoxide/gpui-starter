@@ -1,5 +1,3 @@
-//! Button section, ported from the upstream `ButtonStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
     button::{Button, ButtonCustomVariant, ButtonGroup, ButtonVariants as _, DropdownButton},
@@ -53,8 +51,6 @@ impl Render for ButtonSection {
             .foreground(magenta)
             .hover(magenta.opacity(0.1))
             .active(magenta.opacity(0.2));
-        // The solid variant paints ~magenta behind the label, so its text
-        // needs the extreme the current mode's magenta is furthest from.
         let solid_foreground = if cx.theme().mode.is_dark() {
             black()
         } else {
@@ -82,8 +78,6 @@ impl Render for ButtonSection {
             .child(demo_toolbar(vec![
                 size_dropdown("button-size", demo.size).into_any_element(),
                 options_dropdown("button-options", demo).into_any_element(),
-                // The shared Options dropdown takes no extras, so the story's
-                // "Multiple selection" check lives in this section's own menu.
                 DropdownButton::new("button-selection-options")
                     .button(Button::new("button-selection-options-trigger").label("Selection"))
                     .dropdown_menu(move |menu, _, _| {

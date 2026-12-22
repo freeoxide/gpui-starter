@@ -7,9 +7,6 @@ use crate::accessibility::A11yExt as _;
 
 use super::PlaygroundUser;
 
-// Readers for the recurring `Option<(Entity<QueryResource<..>>, Subscription)>`
-// shape; mutation/infinite/select sites don't fit it and stay inline.
-
 pub(super) fn query_status<T: 'static, E: 'static>(
     opt: Option<&(Entity<QueryResource<T, E>>, Subscription)>,
     cx: &App,
@@ -33,8 +30,6 @@ pub(super) fn query_error<T: 'static, E: Clone + 'static>(
     opt.and_then(|(e, _)| e.read_with(cx, |r, _| r.error().cloned()))
 }
 
-/// Section frame. `key` is a stable per-section id (never localized, unique
-/// by construction) that derives the heading/description element ids.
 pub fn section_card(key: &str, title: &str, description: &str, cx: &App) -> Div {
     div()
         .rounded(cx.theme().radius_lg)
@@ -76,8 +71,7 @@ pub fn section_card(key: &str, title: &str, description: &str, cx: &App) -> Div 
         )
 }
 
-/// Demo card. `key` must be unique per call site: the a11y node id derives
-/// from it, and label text repeats (duplicate ids panic in debug builds).
+// why: duplicate a11y node ids panic in debug builds, and labels repeat.
 pub fn mini_card(key: &str, label: &str, cx: &App) -> Div {
     v_flex()
         .gap_2()
@@ -130,8 +124,6 @@ pub(super) fn mutation_status_label(status: MutationStatus) -> String {
     crate::i18n::localize(key)
 }
 
-/// Status read-out. `key` names the call site, never the status: all
-/// sections render Idle at load, and duplicate ids panic in debug builds.
 pub fn status_badge(key: &str, status: QueryStatus, cx: &App) -> Stateful<Div> {
     let color = match status {
         QueryStatus::Idle => cx.theme().muted_foreground,
@@ -160,8 +152,6 @@ pub fn status_badge(key: &str, status: QueryStatus, cx: &App) -> Stateful<Div> {
         .child(status_text)
 }
 
-/// Inline read-only chip. `key` must be unique per call site for the same
-/// reason as [`mini_card`]: labels carry runtime data and repeat.
 pub fn chip(key: &str, label: &str, background: Hsla, cx: &App) -> Stateful<Div> {
     div()
         .id(ElementId::Name(SharedString::from(format!(
@@ -178,7 +168,7 @@ pub fn chip(key: &str, label: &str, background: Hsla, cx: &App) -> Stateful<Div>
         .child(label.to_string())
 }
 
-/// Render each entry on its own line (joined `\n` does not line-break in GPUI).
+// why: a joined `\n` does not line-break in GPUI.
 pub fn source_preview(data: &Option<Vec<PlaygroundUser>>) -> Stateful<Div> {
     let no_data = crate::i18n::localize("query_playground_no_data");
     let label = match data {

@@ -77,8 +77,6 @@ fn scrub_home_replaces_home_prefix() {
         scrub_home_with("/home/me/logs/x.log", "/home/me"),
         "~/logs/x.log"
     );
-    // Replacement is textual, so a shared prefix without a path boundary is
-    // also rewritten — still scrubbed.
     assert_eq!(scrub_home_with("/home/me2/x", "/home/me"), "~2/x");
     assert_eq!(scrub_home_with("plain text", ""), "plain text");
 }
@@ -96,8 +94,6 @@ fn write_crash_report_creates_directory() {
 fn detect_pending_sorts_newest_first() {
     let dir = tempdir().expect("tempdir");
 
-    // Crafted stamps 50ms apart within one second pin the comparator without
-    // a wall-clock sleep.
     let mut older = CrashReport::new("first".into(), "bt".into(), false, vec![]);
     older.timestamp = rfc3339(1_700_000_000_000_000_000);
     let mut newer = CrashReport::new("second".into(), "bt".into(), false, vec![]);
@@ -123,7 +119,7 @@ fn new_scrubs_home_dir_from_reported_text() {
         vec![format!("error reading {home}/secret.txt")],
     );
     if home.is_empty() {
-        return; // nothing to scrub without a home dir
+        return;
     }
     assert!(!report.panic_message.contains(&home));
     assert!(!report.backtrace.contains(&home));
@@ -201,8 +197,6 @@ fn hand_written_json_round_trips_through_the_serde_reader() {
     let dir = tempdir().expect("tempdir");
     write_crash_report(&report, dir.path()).expect("write");
 
-    // The on-disk schema is whatever the serde reader accepts: readers and
-    // the storage/upload paths parse reports through CrashReport's derive.
     let disk = std::fs::read_to_string(
         dir.path()
             .join("crash_reports")
@@ -234,8 +228,6 @@ fn timestamps_sort_lexicographically_in_write_order() {
     );
 }
 
-/// file -> detect -> persist -> mark uploaded: the startup ingest leg plus the
-/// uploader's storage steps, minus the network POST (no endpoint in tests).
 #[cfg(feature = "sqlite")]
 #[test]
 fn file_to_storage_to_uploaded_pipeline() {
@@ -298,7 +290,6 @@ fn file_to_storage_to_uploaded_pipeline() {
     );
 }
 
-/// Local 200-OK stand-in for the crash endpoint; records every request body.
 #[cfg(all(feature = "sqlite", feature = "full"))]
 fn upload_sink(runtime: &Arc<tokio::runtime::Runtime>) -> (String, Arc<Mutex<Vec<String>>>) {
     use tokio::io::AsyncWriteExt as _;
@@ -330,13 +321,10 @@ fn upload_sink(runtime: &Arc<tokio::runtime::Runtime>) -> (String, Arc<Mutex<Vec
     (format!("http://127.0.0.1:{port}/crash-reports"), recorded)
 }
 
-/// file -> persist -> upload through the real code: ingest_files stores and
-/// deletes the file, then the upload pass POSTs the stored row. The pipeline
-/// test above covers the storage steps; this one adds the network POST leg.
 #[cfg(all(feature = "sqlite", feature = "full"))]
 #[gpui_kit::test]
 async fn run_upload_ingests_persists_and_posts_the_file(cx: &TestAppContext) {
-    // Real tokio/reqwest I/O completes off the deterministic scheduler's threads.
+    // why: real tokio/reqwest I/O finishes on threads the gpui deterministic scheduler rejects wakes from.
     cx.executor().allow_parking();
 
     let dir = tempdir().expect("tempdir");

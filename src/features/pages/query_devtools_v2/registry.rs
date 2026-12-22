@@ -14,16 +14,13 @@ use gpui_query::core::QueryStatus;
 use super::dashboard::QueryDevToolsV2Page;
 use super::helpers::{QuerySort, filter_button, format_cache_age, sort_button, status_label};
 
-// `v_virtual_list` positions items purely from `item_sizes`, so rows/details
-// are pinned to these heights — keep in sync with the row renderers.
-const REGISTRY_ROW_H: f32 = 38.0; // px_3/py_2 single-line row
-const REGISTRY_DETAIL_H: f32 = 156.0; // 6-field expanded detail (p_3 + gap_1)
-const REGISTRY_ITEM_GAP: f32 = 4.0; // gap_1 between row and detail (expanded)
-const REGISTRY_LIST_GAP: f32 = 2.0; // gap_0p5 between registry items
-const REGISTRY_MAX_LIST_H: f32 = 480.0; // cap before the list itself scrolls
+// why: v_virtual_list positions rows only from item_sizes, so renderers must match those heights.
+const REGISTRY_ROW_H: f32 = 38.0;
+const REGISTRY_DETAIL_H: f32 = 156.0;
+const REGISTRY_ITEM_GAP: f32 = 4.0;
+const REGISTRY_LIST_GAP: f32 = 2.0;
+const REGISTRY_MAX_LIST_H: f32 = 480.0;
 
-/// Memoized registry rows: cached against a signature of the diagnostic plus
-/// sort/filter; per-row strings precomputed to avoid per-frame `format!()`.
 struct RegistryRow {
     query: QueryDiagnostic,
     element_id: SharedString,
@@ -31,8 +28,6 @@ struct RegistryRow {
     retry_count_str: SharedString,
 }
 
-/// Owned by [`QueryDevToolsV2Page`] so the memo dies with the view instead of
-/// living in an app-wide Global nobody invalidates.
 #[derive(Default)]
 pub(super) struct RegistryRowCache {
     signature: u64,
@@ -42,8 +37,6 @@ pub(super) struct RegistryRowCache {
     size_cache: ItemSizeCache,
 }
 
-/// Cheap signature of the diagnostic's query slice; equal signatures mean the
-/// cached sort/filter result is still valid.
 fn diagnostic_signature(d: &ClientDiagnostic) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     d.query_count.hash(&mut h);
@@ -92,8 +85,6 @@ fn cached_registry_rows(
         QuerySort::CacheHits => queries.sort_by(|a, b| b.cache_hits.cmp(&a.cache_hits)),
     }
 
-    // Precompute per-row strings so the virtual-list closure only clones
-    // SharedStrings (Arc bumps) instead of formatting per visible row.
     let rows: Vec<RegistryRow> = queries
         .into_iter()
         .map(|q| {
@@ -224,8 +215,6 @@ pub(super) fn render_query_registry(
             .child(crate::i18n::localize("query_devtools_col_retry_count")),
     ]);
 
-    // Virtualized: only visible rows are laid out and painted, so adding
-    // queries never forces a full-tree relayout on scroll.
     let item_heights: Vec<Pixels> = queries
         .iter()
         .map(|row| {
@@ -268,7 +257,6 @@ pub(super) fn render_query_registry(
                     .map(|ix| {
                         let row = &rows[ix];
                         let is_expanded = expanded.as_deref() == Some(row.query.key.as_str());
-                        // Drop the theme borrow before query_row takes `&mut cx`.
                         let (radius, secondary) = {
                             let theme = cx.theme();
                             (theme.radius, theme.secondary)
@@ -391,10 +379,7 @@ fn query_row(
             };
             cx.notify();
         }))
-        .child(
-            // Chevron column width matches the header placeholder so the six
-            // flex_1 data columns align.
-            h_flex().gap_3().items_center().children(vec![
+        .child(h_flex().gap_3().items_center().children(vec![
                 div()
                     .w_4()
                     .text_xs()
@@ -429,12 +414,9 @@ fn query_row(
                     .text_xs()
                     .text_color(muted_foreground)
                     .child(retry_count_str),
-            ]),
-        )
+            ]))
 }
 
-/// The text an assistive reader announces for one registry row; row children
-/// are plain text divs that produce no a11y nodes on their own.
 fn registry_row_label(row: &RegistryRow) -> String {
     let q = &row.query;
     format!(

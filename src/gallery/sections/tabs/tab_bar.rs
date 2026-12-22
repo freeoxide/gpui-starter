@@ -1,5 +1,3 @@
-//! Tabs section, ported from the upstream `TabsStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, Size,
     button::{Button, ButtonGroup, ButtonVariants as _, DropdownButton},
@@ -14,7 +12,6 @@ use crate::gallery::registry::GallerySection;
 
 use super::demo::{DemoToggle, demo_toolbar, section, size_dropdown};
 
-/// The max tab widths to choose from; `None` leaves tabs uncapped.
 const MAX_WIDTHS: [Option<f32>; 5] = [None, Some(60.), Some(90.), Some(120.), Some(160.)];
 
 fn max_width_label(width: Option<f32>) -> String {
@@ -116,7 +113,6 @@ impl Render for TabsSection {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let size = self.size;
         let more_menu = self.menu;
-        // The width menu names its values in px, so the cap stays pixel-based.
         let max_width = MAX_WIDTHS[self.max_width_ix].map(px);
         let max_width_ix = self.max_width_ix;
 

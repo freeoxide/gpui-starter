@@ -5,8 +5,6 @@ use crate::notifications::{
     APP_DISPLAY_NAME, NotificationBackendKind, NotificationCapabilities,
     NotificationPermissionState, NotificationRequest,
 };
-// Linux/D-Bus-only icon wiring (see `send`); importing these unconditionally
-// leaves them unused on macOS/Windows.
 #[cfg(target_os = "linux")]
 use std::path::{Path, PathBuf};
 
@@ -29,7 +27,6 @@ impl NotifyRustBackend {
 
 #[cfg(target_os = "linux")]
 fn resolve_app_icon() -> String {
-    // Invariant for the process: probe the filesystem once, not per send.
     static RESOLVED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     RESOLVED
         .get_or_init(|| {
@@ -43,8 +40,6 @@ fn resolve_app_icon() -> String {
 
 #[cfg(target_os = "linux")]
 fn probe_app_icon(exe_dir: &Path) -> String {
-    // A name the daemon cannot resolve is a no-op, so the theme name doubles
-    // as the fallback for hosts whose hicolor tree carries the icon.
     icon_candidates(exe_dir)
         .into_iter()
         .find(|candidate| candidate.is_file())
@@ -54,7 +49,6 @@ fn probe_app_icon(exe_dir: &Path) -> String {
 
 #[cfg(target_os = "linux")]
 fn icon_candidates(exe_dir: &Path) -> Vec<PathBuf> {
-    // 48 is the typical banner size; daemons scale the rest.
     const SIZES: [u32; 5] = [48, 64, 128, 256, 512];
     let hicolor_roots = [
         exe_dir
@@ -72,8 +66,6 @@ fn icon_candidates(exe_dir: &Path) -> Vec<PathBuf> {
     candidates
 }
 
-/// Full Linux wiring (appname, entry hint, icon, urgency); extracted so tests
-/// can assert the hint set without a D-Bus daemon.
 #[cfg(target_os = "linux")]
 fn notify_rust_notification(request: &NotificationRequest) -> notify_rust::Notification {
     let mut notification = notify_rust::Notification::new();
@@ -82,18 +74,14 @@ fn notify_rust_notification(request: &NotificationRequest) -> notify_rust::Notif
         .summary(&request.title)
         .body(&request.body);
 
-    // Tells the daemon which .desktop entry we are so it can resolve icon
-    // and app name (`.appname` alone is freeform, never looked up).
+    // why: the daemon never looks up .appname; the desktop-entry hint resolves icon and app name.
     notification.hint(notify_rust::Hint::DesktopEntry(
         DESKTOP_ENTRY_ID.to_string(),
     ));
 
-    // The hint brands installs only; portable runs (tarball, un-integrated
-    // AppImage) need an explicit path or the theme name.
     notification.icon(&resolve_app_icon());
 
-    // GNOME suppresses Normal urgency under DND/mute/busy/fullscreen; only
-    // Critical pierces those gates (GNOME Shell js/ui/messageTray.js).
+    // why: GNOME suppresses Normal urgency under DND, mute, busy and fullscreen; only Critical pierces.
     notification.urgency(match request.importance {
         crate::notifications::NotificationImportance::BackgroundWorthy => {
             notify_rust::Urgency::Critical
@@ -158,8 +146,7 @@ impl NotificationBackend for NotifyRustBackend {
 
         #[cfg(target_os = "linux")]
         {
-            // show_async() is driven by zbus's own executor; the sync show()
-            // would block_on (async-io) and park the executor polling this trait.
+            // why: show_async() runs on zbus's executor; the sync show() would block_on and park this executor.
             match notification.show_async().await {
                 Ok(_) => {
                     tracing::info!(target: LOG, "notify-rust send succeeded");
@@ -173,8 +160,6 @@ impl NotificationBackend for NotifyRustBackend {
         }
         #[cfg(not(target_os = "linux"))]
         {
-            // macOS/Windows: only the sync show() exists (native backend — no
-            // zbus block_on, so it doesn't park the executor like on Linux).
             match notification.show() {
                 Ok(_) => {
                     tracing::info!(target: LOG, "notify-rust send succeeded");

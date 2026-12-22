@@ -7,16 +7,11 @@ gpui_kit::actions!(shortcuts, [ToggleQuickFloat]);
 
 const LOG: &str = "gpui_starter::shortcuts";
 
-/// Capability/stub reason on every platform without the OS-global backends.
 pub const UNSUPPORTED_REASON: &str = "OS-global hotkeys need the macOS or Windows backends; this platform has none (Wayland defines no protocol and the X11 backend is not built)";
 
-/// Registry ids for the accelerators the service routes. OS-global
-/// registration is macOS/Windows-only; ids also fire via the fallback chord.
 pub const LAUNCHER: &str = "launcher";
 pub const QUICK_FLOAT: &str = "quick_float";
 
-// Own modifier/key repr, not global_hotkey's: the registry core must stay
-// constructible on Linux and wasm, where that crate is not a dependency.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct HotKeySpec {
     pub alt: bool,
@@ -36,8 +31,6 @@ pub struct Accelerator {
     pub spec: HotKeySpec,
 }
 
-/// Every accelerator the service knows; registration and dispatch both
-/// resolve ids (and, per platform, crate hotkey ids) against this table.
 pub const ACCELERATORS: &[Accelerator] = &[
     Accelerator {
         id: LAUNCHER,
@@ -90,8 +83,6 @@ impl std::fmt::Display for RegistryError {
 
 type Handler = Rc<dyn Fn(&mut App)>;
 
-// All mutations and dispatch run on the app thread: OS events hop the
-// forwarder's flume channel first, so the table needs no lock.
 #[derive(Default)]
 struct HandlerRegistry {
     entries: Vec<(&'static str, Handler)>,
@@ -122,8 +113,6 @@ struct DispatchTable(HandlerRegistry);
 
 impl Global for DispatchTable {}
 
-/// Wire the handler an accelerator fires (OS-global event or fallback
-/// KeyBinding — both converge here). Fails on unknown or already-routed ids.
 pub fn set_handler(
     id: &'static str,
     handler: impl Fn(&mut App) + 'static,
@@ -132,8 +121,6 @@ pub fn set_handler(
     cx.update_default_global::<DispatchTable, _>(|table, _| table.0.register(id, Rc::new(handler)))
 }
 
-/// Fire an accelerator's handler; false (with a warn) when none is wired.
-/// Runs outside the dispatch-table lease, so a handler may register mid-fire.
 pub fn trigger(id: &str, cx: &mut App) -> bool {
     tracing::info!(target: LOG, accelerator = id, "Accelerator fired");
     let handler =
@@ -150,8 +137,6 @@ pub fn trigger(id: &str, cx: &mut App) -> bool {
     }
 }
 
-/// Map a global-hotkey crate event id to its accelerator and fire it.
-/// Called on the app thread from the hotkey forwarder's flume pump.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub fn dispatch_hotkey(hotkey_id: u32, cx: &mut App) {
     let Some(acc) = ACCELERATORS
@@ -196,8 +181,7 @@ impl Global for ShortcutState {}
 static HOTKEY_MANAGER: OnceLock<Mutex<Option<global_hotkey::GlobalHotKeyManager>>> =
     OnceLock::new();
 
-// On Windows the manager owns a hidden window: WM_HOTKEY dispatches only on
-// its creating thread, and Drop (DestroyWindow) must run there too.
+// why: on Windows WM_HOTKEY dispatches only on the manager's creating thread, and Drop must run there too.
 #[cfg(target_os = "windows")]
 static HOTKEY_WORKER: OnceLock<Mutex<Option<HotkeyWorker>>> = OnceLock::new();
 
@@ -208,8 +192,7 @@ struct HotkeyWorker {
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-pub fn initialize(cx: &mut App) {
-    let enabled = crate::app_state::with_config(cx, |c| c.global_shortcut_enabled);
+pub fn initialize(enabled: bool, cx: &mut App) {
     let state = ShortcutState {
         enabled,
         registered: false,
@@ -217,21 +200,12 @@ pub fn initialize(cx: &mut App) {
         last_error: None,
     };
     cx.set_global(state);
-    if let Err(err) = set_handler(
-        LAUNCHER,
-        crate::features::command_palette::open_launcher,
-        cx,
-    ) {
-        tracing::warn!(target: LOG, error = %err, "launcher shortcut handler registration failed");
-    }
-    // Spawned here, independent of tray.rs: its setup returns early when the
-    // icon fails to build, which would leave OS-registered hotkeys undispatched.
     spawn_hotkey_event_forwarder(cx);
     apply_enabled(enabled, cx);
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub fn initialize(cx: &mut App) {
+pub fn initialize(_enabled: bool, cx: &mut App) {
     let state = ShortcutState {
         enabled: false,
         registered: false,
@@ -251,8 +225,6 @@ pub fn apply_enabled(enabled: bool, cx: &mut App) {
     state.registered = false;
     state.last_error = None;
 
-    // All-or-nothing: a partial failure drops the manager, which unregisters
-    // the accelerators that did register.
     let slot = HOTKEY_MANAGER.get_or_init(|| Mutex::new(None));
     if let Ok(mut manager_slot) = slot.lock() {
         *manager_slot = None;
@@ -348,8 +320,6 @@ pub fn shutdown(cx: &mut App) {
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn shutdown(_cx: &mut App) {}
 
-// The drain thread parks on a blocking crossbeam recv and forwards over flume:
-// `AsyncApp` is `!Send`, so it cannot `cx.update` (same shape as tray.rs).
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn spawn_hotkey_event_forwarder(cx: &mut App) {
     use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
@@ -363,8 +333,7 @@ fn spawn_hotkey_event_forwarder(cx: &mut App) {
                 let Ok(event) = hotkey_rx.recv() else {
                     return;
                 };
-                // The crate emits Pressed and Released per press; forwarding
-                // both would fire the accelerator twice per tap.
+                // why: global-hotkey emits Pressed and Released per press; forwarding both fires the accelerator twice.
                 if event.state() == HotKeyState::Pressed {
                     let _ = tx.send(event.id());
                 }
@@ -381,7 +350,6 @@ fn spawn_hotkey_event_forwarder(cx: &mut App) {
 
     cx.spawn(async move |cx| {
         loop {
-            // Parked until a hotkey fires — no periodic wake-ups.
             let Ok(hotkey_id) = rx.recv_async().await else {
                 break;
             };
@@ -391,8 +359,7 @@ fn spawn_hotkey_event_forwarder(cx: &mut App) {
     .detach();
 }
 
-// WM_QUIT posted as a thread message makes the worker's GetMessageW return 0,
-// so it unregisters and drops the manager on its own thread.
+// why: a WM_QUIT thread message makes GetMessageW return 0, so the worker unregisters on its own thread.
 #[cfg(target_os = "windows")]
 fn stop_hotkey_worker() {
     use windows::Win32::Foundation::{LPARAM, WPARAM};
@@ -424,8 +391,6 @@ fn spawn_hotkey_worker() -> Result<(), String> {
     let join = std::thread::Builder::new()
         .name("gpui-global-hotkey".into())
         .spawn(move || {
-            // Register every accelerator before reporting readiness; a failure
-            // drops the manager, unregistering the earlier ones.
             let registered = GlobalHotKeyManager::new().and_then(|manager| {
                 let mut failure = None;
                 for acc in ACCELERATORS {
@@ -443,7 +408,7 @@ fn spawn_hotkey_worker() -> Result<(), String> {
                     let thread_id = unsafe { GetCurrentThreadId() };
                     let _ = ready_tx.send(Ok(thread_id));
                     let mut msg = MSG::default();
-                    // GetMessageW returns 0 on WM_QUIT and -1 on error; both end the pump.
+                    // why: GetMessageW returns 0 on WM_QUIT and -1 on error.
                     while unsafe { GetMessageW(&mut msg, None, 0, 0) }.0 > 0 {
                         unsafe {
                             let _ = TranslateMessage(&msg);

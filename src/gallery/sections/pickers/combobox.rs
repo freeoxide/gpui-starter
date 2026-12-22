@@ -1,5 +1,3 @@
-//! Combobox section, ported from the upstream `ComboboxStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, IndexPath, Sizable as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
@@ -93,8 +91,6 @@ impl SearchableListItem for Industry {
     }
 }
 
-/// Shadows the current selection indices so `is_item_enabled` can disable
-/// unselected items when the capacity is reached.
 struct Max2Delegate {
     items: SearchableVec<&'static str>,
     selected_indices: Vec<IndexPath>,
@@ -156,12 +152,10 @@ impl SearchableListDelegate for Max2Delegate {
             }
         }
 
-        // Keep the shadow in sync for is_item_enabled.
         self.selected_indices = selection.iter().map(|(ix, _)| *ix).collect();
     }
 }
 
-/// First two items always appear checked regardless of the real selection.
 struct PinnedDelegate(SearchableVec<&'static str>);
 
 impl SearchableListDelegate for PinnedDelegate {
@@ -184,7 +178,6 @@ impl SearchableListDelegate for PinnedDelegate {
     }
 
     fn is_item_enabled(&self, ix: IndexPath, _item: &&'static str, _cx: &App) -> bool {
-        // Pinned items are non-interactive: their checked state is fixed.
         ix != IndexPath::new(0) && ix != IndexPath::new(1)
     }
 
@@ -201,7 +194,6 @@ impl SearchableListDelegate for PinnedDelegate {
     }
 }
 
-/// First item gets a "Featured" badge via the render_item hook.
 struct FeaturedDelegate(SearchableVec<&'static str>);
 
 impl SearchableListDelegate for FeaturedDelegate {
@@ -449,7 +441,6 @@ impl ComboboxSection {
             .searchable(true)
         });
 
-        // The Values readout reads these states, so every change must repaint.
         let _subscriptions = vec![
             cx.subscribe(&basic, |_, _, _: &ComboboxEvent<_>, cx| cx.notify()),
             cx.subscribe(&grouped, |_, _, _: &ComboboxEvent<_>, cx| cx.notify()),
@@ -624,8 +615,6 @@ impl Render for ComboboxSection {
                                             search_query.to_string(),
                                         ]);
 
-                                        // SearchableVec completes synchronously; hold the Task
-                                        // to scope end so a future async delegate cannot cancel it.
                                         let _search =
                                             items.perform_search(&search_query, window, cx);
 

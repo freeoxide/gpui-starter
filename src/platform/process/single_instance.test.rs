@@ -14,11 +14,11 @@ use super::{
     initial_deep_link, link_path_for_log, lock_file_path, queue_file_path, read_bounded_line,
     request_raise, resolve_ipc_name, retry_until_single, send_forwarded_link_via_ipc,
 };
+use crate::foundation::identity::APP_URL_SCHEME;
 use crate::ipc::{
     ForwardedCommand, ForwardedResponse,
     rpc::{decode_request, encode_line},
 };
-use crate::shell::route::APP_URL_SCHEME;
 use interprocess::local_socket::{GenericNamespaced, ListenerOptions, prelude::*};
 
 #[test]
@@ -198,8 +198,6 @@ fn a_second_launch_raises_the_running_window_over_ipc() {
     assert_eq!(command, ForwardedCommand::ShowWindow);
 }
 
-/// Listener plus a connected client on a throwaway name; the reader runs on
-/// a thread because `read_bounded_line` blocks until a frame terminates.
 fn bounded_line_harness(payload: usize) -> Option<String> {
     let unique_name = format!("com.gpui-starter.tests.{}", uuid::Uuid::new_v4());
     let name = resolve_ipc_name(&unique_name).expect("resolve name");
@@ -221,8 +219,6 @@ fn bounded_line_harness(payload: usize) -> Option<String> {
     )
     .expect("connect client");
     let write = writeln!(client, "{}", "a".repeat(payload));
-    // Past the cap the reader closes after MAX+1 bytes, so the write tail
-    // surfaces as BrokenPipe on Windows named pipes — still a dropped frame.
     if payload > MAX_LINE_BYTES {
         if let Err(error) = write {
             assert_eq!(error.kind(), ErrorKind::BrokenPipe);
@@ -239,8 +235,6 @@ fn ipc_frame_at_bound_is_accepted() {
     if !GenericNamespaced::is_supported() {
         return;
     }
-    // Payload of exactly MAX_LINE_BYTES plus newline: the reader's
-    // take(MAX + 1) window still sees the terminator.
     let line = bounded_line_harness(MAX_LINE_BYTES).expect("frame at the cap must be accepted");
     assert_eq!(line.len(), MAX_LINE_BYTES);
 }
@@ -268,7 +262,6 @@ fn retry_acquires_on_first_attempt_without_sleeping() {
     );
     assert!(matches!(outcome, AcquireOutcome::Acquired("lock")));
     assert_eq!(calls, 1);
-    // A first-try success must not pay the sleep interval.
     assert!(start.elapsed() < Duration::from_secs(30));
 }
 
@@ -352,11 +345,8 @@ fn log_path_strips_the_query_and_keeps_plain_links() {
     );
 }
 
-// Env mutation is process-global; the seam test and the pinned-path test
-// below read env-derived paths and must not race each other.
 static ENV_MUTEX: Mutex<()> = Mutex::new(());
 
-/// Removes the var on drop so a panic cannot leak the seam into other tests.
 struct EnvGuard(&'static str);
 
 impl EnvGuard {
@@ -462,8 +452,6 @@ fn a_stale_socket_file_is_unlinked_and_the_bind_retried() {
     let sock = dir.path().join("forwarder.sock");
     let name = sock.display().to_string();
 
-    // std's UnixListener never unlinks on drop: exactly the file a crashed
-    // run leaves behind on the fixed cache path.
     let leftover = std::os::unix::net::UnixListener::bind(&sock).expect("bind leftover");
     drop(leftover);
     assert!(sock.exists());

@@ -1,7 +1,3 @@
-//! Command section, ported from the upstream `CommandStory`: the palette
-//! inline, in a dialog, without search, scrollable, with variable-height
-//! custom rows, and as a stock search panel.
-
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use gpui_kit::component::{
@@ -15,8 +11,8 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::app::keys::binding;
 use crate::gallery::registry::GallerySection;
+use crate::services::keys::binding;
 
 use crate::gallery::demo::section;
 
@@ -47,14 +43,10 @@ pub struct CommandSection {
     search: Entity<CommandState>,
     stock_entries: Vec<CommandEntry>,
     stock_results: Vec<Stock>,
-    /// Held so that a query that arrives while the last one is still in flight
-    /// cancels it, instead of racing it.
     _search_task: Option<Task<()>>,
     last_command: Option<SharedString>,
 }
 
-/// The palette used by the inline and dialog examples: two groups of commands,
-/// one of them disabled, the second group carrying shortcut hints.
 fn suggestions() -> Vec<CommandEntry> {
     vec![
         CommandGroup::new()
@@ -183,8 +175,6 @@ fn scrollable() -> Vec<CommandEntry> {
     ]
 }
 
-/// Actions that can be navigated without a search field, such as a compact
-/// context menu.
 fn quick_actions() -> impl Iterator<Item = CommandItem> {
     [
         CommandItem::new().label("New File").icon(IconName::Plus),
@@ -196,8 +186,6 @@ fn quick_actions() -> impl Iterator<Item = CommandItem> {
     .into_iter()
 }
 
-/// Two custom rows with different intrinsic heights. The Command list measures
-/// each flattened row, so both retain their own height while virtualized.
 fn variable_rows() -> impl Iterator<Item = CommandItem> {
     [
         CommandItem::new().label("small-row").child(|_, _| {
@@ -245,8 +233,6 @@ fn key_hint(keys: &[&'static str], label: &'static str) -> AnyElement {
         .into_any_element()
 }
 
-/// The stock universe the search panel queries, standing in for whatever a
-/// real application would go and fetch.
 type Stock = (&'static str, &'static str, &'static str, f32);
 
 const STOCKS: [Stock; 10] = [
@@ -313,8 +299,6 @@ impl CommandSection {
         window.close_dialog(cx);
     }
 
-    /// Open the stock search as a dialog, starting from an empty query. The
-    /// fixed palette height keeps arriving results from making the dialog jump.
     fn open_stock_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self._search_task = None;
         self.stock_entries = popular_entries();
@@ -347,8 +331,7 @@ impl CommandSection {
                             search.read(cx).focus_handle(cx).focus(window, cx);
                         });
                     }
-                    // Command consumes its entries when rendered, so each
-                    // dialog redraw needs a fresh clone of the owner's rows.
+                    // why: Command consumes its entries when rendered, so each redraw needs a fresh clone.
                     let entries = story
                         .read_with(cx, |story, _| story.stock_entries.clone())
                         .unwrap_or_default();
@@ -370,9 +353,7 @@ impl CommandSection {
                                     .child(Icon::new(IconName::Search).size_8())
                                     .child("No stock found.")
                             })
-                            // Command::max_h is inherent and caps the list,
-                            // not this frame; a fixed frame height is what
-                            // keeps the dialog from jumping as results arrive.
+                            // why: Command::max_h caps the list, not the frame, so the dialog needs a fixed frame height.
                             .h(rems(20.))
                             .on_query(move |query, window, cx| {
                                 _ = query_owner.update(cx, |story, cx| {
@@ -390,13 +371,9 @@ impl CommandSection {
         });
     }
 
-    /// Answer the search panel's queries the way a remote search would: spin
-    /// the field, wait, then replace the entries with the results.
     fn on_stock_query(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
         let query = query.trim().to_lowercase();
         if query.is_empty() {
-            // Nothing typed is not the same as nothing found: fall back to the
-            // list people would otherwise have to search for.
             self._search_task = None;
             self.stock_entries = popular_entries();
             self.stock_results = STOCKS.iter().take(5).copied().collect();
@@ -419,7 +396,6 @@ impl CommandSection {
 
         let search = self.search.clone();
         self._search_task = Some(cx.spawn_in(window, async move |story, cx| {
-            // The round trip a real search would spend on the network.
             cx.background_executor()
                 .timer(Duration::from_millis(400))
                 .await;
@@ -472,7 +448,6 @@ impl CommandSection {
     }
 }
 
-/// What the panel shows before anything has been typed.
 fn popular_entries() -> Vec<CommandEntry> {
     vec![
         CommandGroup::new()
@@ -482,7 +457,6 @@ fn popular_entries() -> Vec<CommandEntry> {
     ]
 }
 
-/// A two-line search result: symbol and name on the left, quote on the right.
 fn stock_item(stock: (&'static str, &'static str, &'static str, f32)) -> CommandItem {
     let (symbol, name, price, change) = stock;
 
@@ -582,8 +556,6 @@ impl Render for CommandSection {
                                                 });
                                             }
                                             let confirm_owner = owner.clone();
-                                            // Cancel intentionally has no local close callback:
-                                            // the propagated action belongs to Dialog.
                                             content.child(with_entries(
                                                 Command::new(&command)
                                                     .bordered(false)

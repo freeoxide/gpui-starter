@@ -1,8 +1,3 @@
-//! Deadline fence around blocking wgpu calls: a wedged driver hangs below
-//! wgpu's own 30-second waits, so fenced calls run on a bounded dedicated
-//! thread. A missed deadline detaches that thread and trips a poison
-//! latch refusing further fenced work.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
@@ -12,50 +7,37 @@ use anyhow::Result;
 
 const LOG: &str = "gpui_starter::wgpu_fence";
 
-/// Overall budget for one fenced render+readback. wgpu's internal waits
-/// allow 30s each; the Metal wedge sits below them, so this trips first.
+// why: wgpu's internal waits allow 30s each and the Metal wedge sits below them.
 pub(in crate::features::wgpu) const FRAME_DEADLINE: Duration = Duration::from_secs(5);
 
-/// Budget for adapter/device init before the caller gives up and
-/// surfaces a timeout error.
 pub(in crate::features::wgpu) const INIT_DEADLINE: Duration = Duration::from_secs(15);
 
-/// Why a fenced call failed. `Deadline`, `Poisoned`, and `InitTimeout`
-/// are the wedge fence tripping; the rest are ordinary worker failures.
 #[derive(Debug, thiserror::Error)]
 pub enum FenceError {
-    /// The call outlived its overall deadline. The worker thread is
-    /// detached and the engine poisoned; rebuild the engine to retry.
     #[error(
         "wgpu render missed its {secs}s deadline; engine poisoned (wedged render thread detached)"
     )]
     Deadline { secs: u64 },
 
-    /// The engine was poisoned by an earlier missed render deadline.
     #[error(
         "wgpu engine poisoned by an earlier missed render deadline; rebuild the engine to retry"
     )]
     Poisoned,
 
-    /// Engine init outlived its deadline; the init thread is detached.
     #[error("wgpu adapter/device init timed out after {secs}s")]
     InitTimeout { secs: u64 },
 
-    /// The fenced work itself failed.
     #[error("{work}")]
     Work { work: anyhow::Error },
 
-    /// The worker thread could not be spawned.
     #[error("spawning wgpu worker thread: {reason}")]
     Spawn { reason: String },
 
-    /// The worker thread panicked.
     #[error("wgpu worker panicked: {message}")]
     Panic { message: String },
 }
 
 impl FenceError {
-    /// Flattens into anyhow; work errors keep their original chain.
     pub(in crate::features::wgpu) fn into_anyhow(self) -> anyhow::Error {
         match self {
             Self::Work { work } => work,
@@ -64,10 +46,6 @@ impl FenceError {
     }
 }
 
-/// Runs `work` on a dedicated OS thread, waiting at most `deadline`. On
-/// timeout the thread stays detached (a wedged driver cannot be
-/// cancelled); callers must poison and refuse further work. Never run
-/// from a UI thread.
 pub(in crate::features::wgpu) fn run_bounded<T, F>(
     name: &'static str,
     deadline: Duration,
@@ -88,14 +66,12 @@ where
         })?;
     match rx.recv_timeout(deadline) {
         Ok(worked) => {
-            // Result already delivered; join only reaps the finished thread.
             let _ = spawned.join();
             worked.map_err(|work| FenceError::Work { work })
         }
         Err(RecvTimeoutError::Timeout) => Err(FenceError::Deadline {
             secs: deadline.as_secs(),
         }),
-        // Only a panic drops `tx` without sending first.
         Err(RecvTimeoutError::Disconnected) => Err(FenceError::Panic {
             message: panic_message(spawned.join()),
         }),
@@ -117,8 +93,6 @@ fn panic_message(joined: thread::Result<()>) -> String {
     }
 }
 
-/// One-shot poison latch: the first call to miss its deadline trips the
-/// latch, and every later call refuses work without running it.
 pub(in crate::features::wgpu) struct EngineFence {
     tripped: AtomicBool,
 }
@@ -130,14 +104,10 @@ impl EngineFence {
         }
     }
 
-    /// True once a fenced render missed its deadline.
     pub(in crate::features::wgpu) fn poisoned(&self) -> bool {
         self.tripped.load(Ordering::Acquire)
     }
 
-    /// Runs `work` on a dedicated thread bounded by `deadline`, refusing
-    /// work once poisoned and poisoning on a missed deadline; the latch
-    /// bounds the leak by refusing every later call.
     pub(in crate::features::wgpu) fn run<T, F>(
         &self,
         deadline: Duration,

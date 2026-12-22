@@ -15,8 +15,6 @@ pub(crate) fn apply_filters(base: &RgbaImage, filters: &FilterSettings) -> RgbaI
         .expect("never-superseded callback reports no cancellation")
 }
 
-/// Runs each enabled filter stage, asking `superseded` before every stage;
-/// None means a later request made the remaining passes pointless.
 pub(crate) fn apply_filters_until(
     base: &RgbaImage,
     filters: &FilterSettings,
@@ -25,7 +23,6 @@ pub(crate) fn apply_filters_until(
     if superseded() {
         return None;
     }
-    // No stage enabled: skip the DynamicImage round-trip and its two copies.
     if !filters.grayscale && filters.brightness == 0 && filters.blur_sigma <= 0. {
         return Some(base.clone());
     }

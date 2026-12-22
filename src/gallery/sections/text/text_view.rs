@@ -1,6 +1,3 @@
-//! Text View section, ported from the upstream `text_max_lines` example:
-//! rendered Markdown clamped to a line budget with `TextView::max_lines`.
-
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
@@ -15,8 +12,7 @@ use crate::gallery::registry::GallerySection;
 
 const DEFAULT_MAX_LINES: usize = 5;
 
-// The example's remote image URLs are embedded data URLs here: the app sets
-// no GPUI HTTP client, so remote images would silently never load.
+// why: the app sets no GPUI HTTP client, so remote images never load.
 const LONG_MARKDOWN: &str = r#"### Quarterly summary
 
 **Revenue** grew by *18%* quarter over quarter, driven by the desktop client
@@ -81,8 +77,7 @@ impl TextViewSection {
                 .step(1.)
                 .default_value(DEFAULT_MAX_LINES as f32)
         });
-        // `is_clamped` is written while the view paints; observe the states so
-        // the button follows it without the caller measuring the text again.
+        // why: is_clamped is written during paint, so observe the states to repaint the button.
         let _subscriptions = vec![
             cx.observe(&long, |_, _, cx| cx.notify()),
             cx.observe(&short, |_, _, cx| cx.notify()),
@@ -129,8 +124,6 @@ fn describe_hit_parts(
     text
 }
 
-/// Caption above a preview, then the preview itself on a hairline surface
-/// (the example's own demo-box helper).
 fn preview(caption: impl Into<SharedString>, body: Div, cx: &App) -> Div {
     v_flex()
         .gap_2()
@@ -177,7 +170,6 @@ impl Render for TextViewSection {
                             .max_w(rems(20.))
                             .child(Slider::new(&self.slider).accessibility_label("Lines")),
                     )
-                    // A fixed width keeps the slider still as the value grows.
                     .child(div().w(rems(1.5)).text_sm().child(max_lines.to_string())),
             )
             .child(preview(

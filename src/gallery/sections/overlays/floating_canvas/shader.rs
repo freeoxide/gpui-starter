@@ -66,8 +66,6 @@ pub(crate) fn grid_cell_bounds(
 pub(crate) struct ShaderPanel {
     playing: bool,
     cell: Pixels,
-    // Wall-clock playhead so pause freezes the field: repaints while paused
-    // re-derive the same t instead of advancing it.
     playhead: Duration,
     resumed_at: Option<Instant>,
 }

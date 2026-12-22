@@ -3,8 +3,6 @@ use gpui_kit::SharedString;
 use crate::page::Page;
 use crate::routes::AppRoute;
 
-/// One tour stop. `route` is emitted as a Navigate event when the step
-/// becomes current; None keeps the current page.
 #[derive(Clone, Debug)]
 pub struct TourStep {
     pub target: &'static str,
@@ -13,15 +11,12 @@ pub struct TourStep {
     pub route: Option<AppRoute>,
 }
 
-/// A tour's content. `steps` is non-empty by contract; the controller
-/// rejects an empty definition.
 #[derive(Clone, Debug)]
 pub struct TourDefinition {
     pub id: SharedString,
     pub steps: Vec<TourStep>,
 }
 
-/// Pure step machine, saturating at both ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TourProgress {
     step_ix: usize,
@@ -45,7 +40,6 @@ impl TourProgress {
         self.total > 0 && self.step_ix + 1 >= self.total
     }
 
-    /// Whether the index moved; false when already on the last step.
     pub fn advance(&mut self) -> bool {
         if self.is_last() {
             return false;
@@ -54,7 +48,6 @@ impl TourProgress {
         true
     }
 
-    /// Whether the index moved; false when already on the first step.
     pub fn go_back(&mut self) -> bool {
         if self.step_ix == 0 {
             return false;
@@ -64,8 +57,6 @@ impl TourProgress {
     }
 }
 
-/// Home to Gallery demo tour. "tour-viewport" is reserved for the AppRoot
-/// wrap; do not use it as a step target.
 pub fn demo_tour() -> TourDefinition {
     TourDefinition {
         id: "demo".into(),

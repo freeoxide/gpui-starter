@@ -15,8 +15,6 @@ pub enum TransportStatus {
     Paused,
 }
 
-/// Simulated playback engine; its clock is the source of truth for position.
-/// Every state-changing mutator notifies exactly once; documented no-ops never do.
 pub struct PlayerEngine {
     library: Arc<Library>,
     queue: Vec<TrackId>,
@@ -50,8 +48,6 @@ impl PlayerEngine {
         }
     }
 
-    /// Replaces the queue and starts playback at `start_ix`. No-op when
-    /// `start_ix >= tracks.len()` or the queue would be empty.
     pub fn play_queue(&mut self, tracks: Vec<TrackId>, start_ix: usize, cx: &mut Context<Self>) {
         if start_ix >= tracks.len() {
             return;
@@ -63,7 +59,6 @@ impl PlayerEngine {
         cx.notify();
     }
 
-    /// Jumps to an existing queue index and plays.
     pub fn play_queue_index(&mut self, ix: usize, cx: &mut Context<Self>) {
         if ix >= self.queue.len() {
             return;
@@ -74,8 +69,6 @@ impl PlayerEngine {
         cx.notify();
     }
 
-    /// Playing -> Paused; Paused -> Playing; Stopped -> Playing when a
-    /// current track exists, otherwise no-op.
     pub fn toggle_playback(&mut self, cx: &mut Context<Self>) {
         match self.status {
             TransportStatus::Playing => {
@@ -91,13 +84,10 @@ impl PlayerEngine {
         }
     }
 
-    /// Advances; past the last track it stops at position 0 with `current` left
-    /// on the last index. `next`/`previous` keep a Paused status Paused.
     pub fn next(&mut self, cx: &mut Context<Self>) {
         self.advance_to_end_of_track(cx);
     }
 
-    /// Rewinds; at index 0 it only resets position to 0.
     pub fn previous(&mut self, cx: &mut Context<Self>) {
         let Some(ix) = self.current else {
             return;
@@ -114,7 +104,6 @@ impl PlayerEngine {
         cx.notify();
     }
 
-    /// Clamped to the current track's duration; no-op with no current track.
     pub fn seek_ms(&mut self, ms: u64, cx: &mut Context<Self>) {
         if self.current_track().is_none() {
             return;
@@ -127,7 +116,6 @@ impl PlayerEngine {
         cx.notify();
     }
 
-    /// Clamped to 0.0..=1.0.
     pub fn set_volume(&mut self, volume: f32, cx: &mut Context<Self>) {
         let clamped = volume.clamp(0., 1.);
         if self.volume == clamped {
@@ -137,8 +125,6 @@ impl PlayerEngine {
         cx.notify();
     }
 
-    /// Appends; if nothing was ever selected the new track becomes current
-    /// (status stays Stopped until play).
     pub fn enqueue(&mut self, track: TrackId, cx: &mut Context<Self>) {
         self.queue.push(track);
         if self.current.is_none() {

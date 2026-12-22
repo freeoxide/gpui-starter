@@ -41,8 +41,6 @@ pub struct RegistrationForm {
     pub website: Option<String>,
 }
 
-/// The five input fields of [`RegistrationForm`]; the enum keeps label, input,
-/// reset, and error handling in sync per field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FormField {
     Name,
@@ -61,8 +59,6 @@ impl FormField {
         FormField::Website,
     ];
 
-    /// Writes the latest input value into the form value holder; a cleared
-    /// input maps to None so the holder's required-field validation fails.
     fn set_on(self, holder: &mut RegistrationFormFormValueHolder, value: Option<String>) {
         match self {
             FormField::Name => holder.name = value,
@@ -107,11 +103,7 @@ pub struct FormPage {
     agree_terms: bool,
     submitted: bool,
     touched: bool,
-    /// True when `current_data` has changed since the cached validation was
-    /// (re)computed. Gates `validate()` so it runs at most once per edit.
     dirty: bool,
-    /// Per-field error catalog keys, recomputed only when `dirty && touched`;
-    /// rendering resolves them per frame so locale switches stay live.
     cached_errors: [Option<Vec<&'static str>>; 5],
     _subscriptions: Vec<Subscription>,
 }
@@ -205,8 +197,6 @@ impl FormPage {
             .update(cx, |s, cx| s.set_value("", window, cx));
     }
 
-    /// Returns the localized error text for `field`, resolved from the cached
-    /// keys on every call (rebuilt only when dirty and touched).
     fn error_for_field(&self, field: FormField) -> Option<String> {
         self.cached_errors[field as usize].as_ref().map(|keys| {
             keys.iter()
@@ -216,8 +206,6 @@ impl FormPage {
         })
     }
 
-    /// Recomputes `cached_errors` from `current_data.validate()` and clears the
-    /// dirty flag; called from `render` (when dirty && touched) and on submit.
     fn recompute_validation(&mut self) {
         if let Some(e) = self.current_data.validate().err() {
             self.cached_errors[FormField::Name as usize] =
@@ -268,8 +256,6 @@ impl FormPage {
         self.dirty = false;
     }
 
-    /// Renders a single form `field()` row, keyed on the enum so the label,
-    /// description, required flag, input, and cached error all stay in sync.
     fn render_field(&self, field_kind: FormField, danger: Hsla) -> Field {
         let required = !matches!(field_kind, FormField::Website);
         let error = self.error_for_field(field_kind);

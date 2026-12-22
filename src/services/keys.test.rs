@@ -1,7 +1,5 @@
 use super::*;
 
-/// `secondary-` must resolve per host OS so Windows builds fire on Ctrl,
-/// not the OS-intercepted Windows key, and macOS fires on ⌘.
 #[test]
 fn secondary_constants_resolve_per_os() {
     for (keystroke, key) in [(TOGGLE_SEARCH, "k"), (TOGGLE_SIDEBAR, "b")] {
@@ -22,8 +20,6 @@ fn secondary_constants_resolve_per_os() {
         assert_eq!(linux.key.as_str(), key);
     }
 
-    // Kbd::format renders the platform modifier for the host OS (compile-time
-    // cfg), so each label assertion only holds on the host it names.
     #[cfg(target_os = "macos")]
     assert_eq!(label(TOGGLE_SEARCH, OperatingSystem::Mac), "⌘K");
     #[cfg(not(target_os = "macos"))]
@@ -41,8 +37,6 @@ fn page_bindings_use_secondary() {
     }
 }
 
-/// binding() panics on malformed sources at window construction, so every
-/// keystroke it can receive must fail here in CI instead of at startup.
 #[test]
 fn keystroke_sources_parse_on_every_os() {
     let mut sources = vec![

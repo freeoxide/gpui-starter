@@ -1,6 +1,3 @@
-//! Snapshot tests (insta, inline snapshots) for core serialisable structures.
-//! `cargo insta review` rewrites the inline bodies after intentional changes.
-
 #[allow(dead_code)]
 mod common;
 
@@ -135,8 +132,6 @@ fn test_config_roundtrip() {
 
 #[test]
 fn test_config_minimal_v1_json_deserializes_with_defaults() {
-    // A v1 file written before any serde(default) field existed; later fields
-    // must fill from their serde defaults instead of quarantining the file.
     let json = r#"{
         "version": 1,
         "theme": "Gruvbox Dark",
@@ -180,7 +175,6 @@ fn test_theme_structure() {
     let value: serde_json::Value =
         serde_json::from_str(&raw).expect("theme file must be valid JSON");
 
-    // Names and counts only, so color-value tweaks don't churn the snapshot.
     #[derive(serde::Serialize)]
     struct ThemeSummary {
         name: String,
@@ -280,8 +274,6 @@ fn test_update_manifest_serialization() {
         platforms,
     };
 
-    // HashMap iteration order varies per process; sorted maps keep the
-    // snapshot stable no matter how many platforms the manifest carries.
     insta::with_settings!({sort_maps => true}, {
         insta::assert_yaml_snapshot!(
                 &manifest,

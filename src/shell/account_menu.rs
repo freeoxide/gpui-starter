@@ -1,6 +1,3 @@
-//! Removable title-bar account menu; removal steps live in
-//! docs/plans/24-auth-ui.md.
-
 use gpui_auth::AuthState;
 use gpui_kit::component::{
     Disableable as _, IconName, Sizable as _,

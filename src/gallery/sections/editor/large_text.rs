@@ -1,7 +1,3 @@
-//! Large Text section, ported from the upstream `large-text` example: a
-//! ten-thousand-line document in a soft-wrapping textarea with a go-to-line
-//! dialog.
-
 use std::cell::Cell;
 
 use gpui_kit::component::{
@@ -43,8 +39,7 @@ impl LargeTextSection {
         });
         let go_to_line_state = cx.new(|cx| InputState::new(window, cx));
 
-        // Cursor moves emit no InputEvent; observing catches them so the
-        // readout tracks the caret.
+        // why: cursor moves emit no InputEvent, so the readout observes the input.
         let _subscribes = vec![cx.observe(&editor, |_, _, cx| {
             cx.notify();
         })];
@@ -64,15 +59,11 @@ impl LargeTextSection {
     fn open_go_to_line(&self, window: &mut Window, cx: &mut Context<Self>) {
         let editor = self.editor.clone();
         let input_state = self.go_to_line_state.clone();
-        // The builder re-runs on every layer rebuild; a repeat would pull
-        // focus back from the dialog's buttons.
         let focus_on_open = Cell::new(true);
 
         window.open_dialog(cx, move |dialog, window, cx| {
             input_state.update(cx, |state, cx| {
                 let position = editor.read(cx).cursor_position();
-                // 1-based like the parser, so typing the hint verbatim stays
-                // at the cursor.
                 state.set_placeholder(
                     format!("{}:{}", position.line + 1, position.character + 1),
                     window,

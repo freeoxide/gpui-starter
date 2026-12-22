@@ -7,8 +7,7 @@ pub struct DemoSignal {
 
 const SAMPLE_RATE: f32 = 48_000.;
 const TAU: f32 = std::f32::consts::TAU;
-// Zero would pin the xorshift stream at 0; any fixed odd constant works and
-// keeps new() deterministic.
+// why: zero is a fixed point of xorshift and would pin the stream at 0.
 const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 
 impl DemoSignal {
@@ -21,8 +20,6 @@ impl DemoSignal {
         }
     }
 
-    /// Appends `frames` interleaved 48 kHz stereo frames to `out`, returning the chunk's
-    /// (rms, peak). Both channels are identical so the display stays honest about mono.
     pub fn fill_chunk(&mut self, out: &mut Vec<f32>, frames: usize) -> (f32, f32) {
         out.reserve(frames * 2);
         let mut peak = 0f32;

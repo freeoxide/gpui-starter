@@ -1,7 +1,3 @@
-//! Chart section, ported from the upstream `ChartStory`: a virtualized card
-//! gallery over the story's fixture data, plus the custom `Plot` the stacked
-//! bar card draws with.
-
 use std::rc::Rc;
 
 use gpui_kit::base::ElementExt as _;
@@ -34,19 +30,11 @@ use super::stacked_bar_chart::StackedBarChart;
 const TRENDING_UP_SVG: &[u8] = include_bytes!("assets/trending-up.svg");
 const TRENDING_DOWN_SVG: &[u8] = include_bytes!("assets/trending-down.svg");
 
-/// The height of one chart card, and the list's overdraw: the virtual list
-/// keeps one row of cards live on either side of the viewport.
 const CARD_HEIGHT: Pixels = px(400.);
-/// The gap between cards in a row, and between rows.
 const CARD_GAP: Pixels = px(16.);
-/// A chart stops being readable below this width, so a narrower viewport drops
-/// a column rather than squeezing one more card in.
 const MIN_CARD_WIDTH: Pixels = px(280.);
-/// The inset between the section edge and the cards; the list owns the
-/// scroll, so the inset sits inside it and leaves the scrollbar on the edge.
 const CONTENT_INSET: Pixels = px(16.);
 
-/// The number of cards a row fits when the list is `width` wide.
 fn columns_for(width: Pixels) -> usize {
     let available = width - CONTENT_INSET * 2.;
     ((available + CARD_GAP) / (MIN_CARD_WIDTH + CARD_GAP))
@@ -54,7 +42,6 @@ fn columns_for(width: Pixels) -> usize {
         .max(1.) as usize
 }
 
-/// One month of a SaaS business, 2025.
 #[derive(Clone, Deserialize)]
 pub(crate) struct MonthlyMetric {
     pub month: SharedString,
@@ -118,7 +105,6 @@ struct PageViews {
     views: f64,
 }
 
-/// One dimension two products are scored on, out of 100.
 #[derive(Clone, Deserialize)]
 struct ProductScore {
     dimension: SharedString,
@@ -126,7 +112,6 @@ struct ProductScore {
     beta: f64,
 }
 
-/// One minute of a trading day's price, for the in-progress area card.
 #[derive(Clone, Deserialize)]
 struct IntradayPrice {
     time: SharedString,
@@ -142,7 +127,6 @@ struct StockPrice {
     close: f64,
 }
 
-/// TSLA income statement data, values and colors as strings like the real API.
 #[derive(Clone, Deserialize)]
 struct TslaStatementNode {
     key: SharedString,
@@ -174,20 +158,14 @@ struct TslaIncomeStatement {
 #[derive(Clone)]
 struct TslaNode {
     name: SharedString,
-    /// The real dollar value, for the label; the layout gets sqrt-compressed
-    /// link values to keep small flows readable.
     value: f64,
-    /// Year-over-year growth in percent, for the label.
     growth: Option<f64>,
     color: Hsla,
 }
 
-/// The fixture data behind every card. The virtual list builds a card only
-/// when it scrolls into view, so row renderers share one handle to all of it.
 pub(crate) struct ChartData {
     daily_devices: Vec<DailyDevice>,
     metrics: Vec<MonthlyMetric>,
-    /// Revenue less expenses per month in `revenue`, which crosses zero.
     cash_flow: Vec<MonthlyMetric>,
     traffic_sources: Vec<TrafficSource>,
     browsers: Vec<BrowserShare>,
@@ -201,8 +179,6 @@ pub(crate) struct ChartData {
     tsla_statements: Vec<(SharedString, Vec<TslaNode>, Vec<SankeyLink>)>,
 }
 
-/// `1234` as `1.2K`, `1234567` as `1.2M`, `1.2e9` as `1.2B`; smaller numbers
-/// keep their digits.
 pub(crate) fn compact(value: f64) -> String {
     let magnitude = value.abs();
     if magnitude >= 1_000_000_000. {
@@ -218,7 +194,6 @@ pub(crate) fn compact(value: f64) -> String {
     }
 }
 
-/// `compact` with a dollar sign, keeping the sign in front of it.
 fn money(value: f64) -> String {
     if value < 0. {
         format!("-${}", compact(-value))
@@ -227,7 +202,6 @@ fn money(value: f64) -> String {
     }
 }
 
-/// The percentage change from `previous` to `latest`.
 fn change_percent(latest: f64, previous: f64) -> f64 {
     if previous.abs() < f64::EPSILON {
         0.
@@ -236,7 +210,6 @@ fn change_percent(latest: f64, previous: f64) -> f64 {
     }
 }
 
-/// The change from the second-to-last to the last of `values`, as a percentage.
 fn latest_change(values: impl IntoIterator<Item = f64>) -> f64 {
     let values: Vec<f64> = values.into_iter().collect();
     match values[..] {
@@ -245,7 +218,6 @@ fn latest_change(values: impl IntoIterator<Item = f64>) -> f64 {
     }
 }
 
-/// The change between the last `window` values and the `window` before them.
 fn windowed_change(values: impl IntoIterator<Item = f64>, window: usize) -> f64 {
     let values: Vec<f64> = values.into_iter().collect();
     if values.len() < window * 2 {
@@ -258,15 +230,11 @@ fn windowed_change(values: impl IntoIterator<Item = f64>, window: usize) -> f64 
     change_percent(latest, previous)
 }
 
-/// The sentence a card leads its footer with.
 enum Headline {
-    /// A trend arrow and `Trending up by 5.2% this month`.
     Trend { percent: f64, period: SharedString },
-    /// A plain finding, such as the share the largest slice holds.
     Text(SharedString),
 }
 
-/// A chart card: heading, legend, the chart and a footer that reads the data.
 struct Card {
     title: SharedString,
     period: SharedString,
@@ -274,8 +242,6 @@ struct Card {
     chart: AnyElement,
     headline: Headline,
     note: SharedString,
-    /// Whether the heading and footer sit over the middle of the card, as
-    /// the round charts want.
     centered: bool,
 }
 
@@ -362,8 +328,6 @@ impl Card {
                     .justify_between()
                     .when(centered, |this| this.justify_center())
                     .child(
-                        // The heading holds its width; the legend beside it is
-                        // what gives way and wraps.
                         v_flex()
                             .flex_shrink_0()
                             .when(centered, |this| this.text_center())
@@ -379,8 +343,6 @@ impl Card {
                         this.child(legend(self.legend.clone(), cx))
                     }),
             )
-            // The round charts have no axis to anchor a legend beside, so
-            // theirs sits under the heading.
             .when(!self.legend.is_empty() && centered, |this| {
                 this.child(div().pt_2().child(legend(self.legend, cx).justify_center()))
             })
@@ -402,8 +364,6 @@ impl Card {
     }
 }
 
-/// A row of swatch-and-label pairs sharing the heading row with the title, so
-/// it shrinks and wraps instead of pushing the card wide.
 fn legend(entries: Vec<(Hsla, SharedString)>, cx: &App) -> Div {
     h_flex()
         .flex_wrap()
@@ -421,7 +381,6 @@ fn legend(entries: Vec<(Hsla, SharedString)>, cx: &App) -> Div {
         }))
 }
 
-/// One chart card in the section.
 #[derive(Clone, Copy, PartialEq)]
 enum ChartCard {
     AreaStacked,
@@ -460,18 +419,13 @@ enum ChartCard {
     CandlestickNarrow,
     CandlestickWide,
     CandlestickTickMargin,
-    /// The income statement at this index of [`ChartData::tsla_statements`].
     Sankey(usize),
 }
 
-/// The shade a category takes in a single-hue chart: the first in full color,
-/// each next one a step more transparent, so a group reads as one ramp.
 fn shade(base: Hsla, index: usize) -> Hsla {
     base.alpha(1. - 0.14 * index as f32)
 }
 
-/// A stable ramp position for a category name, so the same category keeps its
-/// shade across the cards that show it.
 fn color_index(name: &str) -> usize {
     match name {
         "Direct" | "Chrome" | "Free" | "N. America" => 0,
@@ -482,8 +436,6 @@ fn color_index(name: &str) -> usize {
     }
 }
 
-/// A fill that fades from `color` at the top of an area to nothing at its
-/// baseline.
 fn area_gradient(color: Hsla) -> Background {
     linear_gradient(
         0.,
@@ -492,8 +444,6 @@ fn area_gradient(color: Hsla) -> Background {
     )
 }
 
-/// A fill that shades a bar across its width, from `color` on one edge to a
-/// lighter tint on the other, so the bar reads with depth while staying even.
 fn bar_shading(color: Hsla, alignment: BarAlignment) -> Background {
     let angle = if alignment.is_horizontal() { 0. } else { 90. };
     linear_gradient(
@@ -503,7 +453,6 @@ fn bar_shading(color: Hsla, alignment: BarAlignment) -> Background {
     )
 }
 
-/// The corner radii that round only the tip end of a vertical bar.
 fn rounded_tip() -> Corners<Pixels> {
     Corners {
         top_left: px(6.),
@@ -598,7 +547,6 @@ impl ChartCard {
                                     .name("Share")
                                     .id("chart-pie-donut"),
                             )
-                            // The headline figure sits in the hole of the ring.
                             .child(
                                 v_flex()
                                     .absolute()
@@ -738,7 +686,6 @@ impl ChartCard {
                 .centered()
                 .chart(
                     RadarChart::new(data.product_scores.clone())
-                        // An element label: the dimension name over a grade badge.
                         .label({
                             let muted_foreground = cx.theme().muted_foreground;
                             let badge_radius = cx.theme().radius_full();
@@ -779,8 +726,6 @@ impl ChartCard {
                         .fill(accent.opacity(0.25))
                         .max_value(100.)
                         .dot()
-                        // A badge label is far taller than a line of text, so
-                        // pull the ring in to leave it room.
                         .outer_radius(64.)
                         .id("chart-radar-dots"),
                 )
@@ -1072,8 +1017,6 @@ impl ChartCard {
                             .name("Orders")
                             .label(|d| compact(d.orders))
                             .fill(move |_, bar, chart, _| {
-                                // Project the bar's corners onto the chart's
-                                // diagonal, so each bar carries its slice.
                                 let w = chart.size.width.max(f32::EPSILON);
                                 let h = chart.size.height.max(f32::EPSILON);
                                 let denom = w * w + h * h;
@@ -1282,7 +1225,6 @@ impl ChartCard {
                     .trend(change_percent(last, open), "since the open")
                     .note("A pinned y axis, and room for the minutes still to come")
             }
-            // Forty sessions do not fit forty labels, so every card thins them.
             Self::Candlestick => self.candlestick(data, "Daily", 0.8, 5, "chart-candlestick"),
             Self::CandlestickNarrow => {
                 self.candlestick(data, "Narrow bodies", 0.5, 5, "chart-candlestick-narrow")
@@ -1302,22 +1244,17 @@ impl ChartCard {
                     return div().into_any_element();
                 };
 
-                // Sqrt value scale keeps the huge revenue flow from
-                // dwarfing the small profit/expense ones.
                 let chart = SankeyChart::new(nodes.clone(), links.clone())
                     .id(("chart-sankey", index))
                     .node_align(SankeyAlign::Center)
                     .node_padding(40.)
                     .value_scale(SankeyValueScale::Sqrt)
                     .node_color(|d: &TslaNode| d.color);
-                // The first chart shows custom three-line labels with the
-                // year-over-year change; the other keeps the default lines.
                 let chart = if index == 0 {
                     let up = cx.theme().success;
                     let down = cx.theme().danger;
                     let muted = cx.theme().muted_foreground;
-                    // `labels` draws the node text but never reaches the tooltip,
-                    // so the tooltip needs its own name and value.
+                    // why: Sankey `labels` draws the node text but never reaches the tooltip.
                     chart
                         .tooltip_name(|d: &TslaNode| d.name.clone())
                         .tooltip_value(|d: &TslaNode, _| {
@@ -1371,8 +1308,6 @@ impl ChartCard {
         card.render(cx).into_any_element()
     }
 
-    /// A card over the 40-session price series with the given body width and
-    /// label stride.
     fn candlestick(
         self,
         data: &ChartData,
@@ -1419,9 +1354,7 @@ impl ChartCard {
     }
 }
 
-/// A group of related cards, drawn as consecutive rows.
 struct CardGroup {
-    /// Whether a rule separates this group from the one above it.
     rule_above: bool,
     cards: Vec<ChartCard>,
 }
@@ -1434,7 +1367,6 @@ impl CardGroup {
         }
     }
 
-    /// The same, with a rule above the group.
     fn after_rule(cards: impl IntoIterator<Item = ChartCard>) -> Self {
         Self {
             rule_above: true,
@@ -1443,15 +1375,11 @@ impl CardGroup {
     }
 }
 
-/// One row of the virtual list.
 enum ChartRow {
-    /// The rule between two groups.
     Rule,
-    /// A row of cards, sharing the width equally.
     Cards(Vec<ChartCard>),
 }
 
-/// Flattens `groups` into rows of at most `columns` cards.
 fn rows_of(groups: &[CardGroup], columns: usize) -> Vec<ChartRow> {
     groups
         .iter()
@@ -1473,12 +1401,8 @@ fn rows_of(groups: &[CardGroup], columns: usize) -> Vec<ChartRow> {
 pub struct ChartSection {
     data: Rc<ChartData>,
     groups: Vec<CardGroup>,
-    /// How many cards a row currently holds, from the width measured during
-    /// the last prepaint.
     columns: usize,
     list_state: ListState,
-    /// Bumped by the replay button. The card list is keyed on it, so every
-    /// chart gets fresh element state and draws in again.
     appear_generation: u64,
 }
 
@@ -1497,7 +1421,6 @@ impl ChartSection {
             .list
             .iter()
             .map(|statement| {
-                // Map the fixture's string keys to node indexes for `SankeyLink`.
                 let node_indexes: std::collections::HashMap<SharedString, usize> = statement
                     .nodes
                     .iter()
@@ -1516,8 +1439,6 @@ impl ChartSection {
                             .unwrap_or(black()),
                     })
                     .collect();
-                // Skip links with unknown node keys or unparsable values
-                // instead of panicking on bad fixture data.
                 let links = statement
                     .links
                     .iter()
@@ -1533,8 +1454,6 @@ impl ChartSection {
             })
             .collect::<Vec<_>>();
 
-        // Net cash flow rides in the `revenue` field so the bar chart reads it
-        // with the same accessor.
         let cash_flow = metrics
             .iter()
             .map(|d| MonthlyMetric {
@@ -1544,8 +1463,6 @@ impl ChartSection {
             .collect();
 
         let groups = card_groups(tsla_statements.len());
-        // The section renders inside the gallery pane, so this is only a first
-        // guess; the prepaint below corrects it.
         let columns = columns_for(window.viewport_size().width);
         let list_state = ListState::new(
             rows_of(&groups, columns).len(),
@@ -1576,8 +1493,6 @@ impl ChartSection {
         }
     }
 
-    /// Records the width the cards were laid out at, re-chunking the rows
-    /// when it changes how many cards fit side by side.
     fn measure(&mut self, width: Pixels, cx: &mut Context<Self>) {
         let columns = columns_for(width);
         if columns == self.columns {
@@ -1594,7 +1509,6 @@ impl ChartSection {
     }
 }
 
-/// The section's groups, in the order they appear.
 fn card_groups(sankey_count: usize) -> Vec<CardGroup> {
     use ChartCard::*;
 
@@ -1658,53 +1572,40 @@ impl Render for ChartSection {
                         })),
                 ),
             )
-            .child(
-                // The scope keeps its id while Replay re-keys the div inside
-                // it: finished appears survive list remounts, a re-key replays.
-                PlotAppearScope::new(
-                    "chart-gallery-appear",
-                    div()
-                        .id(ElementId::NamedInteger(
-                            "chart-gallery".into(),
-                            self.appear_generation,
-                        ))
-                        // The virtualized card list owns this frame's scroll;
-                        // the gallery pane owns scrolling everywhere else.
-                        .h(rems(37.5))
-                        .w_full()
-                        .child(
-                            list(self.list_state.clone(), move |index, _, cx| {
-                                let Some(row) = rows.get(index) else {
-                                    return div().into_any_element();
-                                };
+            .child(PlotAppearScope::new(
+                "chart-gallery-appear",
+                div()
+                    .id(ElementId::NamedInteger(
+                        "chart-gallery".into(),
+                        self.appear_generation,
+                    ))
+                    .h(rems(37.5))
+                    .w_full()
+                    .child(
+                        list(self.list_state.clone(), move |index, _, cx| {
+                            let Some(row) = rows.get(index) else {
+                                return div().into_any_element();
+                            };
 
-                                div()
-                                    .w_full()
-                                    .px(CONTENT_INSET)
-                                    // Spacing between rows only, like a CSS gap.
-                                    .when(index + 1 < rows.len(), |this| this.pb(CARD_GAP))
-                                    .child(match row {
-                                        ChartRow::Rule => {
-                                            Separator::horizontal().into_any_element()
-                                        }
-                                        ChartRow::Cards(cards) => h_flex()
-                                            .w_full()
-                                            .gap(CARD_GAP)
-                                            .children(
-                                                cards.iter().map(|card| card.render(&data, cx)),
-                                            )
-                                            .into_any_element(),
-                                    })
-                                    .into_any_element()
-                            })
-                            .size_full()
-                            // The list style honours vertical padding only, so
-                            // the horizontal inset rides on each row above.
-                            .pb(CONTENT_INSET),
-                        )
-                        .vertical_scrollbar(&self.list_state),
-                ),
-            )
+                            div()
+                                .w_full()
+                                .px(CONTENT_INSET)
+                                .when(index + 1 < rows.len(), |this| this.pb(CARD_GAP))
+                                .child(match row {
+                                    ChartRow::Rule => Separator::horizontal().into_any_element(),
+                                    ChartRow::Cards(cards) => h_flex()
+                                        .w_full()
+                                        .gap(CARD_GAP)
+                                        .children(cards.iter().map(|card| card.render(&data, cx)))
+                                        .into_any_element(),
+                                })
+                                .into_any_element()
+                        })
+                        .size_full()
+                        .pb(CONTENT_INSET),
+                    )
+                    .vertical_scrollbar(&self.list_state),
+            ))
     }
 }
 

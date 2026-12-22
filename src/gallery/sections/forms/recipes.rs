@@ -1,7 +1,3 @@
-//! Recipes section, ported from the tested consumer recipes in the upstream
-//! `ai_recipes` example crate: bootstrap, controlled value, the settings
-//! form, and command control.
-
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Sizable as _, StyledExt as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
@@ -18,8 +14,6 @@ use crate::gallery::registry::GallerySection;
 
 use super::demo::section;
 
-/// The bootstrap recipe's view; the gallery page plays the role of the
-/// `Root` wrap its `run()` installs around a window's root view.
 struct BootstrapView;
 
 impl Render for BootstrapView {
@@ -28,8 +22,6 @@ impl Render for BootstrapView {
     }
 }
 
-/// The controlled-value recipe: the owner holds the value, the Checkbox only
-/// renders it back and reports requests through `on_change`.
 struct ControlledCheckbox {
     checked: bool,
 }
@@ -56,8 +48,6 @@ impl Render for ControlledCheckbox {
     }
 }
 
-/// The settings recipe: retained input state, a change subscription that
-/// survives redraws, controlled checkbox/switch/radio values, a typed footer.
 struct ProfileSettings {
     name: Entity<InputState>,
     preview: SharedString,
@@ -156,7 +146,6 @@ impl Render for ProfileSettings {
     }
 }
 
-/// The command-control recipe: one definition of the primary command button.
 fn primary_command() -> impl IntoElement {
     Button::new("recipes-save-command")
         .primary()
@@ -181,8 +170,6 @@ impl RecipesSection {
         let controlled = cx.new(|_| ControlledCheckbox::new());
         let profile = cx.new(|cx| ProfileSettings::new(window, cx));
 
-        // The owner's value must stay visible in the section, not only inside
-        // the checkbox, so redraw the host when the child entity changes.
         let observer = cx.observe(&controlled, |_, _, cx| cx.notify());
 
         Self {

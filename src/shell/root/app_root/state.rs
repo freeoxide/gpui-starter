@@ -52,14 +52,14 @@ use crate::{
     routes::AppRoute,
 };
 
-use super::super::actions::{NavigateToPage, ToggleSidebar};
+use super::super::actions::ToggleSidebar;
+use crate::routes::NavigateToPage;
 
 pub struct AppRoot {
     pub(crate) focus_handle: FocusHandle,
     pub(crate) title_bar: Entity<AppTitleBar>,
     pub(crate) active_route: AppRoute,
     pub(crate) collapsed: bool,
-    /// Last active-task count the TaskRegistry observer has seen.
     last_active_tasks: usize,
     pub(crate) pages: std::collections::HashMap<Page, AnyView>,
     #[cfg(feature = "floating-ui")]
@@ -67,10 +67,7 @@ pub struct AppRoot {
     #[cfg(feature = "tutorial")]
     pub(crate) tutorial: Entity<crate::features::tutorial::TourController>,
 
-    /// When true, the error fallback view replaces the active page; set on a
-    /// render panic, cleared by "Reload Page" or navigation.
     pub(crate) render_error: bool,
-    /// Cached error-boundary entity so we don't re-create it every frame.
     pub(crate) error_page: Option<Entity<RenderErrorPage>>,
 }
 
@@ -99,8 +96,6 @@ impl AppRoot {
             cx.set_global(gpui_query::client::QueryClient::new());
         }
 
-        // SettingsPage's event log peeks this queue, so the page construction
-        // above must stay first: peek observers must register before the drain.
         cx.observe_global::<events::AppEventQueue>(|_, cx| {
             for event in events::drain(cx) {
                 match event.kind {
@@ -136,8 +131,6 @@ impl AppRoot {
                         tracing::info!(target: "gpui_starter::root", message, "test event received");
                     }
                     AppEventKind::RemoteCommand(cmd) => {
-                        // Forwarded commands arrive from a second instance over
-                        // IPC. Translate each variant into its in-process action.
                         use crate::platform::ipc::command::ForwardedCommand;
                         match cmd {
                             ForwardedCommand::TogglePalette => {
@@ -149,9 +142,7 @@ impl AppRoot {
                                 });
                             }
                             ForwardedCommand::ShowWindow => {
-                                // A second launch raises the running app like
-                                // tray Show; the recorded root avoids active_window().
-                                if let Some(root) = crate::app::window::root_window(cx)
+                                if let Some(root) = crate::runtime::root_window::root_window(cx)
                                     && let Err(err) =
                                         root.update(cx, |_, window, _| window.activate_window())
                                 {
@@ -178,8 +169,6 @@ impl AppRoot {
         })
         .detach();
         cx.observe_global::<crate::tasks::TaskRegistry>(|this, cx| {
-            // The status bar's active count is the only rendered value; demo
-            // ticks mutate the registry every 350ms without always moving it.
             let active = crate::tasks::active_count(cx);
             if this.last_active_tasks == active {
                 return;
@@ -193,8 +182,6 @@ impl AppRoot {
             cx.notify();
         })
         .detach();
-        // The remaining globals only need a `cx.notify()` on change; the
-        // `notify_on` helper collapses that duplicated closure.
         #[cfg(feature = "notifications")]
         notify_on::<crate::notifications::NativeNotificationState>(cx).detach();
         #[cfg(feature = "notifications")]
@@ -205,7 +192,6 @@ impl AppRoot {
         #[cfg(feature = "updater")]
         notify_on::<crate::updater::UpdateSnapshot>(cx).detach();
         notify_on::<crate::error_surface::ErrorSurfaceState>(cx).detach();
-        // update_config already debounces; hand it the latest bounds directly.
         cx.observe_window_bounds(window, |_, window, cx| {
             let persisted =
                 super::persisted_bounds(&window.window_bounds(), super::display_uuid(window, cx));
@@ -214,8 +200,7 @@ impl AppRoot {
             });
         })
         .detach();
-        // gpui clears focus when the focused element leaves the tree (a
-        // dismissed overlay); park the keyboard so it never goes dead.
+        // why: gpui clears focus when the focused element leaves the tree, leaving the keyboard dead.
         cx.on_focus_lost(window, |this, window, cx| {
             window
                 .focus_lost_restore_target(cx)
@@ -224,7 +209,6 @@ impl AppRoot {
         })
         .detach();
 
-        // Borrow instead of cloning the whole AppConfig.
         let (active_route, collapsed) =
             crate::app_state::with_config(cx, |c| (c.active_route.clone(), c.sidebar_collapsed));
         let last_active_tasks = crate::tasks::active_count(cx);
@@ -235,10 +219,15 @@ impl AppRoot {
             .enumerate()
             .take(9)
             .map(|(i, _)| {
-                crate::app::keys::binding(&crate::app::keys::page(i), NavigateToPage(i), None, cx)
+                crate::services::keys::binding(
+                    &crate::services::keys::page(i),
+                    NavigateToPage(i),
+                    None,
+                    cx,
+                )
             })
-            .chain(std::iter::once(crate::app::keys::binding(
-                crate::app::keys::TOGGLE_SIDEBAR,
+            .chain(std::iter::once(crate::services::keys::binding(
+                crate::services::keys::TOGGLE_SIDEBAR,
                 ToggleSidebar,
                 None,
                 cx,
@@ -262,8 +251,6 @@ impl AppRoot {
         }
     }
 
-    /// Page view with error-boundary handling: a render panic since the last
-    /// frame swaps in [`RenderErrorPage`]; navigation or "Reload Page" clears it.
     pub(crate) fn active_page_view(&mut self, cx: &mut Context<Self>) -> AnyView {
         if crate::lifecycle::take_render_panic() {
             tracing::warn!(
@@ -294,7 +281,6 @@ impl AppRoot {
             .expect("home page is always in the page map")
     }
 
-    /// Persisted so restarts keep the choice.
     pub(crate) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.collapsed = !self.collapsed;
         crate::app_state::update_config(cx, |config| {
@@ -317,15 +303,11 @@ impl AppRoot {
         self.active_route = route.clone();
         self.render_error = false;
         self.error_page = None;
-        // Wasm: push navigation into location.hash (bookmarkable, Back works);
-        // the router bridge handles boot and back/forward via replaceState.
         #[cfg(target_family = "wasm")]
-        crate::platform::web::router::push_route_hash(&route);
+        crate::shell::web::router::push_route_hash(&route);
         crate::app_state::update_config(cx, |config| {
             config.active_route = route;
         });
-        // The outgoing page's focus handle leaves the tree; give the keyboard
-        // a home on the content area so Tab starts from a real element.
         self.focus_handle.focus(window, cx);
         cx.notify();
     }
@@ -384,8 +366,6 @@ fn create_page(page: Page, window: &mut Window, cx: &mut Context<AppRoot>) -> Op
     }
 }
 
-/// Deep links arrive from both the event queue and IPC; auth callbacks are
-/// consumed first, parse failures surface as app errors.
 fn handle_deep_link(
     this: &mut AppRoot,
     link: &str,
@@ -402,13 +382,13 @@ fn handle_deep_link(
     }
 }
 
-/// Event observers run inside AppRoot's entity lease with no window in
-/// scope; defer so the update runs outside the lease and gains the window.
+// why: event observers run inside the AppRoot entity lease with no window in scope.
 fn defer_to_root_window<F>(cx: &mut Context<AppRoot>, f: F)
 where
     F: FnOnce(&mut AppRoot, &mut Window, &mut Context<AppRoot>) + 'static,
 {
-    let Some(handle) = crate::app::window::root_window(cx).and_then(|h| h.downcast::<AppRoot>())
+    let Some(handle) =
+        crate::runtime::root_window::root_window(cx).and_then(|h| h.downcast::<AppRoot>())
     else {
         return;
     };
@@ -423,7 +403,6 @@ where
     });
 }
 
-/// Observe global `T` and notify `AppRoot` on change; caller detaches.
 fn notify_on<T: Global>(cx: &mut Context<AppRoot>) -> Subscription {
     cx.observe_global::<T>(|_, cx| {
         cx.notify();

@@ -1,5 +1,3 @@
-//! Clipboard section, ported from the upstream `ClipboardStory`.
-
 use gpui_kit::component::{
     WindowExt, clipboard::Clipboard, h_flex, input::Input, input::InputState, label::Label, v_flex,
 };

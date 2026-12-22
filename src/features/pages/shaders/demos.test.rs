@@ -1,8 +1,5 @@
 use super::*;
 
-/// Cross-checks to_bytes against the WGSL itself: naga resolves the same
-/// member offsets the pipeline layout uses, so a reordered or extended
-/// `Params` struct in the shader breaks this, not just the rendering.
 #[test]
 fn uniform_bytes_match_the_wgsl_struct_offsets() {
     let params = ShaderParams {
@@ -91,8 +88,7 @@ fn every_wgsl_module_parses_with_naga() {
 
 #[test]
 fn every_wgsl_module_passes_full_naga_validation() {
-    // wgpu runs parse plus module validation inside create_shader_module;
-    // a parse-only pin lets a type or binding error slip to the first frame.
+    // why: wgpu validates parse plus module inside create_shader_module.
     for spec in DEMOS.iter() {
         let module = naga::front::wgsl::parse_str(spec.wgsl)
             .unwrap_or_else(|err| panic!("naga rejected {:?}: {err}", spec.id));

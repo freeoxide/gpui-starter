@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::ui::floating::FloatingWindowId;
 
-/// Stable palette identity; serde lower-case slug ("color" | "assets" | "note").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PaletteId {
@@ -27,12 +26,10 @@ impl PaletteId {
         Self::ALL.iter().copied().find(|id| id.slug() == slug)
     }
 
-    /// Plan 02 window id, e.g. "floating-ui-color".
     pub fn window_id(self) -> FloatingWindowId {
         FloatingWindowId(format!("floating-ui-{}", self.slug()).into())
     }
 
-    /// Localized palette title (catalog key per id).
     pub fn localized_title(self) -> String {
         crate::i18n::localize(match self {
             PaletteId::Color => "floating_ui_palette_color",
@@ -41,7 +38,6 @@ impl PaletteId {
         })
     }
 
-    /// Default pane/window size per palette (logical px).
     pub fn default_size(self) -> Size<Pixels> {
         match self {
             PaletteId::Color => size(px(260.), px(320.)),
@@ -51,7 +47,6 @@ impl PaletteId {
     }
 }
 
-/// Swatch colors are data, not theme tokens: the value IS the content.
 pub(crate) const COLOR_PRESETS: &[(&str, u32)] = &[
     ("red", 0xE5484DFF),
     ("orange", 0xF76B15FF),
@@ -72,8 +67,6 @@ pub(crate) const ASSET_PRESETS: &[&str] = &[
     "👀", "🎯", "⚙️", "🔗", "💬", "🏷️", "📍", "🧩",
 ];
 
-/// Materialized cross-window palette state. Written only by [`apply_change`]
-/// and seeded by [`init`](super::init); read by observers in any window.
 #[derive(Clone, Debug, Default)]
 pub struct PaletteSyncState {
     pub color_hex: String,
@@ -82,8 +75,6 @@ pub struct PaletteSyncState {
 
 impl Global for PaletteSyncState {}
 
-/// Interpret a drained `AppEventKind::PaletteChanged`; called from AppRoot only.
-/// Unknown palette slug is a logged no-op.
 pub fn apply_change(palette: &str, value: &str, cx: &mut App) {
     let Some(id) = PaletteId::from_slug(palette) else {
         tracing::warn!(
@@ -100,7 +91,6 @@ pub fn apply_change(palette: &str, value: &str, cx: &mut App) {
         );
         return;
     }
-    // Re-picking the current value must not wake every palette observer.
     let unchanged = cx
         .try_global::<PaletteSyncState>()
         .is_some_and(|state| match id {
@@ -118,7 +108,6 @@ pub fn apply_change(palette: &str, value: &str, cx: &mut App) {
     });
 }
 
-/// "#RRGGBB"/"#RRGGBBAA" -> Rgba; None on malformed input.
 pub(crate) fn hex_to_rgba(hex: &str) -> Option<gpui_kit::Rgba> {
     let digits = hex.strip_prefix('#')?;
     if digits.len() != 6 && digits.len() != 8 {
@@ -132,7 +121,6 @@ pub(crate) fn hex_to_rgba(hex: &str) -> Option<gpui_kit::Rgba> {
     Some(rgba(value))
 }
 
-/// Rgba -> "#RRGGBB"; alpha is dropped.
 pub(crate) fn rgba_to_hex(color: gpui_kit::Rgba) -> String {
     let channel = |c: f32| (c * 255.).round().clamp(0., 255.) as u8;
     format!(

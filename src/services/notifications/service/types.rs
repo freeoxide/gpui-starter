@@ -4,22 +4,12 @@ use gpui_kit::SharedString;
 
 pub const CATEGORY_ACTIONS: &str = "gpui-starter.actions";
 pub const CATEGORY_REPLY: &str = "gpui-starter.reply";
-// Action ids shared by the macOS category registration and the Windows
-// toast XML builder (src/platform/win_toast.rs).
 pub const ACTION_OPEN: &str = "settings.open";
 pub const ACTION_SNOOZE: &str = "settings.snooze";
 pub const ACTION_REPLY: &str = "settings.reply";
 
-// App identity: display name, desktop-entry/bundle id and icon-theme name
-// are DISTINCT ids — never reuse one for another.
-
-/// Display name shown verbatim by the daemon (notify-rust `.appname`).
 pub const APP_DISPLAY_NAME: &str = "GPUI Starter";
-/// Reverse-DNS desktop-entry id: the `.desktop` filename, notify-rust
-/// `Hint::DesktopEntry`, and the Wayland app_id. (Also the macOS bundle id.)
 pub const DESKTOP_ENTRY_ID: &str = "com.gpui-starter.app";
-/// Icon-theme name: the hicolor install filename and the desktop entry's
-/// `Icon=` value, used when no bundled PNG path is handed to the daemon.
 pub const APP_ICON_NAME: &str = "gpui-starter";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,8 +18,6 @@ pub enum NotificationBackendKind {
     NotifyRust,
     #[cfg(feature = "notifications-portal")]
     Portal,
-    /// Compiled unconditionally to avoid cfg ripples; on native builds the
-    /// variant never occurs (the wasm-only `WebNotificationBackend` produces it).
     Web,
     UiOnly,
 }
@@ -99,8 +87,6 @@ pub struct NotificationRequest {
     pub category: Option<String>,
     pub prefer_native: bool,
     pub importance: NotificationImportance,
-    /// Force the in-app feedback toast even on native success: a D-Bus `Ok`
-    /// only means accepted — GNOME suppresses banners under DND/mute/fullscreen.
     pub force_in_app_feedback: bool,
 }
 
@@ -118,8 +104,6 @@ impl NotificationRequest {
         }
     }
 
-    /// A user-initiated "send a test notification": `Critical` urgency (the
-    /// only level piercing GNOME's DND/mute/fullscreen gates) + forced feedback.
     pub fn test_notification(
         title: impl Into<SharedString>,
         body: impl Into<SharedString>,
@@ -168,8 +152,6 @@ pub struct NotificationCapabilities {
 pub struct NotificationSendResult {
     pub backend_used: NotificationBackendKind,
     pub degraded: bool,
-    /// True iff the backend's send returned `Ok` — "accepted by the daemon",
-    /// not proof the user saw a banner (FreeDesktop suppresses silently).
     pub delivered_natively: bool,
     pub error_summary: Option<SharedString>,
     pub importance: NotificationImportance,
@@ -181,8 +163,6 @@ mod tests {
 
     #[test]
     fn web_backend_kind_displays() {
-        // The kind flows into inbox records and the status bar through
-        // Display — lock the string.
         assert_eq!(NotificationBackendKind::Web.to_string(), "web-notification");
     }
 }

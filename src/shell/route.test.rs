@@ -59,8 +59,6 @@ fn rejects_path_traversal_in_segment() {
 
 #[test]
 fn rejects_percent_encoded_nul_in_segment() {
-    // `Url::parse` percent-encodes NUL, so the validator sees `%00notifications`
-    // and rejects it as an unknown route; raw `\0` never survives URL parsing.
     let err = AppRoute::parse_deep_link("gpui-starter://settings/%00notifications").unwrap_err();
     let msg = err.to_string();
     assert!(
@@ -84,8 +82,6 @@ fn validate_path_segment_helper() {
     assert!(validate_path_segment("seg\\ment").is_err());
 }
 
-/// `to_hash` must round-trip every entry of `Page::all`, plus the settings
-/// sub-route. Variants missing from `all()` are a `Page`-side gap.
 #[test]
 fn to_hash_round_trips_every_page() {
     for page in Page::all() {
@@ -140,7 +136,6 @@ fn parses_hash_deep_links() {
         AppRoute::from_hash("#/diagnostics").unwrap(),
         AppRoute::Page(Page::Diagnostics)
     );
-    // Leading `#` optional (lenient for stripped inputs).
     assert_eq!(
         AppRoute::from_hash("/home").unwrap(),
         AppRoute::Page(Page::Home)
@@ -158,8 +153,6 @@ fn empty_hash_resolves_to_default_route() {
 #[test]
 fn from_hash_rejects_unknown_and_unsafe_hashes() {
     assert!(AppRoute::from_hash("#/missing").is_err());
-    // Encoded path traversal survives URL parsing and is rejected by the
-    // deep-link validator (same input the parse_deep_link tests use).
     assert!(AppRoute::from_hash("#/settings/..%2Fetc").is_err());
     assert!(AppRoute::from_hash("#/settings/%00notifications").is_err());
     assert!(AppRoute::from_hash("#/home/extra/segments").is_err());
@@ -168,8 +161,6 @@ fn from_hash_rejects_unknown_and_unsafe_hashes() {
 
 #[test]
 fn from_hash_neutralizes_plain_dot_segments_via_url_parsing() {
-    // Plain `..` is dot-segment-normalized by the `url` crate before the
-    // validator sees it; the safe outcome must stay deterministic.
     assert_eq!(
         AppRoute::from_hash("#/settings/..").unwrap(),
         AppRoute::Page(Page::Settings)

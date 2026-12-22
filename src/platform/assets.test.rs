@@ -85,8 +85,6 @@ fn missing_asset_report_history_is_bounded() {
 fn traversal_paths_load_none_and_are_not_reported() {
     let assets = CombinedAssets::new();
     let before = REPORTED_MISSING.with(|reported| reported.borrow().len());
-    // None alone cannot catch a dropped guard: rust-embed blocks `..` on the
-    // live fs and a kit miss already maps to Ok(None). The report set can.
     for path in ["../Cargo.toml", "icons/../../Cargo.toml", ""] {
         assert_eq!(assets.load(path).unwrap(), None, "{path:?}");
     }
@@ -100,8 +98,6 @@ fn project_assets_win_on_lookup() {
     let theme = "gruvbox.json";
     let expected = ProjectAssets::get(theme).expect("theme is embedded").data;
     assert_eq!(assets.load(theme).unwrap(), Some(expected));
-    // The report set pins the order: consulted later, the kit source files a
-    // missing-asset report before the theme resolves.
     REPORTED_MISSING.with(|reported| assert_eq!(reported.borrow().len(), before));
 }
 
@@ -125,8 +121,6 @@ fn list_merges_project_and_component_entries() {
     assert!(assets.list("../").unwrap().is_empty());
 }
 
-// The kit's wasm source is a CDN fallback with no /assets tree behind it,
-// so every icon non-test src uses must ship embedded on each target.
 fn used_icon_names() -> Vec<(String, PathBuf)> {
     let mut used = Vec::new();
     let mut stack = vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src")];
@@ -175,8 +169,6 @@ fn every_icon_used_in_src_resolves_in_combined_assets() {
     }
     assert!(!used.is_empty(), "icon scan found no IconName uses in src/");
 
-    // Wasm embeds the overlay plus assets/icons; anything else only exists
-    // behind the CDN fallback, which 404s.
     let overlay: HashSet<String> = AppIcons
         .list("icons/")
         .expect("list overlay icons")

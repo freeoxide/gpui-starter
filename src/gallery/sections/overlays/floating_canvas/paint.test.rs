@@ -137,8 +137,6 @@ fn shape_tool_commits_the_configured_style(cx: &mut TestAppContext) {
     let canvas = cx.update(super::new_paint_canvas);
     let panel = cx.update(|cx| cx.new(|cx| super::MiniPaintPanel::new(canvas.clone(), cx)));
 
-    // The width toggles ride set_brush even while a shape tool is active, so
-    // the committed stroke must carry the chosen width, not the default.
     cx.update(|cx| {
         panel.update(cx, |panel, cx| {
             panel.tool = super::PaintTool::Shape(ShapeKind::Rect);
@@ -169,7 +167,6 @@ fn shape_tool_commits_the_configured_style(cx: &mut TestAppContext) {
         }
     });
 
-    // Unfilled triangles commit stroke-only, still at the chosen width.
     cx.update(|cx| {
         panel.update(cx, |panel, cx| {
             panel.filled = false;

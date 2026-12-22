@@ -17,22 +17,15 @@ pub struct FloatingPlatformInfo {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct NotchGeometry {
-    /// Screen-edge insets in logical pixels; top includes the menu bar region
-    /// on notched displays.
     pub safe_area: Edges<Pixels>,
-    /// Camera-housing rect in screen coordinates (top-center), if present.
     pub camera_housing: Option<Bounds<Pixels>>,
 }
 
-/// Caches platform facts so render-time callers skip per-frame native queries
-/// (NSScreen on macOS); display changes drop the cache.
 #[derive(Default)]
 struct PlatformInfoCache(RefCell<Option<FloatingPlatformInfo>>);
 
 impl Global for PlatformInfoCache {}
 
-/// Per-platform floating support facts; live notch data on macOS. Cached
-/// after the first call; computed live while the cache global is absent.
 pub fn probe(cx: &App) -> FloatingPlatformInfo {
     let Some(cache) = cx.try_global::<PlatformInfoCache>() else {
         return compute(cx);
@@ -85,8 +78,7 @@ fn menu_bar_height(cx: &App) -> Option<Pixels> {
     Some(visible.origin.y - full.origin.y)
 }
 
-/// Installs the probe cache. Not warmed here: display enumeration can lag
-/// app start (zed#46378), so the first probe() takes the live read.
+// why: display enumeration can lag app start (zed#46378), so the first probe takes the live read.
 pub(crate) fn init(cx: &mut App) {
     cx.default_global::<PlatformInfoCache>();
     cx.observe_displays(|_, cx| {

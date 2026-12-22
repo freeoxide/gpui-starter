@@ -1,5 +1,3 @@
-//! Label section, ported from the upstream `LabelStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, IconName,
     button::{Button, ButtonVariants as _, DropdownButton, Toggle},
@@ -143,7 +141,6 @@ impl Render for LabelSection {
                                             .highlights(highlights.clone())
                                             .masked(masked),
                                     )
-                                    // Keeps the mixed ASCII/CJK matching visible.
                                     .child(
                                         Label::new("AAA中文BB")
                                             .highlights(highlights)

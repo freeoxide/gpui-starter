@@ -1,6 +1,3 @@
-//! Motion sections, ported from the upstream base examples: the motion demo
-//! stage and scroll bounce.
-
 mod demos;
 mod scroll_bounce;
 

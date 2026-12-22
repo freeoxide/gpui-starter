@@ -256,7 +256,6 @@ pub fn render_runtime_boundaries_section(
                             {
                                 Ok(Some(_)) => (Some(None), exists),
                                 Ok(None) => (Some(None), missing),
-                                // Read failures leave the stored last_error as-is.
                                 Err(err) => (None, format!("{failed}: {err}")),
                             }
                         });
@@ -280,8 +279,6 @@ pub fn render_runtime_boundaries_section(
         )
 }
 
-/// Runs a blocking keyring op off the UI thread and reports from the update
-/// turn; the snapshot write's outer Option means "leave last_error untouched".
 #[cfg(all(not(target_family = "wasm"), feature = "auth-core"))]
 fn spawn_keyring_demo(
     window: &mut Window,

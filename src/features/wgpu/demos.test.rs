@@ -10,8 +10,6 @@ fn every_wgsl_module_parses_with_naga() {
 
 #[test]
 fn every_wgsl_module_passes_full_naga_validation() {
-    // wgpu validates parse plus module inside create_shader_module; the
-    // concatenated demo sources must clear both, not just the front end.
     for (name, source) in shader_modules() {
         let module = naga::front::wgsl::parse_str(&source)
             .unwrap_or_else(|err| panic!("naga rejected {name}: {err}"));
@@ -94,9 +92,6 @@ async fn renders_a_distinct_frame_per_demo(_cx: &mut gpui_kit::TestAppContext) {
     assert_ne!(frames[1], frames[2]);
 }
 
-/// Plan 11's 1M-particle budget: median render() wall time under ~16 ms on
-/// a hardware adapter. Software rasterizers cannot meet that budget (plan
-/// risk 2), so there the run only proves the 1M path renders real frames.
 #[gpui_kit::test]
 #[ignore = "needs a wgpu adapter; run with --ignored locally"]
 async fn renders_one_million_particles_and_meets_the_budget_on_hardware(
@@ -146,7 +141,7 @@ async fn renders_one_million_particles_and_meets_the_budget_on_hardware(
     if software {
         eprintln!(
             "software adapter [{adapter_label}]: 1M-particle median render {median:.1} ms; \
-             the ~16 ms budget is hardware-gated (plan 11 risk 2)"
+             the ~16 ms budget is hardware-gated"
         );
     } else {
         assert!(

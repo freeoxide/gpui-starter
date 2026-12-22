@@ -1,6 +1,3 @@
-//! Hash deep links: `location.hash` ↔ [`AppRoute`] with History API sync;
-//! every movement funnels into Navigate events or history entries.
-
 use std::sync::Mutex;
 
 use wasm_bindgen::{JsCast as _, JsValue, prelude::Closure};
@@ -9,12 +6,9 @@ use crate::{events::AppEventKind, routes::AppRoute};
 
 const LOG: &str = "gpui_starter::web::router";
 
-/// Last hash this module pushed or dispatched. Browsers fire `hashchange`
-/// and `popstate` for one back/forward traversal; the second event is a no-op.
+// why: browsers fire both hashchange and popstate for one back/forward traversal.
 static LAST_HASH: Mutex<Option<String>> = Mutex::new(None);
 
-/// Install hash routing at app init; an empty hash means no deep link and the
-/// configured startup route wins.
 pub fn install() {
     let hash = current_hash();
     if hash.is_empty() || hash == "#" {
@@ -32,9 +26,7 @@ pub fn install() {
                     route = ?route,
                     "booting from hash deep link"
                 );
-                // Queue, not inline: correct whether or not the window (and
-                // its Navigate observer) exists yet.
-                super::dispatch::dispatch(move |cx| {
+                crate::platform::web::dispatch::dispatch(move |cx| {
                     crate::app_state::update_config(cx, |config| {
                         config.active_route = route.clone();
                     });
@@ -54,8 +46,6 @@ pub fn install() {
     install_listeners();
 }
 
-/// Wasm arm of `AppRoot::set_route`: push only when the hash differs, since
-/// external navigation has already moved history.
 pub fn push_route_hash(route: &AppRoute) {
     let hash = route.to_hash();
     if hash == current_hash() {
@@ -92,7 +82,6 @@ fn install_listeners() {
             .add_event_listener_with_callback(event, handler.as_ref().unchecked_ref())
             .is_ok();
         if registered {
-            // Leaked for the page lifetime (see web::connectivity).
             handler.forget();
         } else {
             tracing::warn!(target: LOG, event, "could not install hash routing listener");
@@ -100,8 +89,6 @@ fn install_listeners() {
     }
 }
 
-/// External URL movement (back/forward/typed hash): parse the new hash and
-/// emit a Navigate event through the dispatch queue.
 fn on_external_navigation() {
     let hash = current_hash();
     let redispatched = matches!(
@@ -122,7 +109,7 @@ fn on_external_navigation() {
                 route = ?route,
                 "external hash navigation"
             );
-            super::dispatch::dispatch(move |cx| {
+            crate::platform::web::dispatch::dispatch(move |cx| {
                 crate::events::emit(AppEventKind::Navigate(route), cx);
             });
         }
@@ -159,7 +146,6 @@ fn history() -> Result<web_sys::History, JsValue> {
         .and_then(|window| window.history())
 }
 
-/// Current `location.hash` including the leading `#` (empty when absent).
 fn current_hash() -> String {
     web_sys::window()
         .and_then(|window| {
@@ -172,7 +158,6 @@ fn current_hash() -> String {
         .unwrap_or_default()
 }
 
-/// Absolute-path URL (pathname + search + new hash) for push/replaceState.
 fn current_url_with_hash(hash: &str) -> String {
     let Some(window) = web_sys::window() else {
         return hash.to_string();

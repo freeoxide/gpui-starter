@@ -5,8 +5,6 @@ use std::rc::Rc;
 use gpui_kit::{App, Global, SharedString};
 use serde::{Deserialize, Serialize};
 
-/// Registry key: one of the consts below, so an unregistered key cannot
-/// compile; the inner string is the stable name diagnostics and tests show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Capability(&'static str);
 
@@ -91,8 +89,6 @@ impl CapabilityStatus {
         }
     }
 
-    /// Supported but a sub-component failed: stays enabled, flagged degraded,
-    /// with `err` as both reason and last_error.
     pub fn degraded(err: impl ToString) -> Self {
         let msg: SharedString = err.to_string().into();
         Self {
@@ -104,8 +100,6 @@ impl CapabilityStatus {
         }
     }
 
-    /// Failed to initialize entirely: supported but not enabled, flagged
-    /// degraded, with `err` as both reason and last_error.
     pub fn error(err: impl ToString) -> Self {
         let msg: SharedString = err.to_string().into();
         Self {
@@ -129,8 +123,6 @@ pub fn initialize(cx: &mut App) {
     cx.set_global(CapabilityRegistry::default());
 }
 
-/// Writes one row and notifies observers; a rewrite whose status is equal
-/// to the stored one returns early, so idempotent writers cannot re-render.
 pub fn set(capability: Capability, status: CapabilityStatus, cx: &mut App) {
     if let Some(registry) = cx.try_global::<CapabilityRegistry>()
         && registry.entries.get(&capability) == Some(&status)
@@ -151,7 +143,6 @@ pub fn set(capability: Capability, status: CapabilityStatus, cx: &mut App) {
     Rc::make_mut(&mut registry.entries).insert(capability, status);
 }
 
-/// Reads one row, cloning just that status.
 pub fn get(capability: Capability, cx: &App) -> Option<CapabilityStatus> {
     cx.try_global::<CapabilityRegistry>()?
         .entries
@@ -159,8 +150,6 @@ pub fn get(capability: Capability, cx: &App) -> Option<CapabilityStatus> {
         .cloned()
 }
 
-/// Shared view of every row: a refcount bump, not a per-row clone, so
-/// render paths can call it every frame.
 pub fn snapshot(cx: &App) -> Rc<BTreeMap<Capability, CapabilityStatus>> {
     cx.try_global::<CapabilityRegistry>()
         .map(|registry| registry.entries.clone())

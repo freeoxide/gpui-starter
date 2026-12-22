@@ -1,7 +1,3 @@
-//! Text Selection section, ported from the upstream `text_selection`
-//! example: one drag started anywhere in the window spans multiple
-//! `TextView`s and keeps the top-to-bottom order when copied.
-
 use gpui_kit::component::{
     ActiveTheme as _,
     button::Button,
@@ -43,8 +39,6 @@ impl TextSelectionSection {
                 } else {
                     cx.theme().muted
                 })
-                // `selectable(true)` opts this TextView into window-level
-                // selection, so a drag started anywhere can extend into it.
                 .child(TextView::markdown(("text-selection-msg", ix), text).selectable(true)),
         )
     }

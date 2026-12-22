@@ -1,5 +1,3 @@
-//! Empty section, ported from the upstream `EmptyStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, WindowExt as _,
     avatar::{Avatar, AvatarGroup},

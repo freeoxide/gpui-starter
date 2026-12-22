@@ -64,8 +64,6 @@ fn offset_applies_after_placement() {
 
 #[test]
 fn clamps_each_placement_at_the_clamp_rect_edges() {
-    // A mostly-offscreen window anchor: every placement resolves past the
-    // 1000x1000 clamp's bottom-right corner, so the max edge must bite.
     let offscreen = Bounds {
         origin: point(px(980.), px(990.)),
         size: size(px(300.), px(200.)),
@@ -95,8 +93,6 @@ fn clamps_each_placement_at_the_clamp_rect_edges() {
         );
     }
 
-    // The same anchor with a negative offset past the top-left corner: the
-    // min edge must bite on the axes it applies to and leave the rest alone.
     let offset = point(px(-1010.), px(-1075.));
     let cases: [(Placement9, f32, f32); 9] = [
         (Placement9::TopLeft, 0., 0.),
@@ -121,8 +117,6 @@ fn clamps_each_placement_at_the_clamp_rect_edges() {
 
 #[test]
 fn clamps_after_the_offset_not_before() {
-    // A Center origin inside the clamp, pushed off-edge by the offset: the
-    // clamp must see the offset origin and pull it back (960, 980).
     let bounds = resolve_bounds(
         anchor(),
         clamp(),

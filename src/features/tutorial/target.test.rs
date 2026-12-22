@@ -1,5 +1,4 @@
-// No glob `use gpui_kit::*` here: it would import gpui's `test` proc-macro and
-// shadow this file's `#[gpui_kit::test]` attribute.
+// why: a glob `use gpui_kit::*` imports gpui's `test` macro and shadows `#[gpui_kit::test]`.
 use std::cell::Cell;
 use std::rc::Rc;
 

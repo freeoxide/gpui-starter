@@ -12,19 +12,19 @@ use gpui_kit::component::{
 use gpui_kit::{prelude::*, *};
 
 use crate::accessibility::A11yExt as _;
-use crate::app::{self, LOCALE_EN, LOCALE_ZH_CN, LocaleState};
 use crate::app_state;
+use crate::foundation::identity::{LOCALE_EN, LOCALE_ZH_CN};
 use crate::ids::EventId;
 #[cfg(feature = "notifications")]
 use crate::notifications::{self, NativeNotificationState, NotificationRuntimeSnapshot};
+use crate::services::locale::{self, LocaleState};
+use crate::services::theme;
 
 pub struct SettingsPage {
     dark_mode: bool,
     locale: SharedString,
     #[cfg(feature = "notifications")]
     notifications: NotificationRuntimeSnapshot,
-    /// (event id, rendered description); the id is the row's stable identity,
-    /// which the description string alone cannot provide.
     event_log: Vec<(EventId, String)>,
     _subscriptions: Vec<Subscription>,
 }
@@ -40,20 +40,16 @@ impl SettingsPage {
                 }
             }),
             cx.observe_global_in::<LocaleState>(window, |this, _, cx| {
-                let locale = app::current_locale(cx);
+                let locale = locale::current_locale(cx);
                 if this.locale != locale {
                     this.locale = locale;
                     cx.notify();
                 }
             }),
-            // Config saves mutate AppState; the storage card's error banners
-            // must appear without leaving the page.
             cx.observe_global::<app_state::AppState>(|_, cx| {
                 cx.notify();
             }),
             cx.observe_global_in::<crate::events::AppEventQueue>(window, |this, _, cx| {
-                // Peek, never drain: AppRoot owns the drain. Registration order
-                // is load-bearing: this page is constructed before that observer.
                 let mut appended = false;
                 if let Some(queue) = cx.try_global::<crate::events::AppEventQueue>() {
                     for event in &queue.0 {
@@ -70,8 +66,6 @@ impl SettingsPage {
                     let excess = this.event_log.len() - 20;
                     this.event_log.drain(0..excess);
                 }
-                // The observer fires per emit; skip the redraw when every
-                // offered event was already logged and nothing drained.
                 if appended || drained {
                     cx.notify();
                 }
@@ -94,7 +88,7 @@ impl SettingsPage {
 
         Self {
             dark_mode: cx.theme().mode.is_dark(),
-            locale: app::current_locale(cx),
+            locale: locale::current_locale(cx),
             #[cfg(feature = "notifications")]
             notifications: notifications::snapshot(cx),
             event_log: Vec::new(),
@@ -140,7 +134,7 @@ impl Render for SettingsPage {
                                 } else {
                                     ThemeMode::Light
                                 };
-                                app::set_theme_mode(mode, cx);
+                                theme::set_theme_mode(mode, cx);
                             }),
                     ),
             )
@@ -164,7 +158,7 @@ impl Render for SettingsPage {
                                     .toggled(locale.as_ref() == LOCALE_EN)
                                     .label(crate::i18n::localize("settings_language_english"))
                                     .on_click(|_, _, cx| {
-                                        app::set_locale(LOCALE_EN, cx);
+                                        locale::set_locale(LOCALE_EN, cx);
                                     }),
                             )
                             .child(
@@ -176,7 +170,7 @@ impl Render for SettingsPage {
                                         "settings_language_simplified_chinese",
                                     ))
                                     .on_click(|_, _, cx| {
-                                        app::set_locale(LOCALE_ZH_CN, cx);
+                                        locale::set_locale(LOCALE_ZH_CN, cx);
                                     }),
                             ),
                     ),

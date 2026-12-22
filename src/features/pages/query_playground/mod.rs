@@ -30,8 +30,6 @@ pub struct PlaygroundPage {
     pub page_number: u32,
 }
 
-/// A real httpbin response captured by the HTTP Fetching section, used to demo
-/// gpui-query managing live network requests (reqwest over the tokio runtime).
 #[derive(Clone, Debug, PartialEq)]
 pub struct HttpFetchResult {
     pub method: String,
@@ -91,7 +89,6 @@ impl HttpFetchKind {
     }
 }
 
-// Page state: one lazily created entity + subscription per demo.
 pub struct QueryPlaygroundPage {
     pub(super) _subscriptions: Vec<Subscription>,
     pub(super) simple_query: Option<(
@@ -134,8 +131,6 @@ pub struct QueryPlaygroundPage {
     pub(super) activity_log: Vec<String>,
     pub(super) log_scroll_handle: VirtualListScrollHandle,
     pub(super) log_size_cache: ItemSizeCache,
-    // Mutation callbacks run without a context; they send here and the
-    // page-owned drain task folds the messages into the activity log.
     pub(super) callback_log_tx: tokio::sync::mpsc::UnboundedSender<String>,
     _callback_log_drain: Task<()>,
 }
@@ -147,18 +142,22 @@ impl QueryPlaygroundPage {
             cx.notify();
         }));
         subs.push(
-            cx.observe_global_in::<crate::app::LocaleState>(window, |this, window, cx| {
-                // InputState captures the placeholder string, so re-apply it
-                // per locale instead of mutating it during render.
-                this.mutation_input_state.update(cx, |state, cx| {
-                    state.set_placeholder(
-                        crate::i18n::localize("query_playground_mutation_variables_placeholder"),
-                        window,
-                        cx,
-                    );
-                });
-                cx.notify();
-            }),
+            cx.observe_global_in::<crate::services::locale::LocaleState>(
+                window,
+                |this, window, cx| {
+                    // why: InputState captures the placeholder string at creation.
+                    this.mutation_input_state.update(cx, |state, cx| {
+                        state.set_placeholder(
+                            crate::i18n::localize(
+                                "query_playground_mutation_variables_placeholder",
+                            ),
+                            window,
+                            cx,
+                        );
+                    });
+                    cx.notify();
+                },
+            ),
         );
 
         let mutation_input_state = cx.new(|cx| {
@@ -177,8 +176,6 @@ impl QueryPlaygroundPage {
         ));
 
         let (callback_log_tx, mut callback_log_rx) = tokio::sync::mpsc::unbounded_channel();
-        // Held (not detached): dropping the task cancels it, so the drain dies
-        // with the page entity instead of outliving it.
         let callback_log_drain = cx.spawn(async move |this, cx| {
             while let Some(msg) = callback_log_rx.recv().await {
                 if this

@@ -4,8 +4,6 @@ use std::cell::Cell;
 
 use crate::capabilities::Capability;
 
-/// Dispatch resolves crate hotkey ids through the spec, so two table rows
-/// sharing a spec would route both accelerators to the first handler.
 #[test]
 fn accelerator_ids_and_hotkey_specs_are_unique() {
     for (i, acc) in ACCELERATORS.iter().enumerate() {
@@ -21,8 +19,6 @@ fn accelerator_ids_and_hotkey_specs_are_unique() {
     assert!(accelerator("missing").is_none());
 }
 
-/// The fallback chord is the only trigger on Linux and wasm, so it must
-/// parse into the table's spec on every OS flavor gpui resolves keystrokes for.
 #[test]
 fn quick_float_chord_parses_on_every_os() {
     let acc = accelerator(QUICK_FLOAT).unwrap();
@@ -49,7 +45,8 @@ fn quick_float_chord_parses_on_every_os() {
         OperatingSystem::Linux,
         OperatingSystem::Windows,
     ] {
-        let stroke = Keystroke::parse_with_os(crate::app::keys::TOGGLE_QUICK_FLOAT, os).unwrap();
+        let stroke =
+            Keystroke::parse_with_os(crate::services::keys::TOGGLE_QUICK_FLOAT, os).unwrap();
         assert_eq!(stroke.modifiers.alt, acc.spec.alt, "{os:?}: alt mismatch");
         assert_eq!(
             stroke.modifiers.shift, acc.spec.shift,
@@ -121,8 +118,6 @@ async fn trigger_reports_unhandled_when_no_handler_is_wired(cx: &mut TestAppCont
     cx.update(|cx| assert!(!trigger(QUICK_FLOAT, cx)));
 }
 
-/// Handlers run outside the dispatch-table lease, so a handler may wire
-/// another accelerator mid-dispatch without tripping a nested-global-update.
 #[gpui_kit::test]
 async fn a_handler_may_register_another_accelerator_during_dispatch(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
@@ -146,8 +141,6 @@ async fn a_handler_may_register_another_accelerator_during_dispatch(cx: &mut Tes
     assert_eq!(hits.get(), 2);
 }
 
-/// The macOS/Windows forwarders route crate hotkey ids to accelerators
-/// through the spec table; the uniqueness test only guards that indirectly.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 #[gpui_kit::test]
 async fn dispatch_hotkey_fires_the_accelerator_owning_the_hotkey_id(cx: &mut TestAppContext) {
@@ -166,7 +159,7 @@ async fn dispatch_hotkey_fires_the_accelerator_owning_the_hotkey_id(cx: &mut Tes
 #[gpui_kit::test]
 async fn the_stub_reports_os_global_shortcuts_unsupported(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    cx.update(initialize);
+    cx.update(|cx| initialize(false, cx));
 
     let state = cx.update(|cx| snapshot(cx));
     assert!(!state.registered);

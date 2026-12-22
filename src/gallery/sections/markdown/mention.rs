@@ -1,6 +1,3 @@
-//! The `mention` Markdown plugin from the upstream `markdown` example: a
-//! `mention:` link renders as an at-handle with a profile hover card.
-
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _,
     avatar::Avatar,

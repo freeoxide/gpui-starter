@@ -1,5 +1,3 @@
-// The bridge's native renderers are the only consumers; wasm compiles the
-// module without them.
 #![cfg_attr(target_family = "wasm", allow(dead_code))]
 
 use std::f32::consts::PI;
@@ -17,7 +15,6 @@ pub(crate) fn mat4_identity() -> Mat4 {
     m
 }
 
-/// Column-major product `a * b`: applies `b` first, then `a`.
 pub(crate) fn mat4_mul(a: &Mat4, b: &Mat4) -> Mat4 {
     let mut out = [0.0; 16];
     for c in 0..4 {
@@ -48,8 +45,6 @@ pub(crate) fn mat4_translate(x: f32, y: f32, z: f32) -> Mat4 {
     ]
 }
 
-/// Right-handed view matrix (gluLookAt convention): maps `eye` to the
-/// origin looking down -z at `center`, `up` toward +y.
 pub(crate) fn mat4_look_at(eye: [f32; 3], center: [f32; 3], up: [f32; 3]) -> Mat4 {
     let forward = normalize([center[0] - eye[0], center[1] - eye[1], center[2] - eye[2]]);
     let side = normalize(cross(forward, up));
@@ -75,7 +70,7 @@ pub(crate) fn mat4_look_at(eye: [f32; 3], center: [f32; 3], up: [f32; 3]) -> Mat
     ]
 }
 
-/// Right-handed perspective with the wgpu NDC depth range z in [0, 1].
+// why: wgpu's NDC depth range is z in [0, 1], not OpenGL's [-1, 1].
 pub(crate) fn perspective(fov_y_rad: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
     let f = 1.0 / (fov_y_rad / 2.0).tan();
     let mut m = [0.0; 16];
@@ -93,8 +88,6 @@ fn push_vertex(out: &mut Vec<f32>, pos: [f32; 3], normal: [f32; 3], uv: [f32; 2]
     out.extend_from_slice(&uv);
 }
 
-/// UV sphere of radius 1: `(lat + 1) * lon + 2` vertices (unit normals equal
-/// to positions), triangle indices including the two pole fans.
 pub(in crate::features::wgpu) fn sphere_mesh(lat: usize, lon: usize) -> (Vec<u8>, Vec<u32>) {
     let mut vertices: Vec<f32> = Vec::with_capacity(((lat + 1) * lon + 2) * 8);
     push_vertex(&mut vertices, [0.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0]);
@@ -138,7 +131,6 @@ pub(in crate::features::wgpu) fn sphere_mesh(lat: usize, lon: usize) -> (Vec<u8>
     (encode_f32_rows(&vertices), indices)
 }
 
-/// 8x8 checker of light/dark tiles with a red diagonal stripe every 64 px.
 pub(in crate::features::wgpu) fn checker_texture(size: u32) -> Vec<u8> {
     let cell = size / 8;
     let mut out = Vec::with_capacity(size as usize * size as usize * 4);
@@ -185,9 +177,6 @@ pub(crate) fn encode_f32_rows(values: &[f32]) -> Vec<u8> {
     out
 }
 
-/// Deterministic particle spawn: positions on a golden-spiral shell with
-/// point size in `.w`, tangential velocities. Returns (positions, velocities)
-/// as `[f32; 4]` rows.
 pub(in crate::features::wgpu) fn particle_init(count: u32) -> (Vec<u8>, Vec<u8>) {
     let mut positions = Vec::with_capacity(count as usize * 4);
     let mut velocities = Vec::with_capacity(count as usize * 4);

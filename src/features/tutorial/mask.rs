@@ -1,7 +1,6 @@
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 
-/// Spotlight rect: `target` expanded by `pad` on every side.
 pub(crate) fn cutout_bounds(target: Bounds<Pixels>, pad: Pixels) -> Bounds<Pixels> {
     Bounds {
         origin: point(target.origin.x - pad, target.origin.y - pad),
@@ -9,9 +8,6 @@ pub(crate) fn cutout_bounds(target: Bounds<Pixels>, pad: Pixels) -> Bounds<Pixel
     }
 }
 
-/// Tooltip anchor: below the target when it fits, otherwise above, then
-/// clamped into the viewport. `card_w`/`card_h_est` are the card's fixed
-/// width and a conservative height estimate used only for placement.
 pub(crate) fn place_card(
     target: Bounds<Pixels>,
     viewport: Bounds<Pixels>,
@@ -38,9 +34,6 @@ pub(crate) fn place_card(
     }
 }
 
-/// The eight points a rounded-rect subpath passes through, clockwise from the
-/// top edge: each straight edge ends `radius` short of a corner and each arc
-/// lands `radius` past it.
 pub(crate) fn rounded_rect_corners(rect: Bounds<Pixels>, radius: Pixels) -> [Point<Pixels>; 8] {
     [
         point(rect.origin.x + radius, rect.origin.y),
@@ -54,7 +47,6 @@ pub(crate) fn rounded_rect_corners(rect: Bounds<Pixels>, radius: Pixels) -> [Poi
     ]
 }
 
-/// Rounded-rect subpath (four arc_to corners) appended to `builder`.
 pub(crate) fn rounded_rect_path(builder: &mut PathBuilder, rect: Bounds<Pixels>, radius: Pixels) {
     let [
         start,
@@ -79,8 +71,6 @@ pub(crate) fn rounded_rect_path(builder: &mut PathBuilder, rect: Bounds<Pixels>,
     builder.close();
 }
 
-/// Paint the even-odd dim mask (viewport rect minus cutout) with the themed
-/// overlay scrim, then the glow ring quad in the theme's primary color.
 pub(crate) fn paint_spotlight(
     window: &mut Window,
     cx: &App,
@@ -89,8 +79,6 @@ pub(crate) fn paint_spotlight(
     rem: Pixels,
 ) {
     let radius = cx.theme().radius_lg;
-    // EvenOdd is gpui's default fill rule; restating it keeps the
-    // hole-punching intent visible at the only site that depends on it.
     let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(FillOptions {
         fill_rule: FillRule::EvenOdd,
     }));

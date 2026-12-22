@@ -9,8 +9,6 @@ fn lifecycle_stage_starts_as_starting() {
 #[test]
 fn render_panic_flag_roundtrip() {
     let _guard = hook_test_lock();
-    // The flag is process-global; consume any stale value first so the
-    // assertions below are deterministic even with parallel tests.
     let _ = take_render_panic();
     RENDER_PANIC_OCCURRED.store(true, Ordering::SeqCst);
     assert!(take_render_panic(), "first read should be true");
@@ -48,8 +46,6 @@ fn crash_marker_roundtrip_in_data_dir() {
 
     #[cfg(target_family = "unix")]
     {
-        // The write must replace a symlink planted on the marker path, never
-        // follow it into the target file.
         let sentinel = test_data_dir().join("crash-marker.sentinel");
         std::fs::write(&sentinel, "sentinel-payload").unwrap();
         std::os::unix::fs::symlink(&sentinel, &marker).unwrap();
@@ -73,8 +69,6 @@ fn crash_marker_roundtrip_in_data_dir() {
         assert_eq!(mode & 0o777, 0o600, "marker must stay user-only");
     }
 
-    // Each startup rewrites over the previous run's marker; unlink-first is
-    // what lets create_new succeed against it.
     std::fs::write(&marker, "stale marker from a previous run").unwrap();
     write_crash_marker();
     let contents = check_previous_crash();
@@ -89,7 +83,6 @@ fn crash_marker_roundtrip_in_data_dir() {
     assert!(!marker.exists());
 }
 
-/// Point the once-set data dir at a shared temp dir for the marker tests.
 fn test_data_dir() -> &'static PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
@@ -99,8 +92,6 @@ fn test_data_dir() -> &'static PathBuf {
     })
 }
 
-/// Handler tests flip process-global state; serialize them. Other modules'
-/// panics bypass this lock, so the writer tests retry around the bail window.
 static HOOK_TESTS: Mutex<()> = Mutex::new(());
 
 fn hook_test_lock() -> std::sync::MutexGuard<'static, ()> {
@@ -162,9 +153,8 @@ fn nested_panic_handler_call_bails_and_writes_nothing() {
         HANDLING_PANIC.store(false, Ordering::SeqCst);
         let leaked = reports_containing(dir, &needle);
         if still_set && leaked.is_empty() {
-            return; // bailed: nothing written, guard not cleared by the handler
+            return;
         }
-        // A concurrent handler cleared our flag; retry with a fresh needle.
     }
     panic!("nested handler call must bail without writing a report");
 }

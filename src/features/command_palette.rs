@@ -1,7 +1,3 @@
-//! Command palette ("launcher"): a floating search window over the command
-//! registry, rendered by the kit's [`Command`] component and filtered by
-//! [`crate::features::palette`].
-
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, FocusTrapElement as _, Icon, IconName, IndexPath, Root,
     Sizable as _,
@@ -16,16 +12,13 @@ use crate::accessibility::A11yExt as _;
 use crate::commands::{self, CommandId};
 use crate::features::palette::{ItemFilter, PaletteEntry};
 use crate::page::Page;
-use crate::root::NavigateToPage;
+use crate::routes::NavigateToPage;
 
 const LOG: &str = "gpui_starter::launcher";
 
-/// Prevents double-opening the launcher.
 pub struct LauncherOpen(pub bool);
 impl Global for LauncherOpen {}
 
-/// The open launcher window; a dead handle (destroyed elsewhere) must read
-/// as closed, so toggle paths verify it against the live window list.
 pub struct LauncherWindow(pub AnyWindowHandle);
 impl Global for LauncherWindow {}
 
@@ -58,10 +51,7 @@ pub enum LauncherEvent {
 
 pub struct Launcher {
     state: Entity<CommandState>,
-    /// Registry snapshot the fuzzy filter scores.
     items: Vec<LauncherItem>,
-    /// Indices into `items` behind the rows the last render supplied; the
-    /// palette's confirm IndexPath row indexes this list.
     matches: Vec<usize>,
     filter: ItemFilter,
 }
@@ -100,13 +90,7 @@ impl Launcher {
             .collect()
     }
 
-    /// Local filtering stays in [`crate::features::palette`]: its fuzzy scorer
-    /// ranks description hits below name hits, which the component's own
-    /// substring match does not do, so the palette runs `filterable(false)`
-    /// and this callback supplies the rows each query.
     fn refilter(&mut self, query: &str, cx: &mut Context<Self>) {
-        // ItemFilter lowercases the query once per pass; handing it the raw
-        // value keeps a single lowercase per keystroke.
         self.matches = self.filter.filter_indices(&self.items, query);
         tracing::debug!(
             target: LOG,
@@ -154,8 +138,6 @@ impl Render for Launcher {
                     icon,
                     ..
                 } = row;
-                // Availability is read per render so rows track the same
-                // state the menus see (undo stack, sign-in, platform).
                 let availability = commands::availability(command_id, cx);
                 let subtitle = match &availability.disabled_reason {
                     Some(reason) => format!("{subtitle} ({reason})").into(),
@@ -198,8 +180,6 @@ impl Render for Launcher {
             .on_cancel(move |_window, cx| {
                 entity.update(cx, |_, cx| cx.emit(LauncherEvent::Dismiss));
             })
-            // The launcher window is a transparent borderless popup; the
-            // palette surface and the window must stay see-through together.
             .bordered(false)
             .size_full()
             .max_h(DefiniteLength::Fraction(1.))
@@ -214,8 +194,7 @@ impl Render for Launcher {
             .size_full()
             .child(command);
 
-        // The trap container has an id but no a11y role, so gpui drops the
-        // wrapped element's node; trap a roleless wrapper, not the Dialog.
+        // why: gpui drops the a11y node of an id-only container, so the trap wraps a roleless element.
         let focus_handle = self.focus_handle(cx);
         div()
             .size_full()
@@ -224,8 +203,6 @@ impl Render for Launcher {
     }
 }
 
-/// Binding hint: pages reachable from the sidebar answer to NavigateToPage,
-/// bound to secondary-1..9 over the first nine [`Page::all`] slots (AppRoot).
 fn page_binding(id: CommandId) -> Option<NavigateToPage> {
     let page = match id {
         CommandId::OpenHome => Page::Home,
@@ -245,8 +222,6 @@ fn page_binding(id: CommandId) -> Option<NavigateToPage> {
     (slot < 9).then_some(NavigateToPage(slot))
 }
 
-/// Row content (icon + two-line text + binding hint); the palette component
-/// owns the row chrome and selection highlight.
 fn render_row(
     icon: IconName,
     title: SharedString,
@@ -311,8 +286,6 @@ fn render_no_results(cx: &App) -> Stateful<Div> {
         .child(label)
 }
 
-/// Palette footer: a live-region status announcing the selection and result
-/// count (documented in docs/accessibility-checklist.md) plus key hints.
 fn render_footer(state: &CommandState, titles: &[SharedString], cx: &App) -> Div {
     let count = state.matched_count();
     let status_text = if count > 0 {
@@ -320,8 +293,6 @@ fn render_footer(state: &CommandState, titles: &[SharedString], cx: &App) -> Div
     } else {
         crate::i18n::localize("palette_no_results")
     };
-    // The live-region label must change only when the selection or the
-    // filtered set changes, or every keystroke would be announced.
     let status_label = match state.selected_index() {
         Some(path) => titles
             .get(path.row)
@@ -385,13 +356,11 @@ impl Focusable for LauncherRoot {
 
 impl LauncherRoot {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        // Attaches an NSGlassEffectView to the native view tree; no GPUI patch.
         #[cfg(target_os = "macos")]
         crate::platform::liquid_glass::LiquidGlass::install(window);
 
         let launcher = cx.new(|cx| Launcher::new(window, cx));
 
-        // Deferred until after the first layout pass
         let focus_handle = launcher.read(cx).focus_handle(cx);
         window.defer(cx, move |window, cx| {
             focus_handle.focus(window, cx);
@@ -403,8 +372,6 @@ impl LauncherRoot {
                     tracing::info!(target: LOG, action = ?action, "LauncherRoot handling action");
                     match action {
                         LauncherActionKind::Execute(command_id) => {
-                            // Rows render disabled, but availability can move
-                            // while open; gate like the ExecuteCommand path.
                             let availability = commands::availability(*command_id, cx);
                             if availability.enabled {
                                 tracing::info!(
@@ -434,8 +401,7 @@ impl LauncherRoot {
         })
         .detach();
 
-        // remove_window directly on blur: macOS changes the blur treatment on
-        // deactivation, and a deferred close would flash.
+        // why: macOS changes the blur treatment on deactivation, so a deferred close would flash.
         cx.observe_window_activation(window, |_, window, cx| {
             if !window.is_window_active() {
                 tracing::debug!(target: LOG, "Launcher window deactivated — closing");
@@ -459,9 +425,8 @@ impl Render for LauncherRoot {
             forget_launcher(cx);
             tracing::info!(target: LOG, "Removing launcher window (deferred)");
             window.defer(cx, |window, cx| {
-                // Hand OS focus to the main window before the popup leaves
-                // gpui's map, or in-flight key-ups log "window not found".
-                if let Some(root) = crate::app::window::root_window(cx) {
+                // why: gpui logs "window not found" for key-ups in flight when the popup leaves its map.
+                if let Some(root) = crate::runtime::root_window::root_window(cx) {
                     let _ = root.update(cx, |_, window, _| window.activate_window());
                 }
                 window.remove_window();
@@ -470,9 +435,7 @@ impl Render for LauncherRoot {
 
         div()
             .size_full()
-            // The launcher window has no AppRoot; without its own handler
-            // the ToggleSearch binding cannot reach open_launcher to close.
-            .on_action(|_: &crate::app::ToggleSearch, _, cx| open_launcher(cx))
+            .on_action(|_: &crate::services::actions::ToggleSearch, _, cx| open_launcher(cx))
             .child(self.launcher.clone())
     }
 }
@@ -480,15 +443,11 @@ impl Render for LauncherRoot {
 pub fn open_launcher(cx: &mut App) {
     if cx.try_global::<LauncherOpen>().is_some_and(|g| g.0) {
         match live_launcher_window(cx) {
-            // Toggle: a second request from any entry point (shortcut, IPC,
-            // hotkey) closes the live launcher instead of being swallowed.
             Some(handle) => {
                 tracing::debug!(target: LOG, "Launcher open — closing (toggle)");
                 close_launcher(handle, cx);
                 return;
             }
-            // Flag set but the tracked window is gone: destroyed without our
-            // close paths. Reset and fall through to open again.
             None if cx.has_global::<LauncherWindow>() => {
                 cx.set_global(LauncherOpen(false));
             }
@@ -528,8 +487,7 @@ pub fn open_launcher(cx: &mut App) {
             kind: WindowKind::PopUp,
             is_movable: true,
             is_resizable: false,
-            // Same id as the main window (Wayland app_id / X11 WM_CLASS) so
-            // both windows group under the .desktop StartupWMClass entry.
+            // why: the main window's Wayland app_id / X11 WM_CLASS groups both under StartupWMClass.
             app_id: Some("gpui-starter".to_string()),
             window_background: WindowBackgroundAppearance::Blurred,
             window_min_size: Some(Size {
@@ -539,9 +497,6 @@ pub fn open_launcher(cx: &mut App) {
             ..Default::default()
         };
 
-        // Manual Root, not gpui_kit::open_window: the WindowState plugin
-        // paints an opaque root surface; only a post-plugin bg stays clear.
-        // The window opens asynchronously, so the task resolves once it exists.
         let Some(window) = cx
             .open_window(options, |window, cx| {
                 let launcher_root = cx.new(|cx| LauncherRoot::new(window, cx));
@@ -551,14 +506,12 @@ pub fn open_launcher(cx: &mut App) {
             .ok()
         else {
             tracing::error!("failed to open launcher window");
-            // The guard above would otherwise refuse every later open.
             cx.update(|cx| {
                 cx.set_global(LauncherOpen(false));
             });
             return;
         };
 
-        // Recorded so toggle paths can find the live window.
         cx.update(|cx| {
             cx.set_global(LauncherWindow(window.into()));
         });
@@ -566,8 +519,7 @@ pub fn open_launcher(cx: &mut App) {
         window
             .update(cx, |_, window, _| {
                 window.activate_window();
-                // WindowOptions has no title field; this is what names both
-                // the WM window and the a11y root node.
+                // why: WindowOptions has no title field; this names both the WM window and the a11y root.
                 window.set_window_title(&crate::i18n::localize("palette_window_title"));
             })
             .ok();
@@ -575,8 +527,6 @@ pub fn open_launcher(cx: &mut App) {
     .detach();
 }
 
-/// The tracked launcher window, but only while it is still listed as open;
-/// a dead handle reads as "no launcher".
 fn live_launcher_window(cx: &App) -> Option<AnyWindowHandle> {
     let handle = cx.try_global::<LauncherWindow>()?.0;
     cx.windows()
@@ -585,7 +535,6 @@ fn live_launcher_window(cx: &App) -> Option<AnyWindowHandle> {
         .then_some(handle)
 }
 
-/// Reset both open-state globals; every close path funnels through here.
 fn forget_launcher(cx: &mut App) {
     cx.set_global(LauncherOpen(false));
     if cx.has_global::<LauncherWindow>() {
@@ -593,11 +542,9 @@ fn forget_launcher(cx: &mut App) {
     }
 }
 
-/// Clear open state and remove the launcher window, returning OS focus to
-/// the root window first so in-flight key-ups are not lost with the popup.
 fn close_launcher(handle: AnyWindowHandle, cx: &mut App) {
     forget_launcher(cx);
-    if let Some(root) = crate::app::window::root_window(cx) {
+    if let Some(root) = crate::runtime::root_window::root_window(cx) {
         let _ = root.update(cx, |_, window, _| window.activate_window());
     }
     let _ = handle.update(cx, |_, window, _| window.remove_window());

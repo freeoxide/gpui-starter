@@ -1,6 +1,3 @@
-//! Nav stack section, ported from the wasm showcase's `nav_stack` demo (the
-//! showcase's raw example colors became theme tokens here).
-
 use std::time::Duration;
 
 use gpui_kit::base::motion::{PresencePhase, Transition};
@@ -14,8 +11,6 @@ use crate::gallery::registry::GallerySection;
 
 use crate::gallery::demo::section;
 
-/// One page of the stack. A page knows its depth and holds the stack it lives
-/// in, so its own buttons can push over it, replace it, or pop it.
 struct NavPageView {
     depth: usize,
     stack: WeakEntity<NavStackState>,
@@ -26,8 +21,6 @@ impl NavPageView {
         Self { depth, stack }
     }
 
-    /// A click handler that builds a page at `depth` and hands it to `apply`:
-    /// a pushed page sits one deeper, a replacement at the same depth.
     fn navigate(
         &self,
         depth: usize,
@@ -46,8 +39,6 @@ impl NavPageView {
 impl Render for NavPageView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let depth = self.depth;
-        // The trail is the stack's history: the pages behind this one, then
-        // the pages popped off it, which forward brings back one at a time.
         let (behind, ahead) = self
             .stack
             .upgrade()
@@ -79,8 +70,6 @@ impl Render for NavPageView {
                             .when(page == depth, |this| {
                                 this.text_color(cx.theme().foreground).font_semibold()
                             })
-                            // Pages reachable only through Forward read dimmer
-                            // than those behind; opacity keeps the single token.
                             .when(page > behind, |this| {
                                 this.text_color(cx.theme().muted_foreground.opacity(0.55))
                             })
@@ -144,8 +133,6 @@ impl Render for NavPageView {
     }
 }
 
-/// A pushed page slides in from the right and slides back out when popped;
-/// the page underneath drifts a little to show depth.
 fn slide(page: NavPage) -> AnyElement {
     let offset = match (page.phase(), page.operation()) {
         (PresencePhase::Entering, Some(NavOperation::Push | NavOperation::Replace)) => {

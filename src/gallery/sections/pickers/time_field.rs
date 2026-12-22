@@ -1,5 +1,3 @@
-//! TimeField section, ported from the upstream `TimeFieldStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Sizable as _, Size,
     time_field::{HourCycle, TimeField, TimeFieldEvent, TimeFieldState, TimePrecision},

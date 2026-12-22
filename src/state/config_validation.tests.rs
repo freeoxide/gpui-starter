@@ -1,6 +1,3 @@
-//! Unit tests for [`super::validate_config`]: each test mutates one field of
-//! an otherwise-default [`AppConfig`] and asserts the matching lint fires.
-
 use std::collections::HashSet;
 
 use super::*;
@@ -70,7 +67,6 @@ fn empty_locale_fires_a_locale_lint() {
 
 #[test]
 fn system_locale_sentinel_is_clean() {
-    // None means "follow the OS locale"; it is a valid state, not a gap.
     let cfg = AppConfig::default();
     let lints = validate_config(&cfg);
     assert!(!has_lint_for(&lints, "locale"));

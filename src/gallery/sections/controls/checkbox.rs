@@ -1,5 +1,3 @@
-//! Checkbox section, ported from the upstream `CheckboxStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Sizable as _, Size, StyledExt as _, checkbox::Checkbox,
     h_flex, text::markdown, v_flex,

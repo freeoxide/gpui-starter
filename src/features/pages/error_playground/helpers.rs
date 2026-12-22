@@ -3,8 +3,6 @@ use gpui_kit::{prelude::*, *};
 
 use crate::accessibility::A11yExt as _;
 
-/// Inline outcome of a playground action: the displayed text plus whether it
-/// should read as an error (the text itself is locale-dependent).
 #[derive(Clone, PartialEq)]
 pub(crate) struct ResultMsg {
     pub(crate) text: String,
@@ -27,8 +25,6 @@ impl ResultMsg {
     }
 }
 
-/// `id` keys the card (localized text would re-key it per locale). Actions sit
-/// under the header so text never competes with fixed-width buttons for width.
 pub(crate) fn test_card(
     id: &str,
     title: &str,
@@ -58,8 +54,6 @@ pub(crate) fn test_card(
         .border_1()
         .border_color(theme.border)
         .child(
-            // Content masks clip square, so a full-height rail would poke past
-            // the rounded corners; insetting by the radius keeps it inside.
             div()
                 .absolute()
                 .top(theme.radius_lg)
@@ -103,8 +97,6 @@ pub(crate) fn action_row() -> Div {
     h_flex().gap_2().flex_wrap().items_center().px_4().py_3()
 }
 
-/// Inline result chip keyed by the owning card's `id`, since its text changes
-/// mid-operation; a live region, so async outcomes are spoken when they land.
 pub(crate) fn result_inline(id: &str, msg: &ResultMsg, cx: &App) -> Stateful<Div> {
     let theme = cx.theme();
     let color = if msg.is_error {

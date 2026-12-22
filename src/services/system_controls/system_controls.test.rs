@@ -1,6 +1,6 @@
 use super::*;
 #[cfg(not(target_family = "wasm"))]
-use crate::platform::system_controls::SystemOp;
+use crate::services::system_controls::native::SystemOp;
 #[cfg(not(target_family = "wasm"))]
 use std::sync::{Arc, Mutex};
 
@@ -126,7 +126,6 @@ fn a_superseded_read_cannot_revert_a_fresh_write() {
         level: 0.25,
         muted: false,
     });
-    // The write landed after the read was spawned: mirror plus bump.
     let mut written = current.clone();
     written.volume = ControlState::Ready(VolumeStatus {
         level: 0.8,
@@ -401,7 +400,6 @@ async fn the_newest_handshake_owns_the_gate_after_a_reenable(cx: &TestAppContext
                 *count += 1;
                 *count
             };
-            // The first prompt fails; the re-enable's prompt passes.
             if call == 1 {
                 ControlState::Unavailable {
                     error: "first prompt denied".into(),
@@ -477,8 +475,6 @@ async fn launch_handshake_reruns_only_with_a_persisted_optin(cx: &TestAppContext
         BluetoothAccess::NotRequested
     );
 
-    // Fresh launch with the persisted opt-in: the runtime gate resets to
-    // NotRequested and the handshake redoes the single read.
     cx.update(|cx| {
         install_for_tests(
             AppConfig {

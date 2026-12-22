@@ -97,8 +97,7 @@ impl NowPlayingBar {
 impl Render for NowPlayingBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let progress = self.player.read(cx).progress();
-        // SliderState::set_value notifies the SliderState only, never this
-        // bar, and the last_seek_write guard makes the write conditional.
+        // why: SliderState::set_value notifies only the SliderState, never the bar.
         if self.scrub.is_none() && progress != self.last_seek_write {
             self.seek
                 .update(cx, |state, cx| state.set_value(progress, window, cx));

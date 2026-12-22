@@ -42,7 +42,6 @@ async fn email_row_follows_the_capability_entry(cx: &mut TestAppContext) {
     });
     cx.read(|cx| assert!(!is_available(email, cx)));
 
-    // The wasm combination: enabled but unsupported must stay unavailable.
     cx.update(|cx| {
         crate::capabilities::set(
             Capability::AUTH_EMAIL,

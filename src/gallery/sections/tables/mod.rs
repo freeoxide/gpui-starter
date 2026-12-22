@@ -1,7 +1,3 @@
-//! Table-family sections, ported from the upstream stories: Table,
-//! DataTable (with the table-in-scrollable example folded in), List, Tree,
-//! and VirtualList.
-
 mod data_table;
 mod demo;
 mod list;

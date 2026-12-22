@@ -6,17 +6,15 @@ use tray_icon::{
 };
 
 use super::LOG;
-use crate::app::assets;
+use crate::platform::assets;
 
 #[cfg(test)]
 #[path = "windows.test.rs"]
 mod windows_test;
 
-// 16×16 is the tray glyph at 100% DPI; tray-icon exposes no dims query, so a
-// DPI-aware 24×24 variant stays future work.
+// why: tray-icon exposes no dimensions query, so the 16x16 tray glyph size is fixed here.
 const ICON_SIZE: usize = 16;
 
-// The Windows tray takes a full-color icon, unlike the macOS template glyph.
 fn branded_icon() -> Result<tray_icon::Icon, String> {
     let png = assets::app_icon_png(ICON_SIZE as u16)
         .ok_or_else(|| format!("no {ICON_SIZE}px PNG in the embedded hicolor set"))?;
@@ -30,8 +28,6 @@ const CHARTS_MENU_ID: &str = "gpui-starter-charts";
 const SETTINGS_MENU_ID: &str = "gpui-starter-settings";
 const QUIT_MENU_ID: &str = "gpui-starter-quit";
 
-/// One row of the tray menu, kept as data so the item set stays testable
-/// without building OS menu handles.
 enum MenuItemSpec {
     Action { id: &'static str, label: String },
     Separator,
@@ -90,8 +86,6 @@ fn action_for_menu_id(id: &str) -> Option<TrayAction> {
     }
 }
 
-// Left-button release opens the launcher (macOS parity); right click shows
-// the menu, raised by tray-icon itself, so no event handling is needed there.
 fn action_from_tray_event(event: &TrayIconEvent) -> Option<TrayAction> {
     if let TrayIconEvent::Click {
         button: MouseButton::Left,
@@ -119,7 +113,7 @@ fn action_from_menu_event(event: &MenuEvent) -> Option<TrayAction> {
 }
 
 fn show_window(cx: &mut App) {
-    let Some(handle) = crate::app::window::root_window(cx) else {
+    let Some(handle) = crate::runtime::root_window::root_window(cx) else {
         tracing::warn!(target: LOG, "no root window recorded; tray show ignored");
         return;
     };
@@ -142,17 +136,15 @@ pub(super) fn apply_action(action: TrayAction, cx: &mut App) {
             )),
             cx,
         ),
-        // Deferred like app/init.rs's Quit path: dispatching mid-update hits
-        // the active-window resolution that fails during teardown on Windows.
-        TrayAction::Quit => cx.defer(crate::app::window::dispatch_quit),
+        // why: dispatching mid-update hits active-window resolution, which fails during teardown on Windows.
+        TrayAction::Quit => cx.defer(crate::services::actions::dispatch_quit),
     }
 }
 
 pub(super) fn build_tray() -> Result<tray_icon::TrayIcon, String> {
     let menu = build_menu().map_err(|err| format!("tray menu build failed: {err}"))?;
     let icon = branded_icon()?;
-    // tray-icon creates its hidden window on this (main) thread and its
-    // messages ride the app's own pump — no manager worker thread is needed.
+    // why: tray-icon creates its hidden window on the main thread and rides the app's message pump.
     TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_icon(icon)
@@ -162,13 +154,9 @@ pub(super) fn build_tray() -> Result<tray_icon::TrayIcon, String> {
         .map_err(|err| err.to_string())
 }
 
-// One drain thread multiplexes tray-icon's two global crossbeam channels with
-// Select and forwards actions over flume; a receiver disconnect ends the loop.
 pub(super) fn spawn_event_drain(tx: flume::Sender<TrayAction>) -> Result<(), String> {
     std::thread::Builder::new()
         .name("gpui-tray-events".into())
-        // The join handle is dropped: this drain parks on the global
-        // receivers for the process lifetime.
         .spawn(move || {
             let tray_rx = TrayIconEvent::receiver();
             let menu_rx = MenuEvent::receiver();
@@ -188,7 +176,6 @@ pub(super) fn spawn_event_drain(tx: flume::Sender<TrayAction>) -> Result<(), Str
                         Err(_) => return,
                     }
                 } else {
-                    // Select only has the two registered operations.
                     unreachable!("unknown select operation index")
                 };
                 if let Some(action) = action {

@@ -49,8 +49,7 @@ fn read_battery() -> ControlState<BatteryStatus> {
     super::read_battery(Some(NSProcessInfo::processInfo().isLowPowerModeEnabled()))
 }
 
-// Called only through the service-side Bluetooth gate: the first read is
-// what fires the macOS TCC prompt (RCA §4).
+// why: the first Bluetooth read fires the macOS TCC prompt.
 pub(super) fn read_bluetooth() -> ControlState<BluetoothStatus> {
     // SAFETY: IOBluetooth queries are thread-safe and none of these selectors
     // throw Objective-C exceptions.
@@ -87,8 +86,7 @@ pub(super) fn read_bluetooth() -> ControlState<BluetoothStatus> {
     }
 }
 
-// Raw -powerState values follow Apple's BluetoothHCIPowerState domain: only
-// ON (1) is powered; OFF (0) and uninitialized (0xFF) read as off.
+// why: -powerState is BluetoothHCIPowerState: only ON (1) is powered; OFF (0) and 0xFF read as off.
 fn bluetooth_power_state_is_on(power_state: i32) -> bool {
     power_state as u32 == BluetoothHCIPowerState::ON.0
 }
@@ -211,7 +209,6 @@ fn set_volume_muted(muted: bool) -> Result<(), String> {
         .ok_or_else(|| "CoreAudio mute write failed".to_string())
 }
 
-// This module is macOS-cfg, so these arms run only on the CI macos lane.
 #[cfg(test)]
 mod tests {
     use super::*;

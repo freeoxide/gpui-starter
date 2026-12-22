@@ -3,8 +3,6 @@ use std::path::Path;
 
 const GLOBAL_IMPL_BUDGET: usize = 45;
 
-// Text scan: cfg-gated variants (native/wasm, feature-gated) must count the
-// same on every target.
 fn count_global_impls(src: &Path) -> usize {
     let mut stack = vec![src.to_path_buf()];
     let mut count = 0;

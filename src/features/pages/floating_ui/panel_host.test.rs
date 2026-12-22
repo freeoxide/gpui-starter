@@ -1,5 +1,4 @@
-// No `use super::*`: gpui's `test` proc-macro glob would make bare `#[test]`
-// recurse infinitely. Import only what we need.
+// why: a glob import pulls in gpui's `test` proc-macro, which makes bare `#[test]` recurse.
 use std::collections::BTreeMap;
 
 use gpui_kit::prelude::*;
@@ -118,7 +117,6 @@ async fn reopening_a_note_panel_reseeds_its_content_from_persistence(cx: &mut Te
     draw_host(cx, window.into(), &host);
     let first_view = host.read_with(cx, |host, _| host.content[&PaletteId::Note].clone());
 
-    // The window surface persists an edit the panel's live view never sees.
     cx.update(|cx| {
         persistence::update_slot(PaletteId::Note, cx, |entry| {
             entry.note = Some("second".to_string());
@@ -269,7 +267,6 @@ fn drag_step_replaces_a_stale_drag_of_a_different_panel() {
             },
         ),
     ]);
-    // A mouse-up that missed every pane left the Assets drag behind.
     let mut drag = Some(ActiveDrag {
         id: PaletteId::Assets,
         last_cursor: point(px(5.), px(5.)),

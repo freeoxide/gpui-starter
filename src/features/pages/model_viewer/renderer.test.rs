@@ -8,8 +8,7 @@ fn wgsl_parses_with_naga() {
 
 #[test]
 fn wgsl_passes_full_naga_validation() {
-    // wgpu validates parse plus module inside create_shader_module; the
-    // source must clear both, not just the front end.
+    // why: wgpu validates parse plus module inside create_shader_module.
     let module = naga::front::wgsl::parse_str(&wgsl_source())
         .unwrap_or_else(|err| panic!("naga rejected the model shader: {err}"));
     let mut validator = naga::valid::Validator::new(Default::default(), Default::default());
@@ -43,8 +42,6 @@ async fn renders_the_builtin_torus_to_a_nonempty_frame(_cx: &mut gpui_kit::TestA
         })
         .expect("render");
     assert_eq!(bytes.len(), 64 * 64 * 4);
-    // The torus covers the center pixel with something other than the clear
-    // color (0.02, 0.02, 0.04, 1).
     let at = (32 * 64 + 32) * 4;
     assert!([bytes[at], bytes[at + 1], bytes[at + 2]] != [5, 5, 10]);
 }

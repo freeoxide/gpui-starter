@@ -1,6 +1,3 @@
-//! Motion section, ported from the upstream `gpui-base-examples` motion demo:
-//! one stage that swaps between six keyed-motion demos.
-
 use std::time::Duration;
 
 use gpui_kit::base::{
@@ -20,8 +17,6 @@ use crate::gallery::demo::section;
 
 const START_MINUTES: u32 = 8 * 60;
 const END_MINUTES: u32 = 20 * 60;
-// The roll offset is computed as a fraction of the digit cell height, so the
-// cell height is demo math rather than layout chrome.
 const DIGIT_HEIGHT: f32 = 38.;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -78,8 +73,6 @@ pub struct MotionSection {
     present: bool,
     stagger_generation: usize,
     sequence_generation: usize,
-    /// Built once: the keyframes demo re-renders at refresh rate while it is
-    /// shown, so its track is cloned from here, not revalidated per frame.
     keyframe_track: Keyframes<f32>,
     stagger_track: Keyframes<f32>,
 }
@@ -114,8 +107,7 @@ impl MotionSection {
         }
         if self.minutes == END_MINUTES {
             self.minutes = START_MINUTES;
-            // rolling_digit only renders forward rolls, so replay wraps the
-            // targets ahead instead of resetting them to the start values.
+            // why: rolling_digit renders only forward rolls, so replay wraps targets ahead of the start values.
             for (target, digit) in self
                 .digit_targets
                 .iter_mut()
@@ -314,7 +306,6 @@ impl MotionSection {
                             cx,
                         )
                         .value;
-                        // The bar height is the animated value itself, in px.
                         div()
                             .w_5()
                             .h(px(18. + 38. * value))
@@ -441,9 +432,6 @@ impl MotionSection {
             )
     }
 
-    /// One `Sequence<f32>` runs 0 → 1 → 2 → 3 with a different transition per
-    /// step, and the demo reads each property off the segment the value is in:
-    /// step 0 slides the card in, step 1 fills its bar, step 2 rests and fades.
     fn sequence_demo(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         const STEPS: [&str; 3] = ["Slide in", "Fill", "Rest, then fade out"];
         let sample = Sequence::new(

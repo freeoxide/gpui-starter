@@ -1,6 +1,3 @@
-//! Diff section: a read-only unified/split patch viewer with a viewport
-//! status line. The fixture is a trimmed pull-request patch plus a long-line file.
-
 use gpui_kit::component::{
     ActiveTheme as _, Selectable as _, StyledExt as _,
     button::Button,
@@ -85,8 +82,7 @@ impl DiffSection {
                     this.refresh_status(cx);
                     cx.notify();
                 }),
-                // Wheel scrolling bypasses the state, so Scrolled is the
-                // only signal that the top visible line moved.
+                // why: wheel scrolling bypasses the state, so Scrolled is the only signal the top line moved.
                 _subscription: cx.subscribe(&state, |this, _, event: &DiffEvent, cx| {
                     if matches!(event, DiffEvent::Scrolled) {
                         this.refresh_status(cx);

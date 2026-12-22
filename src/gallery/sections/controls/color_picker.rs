@@ -1,5 +1,3 @@
-//! Color picker section, ported from the upstream `ColorPickerStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Colorize as _, Sizable as _, Size,
     color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState, ColorSelect},
@@ -38,7 +36,6 @@ impl ColorPickerSection {
         let _subscriptions = vec![cx.subscribe(&color, |this, _, ev, cx| {
             let ColorPickerEvent::Change(color) = ev;
             this.selected_color = *color;
-            // The swatch preview reads this field, so the owner must repaint.
             cx.notify();
         })];
 

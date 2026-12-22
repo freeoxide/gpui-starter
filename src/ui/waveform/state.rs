@@ -33,8 +33,6 @@ struct SourceAttachment {
     channels: usize,
 }
 
-/// Retained state rendered by `Waveform::new(id, entity)`; the mounting view must
-/// `cx.observe(&state, |_, _, cx| cx.notify())`. Mutators notify once.
 pub struct WaveformState {
     source: Option<SourceAttachment>,
     channels: Vec<ChannelHistory>,
@@ -76,8 +74,6 @@ impl WaveformState {
         }
     }
 
-    /// Replaces any source, clamps `retention`, starts the 33 ms refresh tick, and
-    /// returns its producer. Panics unless `channels` is 1 or 2 and `sample_rate` > 0.
     pub fn attach_source(
         &mut self,
         sample_rate: u32,
@@ -115,7 +111,6 @@ impl WaveformState {
         producer
     }
 
-    /// Drops the channel, cancels the tick, clears history and spectrum.
     pub fn detach_source(&mut self, cx: &mut Context<Self>) {
         self.tick = None;
         self.source = None;
@@ -138,7 +133,6 @@ impl WaveformState {
         self.source.as_ref().map_or(0, |source| source.channels)
     }
 
-    /// Paused: the tick keeps draining and discarding, display freezes.
     pub fn set_paused(&mut self, paused: bool, cx: &mut Context<Self>) {
         self.paused = paused;
         cx.notify();
@@ -148,7 +142,6 @@ impl WaveformState {
         self.paused
     }
 
-    /// Clamped to [MIN_WINDOW, retention]. Only changes the query range.
     pub fn set_window(&mut self, window: Duration, cx: &mut Context<Self>) {
         self.window = window.clamp(MIN_WINDOW, self.retention);
         cx.notify();
@@ -171,15 +164,12 @@ impl WaveformState {
         self.retention
     }
 
-    /// Samples the producer could not push since attach. Diagnostics readout.
     pub fn dropped_samples(&self) -> u64 {
         self.source
             .as_ref()
             .map_or(0, |source| source.consumer.dropped())
     }
 
-    /// Drains the ring, updates history and spectrum, and notifies once if unpaused
-    /// data arrived. The tick calls this; call it directly to force a synchronous update.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         let Some(source) = self.source.as_mut() else {
             return;
@@ -222,7 +212,6 @@ impl WaveformState {
         }
     }
 
-    /// Latest spectrum over the 1024-frame mixdown; None before first data.
     pub fn spectrum(&self) -> Option<&SpectrumFrame> {
         self.spectrum.as_ref()
     }
@@ -234,8 +223,6 @@ impl WaveformState {
         (self.window.as_secs_f32() * source.sample_rate as f32) as usize
     }
 
-    /// Fills per-lane scratch reused across paints; the borrow ends at the
-    /// next call, so consume the view before querying the next lane.
     pub(crate) fn channel_view(&mut self, ch: usize, columns: usize) -> WaveformSamples<'_> {
         let Some(history) = self.channels.get(ch) else {
             return WaveformSamples::Line(&[]);

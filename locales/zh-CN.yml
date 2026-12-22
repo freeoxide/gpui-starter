@@ -41,7 +41,7 @@ registration_form:
   name_description: "请输入您的全名。"
   email_description: "我们绝不会与任何人分享您的邮箱。"
   password_description: "请选择一个强密码。"
-  phone_description: "格式：(555) 123-4567"
+  phone_description: "格式：+1 415 555 2671"
   website_description: "可选。您的个人或公司网站。"
 validation:
   required: "此字段为必填项。"

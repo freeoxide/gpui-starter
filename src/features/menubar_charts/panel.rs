@@ -33,8 +33,6 @@ impl ChartsPanel {
         })
     }
 
-    /// Panels built since process start. Sheets expose no readable identity,
-    /// so tests count builds to tell a no-op open from a replacement.
     #[cfg(test)]
     pub(crate) fn panels_built() -> u64 {
         PANELS_BUILT.load(Ordering::SeqCst)

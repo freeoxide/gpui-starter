@@ -1,7 +1,6 @@
 use gpui_kit::{App, BorrowAppContext as _, Global, SharedString};
 
-// Reasons are strings, not `keyring::Error`, so the enum compiles on wasm,
-// where the keyring crate does not exist.
+// why: the keyring crate does not exist on wasm, so reasons are strings, not keyring::Error.
 #[derive(Debug, thiserror::Error)]
 pub enum SecureStorageError {
     #[error("entry creation failed for '{service}/{key}': {reason}")]
@@ -68,8 +67,6 @@ pub fn initialize(cx: &mut App) {
     crate::capabilities::set(crate::capabilities::Capability::SECURE_STORAGE, status, cx);
 }
 
-/// Wasm: no OS keyring exists — report the backend as unavailable so the
-/// settings/diagnostics UI degrades gracefully.
 #[cfg(target_family = "wasm")]
 pub fn initialize(cx: &mut App) {
     let snapshot = SecureStorageSnapshot {
@@ -105,8 +102,6 @@ fn entry(service: &str, key: &str) -> Result<keyring::Entry, SecureStorageError>
     })
 }
 
-/// cx-free core of [`set_secret`]; performs the real (blocking) keyring
-/// write, so call it only from a spawned task.
 #[cfg(not(target_family = "wasm"))]
 pub(crate) fn set_secret_blocking(
     service: &str,
@@ -121,8 +116,6 @@ pub(crate) fn set_secret_blocking(
     Ok(())
 }
 
-/// cx-free core of [`get_secret`]; performs the real (blocking) keyring
-/// read, so call it only from a spawned task.
 #[cfg(not(target_family = "wasm"))]
 pub(crate) fn get_secret_blocking(
     service: &str,
@@ -149,8 +142,6 @@ pub(crate) fn get_secret_blocking(
     }
 }
 
-/// cx-free core of [`delete_secret`]; performs the real (blocking) keyring
-/// delete, so call it only from a spawned task.
 #[cfg(not(target_family = "wasm"))]
 pub(crate) fn delete_secret_blocking(service: &str, key: &str) -> Result<(), SecureStorageError> {
     let entry = entry(service, key)?;
@@ -251,7 +242,6 @@ pub fn delete_secret(service: &str, key: &str, cx: &mut App) -> Result<(), Secur
     })
 }
 
-/// Writes the secure-storage snapshot's `last_error`; pass `None` to clear.
 pub(crate) fn update_last_error(last_error: Option<String>, cx: &mut App) {
     cx.update_global::<SecureStorageSnapshot, _>(|state, _cx| {
         state.last_error = last_error;

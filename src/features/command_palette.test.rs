@@ -1,8 +1,7 @@
 use super::page_binding;
 use crate::commands::CommandId;
-use crate::root::NavigateToPage;
+use crate::routes::NavigateToPage;
 
-/// NavigateToPage carries no Debug, so assertions compare its slot payload.
 fn slot(id: CommandId) -> Option<usize> {
     page_binding(id).map(|NavigateToPage(slot)| slot)
 }
@@ -19,8 +18,6 @@ fn page_binding_uses_sidebar_slot_order() {
 
 #[test]
 fn page_binding_skips_slots_past_nine_and_non_page_commands() {
-    // AppRoot binds NavigateToPage for the first nine Page::all slots only;
-    // SystemControls sits at slot 9, SignIn and DesktopWidgets later still.
     assert_eq!(slot(CommandId::OpenSystemControls), None);
     assert_eq!(slot(CommandId::SignIn), None);
     assert_eq!(slot(CommandId::OpenDesktopWidgets), None);

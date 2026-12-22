@@ -61,8 +61,6 @@ impl Page {
         }
     }
 
-    /// Catalog key for the localized display title; [`title`](Self::title)
-    /// stays the English label for logs and not-yet-localized surfaces.
     pub const fn title_key(self) -> &'static str {
         match self {
             Page::Home => "nav_home",
@@ -97,8 +95,6 @@ impl Page {
         crate::i18n::localize(self.title_key())
     }
 
-    /// Deep-link host segment; the single source of truth for the `Page` ↔
-    /// host mapping (exhaustive match forces updates on new variants).
     pub const fn host(self) -> &'static str {
         match self {
             Page::Home => "home",
@@ -129,7 +125,6 @@ impl Page {
         }
     }
 
-    /// Inverse of [`host`](Self::host); `None` for an unrecognized host.
     pub fn from_host(host: &str) -> Option<Self> {
         Self::all().iter().copied().find(|p| p.host() == host)
     }
@@ -145,30 +140,26 @@ impl Page {
             Page::QueryDevToolsV2 => IconName::LayoutDashboard,
             Page::ErrorPlayground => IconName::TriangleAlert,
             Page::About => IconName::Info,
-            // SlidersHorizontal is full-catalog and renders blank on native;
-            // Settings2 is the shipped stand-in.
+            // why: SlidersHorizontal is full-catalog only and renders blank natively; Settings2 stands in.
             Page::SystemControls => IconName::Settings2,
             Page::Gallery => IconName::GalleryVerticalEnd,
             Page::CanvasShowcase => IconName::Palette,
             Page::InfiniteCanvas => IconName::Frame,
             Page::MultiuserCanvas => IconName::User,
-            // CanvasShowcase already claims Palette; panels name this page.
             Page::FloatingUi => IconName::PanelLeft,
-            // Full-catalog Image renders blank on native; Frame is the stand-in.
+            // why: full-catalog Image renders blank natively; Frame stands in.
             Page::ImageEditor => IconName::Frame,
             Page::Microphone => IconName::Mic,
-            // AudioLines is full-catalog and renders blank on native; Play is
-            // the shipped stand-in.
+            // why: AudioLines is full-catalog only and renders blank natively; Play stands in.
             Page::Audio => IconName::Play,
             Page::Analytics => IconName::ChartPie,
-            // Music is full-catalog and renders blank on native; Play is
-            // the shipped stand-in.
+            // why: Music is full-catalog only and renders blank natively; Play stands in.
             Page::Music => IconName::Play,
             Page::SignIn => IconName::User,
             Page::DesktopWidgets => IconName::PanelBottom,
             Page::Wgpu => IconName::Cpu,
             Page::ShaderCanvas => IconName::Palette,
-            // The icon subset ships no box/cube; Globe is the 3D stand-in.
+            // why: the icon subset ships no box/cube, so Globe stands in.
             Page::ModelViewer => IconName::Globe,
         }
     }

@@ -26,15 +26,11 @@ use super::state::PARTICLE_COUNTS;
 #[cfg(not(target_family = "wasm"))]
 use crate::capabilities::Capability;
 
-/// Backstop deadline for a lost init: the fenced init bounds the attempt
-/// itself, and this watchdog surfaces a timeout if its result never lands.
 #[cfg(not(target_family = "wasm"))]
 const INIT_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[cfg(test)]
 thread_local! {
-    /// Test seam for the init task: park it forever, delay it past the
-    /// watchdog deadline, or fail it fast with a known cause.
     static INIT_SEAM: std::cell::Cell<InitSeam> =
         const { std::cell::Cell::new(InitSeam::Real) };
 }
@@ -55,8 +51,6 @@ fn set_init_seam(seam: InitSeam) {
 
 #[cfg(test)]
 thread_local! {
-    /// Test seam for the fenced frame: Wedge parks the render work and
-    /// WedgeCreate the renderer build, tripping the real fence.
     static FRAME_SEAM: std::cell::Cell<FrameSeam> =
         const { std::cell::Cell::new(FrameSeam::Real) };
 }
@@ -75,7 +69,6 @@ fn set_frame_seam(seam: FrameSeam) {
 }
 
 pub struct WgpuPage {
-    // The native render loop is the only reader; wasm carries it unused.
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     state: Entity<WgpuPageState>,
     #[cfg(not(target_family = "wasm"))]
@@ -92,8 +85,6 @@ pub struct WgpuPage {
 }
 
 impl WgpuPage {
-    /// Constructs the page and its state entity. GPU-free: on native the
-    /// engine init starts at the first render, not here.
     pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
         let state = cx.new(|cx| WgpuPageState::new(cx));
         let _subscriptions = vec![cx.observe(&state, |_, _, cx| cx.notify())];
@@ -115,8 +106,6 @@ impl WgpuPage {
 
     #[cfg(not(target_family = "wasm"))]
     fn start_engine(&mut self, cx: &mut Context<Self>) {
-        // The fence joins each init attempt with a timeout and detaches a
-        // wedged one; the drops stop the watchdog and free any poisoned engine.
         self.init_task = None;
         self.init_watchdog = None;
         self.engine = None;
@@ -175,8 +164,6 @@ impl WgpuPage {
         self.init_watchdog = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(INIT_TIMEOUT).await;
             let _ = this.update(cx, |page, cx| {
-                // A landed attempt carries an engine or an error; only a
-                // hung init still has neither when the deadline passes.
                 if page.engine.is_some() || page.state.read(cx).runtime_error().is_some() {
                     return;
                 }
@@ -230,8 +217,6 @@ impl WgpuPage {
 
     #[cfg(not(target_family = "wasm"))]
     fn render_native(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Lazy engine start: construction stays GPU-free; the first visit
-        // (this render) kicks exactly one init attempt.
         if !self.init_started {
             self.init_started = true;
             self.start_engine(cx);
@@ -353,8 +338,6 @@ impl WgpuPage {
                                 .on_click(cx.listener(|this, _, _, cx| this.start_engine(cx))),
                         ),
                 )
-                // The ticker keeps draining retired frames while the error panel
-                // shows; its kick gate refuses to start frames (runtime_error).
                 .child(self.render_ticker(cx)),
             (None, Some(image)) => viewport_border(div())
                 .child(
@@ -483,8 +466,6 @@ impl WgpuPage {
                         return;
                     }
                     let now = clock::Instant::now();
-                    // Read before the mark overwrites it: dt spans kick to
-                    // kick, the whole frame period, not the pacing sleep.
                     let dt = state.read(cx).frame_dt(now);
                     state.update(cx, |s, cx| s.mark_frame_started(now, cx));
                     cx.spawn(async move |cx| {
@@ -539,15 +520,11 @@ async fn frame_task(
         width,
         height,
     };
-    // Read on the caller thread before the spawns so the workers never
-    // touch the thread-local seam.
     #[cfg(test)]
     let frame_seam = FRAME_SEAM.with(std::cell::Cell::get);
     let renderer = match page.read_with(cx, |p, _| p.renderer.clone()) {
         Some(renderer) => renderer,
         None => {
-            // Creation compiles pipelines in the driver; a wedge must
-            // poison and reach the panel, not park the frame task.
             let builder = engine.clone();
             let for_new = engine.clone();
             let created = cx
@@ -556,8 +533,6 @@ async fn frame_task(
                     builder.render_fenced(move || {
                         #[cfg(test)]
                         if matches!(frame_seam, FrameSeam::WedgeCreate) {
-                            // Stand-in for a pipeline compile wedged inside
-                            // the driver; the fence trips while this parks.
                             let (_tx, rx) = std::sync::mpsc::channel::<()>();
                             let _ = rx.recv();
                         }
@@ -585,8 +560,6 @@ async fn frame_task(
             engine.render_fenced(move || {
                 #[cfg(test)]
                 if matches!(frame_seam, FrameSeam::Wedge) {
-                    // Stand-in for a readback wedged inside the driver; the
-                    // fence trips while this parks.
                     let (_tx, rx) = std::sync::mpsc::channel::<()>();
                     let _ = rx.recv();
                 }

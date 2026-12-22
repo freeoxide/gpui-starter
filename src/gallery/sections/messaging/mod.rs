@@ -1,6 +1,3 @@
-//! Messaging sections, ported from the upstream stories: Bubble, Message,
-//! and MessageScroller.
-
 mod bubble;
 mod demo;
 mod message;

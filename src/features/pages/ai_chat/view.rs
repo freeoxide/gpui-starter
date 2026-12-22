@@ -1,15 +1,11 @@
 use gpui_kit::component::{ActiveTheme as _, text::markdown, v_flex};
 use gpui_kit::{prelude::*, *};
 
-// Aliased: bare `Role` stays GPUI's accessibility role, which the a11y calls
-// below use unqualified.
 use super::{ChatStreamSource, ChatTurn, Role as ChatRole};
 use crate::accessibility::A11yExt as _;
 
-/// U+258C LEFT HALF BLOCK, appended to the assistant message while it streams.
 const STREAMING_CURSOR: char = '\u{258C}';
 
-/// Backend-agnostic: tokens arrive via [`Self::append_token`].
 #[derive(Clone)]
 pub struct AiResponseView {
     turns: Vec<ChatTurn>,
@@ -18,8 +14,6 @@ pub struct AiResponseView {
 }
 
 impl AiResponseView {
-    /// Create a view seeded with a user prompt and an empty (streaming)
-    /// assistant reply.
     pub fn new(prompt: impl Into<String>) -> Self {
         let prompt = prompt.into();
         tracing::debug!(
@@ -34,7 +28,6 @@ impl AiResponseView {
         }
     }
 
-    /// Create an empty (non-streaming) view.
     pub fn empty() -> Self {
         Self {
             turns: Vec::new(),
@@ -43,8 +36,6 @@ impl AiResponseView {
         }
     }
 
-    /// Append a decoded token to the latest assistant turn. No-op if there is
-    /// no assistant turn yet.
     pub fn append_token(&mut self, token: &str) {
         if let Some(last) = self.turns.last_mut()
             && last.role == ChatRole::Assistant
@@ -63,7 +54,6 @@ impl AiResponseView {
         self.is_streaming = false;
     }
 
-    /// Record a terminal error and stop streaming.
     pub fn set_error(&mut self, error: impl Into<String>) {
         let error = error.into();
         tracing::warn!(
@@ -75,8 +65,6 @@ impl AiResponseView {
         self.is_streaming = false;
     }
 
-    /// Begin a new exchange: append a user message and a fresh empty assistant
-    /// turn, clear any prior error, and mark streaming.
     pub fn add_user_message(&mut self, message: impl Into<String>) {
         self.error = None;
         self.turns.push(ChatTurn::user(message));
@@ -234,7 +222,6 @@ fn render_assistant_message(
     streaming: bool,
     muted: Hsla,
 ) -> impl IntoElement {
-    // Turns are append-only, so the creation ordinal is a stable identity.
     let wrapper = div().id(("ai-chat-assistant", index));
 
     if content.is_empty() && streaming {
@@ -267,8 +254,6 @@ fn render_assistant_message(
     }
 }
 
-/// Kick off a streaming assistant reply; the returned poller [`Task`] is the
-/// cancellation handle. Call `finish_streaming` / `set_error` at stream end.
 pub fn start_stream<E, S, F>(
     view: &AiResponseView,
     weak: WeakEntity<E>,
@@ -287,8 +272,6 @@ where
 
     let poller = crate::services::streaming::spawn_token_poller(rx, weak, cx, apply);
 
-    // The producer runs on its own; cancelling the poller drops the receiver,
-    // which is what makes the producer exit.
     producer.detach();
 
     Some(poller)

@@ -9,8 +9,6 @@ use gpui_query::hook::{
 use super::super::{PlaygroundPage, PlaygroundUser, QueryPlaygroundPage};
 use super::actions::{fabricate_page, fetch_select_roster};
 
-/// Shared `ensure_*` body: early-return when populated, else create the entity
-/// unfetched (every section fetches on click) and arm its retry policy.
 macro_rules! ensure_query {
     (
         $self:ident . $field:ident,
@@ -98,8 +96,6 @@ impl QueryPlaygroundPage {
     }
 
     pub(super) fn ensure_retry_query(&mut self, cx: &mut Context<Self>) {
-        // Retry attempts don't change query status (stays Loading), so the
-        // status-deduped observer hides the climbing retry count during the loop.
         ensure_query!(
             self.retry_query,
             cx,
@@ -176,8 +172,6 @@ impl QueryPlaygroundPage {
         );
     }
 
-    /// Real HTTP query (reqwest over the tokio runtime), created lazily and
-    /// unfetched on the first HTTP click; every click fetches via `fetch_http`.
     pub(super) fn ensure_http_query(&mut self, cx: &mut Context<Self>) {
         ensure_query!(
             self.http_query,

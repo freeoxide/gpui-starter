@@ -1,5 +1,3 @@
-//! Description List section, ported from the upstream `DescriptionListStory`.
-
 use gpui_kit::component::{
     AxisExt as _, Sizable as _, Size,
     button::{Button, DropdownButton},
@@ -13,8 +11,6 @@ use serde::Deserialize;
 use crate::gallery::demo::{self, SizeToggle, demo_toolbar};
 use crate::gallery::registry::GallerySection;
 
-/// Toolbar checks for the section: the two list options plus the shared size
-/// variants the story's `ChangeStorySize` action carried.
 #[derive(Action, Clone, PartialEq, Eq, Deserialize)]
 #[action(namespace = gallery_text, no_json)]
 enum DemoToggle {
@@ -27,7 +23,6 @@ enum DemoToggle {
 }
 
 impl DemoToggle {
-    /// The size this toggle selects; `None` for the list options.
     fn size(&self) -> Option<Size> {
         match self {
             Self::SizeXSmall => Some(Size::XSmall),

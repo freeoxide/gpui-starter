@@ -54,8 +54,6 @@ fn capability_status_reflects_bridge_availability() {
 
 #[test]
 fn element_helpers_chain_on_stateful_divs() {
-    // a11y_live's callback only runs through gpui's crate-private subtree
-    // builder, so its wiring stays compile-guarded; the rest asserts on the node.
     let element = div()
         .id("save")
         .a11y(Role::Button, "Save")

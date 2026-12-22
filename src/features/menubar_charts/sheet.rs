@@ -1,12 +1,8 @@
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{App, ParentElement, px};
 
-/// Open the charts sheet on the recorded root window. Returns false when no
-/// root window exists (logged warn, no panic). No-op returning true when a
-/// sheet is already active: `open_sheet_at` replaces the active sheet, so
-/// this never swaps out a sheet it did not open.
 pub fn open_sheet(cx: &mut App) -> bool {
-    let Some(handle) = crate::app::window::root_window(cx) else {
+    let Some(handle) = crate::runtime::root_window::root_window(cx) else {
         tracing::warn!(target: super::LOG, "no root window recorded; charts sheet ignored");
         return false;
     };
@@ -15,8 +11,7 @@ pub fn open_sheet(cx: &mut App) -> bool {
             if window.has_active_sheet(cx) {
                 return true;
             }
-            // open_sheet's builder re-runs on layer rebuilds (gpui-component
-            // window_ext.rs), so the panel entity is created once and captured.
+            // why: gpui-component re-runs open_sheet's builder on layer rebuilds, so capture one panel.
             let panel = super::panel::ChartsPanel::view(window, cx);
             window.open_sheet(cx, move |sheet, _, _| {
                 sheet

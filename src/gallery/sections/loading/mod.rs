@@ -1,6 +1,3 @@
-//! Loading sections, ported from the upstream stories: Skeleton, Shimmer, and
-//! Empty.
-
 mod empty;
 mod shimmer;
 mod skeleton;

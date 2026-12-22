@@ -1,5 +1,3 @@
-// XML/tag wiring only: the Activated/Dismissed handler plumbing needs
-// live WinRT events and cannot be driven from a unit test.
 use super::*;
 
 #[test]
@@ -93,7 +91,6 @@ fn unthreaded_requests_get_distinct_uuid_tags() {
     let second = toast_tag(&request);
     assert_ne!(first, second, "unthreaded toasts stack, never replace");
     for tag in [first, second] {
-        // uuid simple format truncated to 16 chars: hex runs split at 8 and 13.
         assert_eq!(tag.len(), 16);
         assert!(tag.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'));
         assert_eq!(tag.as_bytes()[8], b'-');
@@ -103,7 +100,5 @@ fn unthreaded_requests_get_distinct_uuid_tags() {
 
 #[test]
 fn notifier_aumid_is_the_installed_shortcut_aumid() {
-    // The notifier id and toast_identity's shortcut install share this
-    // constant, whose value must also match the macOS bundle id verbatim.
     assert_eq!(DESKTOP_ENTRY_ID, "com.gpui-starter.app");
 }

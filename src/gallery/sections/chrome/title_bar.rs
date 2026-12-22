@@ -1,6 +1,3 @@
-//! Title bar section, ported from the `window_title` example. The app shell
-//! owns this window's real title bar, so the component renders inside the pane.
-
 use gpui_kit::component::{
     ActiveTheme as _, StyledExt as _, TitleBar, WindowExt as _,
     button::{Button, ButtonVariants as _},
@@ -35,8 +32,6 @@ impl Render for TitleBarSection {
                     .v_flex()
                     .gap_3()
                     .child(
-                        // The demo frame stands in for the window the example
-                        // owned; the title bar draws at its top edge.
                         v_flex()
                             .w_full()
                             .h(rems(25.))

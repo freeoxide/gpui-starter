@@ -1,6 +1,3 @@
-//! HTML Render section, ported from the upstream `html` example: edit HTML
-//! source beside its live rendered preview, with a copy-format switch.
-
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _,
     button::{Button, ButtonVariants as _},
@@ -18,7 +15,6 @@ const EXAMPLE: &str = include_str!("fixtures/samples/test.html");
 
 pub struct HtmlRenderSection {
     input_state: Entity<EditorState>,
-    /// Whether copying a selection yields the rendered text or its source.
     selection_format: SelectionFormat,
     _subscribe: Subscription,
 }
@@ -73,8 +69,6 @@ impl Render for HtmlRenderSection {
                                 )
                                 .into_any(),
                         )
-                        // The gallery pane owns scrolling, so the preview
-                        // clips instead of scrolling inside its panel.
                         .child(
                             div()
                                 .size_full()

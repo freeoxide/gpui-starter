@@ -194,8 +194,6 @@ fn dragging_a_node_moves_its_shapes_and_resamples_its_edges(cx: &mut TestAppCont
         &pointer((170., 170.), MouseButton::Left, Modifiers::none()),
         &tool_ctx(Some(input_rect)),
     );
-    // Two stops: the ratchet must accumulate to the total +60/+40 delta.
-    // shape_bounds reads doc_bounds, which pads the node rect's 1px stroke by 0.5.
     let input_bounds = shape_bounds(cx, &state, input_rect);
     assert_px_eq(input_bounds.origin.x, px(SEED_NODES[0].0 + 60. - 0.5));
     assert_px_eq(input_bounds.origin.y, px(SEED_NODES[0].1 + 40. - 0.5));
@@ -256,8 +254,6 @@ fn rubber_band_selects_exactly_the_intersected_nodes(cx: &mut TestAppContext) {
         &pointer((90., 90.), MouseButton::Left, Modifiers::none()),
         &tool_ctx(None),
     );
-    // Ending at x=380 clips Filter's right edge (x 320..440): only partial
-    // overlap, so containment-only selection would drop it.
     dispatch_move(
         &state,
         cx,
@@ -283,8 +279,6 @@ fn rubber_band_selects_exactly_the_intersected_nodes(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn shift_band_adds_to_the_existing_selection(cx: &mut TestAppContext) {
     let state = mounted_demo(cx);
-    // Pre-select a node OUTSIDE the band: containment-only selection would
-    // leave it at two members instead of three.
     let transform_rect = node_rect_id(cx, &state, 2);
     dispatch_down(
         &state,

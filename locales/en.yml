@@ -41,7 +41,7 @@ registration_form:
   name_description: "Enter your full name."
   email_description: "We'll never share your email with anyone else."
   password_description: "Choose a strong password."
-  phone_description: "Format: (555) 123-4567"
+  phone_description: "Format: +1 415 555 2671"
   website_description: "Optional. Your personal or company site."
 validation:
   required: "This field is required."
