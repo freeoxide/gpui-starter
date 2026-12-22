@@ -85,7 +85,7 @@ fn send_forwarded_link_via_ipc(ipc_name: &str, link: &str) -> Result<(), std::io
 
 The primary runs a listener thread named `gpui-ipc-forwarder`. It reads one line per connection, capped at 16 KiB, with a 3-second read timeout where the platform supports one (not on Windows named pipes). Deep links go into a channel with 64 slots. When the channel is full, the link is dropped and a warning is logged. The main async task awaits the channel and emits `AppEventKind::DeepLinkReceived` for each link.
 
-The socket name depends on the platform. Where namespaced sockets exist (Linux abstract sockets, Windows named pipes), the name `com.gpui-starter.app.forwarder` is used. Elsewhere, including macOS, the socket is the file `forwarded-deep-links.sock` in the cache runtime directory. Without a cache directory, the socket falls back to `forwarder.sock` in `$TMPDIR/gpui-starter-<uid>/`, a 0700 directory that the app checks for ownership.
+The socket is named `com.gpui-starter.app.forwarder` on every platform. It is an abstract socket on Linux, a named pipe on Windows, and the file `/tmp/com.gpui-starter.app.forwarder` on macOS. When `GPUI_STARTER_SINGLE_INSTANCE_DIR` is set, macOS and Linux use the file `runtime/forwarded-deep-links.sock` in that directory instead.
 
 ## Queue file fallback
 
@@ -97,7 +97,7 @@ The queue file lives in the platform cache directory:
 - **Linux:** `$XDG_CACHE_HOME/gpuistarter/runtime/forwarded-deep-links.queue`, or `~/.cache/gpuistarter/runtime/forwarded-deep-links.queue` when `XDG_CACHE_HOME` is unset or not absolute
 - **Windows:** the per-user cache directory
 
-When the app has no cache directory, `queue_file_path()` returns `None` and the queue fallback is off. The temp-directory fallback still applies to the IPC socket.
+When the app has no cache directory, `queue_file_path()` returns `None` and the queue fallback is off. The IPC socket still works.
 
 ## Handling deep link events
 
@@ -120,7 +120,7 @@ pub fn shutdown(cx: &mut App) {
 }
 ```
 
-Dropping the `SingleInstanceRuntime` also removes a leftover filesystem socket file.
+When `GPUI_STARTER_SINGLE_INSTANCE_DIR` is set, dropping the `SingleInstanceRuntime` also removes a leftover socket file.
 
 ## Configuration
 
@@ -128,7 +128,7 @@ Dropping the `SingleInstanceRuntime` also removes a leftover filesystem socket f
 |---------|---------|---------|
 | `INSTANCE_NAME` in `single_instance.rs` | `com.gpui-starter.app.instance` | Lock name. |
 | `APP_URL_SCHEME` in `src/foundation/identity.rs` | `gpui-starter` | Scheme prefix for deep link detection, route parsing, and Windows registration. |
-| IPC socket name in `ipc_name()` | `com.gpui-starter.app.forwarder` | Socket name on platforms with namespaced sockets. |
+| IPC socket name in `ipc_name()` | `com.gpui-starter.app.forwarder` | Socket name when `GPUI_STARTER_SINGLE_INSTANCE_DIR` is unset. |
 | Queue poll interval in `start_forwarded_link_poller()` | 450 ms | How often the primary drains the queue file. |
 | `GPUI_STARTER_SINGLE_INSTANCE_DIR` environment variable | Unset | Puts the lock, socket and queue file under this directory. |
 
