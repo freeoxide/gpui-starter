@@ -1,54 +1,56 @@
 ---
 question: "Does GPUI work on Windows, Linux, and macOS?"
-description: "GPUI supports macOS (Metal), Linux (Vulkan), and Windows. gpui-starter runs on every platform GPUI supports, with OS interaction isolated behind cfg-gated platform modules."
+description: "Yes. GPUI runs on macOS (Metal), Linux (Vulkan or OpenGL) and Windows (DirectX 11). gpui-starter builds on all three, with macOS as the primary target."
 category: "Getting Started"
 order: 4
 ---
 
+Yes. GPUI runs on macOS, Linux and Windows, and gpui-starter builds on all three. macOS is the primary target. Linux has no tray icon and no system-wide hotkeys.
+
 ## Platform support matrix
 
-| Platform | Status | GPU backend | Notes |
-|----------|--------|-------------|-------|
-| **macOS** | Stable | Metal | Primary target. Tested on every commit. |
-| **Linux** | Stable | Vulkan | X11 and Wayland both supported. Requires Vulkan-capable GPU and dev headers. |
-| **Windows** | Supported | DirectX-class wgpu backend | Builds and runs; CI builds Windows lanes and releases ship Windows assets. |
+| Platform | Role | GPU backend | Notes |
+|----------|------|-------------|-------|
+| **macOS** | Primary | Metal | CI runs the library tests. |
+| **Linux** | Supported | Vulkan or OpenGL, through wgpu | X11 and Wayland. CI runs the library and integration tests. |
+| **Windows** | Supported | DirectX 11 | CI runs the library tests. |
+
+CI runs on each push to master and each pull request (`.github/workflows/ci.yml`).
+
+## Downloads
+
+The latest release, [v0.2.0](https://github.com/freeoxide/gpui-starter/releases), has one file: a macOS DMG for Apple Silicon. Build from source on Linux, Windows and Intel Macs. The release workflow builds Linux and Windows packages, but no release includes them yet.
 
 ## macOS
 
-macOS is where GPUI was born and where it gets the most testing. The Zed editor (the framework's reference app) ships on macOS as its primary platform. Metal rendering is mature and stable. gpui-starter features work here: custom title bar, global hotkeys, keychain integration, and native notifications; the system tray and auto-update are behind their Cargo features (`platform-pack` / `updater`, both in `full`).
-
-Minimum version: macOS 12 Monterey. The Metal feature set GPUI relies on requires it.
+The tray and the updater sit behind the `platform-pack` and `updater` Cargo features, both enabled by `full` and off by default. Global hotkeys, Keychain storage and native notifications are available on macOS.
 
 ## Linux
 
-Linux support is stable. GPUI renders through Vulkan and handles both X11 and Wayland display servers. You need the system development headers installed. On Ubuntu and Debian:
+GPUI renders through wgpu, using Vulkan or OpenGL, and handles both X11 and Wayland. Install the build dependencies first. On Debian and Ubuntu:
 
 ```bash
-sudo apt install libx11-dev libwayland-dev libvulkan-dev
+./scripts/install-linux-deps.sh
 ```
 
 On Fedora:
 
 ```bash
-sudo dnf install libX11-devel wayland-devel vulkan-loader-devel
+sudo dnf install gcc-c++ clang pkgconf-pkg-config fontconfig-devel freetype-devel wayland-devel wayland-protocols-devel libxkbcommon-x11-devel libxcb-devel openssl-devel vulkan-headers vulkan-loader
 ```
 
-If you are running a headless server or a VM without GPU passthrough, you will not get a working window. GPUI needs a real GPU or a software Vulkan renderer like Mesa's lavapipe.
+GPUI needs a display server and a graphics adapter. A headless server has neither, so the app cannot open a window there.
 
-The [getting started guide](/docs/getting-started/) has the full list of prerequisites for each platform.
+There is no tray icon on Linux. The `tray-icon` crate needs a GTK event loop there, and GPUI does not run one. The Alt+Space hotkey is not registered on Linux either.
+
+The [getting started guide](/docs/getting-started/) lists the prerequisites for each platform.
 
 ## Windows
 
-Windows support is shipped upstream: gpui-starter builds and runs on Windows, CI covers Windows lanes, and releases ship Windows assets. The renderer uses a DirectX-class wgpu backend.
+Toast notifications and system-wide hotkeys are in the default build. The tray and deep-link registration need the `platform-pack` feature. Building needs Visual Studio Build Tools with the C++ workload. See [how to install](/faq/how-to-install/).
 
-gpui-starter builds and runs on Windows; CI covers Windows lanes and releases ship Windows assets.
+## Platform code in gpui-starter
 
-## What this means for gpui-starter
+Most code that compiles on only one OS is in `src/platform/`, gated with `cfg`. The tray lives in `src/shell/tray/`, and notification backends live in `src/services/notifications/backend/`. Platform-specific dependencies sit under `[target.'cfg(...)'.dependencies]` in `Cargo.toml`.
 
-gpui-starter isolates OS interaction behind cfg-gated platform modules in `src/platform/` (tray, process locking/single-instance, deep-link registration, filesystem paths), so the rest of the codebase does not care which OS it runs on. Platform-specific configuration lives in those modules and in Cargo target dependencies.
-
-## How GPUI compares to other Rust GUI frameworks on platform coverage
-
-If cross-platform day-one support is your top priority, Tauri and egui cover more platforms today. The [Rust GUI frameworks comparison](/blog/rust-gui-frameworks-comparison-2026/) breaks down where each framework stands. GPUI trades broader platform support for rendering performance and a capable retained-mode API. For a deeper look at that tradeoff, see [GPUI vs egui vs iced](/blog/gpui-vs-egui-vs-iced/) and [Electron vs Tauri vs GPUI](/blog/electron-vs-tauri-vs-gpui/).
-
-When you are ready to distribute your app on the platforms GPUI supports, the [distribution guide](/blog/rust-desktop-app-distribution/) covers codesigning, notarization, and packaging for each OS.
+For codesigning, notarization and installers, see the [distribution guide](/blog/rust-desktop-app-distribution/). For how GPUI compares with other Rust GUI frameworks, see the [Rust GUI frameworks comparison](/blog/rust-gui-frameworks-comparison-2026/).

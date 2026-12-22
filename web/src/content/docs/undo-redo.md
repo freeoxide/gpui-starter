@@ -1,15 +1,18 @@
 ---
-title: Undo and Redo
-description: "Command pattern undo/redo stack with Edit-menu undo/redo."
+title: "Undo and redo in GPUI: a command-pattern stack"
+label: Undo and redo
+description: "How the gpui-starter undo stack records, reverses and replays app actions in Rust, how the Edit menu uses it, and how to add your own undoable action."
 ---
 
-The undo stack (`src/services/undo_stack.rs`) implements a command-pattern history for reversible app actions. Every time the user performs an action that can be reversed, like switching the theme from light to dark, the system records a snapshot of the before and after state. Choosing Undo in the Edit menu pops the most recent entry, applies the inverse, and pushes it onto the redo stack; Redo replays it. There are no startup keyboard bindings for undo/redo.
+The undo stack (`src/services/undo_stack.rs`) is a command-pattern history for reversible app actions. Today it records one action: switching between light and dark mode. Text inputs keep their own undo history.
 
-This page covers the data model, how to record actions, how undo/redo flows through the menu and command palette, and how to extend the system with new reversible operations. For background on why desktop apps need first-class undo and how the command pattern maps to GPUI's global state model, see [Architecture](/docs/architecture/). For keyboard shortcut wiring, see [Getting Started](/docs/getting-started/).
+When the user performs a recorded action, the stack stores the before and after values. Undo pops the latest entry, applies its inverse, and moves the entry to the redo stack. Redo does the reverse.
+
+Undo and Redo are in the Edit menu and the command palette. The app binds no keyboard shortcut to either. For how GPUI globals work, see [Architecture](/docs/architecture/).
 
 ## Data model
 
-The stack is a GPUI global called `UndoState`. It holds two `Vec<UndoEntry>` stacks and a guard flag.
+The stack is a GPUI global named `UndoState`.
 
 ```rust
 #[derive(Clone, Debug, Default)]
@@ -19,18 +22,16 @@ pub struct UndoState {
     pub applying: bool,
     pub last_rejected: Option<String>,
 }
-
-impl Global for UndoState {}
 ```
 
 | Field | Purpose |
 |-------|---------|
-| `past` | Entries available for undo. Last element is the most recent. |
-| `future` | Entries available for redo. Last element is the most recently undone. |
-| `applying` | Guard flag. When `true`, new `record` calls are ignored to prevent recursive entries during undo/redo application. |
-| `last_rejected` | Human-readable reason when an undo or redo was attempted but the relevant stack was empty. |
+| `past` | Entries available for undo. The last element is the most recent. |
+| `future` | Entries available for redo. The last element is the most recently undone. |
+| `applying` | Set while an undo or redo is being applied. `record` ignores calls while it is `true`. |
+| `last_rejected` | Reason the last undo or redo found its stack empty: `"nothing to undo"` or `"nothing to redo"`. |
 
-Each entry carries metadata about what changed.
+Each entry:
 
 ```rust
 #[derive(Clone, Debug)]
@@ -43,9 +44,11 @@ pub struct UndoEntry {
 }
 ```
 
-`label` is a short description for debug logging. `undo_label` and `redo_label` are shown in menu items (for example, "Undo Theme Switch"). `kind` is the typed payload that tells the system how to apply the inverse and forward operations.
+- `label` and `created_at` of the latest `past` entry appear on the Diagnostics page.
+- `undo_label` and `redo_label` are returned by `can_undo` and `can_redo`. The menus show the localized "Undo" and "Redo" labels instead.
+- `kind` is the typed payload that tells the system how to apply the inverse and forward operations.
 
-### UndoKind enum
+### UndoKind
 
 ```rust
 #[derive(Clone, Debug)]
@@ -54,22 +57,17 @@ pub enum UndoKind {
 }
 ```
 
-Right now the only reversible action is theme mode changes. Each variant stores both the before and after states so the inverse and forward functions have everything they need. Adding a new variant is straightforward; see [Extending with new actions](#extending-with-new-actions) below.
+Each variant stores both states, so the inverse and forward operations have what they need.
 
 ## Initialization
 
-Call `undo_stack::initialize(cx)` during app startup. This installs the global and registers the `undo_stack` capability with the capability system.
-
-```rust
-// In your app init function
-undo_stack::initialize(cx);
-```
-
-After initialization, `can_undo(cx)` and `can_redo(cx)` return `Option<String>` reflecting the current state. The menu system and command palette use these to enable or disable the Undo and Redo items.
+Call `undo_stack::initialize(cx)` at app startup, as `src/app/init.rs` does. It installs the `UndoState` global and marks the `undo_stack` capability as supported and enabled.
 
 ## Recording an action
 
-Use `record_theme_mode_change` to push a theme switch onto the stack.
+`set_theme_mode` records the change. `set_theme_mode_with_record` with `record` set to `false` does not.
+
+Both are in `src/services/theme.rs`:
 
 ```rust
 pub fn set_theme_mode(mode: ThemeMode, cx: &mut App) {
@@ -78,8 +76,7 @@ pub fn set_theme_mode(mode: ThemeMode, cx: &mut App) {
 
 pub fn set_theme_mode_with_record(mode: ThemeMode, record: bool, cx: &mut App) {
     let before = cx.theme().mode;
-    // change (not update) re-applies the mode's registered theme even when
-    // the mode is unchanged, and refreshes all windows itself in kit 0.7.
+    // why: kit 0.7 change() re-applies the registered theme and refreshes all windows itself.
     gpui_kit::component::Theme::change(mode, None, cx);
     if record {
         crate::undo_stack::record_theme_mode_change(before, mode, cx);
@@ -87,18 +84,11 @@ pub fn set_theme_mode_with_record(mode: ThemeMode, record: bool, cx: &mut App) {
 }
 ```
 
-The `record` flag is the control point. When the user clicks "Dark Mode" in the menu, `record` is `true` and the change is pushed onto the undo stack. When an undo operation restores the previous theme, `record` is `false` because the undo system itself is making the change. This prevents the undo from recording itself, which would create an infinite loop.
+The Appearance menu, the Settings page, and the `ThemeLight` and `ThemeDark` commands call `set_theme_mode`, so they record. Picking a named theme from the Theme menu does not record. Undo and redo apply the change with `record` set to `false`, which stops the change from recording itself.
 
-The `record_theme_mode_change` function also short-circuits if `before == after`. Toggling to the mode you are already on produces no entry.
+`record_theme_mode_change` does nothing when `before == after`. Selecting the current mode adds no entry.
 
-### What happens inside record
-
-1. Acquires `UndoState` as `default_global` (creates it if missing, though `initialize` already installed it).
-2. Transfers ownership into `UndoModel`, the internal logic struct.
-3. Checks `model.applying`. If `true`, returns immediately. This is the guard against recursive recording.
-4. Pushes the new entry onto `past`.
-5. **Clears `future`**. This is standard command-pattern behavior: once you perform a new action after an undo, the redo history is discarded.
-6. Resets `last_rejected` to `None`.
+`UndoModel::record` ignores the call while `applying` is set. Otherwise it pushes the entry onto `past`, clears `future`, and resets `last_rejected`. Clearing `future` means a new action after an undo discards the redo history.
 
 ## Undo and redo
 
@@ -107,117 +97,83 @@ undo_stack::undo(cx); // returns bool
 undo_stack::redo(cx); // returns bool
 ```
 
-Both return `true` if an entry was applied, `false` if the relevant stack was empty.
-
-### Undo flow step by step
-
-1. Pop the last entry from `past`. If empty, set `last_rejected` to `"nothing to undo"` and return `false`.
-2. Set `applying = true`. This prevents `apply_inverse` from re-recording.
-3. Call `apply_inverse(&entry.kind, cx)`. For `ThemeMode`, this calls `set_theme_mode_with_record(before, false, cx)`. The `false` flag means the theme change is applied without pushing a new undo entry.
-4. Set `applying = false`.
-5. Push the entry onto `future` (making it available for redo).
-6. Return `true`.
-
-Redo follows the same structure but in the opposite direction: pop from `future`, call `apply_forward`, push onto `past`.
-
-### Apply functions
+Both return `false` and set `last_rejected` when their stack is empty. Otherwise `undo` pops `past`, sets `applying`, calls `apply_inverse`, clears `applying`, and pushes the entry onto `future`. `redo` does the same with `apply_forward` and `past`.
 
 ```rust
 fn apply_inverse(kind: &UndoKind, cx: &mut App) {
     match kind {
         UndoKind::ThemeMode { before, .. } => {
-            crate::app::set_theme_mode_with_record(*before, false, cx)
-        }
-    }
-}
-
-fn apply_forward(kind: &UndoKind, cx: &mut App) {
-    match kind {
-        UndoKind::ThemeMode { after, .. } => {
-            crate::app::set_theme_mode_with_record(*after, false, cx)
+            crate::services::theme::set_theme_mode_with_record(*before, false, cx)
         }
     }
 }
 ```
 
-Each variant maps to a single function call that applies the state change with recording disabled. When you add new `UndoKind` variants, you add new match arms here.
+`apply_forward` is the same, using `after`.
 
 ## Menu integration
 
-The Edit menu renders Undo and Redo items. Their enabled state is driven by the command availability system.
+The Edit menu items are built in `src/shell/menus.rs`. Their enabled state comes from `commands::availability`:
 
 ```rust
-// In menus.rs
-MenuItem::action("Undo", ExecuteCommand(CommandId::Undo))
-    .disabled(!commands::availability(CommandId::Undo, cx).enabled),
-MenuItem::action("Redo", ExecuteCommand(CommandId::Redo))
-    .disabled(!commands::availability(CommandId::Redo, cx).enabled),
+MenuItem::action(
+    crate::i18n::localize("menu_edit_undo"),
+    ExecuteCommand(CommandId::Undo),
+)
+.disabled(!commands::availability(CommandId::Undo, cx).enabled),
 ```
 
-The availability function checks the undo stack directly:
+In `src/services/commands.rs`, the availability check reads the stack:
 
 ```rust
-CommandId::Undo => CommandAvailability {
-    enabled: crate::undo_stack::can_undo(cx).is_some(),
-    disabled_reason: crate::undo_stack::can_undo(cx)
-        .is_none()
-        .then_some("No undo available".into()),
-},
-```
-
-When the user selects Undo from the menu, the `ExecuteCommand(CommandId::Undo)` action fires. The command executor calls `undo_stack::undo(cx)` and discards the `bool` result (the menu will refresh on the next frame and disable itself if the stack is now empty).
-
-The menu also observes `UndoState` as a GPUI global. Any mutation to the stack triggers `update_app_menu`, which rebuilds the menu bar with fresh enabled/disabled states. This keeps the Edit menu in sync without manual refresh calls.
-
-```rust
-cx.observe_global::<crate::undo_stack::UndoState>({
-    let title = title.clone();
-    let app_menu_bar = app_menu_bar.clone();
-    move |cx| {
-        update_app_menu(title.clone(), app_menu_bar.clone(), cx);
+CommandId::Undo => {
+    let undo = crate::undo_stack::can_undo(cx);
+    CommandAvailability {
+        enabled: undo.is_some(),
+        disabled_reason: disabled_reason("command_reason_no_undo", undo.is_none()),
     }
-}).detach();
+}
 ```
+
+With an empty stack, the reason is "No undo available" (`locales/en.yml`). Redo uses `command_reason_no_redo`.
+
+Selecting the item runs `commands::execute`, which calls `undo_stack::undo(cx)` and ignores the result.
+
+`menus::init` observes `UndoState` and rebuilds the menu bar on every change, so the enabled states stay current.
 
 ## Command palette integration
 
-Undo and Redo appear in the command palette (Cmd+K). Their availability is the same as the menu: `can_undo` / `can_redo` return `Some(String)` when an entry exists. When the stack is empty, the commands show as disabled with the reason "No undo available" or "No redo available".
+Undo and Redo are entries in the `REGISTRY` table in `src/services/commands.rs`. Their availability matches the menu. The palette opens with `Cmd+K` on macOS and `Ctrl+K` on other platforms (`TOGGLE_SEARCH` in `src/services/keys.rs`). See [Command Launcher](/docs/command-launcher/).
 
-To invoke from code:
+To run them from code:
 
 ```rust
 commands::execute(CommandId::Undo, cx);
 commands::execute(CommandId::Redo, cx);
 ```
 
-See [Command Launcher](/docs/command-launcher/) for how the palette renders command availability.
-
 ## Reading the state
 
 ```rust
-// Get a snapshot of the full state (cloned)
 let state = undo_stack::snapshot(cx);
 
-// Check if undo is available (returns the undo_label, or None)
 if let Some(label) = undo_stack::can_undo(cx) {
     println!("Can undo: {}", label);
 }
-
-// Check redo availability
 if let Some(label) = undo_stack::can_redo(cx) {
     println!("Can redo: {}", label);
 }
 ```
 
-These are read-only queries against the GPUI global. They are cheap (clone of a small struct or string) and safe to call from any context with access to `&App`.
+All three take `&App`. `snapshot` clones both stacks in full. `can_undo` and `can_redo` clone one label. The Diagnostics page shows both stack sizes, the latest entry's label and timestamp, and `last_rejected`.
 
 ## Extending with new actions
 
-Adding a new reversible action requires changes in four places.
+A new reversible action needs four changes.
 
 ### Step 1: Add an UndoKind variant
 
-In `src/services/undo_stack.rs`, extend the enum:
+In `src/services/undo_stack.rs`:
 
 ```rust
 #[derive(Clone, Debug)]
@@ -229,7 +185,7 @@ pub enum UndoKind {
 
 ### Step 2: Add a record function
 
-Following the pattern of `record_theme_mode_change`:
+Follow `record_theme_mode_change`. The labels in this file are plain English strings, because the menus use localized labels instead:
 
 ```rust
 pub fn record_locale_change(before: String, after: String, cx: &mut App) {
@@ -251,37 +207,17 @@ pub fn record_locale_change(before: String, after: String, cx: &mut App) {
 
 ### Step 3: Handle apply and reverse
 
-Add match arms in `apply_inverse` and `apply_forward`:
+Add an arm to `apply_inverse` that uses `before`, and one to `apply_forward` that uses `after`. `set_locale` in `src/services/locale.rs` does not record, so both arms can call it:
 
 ```rust
-fn apply_inverse(kind: &UndoKind, cx: &mut App) {
-    match kind {
-        UndoKind::ThemeMode { before, .. } => {
-            crate::app::set_theme_mode_with_record(*before, false, cx)
-        }
-        UndoKind::LocaleChange { before, .. } => {
-            crate::app::set_locale_without_record(before, cx)
-        }
-    }
-}
-
-fn apply_forward(kind: &UndoKind, cx: &mut App) {
-    match kind {
-        UndoKind::ThemeMode { after, .. } => {
-            crate::app::set_theme_mode_with_record(*after, false, cx)
-        }
-        UndoKind::LocaleChange { after, .. } => {
-            crate::app::set_locale_without_record(after, cx)
-        }
-    }
-}
+UndoKind::LocaleChange { before, .. } => crate::services::locale::set_locale(before, cx),
 ```
 
-The apply functions must call a variant of your setter that skips recording. Otherwise the undo itself gets recorded as a new action, and you get an infinite toggle loop.
+If your setter does record, the `applying` guard drops the nested `record` call during an undo or redo.
 
-### Step 4: Call the record function at the call site
+### Step 4: Call the record function
 
-Where the user action originates (menu handler, button click, command palette execution):
+At the place the action starts (menu handler, button, or command), read the old value before you change it:
 
 ```rust
 let before = current_locale(cx).to_string();
@@ -289,34 +225,19 @@ set_locale("zh-CN", cx);
 undo_stack::record_locale_change(before, "zh-CN".to_string(), cx);
 ```
 
-Or add a `record` parameter to your setter, like `set_theme_mode_with_record` does.
-
 ## Testing
 
-The undo model has unit tests in `src/services/undo_stack.test.rs`. The tests cover the core invariants:
+`src/services/undo_stack.test.rs` has plain `#[test]`s for these cases:
 
-- Recording clears redo history. After a new action, any pending redo entries are discarded.
-- Empty stack rejection. Calling `pop_undo` or `pop_redo` on an empty model returns `None` and sets `last_rejected` with a reason string.
+- Recording clears the redo history.
+- Records made while `applying` is set are ignored.
+- `pop_undo` and `pop_redo` on an empty stack return `None` and set `last_rejected`.
+- An undo followed by a redo restores the entry.
 
-```rust
-#[test]
-fn record_clears_redo_history() {
-    let mut model = UndoModel {
-        future: vec![sample_entry()],
-        ..UndoModel::default()
-    };
-    model.record(sample_entry());
-    assert_eq!(model.past.len(), 1);
-    assert!(model.future.is_empty());
-}
-```
-
-To test a new `UndoKind` variant, create a sample entry with your variant and verify that `record` / `pop_undo` / `push_redo` behave correctly. For integration tests that exercise `apply_inverse` and `apply_forward`, use the GPUI test harness described on the [Testing](/docs/testing/) page.
+`undo_and_redo_replay_a_recorded_theme_change` in the same file runs under `#[gpui_kit::test]` and checks the theme after each step. Test new variants the same way. See [Testing](/docs/testing/) for the harness.
 
 ## Design constraints
 
-Properties of the current implementation to be aware of:
-
-- No size limit on stacks. `past` and `future` grow without bound. For most desktop apps this is fine because reversible actions are infrequent. If you add high-frequency actions (text editing, canvas drawing), add a cap to `UndoModel::record`.
-- Single global scope. There is one undo stack for the entire app. There is no per-window or per-document scoping. If your app has multiple documents, you would need to key the stack by document ID.
-- Synchronous apply. `apply_inverse` and `apply_forward` run synchronously on the main thread. If your reversible action involves async work (network calls, file I/O), you need to handle that outside the undo stack and only record the entry after the async work completes.
+- **No size limit.** `past` and `future` grow without bound. For high-frequency actions such as text editing or canvas drawing, add a cap in `UndoModel::record`.
+- **One stack for the whole app.** There is no per-window or per-document scope. For multiple documents, key the stack by document ID.
+- **Synchronous apply.** `apply_inverse` and `apply_forward` run on the main thread. For async work, record the entry after the work completes.

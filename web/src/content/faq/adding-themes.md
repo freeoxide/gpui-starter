@@ -1,51 +1,25 @@
 ---
 question: "How do I add or create a custom theme in gpui-starter?"
-description: "Add a new theme by creating a JSON file in the themes/ directory with your color palette. The app hot-reloads it instantly with no recompile."
+description: "Add a JSON file to the themes/ directory. A checkout run with cargo loads it without a restart. Shipped builds embed themes, so rebuild to include it."
 category: "Features"
 order: 6
 ---
 
-Themes are JSON files, not Rust code. You create a `.json` file in the `themes/` directory, and the app picks it up the moment you save. No recompile, no restart.
+Add a `.json` file to `themes/`. Each theme in it appears in the app menu's Theme submenu under its `name`. No Rust code changes.
 
-## The fastest way: copy an existing theme
+Dev checkouts watch `themes/` and load new or edited files while the app runs. Shipped and wasm builds embed the theme set at compile time, so rebuild after adding a file.
 
-Grab an existing theme and change the colors. Tokyo Night is a good starting point because it has multiple variants you can study.
+## Start from an existing theme
 
 ```bash
 cp themes/tokyonight.json themes/my-theme.json
 ```
 
-Open the new file and change the `name`, `author`, and `colors`. Save it. The app reloads within milliseconds.
+Change `name`, `author` and `colors` in the copy. `tokyonight.json` holds three dark variants (Tokyo Night, Tokyo Storm, Tokyo Moon), so it shows how a file with several variants is laid out.
 
-## Minimum viable theme file
+## Theme file structure
 
-You do not need to fill in every token. Missing keys fall back to defaults. Here is the smallest file that produces a working theme:
-
-```json
-{
-  "name": "My Theme Family",
-  "author": "Your Name",
-  "themes": [
-    {
-      "name": "My Theme Dark",
-      "mode": "dark",
-      "colors": {
-        "background": "#111111",
-        "foreground": "#eeeeee",
-        "primary.background": "#4488ff",
-        "primary.foreground": "#ffffff",
-        "border": "#333333"
-      }
-    }
-  ]
-}
-```
-
-Missing tokens like `panel.background` or `title_bar.background` inherit from `background`. Missing `base.*` colors (red, green, yellow, blue, cyan) fall back to sensible defaults. Start with this, then add tokens as you notice gaps in the UI.
-
-## Full theme structure
-
-A complete theme file looks like this. The `"colors"` block controls component colors. The `"highlight"` block controls syntax highlighting and editor chrome.
+The `colors` block sets component colors. The `highlight` block sets syntax and editor colors. The `themes` array can hold several variants, such as a light and a dark one. Each variant gets its own entry in the Theme menu.
 
 ```json
 {
@@ -62,7 +36,7 @@ A complete theme file looks like this. The `"colors"` block controls component c
         "primary.background": "#7aa2f7",
         "primary.foreground": "#1a1b26",
         "border": "#292e42",
-        "panel.background": "#292e42",
+        "sidebar.background": "#292e42",
         "title_bar.background": "#161720",
         "title_bar.border": "#292e42",
         "muted.foreground": "#565f89",
@@ -87,9 +61,9 @@ A complete theme file looks like this. The `"colors"` block controls component c
 }
 ```
 
-The `$schema` line gives you autocomplete and validation in VS Code and other editors. For a real-world reference with every available token, open `themes/tokyonight.json` in the repo.
+The `$schema` line enables autocomplete in editors that support JSON schemas. Variant names must be unique across all files, because the registry looks themes up by name.
 
-## Color tokens and what they control
+## Color tokens
 
 | Token | What it affects |
 |-------|----------------|
@@ -98,80 +72,47 @@ The `$schema` line gives you autocomplete and validation in VS Code and other ed
 | `primary.background` | Accent color for buttons, links, active items, focus rings |
 | `primary.foreground` | Text on top of the primary accent color |
 | `border` | Lines between sections, input borders, header underlines |
-| `panel.background` | Sidebar, card, and panel backgrounds |
+| `sidebar.background` | Sidebar background |
 | `title_bar.background` | Custom titlebar fill |
 | `muted.foreground` | Secondary text, timestamps, placeholders |
 | `base.red/green/yellow/blue/cyan` | Status and semantic colors |
 
-When designing a palette, start with `background` and `foreground`. Aim for a contrast ratio above 7:1. Then pick `primary.background` as your accent. The [WebAIM contrast checker](https://webaim.org/resources/contrastchecker/) is a quick way to verify ratios. GPUI renders text with subpixel antialiasing on macOS, so perceived contrast is slightly higher than the raw numbers suggest, but the checker gives a solid baseline.
+Start with `background` and `foreground`, and aim for a contrast ratio of at least 7:1. Then set `primary.background` as the accent. The [WebAIM contrast checker](https://webaim.org/resources/contrastchecker/) checks ratios.
 
-## Switching themes at runtime
+## Switching themes
 
-After adding your JSON file, switch to it from the app menu (Theme submenu), which lists variants by their JSON `"name"`. The change takes effect in one frame. (The command launcher only has the Light/Dark mode commands.)
+Pick a variant from the app menu's Theme submenu. The command palette has only Light Mode and Dark Mode commands, which switch to the last theme you used in that mode.
 
-You can also switch programmatically:
+To switch in code, dispatch `SwitchTheme` with the variant's `name`:
 
 ```rust
-use crate::app::SwitchTheme;
-use gpui::SharedString;
+use crate::services::actions::SwitchTheme;
+use gpui_kit::SharedString;
 
-cx.dispatch_action(Box::new(SwitchTheme(SharedString::from("My Theme Dark"))));
+window.dispatch_action(Box::new(SwitchTheme(SharedString::from("My Theme Dark"))), cx);
 ```
 
-## Multiple variants in one file
+## Hot reload in dev checkouts
 
-One JSON file can define several variants (for example, a light and dark version of the same palette):
+Saving a file reloads every theme in `themes/` and applies the active theme again, so edits to the theme you are using show at once. A file with invalid JSON is skipped and logged as an error.
 
-```json
-{
-  "name": "My Theme",
-  "themes": [
-    {
-      "name": "My Theme Light",
-      "mode": "light",
-      "colors": { "background": "#ffffff", "foreground": "#1a1a1a", "..." : "..." }
-    },
-    {
-      "name": "My Theme Dark",
-      "mode": "dark",
-      "colors": { "background": "#1a1a1a", "foreground": "#ffffff", "..." : "..." }
-    }
-  ]
-}
-```
+## Read colors from the theme
 
-Each variant appears as a separate entry in the theme switcher.
-
-## Hot-reload during development
-
-The `ThemeRegistry::watch_dir()` call in `src/app/init.rs` watches the `themes/` directory for changes (dev checkouts only; shipped and wasm builds use the embedded set). When you save a JSON file:
-
-- If it contains your current theme, the updated file is loaded into the registry but not re-applied in place — re-select the theme to apply the changes.
-- If it is a different theme, it gets loaded into the registry but does not interrupt what you are using.
-
-This means you can tweak colors, hit save, re-select the theme, and see the result in the running app within milliseconds. No build step (dev checkouts only).
-
-## Theme-aware component code
-
-When building your own components, read colors from the active theme instead of hardcoding hex values. The `ActiveTheme` trait from `gpui_component` provides access to the current palette:
+Components should read colors from `cx.theme()` instead of hardcoding hex values. The `ActiveTheme` trait comes from `gpui_kit::component`.
 
 ```rust
 use gpui_kit::component::ActiveTheme;
+use gpui_kit::{prelude::*, *};
 
 fn render_my_panel(cx: &mut Context<MyView>) -> impl IntoElement {
-    let bg = cx.theme().colors.background;
-    let fg = cx.theme().colors.foreground;
+    let bg = cx.theme().background;
+    let fg = cx.theme().foreground;
 
     div().bg(bg).text_color(fg).p_4().child("Theme-aware content")
 }
 ```
 
-Components that read from `cx.theme()` update automatically when the user switches themes. See the [themes documentation](/docs/themes/) for the full API reference.
-
 ## Related
 
-- [Themes documentation](/docs/themes/) for the complete token reference, persistence, and runtime switching API.
-- [Architecture overview](/docs/architecture/) for how theme initialization fits into the app lifecycle.
-- [Command launcher](/docs/command-launcher/) for wiring theme switching into the Cmd+K palette.
-- [Theme system deep dive](/blog/theme-system-deep-dive/) for the design decisions behind the registry and hot-reload mechanism.
-- [Creating a theme system in GPUI with hot-reload](/blog/theme-system-gpui-tutorial/) for a step-by-step tutorial on building theme-aware components.
+- [Themes](/docs/themes/): the full token reference, persistence and the runtime switching API.
+- [Command launcher](/docs/command-launcher/): the palette that holds the Light Mode and Dark Mode commands.

@@ -1,4 +1,5 @@
 import tokyoNight from "../samples/tokyonight.txt?raw";
+import { softwareApplication, softwareSourceCode, webSite } from "@hmziqrs/brand-core/structured-data";
 import type { TerminalLineData } from "#brand/components/terminal-line.ts";
 import siteConfig from "../site";
 import { latestVersion } from "./release";
@@ -52,7 +53,7 @@ export const apiTabs = [
     link: { label: "Routing docs", href: "/docs/routing/" },
     file: "src/shell/page.rs",
     lang: "rust" as const,
-    code: `// register once: sidebar, Cmd+K and deep links follow
+    code: `// register once: sidebar, launcher and deep links follow
 pub const fn host(self) -> &'static str {
     match self {
         Page::Home => "home",
@@ -93,10 +94,10 @@ struct RegistrationForm {
     link: { label: "gpui-query docs", href: "/docs/gpui-query/" },
     file: "src/features/pages/query_playground/queries/init.rs",
     lang: "rust" as const,
-    code: `let projects = use_query(
+    code: `let (projects, _subscription) = use_query(
     QueryOptions::new("projects")
         .cache_policy(CachePolicy::Ttl { ttl_ms: 60_000 }),
-    |signal| async move { api::projects().await },
+    |_signal| async move { api::projects().await },
     cx,
 );`,
   },
@@ -106,9 +107,14 @@ struct RegistrationForm {
     link: { label: "Notifications docs", href: "/docs/notifications/" },
     file: "src/services/notifications/",
     lang: "rust" as const,
-    code: `window.push_notification("Export finished", cx);
+    code: `notifications::send_from_window(
+    NotificationRequest::foreground("Export", "Export finished"),
+    window,
+    cx,
+);
 
-// native → toast → inbox, in that order`,
+// OS notification first, in-app toast if that fails,
+// and every attempt is kept in the inbox`,
   },
 ];
 
@@ -119,9 +125,9 @@ export const comparison = {
     ["Sidebar + page routing", "✓", "—", "—", "—"],
     ["Theme system, hot-reload", "24 built in", "—", "CSS", "CSS"],
     ["i18n", "✓ rust-i18n", "—", "plugin", "library"],
-    ["Command launcher (Cmd+K)", "✓", "—", "—", "—"],
-    ["Auto-updater (feature)", "✓", "—", "✓", "✓"],
-    ["Keyring / secure storage", "✓", "—", "plugin", "plugin"],
+    ["Command launcher", "✓", "—", "—", "—"],
+    ["Updates", "signed checks, opt-in", "—", "plugin", "✓ autoUpdater"],
+    ["OS-backed secret storage", "✓ keyring", "—", "plugin", "✓ safeStorage"],
     ["Crash reports + diagnostics", "✓", "—", "—", "✓"],
     ["Screen reader support", "✓ AccessKit", "manual", "✓", "✓"],
     ["Ships a browser engine", "no", "no", "system", "bundled"],
@@ -129,84 +135,49 @@ export const comparison = {
 };
 
 const featureList = [
-  "24 built-in UI themes with hot-reload",
-  "i18n with English and Simplified Chinese (rust-i18n)",
-  "Form validation via gpui-form and koruma",
-  "Cmd+K command palette launcher",
-  "macOS system tray integration",
-  "SQLite persistence with rusqlite",
-  "Secure credential storage via OS keyring",
-  "Ed25519-signed auto-update system with background checks",
-  "gpui-query: TanStack Query-inspired async state management",
-  "Undo and redo support",
-  "Single-instance enforcement",
-  "Desktop notifications",
-  "Custom titlebar with drag regions",
-  "Global keyboard shortcuts",
-  "AccessKit accessibility",
-  "Telemetry with opt-in consent gate",
-  "Crash report generation and storage",
-  "Diagnostics panel",
-  "Multi-page navigation with sidebar",
-  "WebSocket connectivity",
-  "Error boundaries with recovery",
-  "gpui-kit (gpui-component), gpui-form, gpui-query — pinned upstream crates, not vendored",
+  "24 built-in themes",
+  "English and Simplified Chinese interface (rust-i18n)",
+  "Form validation with gpui-form and koruma",
+  "Command launcher: Cmd+K on macOS, Ctrl+K on Linux and Windows",
+  "SQLite storage with rusqlite",
+  "Credential storage in the OS keyring",
+  "Async queries and caching with gpui-query",
+  "Desktop notifications with an in-app inbox",
+  "Diagnostics page and local crash reports",
+  "Single-instance guard and deep links",
+  "Screen reader support through AccessKit",
+  "Opt-in system tray on macOS and Windows",
+  "Opt-in update checks with Ed25519-verified installs",
+  "Project generator with selectable modules",
 ];
 
+const author = { name: "hmziqrs", url: "https://hmziq.rs" };
+
 export const structuredData = [
+  webSite({ name: siteConfig.name, url: siteConfig.url, description: siteConfig.description, inLanguage: "en" }),
   {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    name: "gpui-starter",
-    url: siteConfig.url,
-  },
-  {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    name: "gpui-starter",
-    url: siteConfig.url,
-    description:
-      "Ship Rust desktop apps faster. GPUI starter includes 24 themes, i18n (en + zh-CN), form validation, Cmd+K command palette, macOS tray, SQLite persistence, OS keyring storage, Ed25519-signed auto-update, gpui-query async state management, and AccessKit accessibility. MIT licensed.",
-    applicationCategory: "DeveloperApplication",
-    operatingSystem: "macOS",
+    ...softwareApplication({
+      name: siteConfig.name,
+      url: siteConfig.url,
+      description: siteConfig.description,
+      applicationCategory: "DeveloperApplication",
+      operatingSystem: "macOS, Linux, Windows",
+      offers: { price: "0", priceCurrency: "USD" },
+      downloadUrl: new URL("/download/", siteConfig.url).href,
+      softwareVersion: latestVersion,
+      author,
+      image: new URL(siteConfig.og?.image?.src ?? "/og.png", siteConfig.url).href,
+    }),
     featureList,
-    screenshot: new URL(siteConfig.og?.image?.src ?? "/og.png", siteConfig.url).href,
-    softwareVersion: latestVersion,
-    installUrl: `${repo}#installation`,
-    downloadUrl: `${repo}/releases`,
-    inLanguage: ["en", "zh-CN"],
-    programmingLanguage: "Rust",
-    keywords: [
-      "GPUI",
-      "Rust",
-      "desktop app",
-      "boilerplate",
-      "SQLite",
-      "auto-update",
-      "i18n",
-      "themes",
-      "AccessKit",
-      "command palette",
-      "gpui-query",
-      "async state management",
-      "error boundaries",
-      "WebSocket",
-      "crash reporting",
-    ],
-    isAccessibleForFree: true,
-    offers: {
-      "@type": "Offer",
-      price: "0",
-      priceCurrency: "USD",
-      availability: "https://schema.org/InStock",
-    },
-    author: {
-      "@type": "Person",
-      name: "hmziqrs",
-      url: "https://hmziq.rs",
-    },
     license: "https://opensource.org/licenses/MIT",
-    codeRepository: repo,
     sameAs: repo,
   },
+  softwareSourceCode({
+    name: siteConfig.name,
+    url: siteConfig.url,
+    codeRepository: repo,
+    programmingLanguage: "Rust",
+    description: siteConfig.description,
+    author,
+  }),
 ];

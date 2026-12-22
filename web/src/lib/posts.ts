@@ -18,6 +18,7 @@ async function toItem(entry: BlogEntry): Promise<PostItem> {
     title: entry.data.title,
     summary: entry.data.description,
     date: entry.data.date.toISOString(),
+    ...(entry.data.updated ? { updated: entry.data.updated.toISOString() } : {}),
     topic: topicOf(entry.id, entry.data.tags),
     tags: entry.data.tags,
     href: postPath(entry.id),

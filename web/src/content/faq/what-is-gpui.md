@@ -1,40 +1,27 @@
 ---
 question: "What is GPUI and how does it work?"
-description: "GPUI is Zed's GPU-accelerated UI framework for Rust. It renders directly via Metal and Vulkan, uses a retained entity system for state, and ships production code inside the Zed editor."
+description: "GPUI is the GPU-accelerated Rust UI framework from the creators of Zed. It lays out elements with Taffy and draws with Metal, DirectX 11 or wgpu."
 category: "Getting Started"
 order: 1
 ---
 
-GPUI is a **GPU-accelerated UI framework** for Rust, written by the [Zed](https://zed.dev) team to power their code editor. Unlike Electron apps that run a Chromium instance, or native toolkits that delegate to platform widgets, GPUI renders your entire interface through GPU pipelines: Metal on macOS, Vulkan via wgpu on Linux.
+GPUI is a GPU-accelerated UI framework for Rust from the creators of the [Zed](https://zed.dev) editor. It draws the interface on the GPU, using Metal on macOS, DirectX 11 on Windows, and wgpu on Linux and in the browser. gpui-starter is built on GPUI 0.3.0, pinned in the root `Cargo.toml`.
 
-## How rendering works
+## How it works
 
-Every frame goes through three phases before pixels hit the screen:
+Each frame lays out the element tree with [Taffy](https://github.com/DioxusLabs/taffy), a layout engine that implements Flexbox, and then paints it to the GPU.
 
-1. **Layout** - Taffy (a Flexbox engine) computes sizes and positions for every element
-2. **Prepaint** - elements commit their bounds for hit-testing and text shaping
-3. **Paint** - visual primitives (quads, paths, glyphs, sprites) get pushed into a `Scene` buffer, then submitted to the GPU in batched draw calls
+Your `render()` method returns elements built from state. To change the screen, update state through an entity and call `cx.notify()`. The view that owns the entity re-renders. Accessibility goes through [AccessKit](https://accesskit.dev/).
 
-Your `render()` method is a pure projection of state to elements. Mutate state through the entity system, call `cx.notify()`, and GPUI re-renders only what changed. See the [architecture guide](/docs/architecture/) for how entities and globals fit together, or read the [rendering pipeline deep dive](/blog/gpui-rendering-pipeline-deep-dive/) for what happens inside the GPU.
+State is held in `Entity<T>` handles. The starter keeps its auth controller as an `Entity<AuthController>` in `src/services/auth.rs`. [Entity system explained](/blog/gpui-entity-system-explained/) walks through the API with code. For the state and ownership rules this starter follows, see [Architecture](/docs/architecture/).
 
-## The entity system
+## What the starter adds
 
-State in GPUI lives inside `Entity<T>` handles. An entity wraps your data, tracks observers, and schedules re-renders when you call `cx.notify()`. There is no virtual DOM, no diffing algorithm. When state changes, the owning view re-renders. The [entity system explained](/blog/gpui-entity-system-explained/) covers `Model`, `View`, `Entity`, and `Context` in detail with real code.
+- Three presets: `minimal` (4 pages), `standard` (9 pages, the default) and `full` (25 pages).
+- 24 themes in `themes/`.
+- English and Chinese (`zh-CN`) locales in `locales/`, loaded with rust-i18n.
+- Form validation behind the `form` feature, enabled in the standard preset.
+- A command palette in the core layer.
+- A tokio runtime next to GPUI for network and IO work (`src/services/tokio_runtime.rs`).
 
-## What GPUI gives you
-
-- **Retained mode API** - you describe *what* the UI looks like, GPUI handles the drawing
-- **Declarative elements** - composition via `div()`, `flex()`, and custom `Element` trait implementations
-- **Async-first runtime** - built-in futures support through the entity system, no external runtime needed
-- **Pure Rust** - no JavaScript, no C++ bindings, no FFI bridge
-- **Accessibility** - integrates with [AccessKit](https://accesskit.dev/) for screen reader support
-
-## GPUI compared to other Rust UI options
-
-egui uses immediate mode (you re-emit the full UI every frame). iced follows an Elm architecture with messages and updates. GPUI uses retained entities with direct GPU rendering. Each approach has tradeoffs. The [GPUI vs egui vs iced comparison](/blog/gpui-vs-egui-vs-iced/) breaks down rendering performance, learning curve, and when each framework makes sense. If you are coming from Electron or Tauri, the [framework comparison](/blog/electron-vs-tauri-vs-gpui/) covers architecture and resource usage differences.
-
-## Production readiness
-
-GPUI runs inside Zed, a code editor used by thousands of developers daily. It handles syntax highlighting, multi-file editing, terminal emulation, and collaborative editing under real workloads. The framework itself lives in the [zed repository](https://github.com/zed-industries/zed) under the `crates/gpui` directory.
-
-gpui-starter builds on top of GPUI with a pre-configured project structure: multi-page navigation, 24 themes, i18n, form validation, command launcher, and more. See [getting started](/docs/getting-started/) to run it, or read [why gpui-starter](/faq/why-gpui-starter/) for what the boilerplate includes.
+Start with [Getting started](/docs/getting-started/). For what the starter includes, read [why gpui-starter](/faq/why-gpui-starter/). To compare GPUI with other options, see [GPUI vs egui vs iced](/blog/gpui-vs-egui-vs-iced/) and [Electron vs Tauri vs GPUI](/blog/electron-vs-tauri-vs-gpui/).

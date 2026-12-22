@@ -1,28 +1,34 @@
 ---
-title: Performance
-description: How to prevent render loops, eliminate idle CPU usage, and keep GPUI apps responsive. Nine patterns for avoiding the most common performance traps.
+title: "GPUI performance: render loops, notify and idle CPU"
+label: Performance
+description: "Nine patterns that prevent render loops, wasted renders and idle CPU use in GPUI apps: guarded notify, event-driven sync, batched streams and task ownership."
 ---
 
-GPUI apps tend to be fast until they are not. The framework handles layout, painting, and GPU batching for you. The performance problems I see in production GPUI code all come from the same root cause: code in `render()` that schedules more renders. This page documents the nine patterns I use to keep frame times low and CPU idle when the user is not doing anything.
+To keep a GPUI app responsive, make `render()` read state and return elements, and call `cx.notify()` only when state changed. The nine patterns below apply that rule to inputs, lists, streams and async tasks.
 
-If you want to understand why GPUI works this way, the [rendering pipeline deep dive](/blog/gpui-rendering-pipeline-deep-dive/) explains the frame lifecycle. For the broader state model that these patterns build on, see the [architecture guide](/docs/architecture/) and the [entity system explained](/blog/gpui-entity-system-explained/).
+The API behavior was checked against `gpui` 0.3.0 and `gpui-kit` 1.0.0, the versions gpui-starter pins. Snippets are patterns with made-up type names, not code from the repository.
+
+The [rendering pipeline deep dive](/blog/gpui-rendering-pipeline-deep-dive/) explains the frame lifecycle. For the broader state model that these patterns build on, see the [architecture guide](/docs/architecture/) and the [entity system explained](/blog/gpui-entity-system-explained/).
 
 ## Core rule: render() is a pure projection
 
-`render()` must read state and return elements. Nothing else. Any mutation inside `render()` that triggers `cx.notify()` creates a feedback loop. The app re-renders, hits the same mutation, re-renders again, and never stops.
+`render()` must read state and return elements. Nothing else. A mutation in `render()` fails in one of two ways:
+
+- **It loops.** Events, global writes and spawned tasks started in `render()` run after the draw. If a handler then calls `cx.notify()`, the view renders again, starts the same work, and never goes idle.
+- **It is not drawn on time.** GPUI does not schedule a frame when `cx.notify()` runs during a draw for an entity the window already shows. The change can stay invisible until something else triggers a render.
 
 ```rust
-// BAD: entity.update() inside render schedules another render
+// BAD: rebuilds the rows on every render, and any event the table emits can loop
 fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
     self.table.update(cx, |state, cx| {
         state.set_rows(self.compute_rows());
-        state.refresh(cx); // cx.notify() → render → cx.notify() → ...
+        state.refresh(cx);
     });
     div()
 }
 
-// BETTER: dirty flag fires once per data change, not every frame
-// This is a narrow exception for one-time initialization.
+// BETTER: dirty flag fires once per data change, not every render
+// Narrow exception: use only when the data needs render context.
 // Prefer pushing data from the event handler itself (see Pattern 1).
 fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
     if self.rows_dirty {
@@ -36,15 +42,15 @@ fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement
 }
 ```
 
-The prohibited list inside `render()` is broader than just `entity.update()`. All of these can trigger handlers that schedule another render:
+Keep these calls out of `render()`:
 
-- `set_value` on an input or similar widget
+- `set_value` on an input. It resets the selection, the scroll position and the input's undo history each time
 - `cx.notify()`
-- `cx.subscribe()` or `cx.observe()` (called every frame, they accumulate subscriptions without bound)
+- `cx.subscribe()` or `cx.observe()`
 - `cx.spawn()`
 - Any entity `update()` that emits events
 
-The `cx.subscribe()` and `cx.observe()` case is easy to miss because the code looks harmless. But if you call them inside `render()`, you are registering a new subscription on every frame. After a few hundred frames you have hundreds of redundant callbacks, each one potentially calling `cx.notify()`.
+Each `cx.subscribe()` or `cx.observe()` call registers a new subscription on every render. If you store or detach it, the callbacks pile up. If you drop it, it is cancelled at once and does nothing.
 
 ## Pattern 1: Dirty flags for one-time data push
 
@@ -89,7 +95,7 @@ The important detail: `std::mem::take` reads and clears in one step. Clearing be
 
 ## Pattern 2: Guard every notify() against no-op changes
 
-Every `cx.notify()` schedules a full re-render. Call it only when state actually changed.
+Outside a draw, `cx.notify()` on a visible view schedules a re-render. Call it only when state actually changed.
 
 ```rust
 // BAD: re-renders even when value is identical
@@ -116,32 +122,36 @@ cx.observe(&session, |this, _, cx| {
         this.catalog = new_catalog;
         cx.notify();
     }
-});
+})
+.detach();
 ```
 
-This pattern is especially important in views that observe entities from the [architecture guide's](/docs/architecture/) hot state tier. A keystroke in a text input can trigger dozens of entity notifications per second. Without guards, each one becomes a full re-render with all the work that entails.
+This pattern is especially important in views that observe entities from the [architecture guide's](/docs/architecture/) hot state tier. A keystroke in a text input can notify several entities. Without guards, each notification becomes a re-render with all the work that entails.
 
 ## Pattern 3: Bidirectional sync must be event-driven
 
 When two UI elements stay in sync (for example, a URL bar and a params editor), each direction must live in its own event handler. Never centralize sync in `render()`.
 
 ```rust
-// BAD: sync in render creates: render → set_value → Change → notify → render → ...
+// BAD: every render overwrites both inputs
 fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-    self.sync_inputs_from_model(w, cx); // calls set_value → emits Change → cx.notify()
+    self.sync_inputs_from_model(w, cx); // calls set_value: the cursor and scroll position reset
     div()
 }
 
 // GOOD: each direction handled in its own subscription
-fn new(cx: &mut Context<Self>) -> Self {
+fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    let url_input = cx.new(|cx| InputState::new(window, cx));
+    let params_editor = cx.new(|cx| ParamsEditor::new(window, cx));
     // Direction 1: url_input → params editor
-    cx.subscribe_in(&url_input, cx, |this, _, event, w, cx| {
-        if let InputEvent::Change(val) = event {
-            this.sync_params_from_url(&val, w, cx);
+    let url_sub = cx.subscribe_in(&url_input, window, |this, input, event: &InputEvent, w, cx| {
+        if let InputEvent::Change = event {
+            let url = input.read(cx).value();
+            this.sync_params_from_url(&url, w, cx);
         }
     });
     // Direction 2: params editor → url_input (guarded)
-    cx.subscribe_in(&params_editor, cx, |this, _, event, w, cx| {
+    let params_sub = cx.subscribe_in(&params_editor, window, |this, _, event: &ParamsEvent, w, cx| {
         if let ParamsEvent::Changed = event {
             let new_url = this.build_url_from_params();
             if this.model.url != new_url {
@@ -150,50 +160,55 @@ fn new(cx: &mut Context<Self>) -> Self {
             }
         }
     });
-    // Initial population via dirty flag, not in render
-    Self { draft_dirty: true, ... }
+    Self {
+        model: RequestModel::default(),
+        url_input,
+        params_editor,
+        _subscriptions: vec![url_sub, params_sub],
+    }
 }
 ```
 
-### ReentrancyGuard is a safety net, not a fix
+In `gpui-kit` 1.0.0, `InputState::set_value` emits no `InputEvent::Change`, so the second handler does not trigger the first. Do not assume that of your own widgets. Compare values before you write, as the second handler does.
 
-A guard can suppress immediate re-entrancy during a one-time init sync. But if the root cause (sync running in render) is not removed, the deferred `cx.notify()` the guard emits fires on the next frame and restarts the cycle. Fix the root cause first. Use the guard as a last resort.
+Fix the root cause first. A re-entry guard only hides the cycle while the sync still runs in render.
 
 ## Pattern 4: Subscription cleanup on row rebuild
 
-When you rebuild a list of child entities (for example, KV editor rows), clear the old subscriptions first. Dropped entity handles become no-ops, but the `Subscription` objects still live in memory.
+When you rebuild a list of child entities (for example, KV editor rows), clear the old subscriptions first. A stored `Subscription` stays in memory after its row is gone.
 
 ```rust
 struct MyView {
-    rows: Vec<RowEntity>,
+    rows: Vec<Entity<InputState>>,
     row_subs: Vec<Subscription>, // separate from long-lived subscriptions
 }
 
-fn rebuild_rows(&mut self, data: &[Row], cx: &mut Context<Self>) {
+fn rebuild_rows(&mut self, data: &[Row], window: &mut Window, cx: &mut Context<Self>) {
     self.row_subs.clear(); // drop old Subscription objects first
     self.rows = data.iter().map(|row| {
-        let input = cx.new(|cx| InputState::new(cx, row.value.clone()));
-        self.row_subs.push(cx.subscribe_in(&input, cx, Self::on_row_changed));
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(row.value.clone()));
+        self.row_subs.push(cx.subscribe_in(&input, window, Self::on_row_changed));
         input
     }).collect();
 }
 ```
 
-Without the `clear()`, each rebuild adds 2N new subscriptions that never go away. After ten rebuilds of a 20-row editor, you have 400 active subscriptions pointing at entities that no longer exist in the view. This is a common cause of slow memory growth in long-running sessions. For more on this class of problem, see the [memory management patterns](/blog/rust-desktop-memory-management/) post.
+Without the `clear()`, each rebuild adds one subscription per row and keeps the old ones. After ten rebuilds of a 20-row editor, 200 subscriptions point at rows that are no longer in the view. For more on this class of problem, see the [memory management patterns](/blog/rust-desktop-memory-management/) post.
 
 ## Pattern 5: Observe precisely, not broadly
 
-Observe the entity that owns the data you care about. Observing a wide entity (such as a parent view) and doing expensive work on every notification is the fastest way to create per-keystroke SQLite queries.
+Observe the entity that owns the data you care about. Expensive work in an observer of a wide entity (such as a parent view) runs on every notification, including every keystroke.
 
 ```rust
 // BAD: AppRoot observes every RequestTabView, reloads catalog on each keystroke
 cx.observe(&request_tab, |this, _, cx| {
-    this.catalog = load_workspace_catalog(); // 5 SQLite queries per keypress
+    this.catalog = load_workspace_catalog(); // SQLite queries on every keypress
     cx.notify();
-});
+})
+.detach();
 
 // GOOD: reload catalog only when the workspace tree actually mutated
-fn on_request_saved(&mut self, ...) {
+fn on_request_saved(&mut self, cx: &mut Context<Self>) {
     self.catalog = load_workspace_catalog();
     cx.notify();
 }
@@ -209,17 +224,18 @@ cx.observe(&request_tab, |this, tab, cx| {
     this.last_revision = revision;
     this.catalog = load_workspace_catalog();
     cx.notify();
-});
+})
+.detach();
 ```
 
-This ties into the hot/warm/cold state model from the [architecture guide](/docs/architecture/). If the data you are reloading is warm state (catalogs, indexes, metadata), you should reload it only when the source of truth actually changes, not on every frame.
+This ties into the hot/warm/cold state model from the [architecture guide](/docs/architecture/). If the data you are reloading is warm state (catalogs, indexes, metadata), reload it only when its source changes.
 
 ## Pattern 6: Cache external side effects in render
 
-External calls inside `render()` bypass GPUI's change detection and run every frame. WebView loads, file reads, D-Bus calls: all of these execute unconditionally.
+External calls inside `render()`, such as WebView loads, file reads and D-Bus calls, run every time the view renders. File reads and D-Bus calls also block the UI thread, so move them to a task. For a call that must stay in the render path, cache the last value you applied.
 
 ```rust
-// BAD: repaints WKWebView even when HTML is identical
+// BAD: reloads the WebView even when the HTML is identical
 fn render_preview(&mut self, cx: &mut Context<Self>) -> Div {
     self.webview.update(cx, |w, _| w.load_html(&self.html)); // every render
     div()
@@ -247,20 +263,21 @@ struct MyView {
 }
 
 fn start_op(&mut self, cx: &mut Context<Self>) {
-    self.inflight = Some(cx.spawn(async move { /* ... */ }));
+    self.inflight = Some(cx.spawn(async move |this, cx| { /* ... */ }));
     // detach for true fire-and-forget:
-    // cx.spawn(async move { /* ... */ }).detach();
+    // cx.spawn(async move |this, cx| { /* ... */ }).detach();
 }
 ```
 
-When consuming a channel in a spawned task, break on entity drop and guard with an `operation_id` to discard stale results from cancelled operations:
+When consuming a channel in a spawned task, break on entity drop and guard with an `operation_id` to discard stale results from cancelled operations. `weak` is a `WeakEntity`, whose `update` returns an error once the entity is gone:
 
 ```rust
 while let Some(event) = rx.recv().await {
-    if let Err(_) = entity.update(cx, |this, cx| {
+    let updated = weak.update(cx, |this, cx| {
         if this.active_id != operation_id { return; } // stale operation guard
         this.process(event, cx);
-    }) {
+    });
+    if updated.is_err() {
         break; // entity dropped: stop consuming the channel
     }
 }
@@ -270,47 +287,49 @@ For a deeper treatment of async patterns in GPUI including backpressure and canc
 
 ## Pattern 8: Batch notify for high-throughput streams
 
-Per-message `cx.notify()` in a WebSocket or streaming HTTP response causes UI invalidation on every incoming frame. At high throughput this saturates the render loop.
+A `cx.notify()` per message in a WebSocket or streaming HTTP response requests a render for every incoming message. At high throughput, that keeps the window rendering all the time. Drain the queue and notify once. The task below runs inside `cx.spawn(async move |weak, cx| { ... })`, and `rx` is a bounded `flume` receiver.
 
 ```rust
 // BAD: notify on every message
-while let Some(msg) = stream.next().await {
-    entity.update(cx, |this, cx| {
-        this.messages.push(msg);
-        cx.notify(); // fires 100s of times/sec under load
+while let Ok(msg) = rx.recv_async().await {
+    weak.update(cx, |this, cx| {
+        this.messages.push_back(msg);
+        cx.notify();
     }).ok();
 }
 
-// GOOD: batch into a ring buffer, notify on flush cadence
-let (tx, mut rx) = mpsc::channel::<Message>(256);
-
-// Flush task: drain up to N messages, then notify once
-cx.spawn(async move {
-    loop {
-        let msg = rx.recv().await?;
-        entity.update(cx, |this, _| this.buffer.push(msg)).ok();
-        // drain any already-queued messages without extra awaits
-        while let Ok(msg) = rx.try_recv() {
-            entity.update(cx, |this, _| this.buffer.push(msg)).ok();
-        }
-        entity.update(cx, |_, cx| cx.notify()).ok(); // one notify per batch
+// GOOD: take everything queued, then notify once
+while let Ok(msg) = rx.recv_async().await {
+    let mut batch = vec![msg];
+    while let Ok(next) = rx.try_recv() {
+        batch.push(next);
     }
-}).detach();
+    let updated = weak.update(cx, |this, cx| {
+        this.messages.extend(batch);
+        while this.messages.len() > MAX_MESSAGES {
+            this.messages.pop_front();
+        }
+        cx.notify();
+    });
+    if updated.is_err() {
+        break; // entity dropped
+    }
+}
 ```
 
-Also keep the visible message buffer bounded. Use a ring buffer, not a `Vec`, to prevent RSS growth during long sessions. This is the same class of leak described in the [memory management patterns](/blog/rust-desktop-memory-management/) post: a 1MB/hour leak becomes 168MB after a week.
+`messages` is a `VecDeque` with a cap, so memory does not grow over long sessions. `src/services/streaming.rs` has a token stream with a bounded channel. It notifies once per token, so batch it for fast streams.
 
 ## Pattern 9: Avoid entity reentrancy
 
-Do not re-enter a mutable update on the same entity from within its own active update path. GPUI will panic or silently no-op depending on context. Defer follow-up work instead.
+Do not call `update()` on an entity from inside its own update. GPUI panics with `cannot update <type> while it is already being updated`.
 
 ```rust
 // BAD: calls entity.update() on self from within self's update closure
 fn do_work(&mut self, cx: &mut Context<Self>) {
-    self.helper(cx); // if helper calls cx.update on Self, that's re-entrant
+    self.helper(cx); // panics if helper calls cx.entity().update(...)
 }
 
-// GOOD: schedule follow-up via cx.notify() or a spawned task
+// GOOD: change state directly, then notify
 fn do_work(&mut self, cx: &mut Context<Self>) {
     self.state = next_state;
     cx.notify(); // render will observe the new state; no re-entrant update needed
@@ -321,12 +340,12 @@ If you find yourself needing to call `entity.update()` from inside another `enti
 
 ## Checklist
 
-Run through this before shipping a new view or subscriber. I keep a printed copy at my desk because these are easy to forget under deadline pressure.
+Check each item before shipping a new view or subscriber.
 
 - `render()` contains no `entity.update()`, `cx.notify()`, `cx.subscribe()`, `cx.observe()`, `cx.spawn()`, or external I/O
-- Every `cx.notify()` is inside an `if value_changed` guard
-- Bidirectional sync uses event handlers, not render; no `ReentrancyGuard` as a substitute fix
-- Row-rebuild helpers call `subscriptions.clear()` before creating new rows
+- Every `cx.notify()` runs only after a real change
+- Bidirectional sync uses event handlers, not render
+- Row-rebuild helpers call `row_subs.clear()` before creating new rows
 - Observers read only from the narrowest entity that carries the changed data
 - External side effects (webview, file, DB) are cached and compared before re-applying
 - High-throughput streams batch into a bounded buffer and call `cx.notify()` once per flush

@@ -19,6 +19,7 @@ const posts = (await postItems()).filter((post) => post.tags?.includes(label));
   head={{
     title: `${label} · gpui-starter blog`,
     description: `gpui-starter blog articles tagged ${label}.`,
+    noindex: true,
   }}
 >
   <Section class="pt-16 pb-32 md:pt-24">

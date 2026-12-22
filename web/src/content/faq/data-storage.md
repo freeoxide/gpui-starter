@@ -1,78 +1,69 @@
 ---
 question: "Where does gpui-starter store app data on disk?"
-description: "App data lives in SQLite (WAL mode) and a JSON config file, both under platform-standard directories resolved by the directories crate. Secrets go to the OS keyring instead."
+description: "gpui-starter keeps SQLite data in app.db and settings in state.json, both in per-user platform directories. Secrets go to the OS credential store."
 category: "Advanced"
 order: 16
 ---
 
-gpui-starter stores structured data in a local SQLite database running in WAL (write-ahead logging) mode. User preferences go to a separate JSON file. Secrets like API keys never touch the database; they live in the OS keyring. All files go under platform-standard directories, created automatically on first launch.
-
-For how state flows through the app, see the [architecture guide](/docs/architecture/). The [SQLite in Rust desktop apps tutorial](/blog/sqlite-rust-desktop-tutorial/) covers WAL mode, migrations, and query patterns.
+The database is `app.db` in the data directory. Preferences are `state.json` in the config directory. Secrets go to the OS credential store instead. On macOS both directories are `~/Library/Application Support/com.gpui-starter.GPUI-Starter`. Set `GPUI_STARTER_HOME` to put every directory under one folder instead. The directories are created on first launch.
 
 ## Platform data directories
 
-The `AppPaths` struct at `src/platform/filesystem/paths.rs` uses the `directories` crate (`ProjectDirs::from("com", "gpui-starter", "GPUI Starter")`) to resolve OS-specific locations:
+The `AppPaths` struct in `src/platform/filesystem/paths.rs` resolves these with the `directories` crate.
 
-| Directory | macOS path | Purpose |
-|-----------|-----------|---------|
-| `config_dir` | `~/Library/Application Support/GPUI Starter` | `state.json`, user prefs |
-| `data_dir` | `~/Library/Application Support/GPUI Starter` | `app.db`, logs |
-| `cache_dir` | `~/Library/Caches/GPUI Starter` | Runtime lock files |
-| `log_dir` | `{data_dir}/logs` | App log files |
-| `runtime_dir` | `{cache_dir}/runtime` | Single-instance socket |
+| Directory | macOS | Linux | Windows |
+|---|---|---|---|
+| `config_dir` | `~/Library/Application Support/com.gpui-starter.GPUI-Starter` | `~/.config/gpuistarter` | `%APPDATA%\gpui-starter\GPUI Starter\config` |
+| `data_dir` | `~/Library/Application Support/com.gpui-starter.GPUI-Starter` | `~/.local/share/gpuistarter` | `%APPDATA%\gpui-starter\GPUI Starter\data` |
+| `cache_dir` | `~/Library/Caches/com.gpui-starter.GPUI-Starter` | `~/.cache/gpuistarter` | `%LOCALAPPDATA%\gpui-starter\GPUI Starter\cache` |
 
-On Linux these follow the XDG specification (`~/.local/share/gpui-starter/GPUI Starter` for data, `~/.config/gpui-starter/GPUI Starter` for config). All five directories are created with `create_dir_all` on startup, so a fresh install works without any setup.
+- `config_dir` holds `state.json`.
+- `data_dir` holds `app.db`, `logs/` (one `gpui-starter.log.<date>` file per day) and `crash_reports/` (panic files waiting to be imported into SQLite).
+- `cache_dir/runtime` holds the deep-link queue, plus the single-instance lock and socket on macOS.
+
+On Linux, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` override the defaults.
 
 ## SQLite database
 
-The database file is `app.db` inside the data directory (`{data_dir}/app.db`). The `SqliteStorage` struct at `src/services/storage/backend.rs` holds a single `rusqlite::Connection` wrapped in `Arc<Mutex<Connection>>`. Every read and write serializes through that mutex, which is safe because GPUI's model code runs on a single thread anyway.
+SQLite storage needs the `storage-sqlite` feature, which the default build enables. Without it, records stay in memory and are lost on exit.
 
-### WAL mode and concurrency
+`app.db` opens in WAL mode with a 5-second busy timeout. `SqliteStorage` in `src/services/storage/backend.rs` keeps one connection behind a mutex, so every read and write goes through it.
 
-On initialization, the database runs `PRAGMA journal_mode = WAL`. In WAL mode, readers never block writers and writers never block readers. The app logs errors, records crash reports, and reads KV pairs all from the same connection handle, so concurrent access is common. You can read more about why WAL is the right default in the [performance guide](/docs/performance/).
+The schema comes from numbered migrations in `src/persistence/sqlite/db_migrations.rs`:
 
-During shutdown, `maintenance()` runs `PRAGMA optimize` to update internal query planner statistics before the connection closes.
+- `kv_store` (version 1): `key`, `value`, `updated_at`. Small values that need no table of their own.
+- `error_log` (version 2): records from the error surface, indexed on `occurred_at`.
+- `crash_reports` (version 3): panic reports, indexed on `timestamp` and `uploaded`.
 
-### Tables
+To add a table, append a `Migration` with the next version number to `MIGRATIONS`. A build refuses to open a database whose schema version is newer than its newest migration.
 
-The database contains four tables, all created in a single batch during `init_db`:
-
-- **`schema_migrations`** - Tracks which migration versions have been applied. Each row has a `version` (integer PK) and `applied_at` timestamp.
-- **`kv_store`** - Simple key/value persistence. Columns: `key` (text PK), `value` (text), `updated_at` (text). Used for small ad-hoc data that does not need its own table.
-- **`error_log`** - Records from the error surface system. Indexed on `occurred_at DESC` for fast history queries. See the [diagnostics FAQ](/faq/diagnostics/) for how these errors appear in the UI.
-- **`crash_reports`** - Panic backtraces and metadata captured by the crash reporter. Indexed on `timestamp DESC` and `uploaded` (boolean) so `crash_report::upload_pending_reports` can find pending reports quickly.
-
-### Migrations
-
-Migrations live in `src/persistence/sqlite/db_migrations.rs`. Each migration is a numbered step (version 1 = `kv_store`, version 2 = `error_log`, version 3 = `crash_reports`) with a `name` and `up_sql` string. The `run_migrations` function reads `COALESCE(MAX(version), 0)` from `schema_migrations` and runs any migration with a higher version number, recording each one as it goes. To add a new table, append a `Migration` entry to the `MIGRATIONS` array with the next version number.
+Maintenance runs `PRAGMA optimize`, keeps the newest 200 rows in `error_log`, and deletes uploaded crash reports older than 30 days. It runs only when you press **Run Maintenance** in the Storage section of Settings. Nothing runs it at startup or shutdown.
 
 ## Config file (state.json)
 
-User preferences (theme, window bounds, locale, sidebar collapsed state) are persisted as `state.json` in the config directory. Writes are atomic: the app writes to a temp file and renames it into place, so a crash mid-write cannot corrupt the file. If `state.json` becomes unreadable, it gets renamed with a `.bad` extension and the app falls back to hardcoded defaults.
+`state.json` holds the `AppConfig` fields: theme, locale, window bounds, sidebar state, the notification inbox, and others. It is pretty-printed JSON, so you can open it in a text editor.
 
-This is separate from the database on purpose. The config file is small (a few KB), changes infrequently, and is easy for users to inspect or edit by hand. The database handles high-frequency structured writes that benefit from indexing.
+The app writes through the `atomic_write_file` crate, so a crash mid-write does not leave a half-written file. If `state.json` fails to parse, exceeds 1 MiB, or has a `version` newer than this build, the app renames it to `state.json.bad` and starts from defaults.
 
 ## Where secrets go
 
-API keys, tokens, and passwords are never stored in SQLite or `state.json`. The [secure storage module](/docs/secure-storage/) delegates to the OS keyring (Keychain on macOS, kernel keyutils on Linux) using the `keyring` crate. The database only holds opaque service/key references. See the [secure storage FAQ](/faq/secure-storage/) for the full details.
+The app keeps its auth tokens in the OS credential store through the `keyring` crate: Keychain on macOS, Credential Manager on Windows, kernel keyutils on Linux. Keyutils is in memory, so Linux secrets are lost on reboot. Store your own API keys and passwords the same way. See the [secure storage docs](/docs/secure-storage/).
 
-## Blob storage and large files
+## Large files
 
-For binary payloads like images or exported data, store the file in the data directory and keep only the file path in SQLite. This keeps the database small and avoids bloating WAL logs with large binary diffs. The `ensure_parent_dir` helper in `src/platform/filesystem/paths.rs` creates any nested directory structure you need before writing the file.
+Store large binary files in the data directory and keep only the path in SQLite. `ensure_parent_dir` in `src/platform/filesystem/paths.rs` creates missing parent folders before you write.
 
 ## Backing up user data
 
-To back up everything, copy two things:
+Quit the app, then copy:
 
-1. `{data_dir}/app.db` (and the accompanying `app.db-wal` and `app.db-shm` files if the app was running recently)
-2. `{config_dir}/state.json`
+1. `{data_dir}/app.db`, plus `app.db-wal` and `app.db-shm` if they exist.
+2. `{config_dir}/state.json`.
 
-That covers all user data and preferences. Secrets are in the OS keyring, which has its own backup mechanism (Time Machine on macOS, for example).
+Secrets are not in these files.
 
 ## Related
 
-- [Architecture guide](/docs/architecture/) for how storage fits into the entity and service model
-- [Performance guide](/docs/performance/) for why WAL mode and single-connection locking keep the UI thread responsive
-- [SQLite in Rust desktop apps](/blog/sqlite-rust-desktop-tutorial/) for rusqlite patterns
-- [Secure storage docs](/docs/secure-storage/) for how the keyring integration works
-- [Diagnostics FAQ](/faq/diagnostics/) for how error_log data surfaces in the app
+- [Architecture guide](/docs/architecture/): how storage fits into the app.
+- [SQLite in Rust desktop apps](/blog/sqlite-rust-desktop-tutorial/): rusqlite patterns.
+- [Diagnostics FAQ](/faq/diagnostics/): how `error_log` appears in the UI.

@@ -1,10 +1,11 @@
 ---
 import { render } from "astro:content";
-import { blogPosting } from "@hmziqrs/brand-core/structured-data";
+import { blogPosting, breadcrumbList } from "@hmziqrs/brand-core/structured-data";
 import PostArticle from "#brand/blocks/content/post-article.astro";
 import Site from "../../layouts/Site.astro";
 import { postItems, publishedPosts } from "../../lib/posts";
 import { ogPath } from "../../lib/site-index";
+import { pageTitle } from "../../lib/page-title";
 import { tagPath, topicPath } from "../../lib/topics";
 import siteConfig from "../../site";
 
@@ -32,24 +33,33 @@ const link = (post: typeof prev) => (post?.href ? { title: post.title, href: pos
 
 <Site
   head={{
-    title: `${entry.data.title} · ${siteConfig.name}`,
+    title: pageTitle(entry.data.title),
     description: entry.data.description,
     type: "article",
     published: entry.data.date,
+    modified: entry.data.updated,
     tags: entry.data.tags,
     twins: { md: `/blog/${entry.id}.md`, txt: `/blog/${entry.id}.txt` },
-    structuredData: blogPosting({
+    structuredData: [
+      blogPosting({
       headline: entry.data.title,
       url,
       description: entry.data.description,
       image: new URL(ogPath(Astro.url.pathname), siteConfig.url).href,
       datePublished: entry.data.date,
+      dateModified: entry.data.updated,
       author: { name: "hmziqrs", url: "https://hmziq.rs" },
       publisher: { name: siteConfig.name, url: siteConfig.url },
       publisherType: "organization",
       keywords: entry.data.tags,
       inLanguage: "en",
-    }),
+      }),
+      breadcrumbList([
+        { name: siteConfig.name, url: `${siteConfig.url}/` },
+        { name: "Blog", url: `${siteConfig.url}/blog/` },
+        { name: entry.data.title, url },
+      ]),
+    ],
   }}
 >
   <PostArticle

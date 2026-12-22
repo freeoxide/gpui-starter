@@ -1,66 +1,77 @@
 ---
-question: "What keyboard shortcuts are available and how do I customize them?"
-description: "Complete list of keyboard shortcuts in gpui-starter, how key bindings work under the hood, and how to add your own."
+question: "What keyboard shortcuts does gpui-starter have?"
+description: "Cmd+K or Ctrl+K opens the command launcher, Cmd/Ctrl+B toggles the sidebar and Cmd/Ctrl+1 to 9 switch pages. Alt+Space is global on macOS and Windows."
 category: "Features"
 order: 11
 ---
 
-gpui-starter ships with keyboard shortcuts for the actions you use most. Shortcuts fall into two buckets: in-app key bindings registered through GPUI's action system, and a system-wide global hotkey that works even when the window is not focused.
+Press **Cmd+K** on macOS or **Ctrl+K** on Linux and Windows to open the command launcher, **Cmd+B** or **Ctrl+B** to toggle the sidebar, and **Cmd+1** to **Cmd+9** or **Ctrl+1** to **Ctrl+9** to switch pages. On macOS and Windows, **Alt+Space** opens the launcher from any application. To change a shortcut, edit `src/services/keys.rs` or `src/app/init.rs` and rebuild. The app has no shortcut editor.
 
-## Built-in shortcuts
+## Shortcuts inside the app
 
-| Shortcut | Action |
-|----------|--------|
-| **Cmd+K** (macOS) / **Ctrl+K** (elsewhere) or **/** (outside text fields) | Open the command launcher with fuzzy search |
-| **secondary-1..9** (Cmd on macOS, Ctrl elsewhere) | Navigate to the first nine pages |
-| **secondary-b** | Toggle the sidebar |
-| **Ctrl+R** (Unix/Windows) | Restart the app |
-| **Alt+Shift+D** | Toggle quick float |
-| **Escape** | Dismiss overlays (launcher, dialogs) |
-| Edit menu > Undo | Undo (theme switches, setting changes) |
-| Edit menu > Redo | Redo |
-| **Cmd+Q** (macOS) | Quit the app |
-| **Alt+F4** (Linux/Windows) | Quit the app |
+| Action | macOS | Linux and Windows |
+|--------|-------|-------------------|
+| Open or close the command launcher | Cmd+K | Ctrl+K |
+| Open the command launcher, outside text fields | / | / |
+| Toggle the sidebar | Cmd+B | Ctrl+B |
+| Go to page 1 to 9 | Cmd+1 to Cmd+9 | Ctrl+1 to Ctrl+9 |
+| Toggle the dictation demo window (`gallery` feature) | Option+Shift+D | Alt+Shift+D |
+| Restart the app | Ctrl+R | Ctrl+R |
+| Quit | Cmd+Q | Alt+F4 |
+| Close the launcher or a focused floating window | Escape | Escape |
 
-On macOS, a system-wide **Alt+Space** hotkey brings the app to the foreground from any other application. This uses the `global_hotkey` crate and lives in the `shortcuts` module. You can toggle it on or off from the Settings page, and the choice persists across restarts in the app configuration file.
+Page numbers follow the sidebar order. In the default build they are Home, Form, Settings, Notifications, Diagnostics, Query Playground, Error Playground, About and Sign In.
 
-## How key bindings are registered
+Undo and Redo for theme mode changes are in the Edit menu and the launcher. They have no shortcut. See [undo and redo](/faq/undo-redo-support/).
 
-In-app bindings are registered with `cx.bind_keys()` inside `app::init`. Each `KeyBinding::new` call maps a key combination to an action type:
+## System-wide hotkeys
+
+These work while another application has focus. They are registered on macOS and Windows, not on Linux.
+
+| Hotkey | Action |
+|--------|--------|
+| Alt+Space (Option+Space on macOS) | Open or close the command launcher |
+| Alt+Shift+D (Option+Shift+D on macOS) | Toggle the dictation demo window |
+
+Alt+Shift+D is registered in every build, but only the `gallery` feature gives it a handler. In the default build it writes a warning to the log and does nothing else.
+
+The switch under Settings > Shortcuts turns both hotkeys on or off, although its label mentions only the launcher. The value is saved as `global_shortcut_enabled` in `state.json`. If the OS refuses either hotkey, for example because another app owns it, neither is active. The [Diagnostics page](/faq/diagnostics/) shows the error.
+
+## Where each shortcut is defined
+
+- `src/services/keys.rs`: the keys for the launcher, the sidebar, page numbers and Alt+Shift+D.
+- `src/app/init.rs`: bindings for the launcher, `/`, Alt+Shift+D, restart and quit.
+- `src/shell/root/app_root/state.rs`: bindings for page numbers and the sidebar.
+- `src/platform/input/shortcuts.rs`: the `ACCELERATORS` table of system-wide hotkeys.
+
+## Add a shortcut
+
+Declare the action, bind it in `app::init` (`src/app/init.rs`), and handle it with `cx.on_action`:
 
 ```rust
-cx.bind_keys([
-    crate::app::keys::binding(crate::app::keys::TOGGLE_SEARCH, ToggleSearch, None, cx),
-    KeyBinding::new("/", ToggleSearch, Some("!Input")),
-    // ... quick-float, quit (secondary-q / Alt+F4), restart (Ctrl+R);
-    // page navigation (secondary-1..9) and sidebar toggle (secondary-b)
-    // are bound in AppRoot::new.
-]);
-```
+use gpui_kit::App;
 
-The third argument is an optional context. Bindings with `None` apply globally. Context-scoped bindings, like the arrow keys in the launcher overlay, pass a context string so they only fire when that overlay is active. This is the same pattern Zed uses internally.
-
-GPUI matches key bindings from most specific to least specific. A binding scoped to a particular focus context wins over a global binding for the same key. This lets you override defaults inside specific views without collisions.
-
-See the [architecture docs](/docs/architecture/) for how actions flow through the entity system, and the [command launcher docs](/docs/command-launcher/) for how the Cmd+K overlay registers its own scoped bindings.
-
-## Adding your own shortcuts
-
-Call `cx.bind_keys()` during initialization with your action type and preferred key combination. Define an action struct, register it, and bind a key to it:
-
-```rust
-#[derive(gpui::Action)]
-struct MyAction;
+gpui_kit::actions!(my_feature, [MyAction]);
 
 fn init(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("cmd-shift-n", MyAction, None),
+        crate::services::keys::binding("secondary-shift-n", MyAction, None, cx),
     ]);
 
-    cx.on_action(|_action: &MyAction, cx| {
-        // your handler logic
+    cx.on_action(|_: &MyAction, _cx| {
+        tracing::info!("my action");
     });
 }
 ```
 
-For a walkthrough of a real shortcut-driven feature, see the [command palette tutorial](/blog/command-palette-rust-tutorial/) and the [Cmd+K implementation deep dive](/blog/building-command-launcher-gpui/). The [getting started guide](/docs/getting-started/) covers the full project layout including where binding registration fits in the init sequence.
+In a key string, `secondary-` means Cmd on macOS and Ctrl on Linux and Windows. Avoid `cmd-`, which binds the Windows key outside macOS.
+
+## Limit a shortcut to one view
+
+Pass a context as the third argument, for example `Some("MyView")`, and set `.key_context("MyView")` on the view's element. `Some("!Input")` skips text fields.
+
+When two bindings match the same keys, GPUI prefers the one whose context is deepest in the focused element tree. A binding with no context counts as deepest, and ties go to the binding added last. So a view's binding overrides a global one only if its context is the innermost one in focus and it was added later. Use a different key if you cannot guarantee both.
+
+## Related
+
+- [Command launcher](/docs/command-launcher/): how the launcher works and how to add a command.

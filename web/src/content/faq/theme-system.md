@@ -1,57 +1,59 @@
 ---
-question: "How do I customize themes and switch between dark and light mode?"
-description: "gpui-starter ships 40 theme variants from 23 families as JSON files. Themes hot-reload from disk, switch instantly at runtime via the menu or Cmd+K, and persist across restarts."
+question: "How do I change themes and dark mode in gpui-starter?"
+description: "Pick a theme from the app menu's Theme submenu, or toggle dark mode in Settings. To change colors, edit a JSON file in themes/. The choice is saved."
 category: "Features"
 order: 5
 ---
 
-Themes are JSON files in the `themes/` directory, loaded at startup by `gpui-component`'s `ThemeRegistry`. Every color in the app references a semantic token like `background`, `foreground`, or `primary.background` rather than raw hex values, so swapping one JSON file changes the entire UI.
+Pick a theme from the Theme submenu of the app menu, or toggle dark mode in Settings. Themes are JSON files in `themes/`. Edit one to change its colors. The choice is saved and restored on the next launch. The full reference is in the [themes documentation](/docs/themes/).
 
-## What ships in the box
+## Built-in themes
 
-23 theme families expand into 40 selectable variants covering dark, light, and high-contrast modes. The bundled families include Catppuccin (Latte, Frappe, Macchiato, Mocha), Tokyo Night (Night, Storm, Moon), Solarized (Light, Dark), Gruvbox (Light, Dark), Everforest (Light, Dark), Ayu (Light, Dark), High Contrast (Light, Dark), and 16 more. For the full table, see the [themes documentation](/docs/themes/).
+`themes/` holds 24 files that define 40 variants. The [themes documentation](/docs/themes/) lists every variant.
 
-## Switching themes at runtime
+## Switching at runtime
 
-You can change the active theme three ways, none of which require a restart:
+- **Theme:** choose a variant from the Theme submenu of the app menu.
+- **Light or dark:** use the Dark mode switch in Settings, the Appearance submenu of the app menu, or Light Mode and Dark Mode in the command launcher (Cmd+K on macOS, Ctrl+K on Linux and Windows). Each mode uses the last theme you picked for it in this session.
+- **Code:** dispatch `SwitchTheme` with the exact variant name, or `SwitchThemeMode` with `ThemeMode::Light` or `ThemeMode::Dark`. Samples are in the [themes documentation](/docs/themes/#runtime-theme-switching).
 
-- App menu: the Theme submenu lists every loaded variant, sorted alphabetically.
-- Command launcher: open with Cmd+K, type a theme name, hit Enter. Takes effect in one frame.
-- Code: dispatch the `SwitchTheme` action with the exact name from the JSON file, or use `SwitchThemeMode` to toggle light/dark without changing the family. Code samples are in the [themes docs](/docs/themes/#runtime-theme-switching).
+## Saved choice
 
-The chosen theme name is written to `{config_dir}/state.json` on every switch and restored on next launch. If the saved theme file no longer exists, the registry falls back to the default silently.
+The theme name is written to `state.json` in the config directory after each change. Writes are debounced by 300 ms. At startup the app applies the saved theme if a variant with that name exists. Otherwise it keeps the default theme.
 
 ## Adding or editing a theme
 
-Create a `.json` file in `themes/`, fill in the required fields (`name`, `mode`, `colors`), and save. The registry watches the directory via `ThemeRegistry::watch_dir()` and loads new files within milliseconds. You only need five or six color tokens to start; missing tokens like `panel.background` inherit from `background`, and `base.*` status colors fall back to built-in defaults. Copy `themes/tokyonight.json` as a starting point since it exercises every available token.
+1. Copy `themes/tokyonight.json` to a new file in `themes/`, or edit an existing file.
+2. Set the family `name`, `author` and `url`, and give each variant a unique `name`. The registry looks themes up by name, so names must not repeat across files.
+3. Save. In a dev checkout the app reloads the file and applies the active theme again. Shipped builds embed the themes, so rebuild to include a new file.
 
-The JSON schema at `.theme-schema.json` provides autocomplete and validation in VS Code and other editors that support `$schema`.
+Each variant has a `mode`, a `colors` block for the interface palette, and a `highlight` block for syntax colors.
 
-## Hot-reload during development
+## Hot reload
 
-Because themes live on disk as JSON and the dev-checkout registry watches for file changes, you can edit colors in your theme file, hit save, re-select the theme, and see the result in the running app immediately. No recompile, no restart. This works for both built-in and custom themes in dev checkouts; shipped builds use the embedded set. The [theme system deep dive](/blog/theme-system-deep-dive/) covers how the watch callback is wired and what happens when a changed file matches the active theme.
+The watcher starts only in a dev checkout, when `themes/` exists next to `Cargo.toml`. Shipped and wasm builds use only the embedded set.
 
 ## Theme-aware component code
 
-Use the `ActiveTheme` trait from `gpui_component` to read colors from the current palette in your own components:
+Read colors from `cx.theme()` instead of hardcoding hex values. Import the trait from `gpui_kit::component`:
 
 ```rust
 use gpui_kit::component::ActiveTheme;
+use gpui_kit::{prelude::*, *};
 
 fn render_my_panel(cx: &mut Context<MyView>) -> impl IntoElement {
     div()
-        .bg(cx.theme().colors.background)
-        .text_color(cx.theme().colors.foreground)
-        .border_color(cx.theme().colors.border)
-        .child("Automatically follows the active theme")
+        .bg(cx.theme().background)
+        .text_color(cx.theme().foreground)
+        .border_color(cx.theme().border)
+        .child("Follows the active theme")
 }
 ```
 
-Components built this way update on every theme switch without extra wiring. The [getting started guide](/docs/getting-started/) shows this pattern in context.
+Components that read these fields update when the user switches themes.
 
 ## Further reading
 
-- [Themes documentation](/docs/themes/) for the complete JSON reference, all 40 variants, and the full code for `SwitchTheme`/`SwitchThemeMode`.
-- [Architecture overview](/docs/architecture/) for how theme initialization fits into the app lifecycle.
-- [Theme system deep dive](/blog/theme-system-deep-dive/) for design decisions behind the registry and token vocabulary.
-- [Building desktop apps with Rust and GPUI](/blog/building-desktop-apps-rust-gpui/) for a broader look at the framework.
+- [Themes documentation](/docs/themes/): the JSON reference and switching code.
+- [Architecture overview](/docs/architecture/): where theme setup runs at startup.
+- [Theme system tutorial](/blog/theme-system-gpui-tutorial/): how the registry loads, applies and reloads themes.

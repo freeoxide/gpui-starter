@@ -1,5 +1,6 @@
 ---
 import { render } from "astro:content";
+import { breadcrumbList, faqPage } from "@hmziqrs/brand-core/structured-data";
 import PageIntro from "#brand/blocks/site/page-intro.astro";
 import Prose from "#brand/blocks/site/prose.astro";
 import Section from "#brand/blocks/site/section.astro";
@@ -7,6 +8,8 @@ import PagerLink from "#brand/components/pager-link.astro";
 import { Button } from "#brand/starwind/button/index.ts";
 import Site from "../../layouts/Site.astro";
 import { faqEntries, faqPath } from "../../lib/faq";
+import { pageTitle } from "../../lib/page-title";
+import siteConfig from "../../site";
 
 export async function getStaticPaths() {
   const sorted = await faqEntries();
@@ -24,26 +27,27 @@ const { entry, prev, next } = Astro.props;
 const { Content } = await render(entry);
 const issues = "https://github.com/freeoxide/gpui-starter/issues";
 
-const structuredData = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: [
-    {
-      "@type": "Question",
-      name: entry.data.question,
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: entry.data.description,
-      },
-    },
-  ],
-};
+const url = new URL(faqPath(entry.id), siteConfig.url).href;
+const structuredData = [
+  faqPage({
+    name: entry.data.question,
+    url,
+    inLanguage: "en",
+    faqs: [{ question: entry.data.question, answer: entry.data.description }],
+  }),
+  breadcrumbList([
+    { name: siteConfig.name, url: `${siteConfig.url}/` },
+    { name: "FAQ", url: `${siteConfig.url}/faq/` },
+    { name: entry.data.question, url },
+  ]),
+];
 ---
 
 <Site
   head={{
-    title: `${entry.data.question} - gpui-starter FAQ`,
+    title: pageTitle(entry.data.question),
     description: entry.data.description,
+    twins: { md: `/faq/${entry.id}.md`, txt: `/faq/${entry.id}.txt` },
     structuredData,
   }}
   rhythm="page"

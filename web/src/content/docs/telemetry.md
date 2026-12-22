@@ -1,59 +1,51 @@
 ---
-title: Telemetry
-description: Privacy-first telemetry with three modes (disabled, local, remote) and explicit consent.
+title: "Opt-in telemetry for Rust desktop apps (OTLP)"
+label: Telemetry
+description: "How gpui-starter handles telemetry: off by default, local logging, an OTLP exporter behind a feature flag, consent, and why no events are exported yet."
 ---
 
-The telemetry module (`src/services/telemetry/mod.rs`) collects application events and errors without shipping data behind the user's back. It starts disabled and stays that way until the user gives explicit consent. Three modes are available: fully off, local logging, and remote OTLP export. The capability system surfaces connection problems in the diagnostics page.
-
-This page covers the mode system, the sink trait, endpoint resolution, Cargo feature flags, and the public API. For the capability system that tracks telemetry status app-wide, see [Architecture](/docs/architecture/). For the diagnostics page that displays telemetry state at runtime, see [Testing](/docs/testing/).
+Telemetry lives in `src/services/telemetry/mod.rs`, with the sinks in `sink.rs`. Import it as `use crate::telemetry;`. It starts disabled. A mode is enabled only when `set_mode` is called with `consented` set to `true`.
 
 ## How it works
 
-Telemetry is built around a `TelemetrySink` trait and three implementations:
+Telemetry uses a `TelemetrySink` trait with three implementations:
 
 | Sink | Mode | What happens |
 |------|------|-------------|
-| `DisabledSink` | `Disabled` | All calls return `Ok(())`. Nothing is logged or sent. |
-| `LocalSink` | `LocalOnly` | Events and errors are emitted through `tracing` at debug/warn level. No network calls. |
-| `RemoteSink` | `Remote` | Events flow through `tracing` and the OpenTelemetry pipeline to an OTLP collector over HTTP/Protobuf. |
+| `DisabledSink` | `Disabled`, or any mode with `consented` set to `false` | Every call returns `Ok(())`. Nothing is logged or exported. |
+| `LocalSink` | `LocalOnly` | Events are logged at `debug` and errors at `warn` through `tracing`. No network calls. |
+| `RemoteSink` | `Remote` | Calls are logged through `tracing`. Traces are exported over OTLP only with the `otlp` feature. See Remote below. |
 
-When consent is `false`, the mode is ignored and `DisabledSink` is used regardless. This is enforced in `set_mode`:
-
-```rust
-let enabled = consented && mode != TelemetryMode::Disabled;
-```
-
-The sink is swapped at runtime by calling `set_mode`. No restart required.
+`set_mode` swaps the sink each time it runs. No restart is needed.
 
 ## Telemetry modes
 
 ```rust
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TelemetryMode {
+    #[default]
     Disabled,
     LocalOnly,
     Remote,
 }
 ```
 
-**Disabled**: the default. No data collected. Every `record_event` and `record_error` call is a no-op. Use this when the user has not given consent, or when they explicitly opt out.
+**Disabled** is the default. Calls succeed and record nothing, but `events_recorded` still increases.
 
-**LocalOnly**: events and errors are written to the `tracing` subscriber. This is useful during development or when you want structured logs without network delivery. The subscriber configuration (set elsewhere in the app) controls where the logs actually go: stdout, a file, or both.
+**LocalOnly** writes events and errors to the `tracing` subscriber. The subscriber writes to stdout and to a daily `gpui-starter.log` file in the app's logs folder. The filter reads `RUST_LOG` and adds the defaults in `src/services/logging.rs`, which enable `gpui_starter=trace`.
 
-**Remote**: events are forwarded to an OTLP collector over HTTP/Protobuf on port 4318. The collector can be local (the default `http://localhost:4318`) or remote. The `otlp` Cargo feature must be enabled for real export. Without it, `RemoteSink` logs the endpoint and records events through tracing, but does not ship spans.
+**Remote** exports traces over HTTP/Protobuf, and only in builds with `otlp`:
+
+- The exporter posts to `{endpoint}/v1/traces`. The endpoint is a base URL.
+- The exporter needs the app's Tokio runtime. Without one, it is not installed.
+- Without `otlp`, no exporter is installed. With consent, `set_mode` sets `last_error`, and each record call fails without being counted.
+- Record calls create no spans. They only write `tracing` lines, so `record_event` and `record_error` send no event data to the collector.
 
 ## Initialization
 
-Call `telemetry::initialize(cx)` during app startup, before any code that might record events:
+Call `telemetry::initialize(cx)` at startup, before any code that records events. `src/app/init.rs` does this.
 
-```rust
-use crate::services::telemetry;
-
-// In your app init function
-telemetry::initialize(cx);
-```
-
-This installs two GPUI globals: `TelemetrySnapshot` (read-only state for UI rendering) and `TelemetryRuntime` (holds the current sink behind an `Arc`). The snapshot starts with `consented: false`, `enabled: false`, and `mode: Disabled`.
+`initialize` installs the `TelemetrySnapshot` and `TelemetryRuntime` globals. It then reads `telemetry_mode` from the app config. If the saved mode is not `Disabled`, it calls `set_mode` with `consented` set to `true`. Consent is not saved, so a saved non-disabled mode is re-enabled on every launch without asking the user again.
 
 ## Setting the mode
 
@@ -75,72 +67,54 @@ telemetry::set_mode(
 telemetry::set_mode(TelemetryMode::Disabled, false, None, cx);
 ```
 
-The `endpoint` parameter is only used when `mode` is `Remote`. When `None`, the endpoint is resolved from the environment or the built-in default. See endpoint resolution below.
+The `endpoint` argument is used only in `Remote` mode. Pass `None` to use the resolution order under [Endpoint resolution](#endpoint-resolution). The argument is not saved. After a restart, a saved `Remote` mode uses the environment variable or the default endpoint.
+
+**Warning:** `set_mode` saves the mode to the config even when `consented` is `false`. The next launch then re-enables that mode with consent. Pass `false` only with `TelemetryMode::Disabled`.
 
 ## Recording events and errors
 
 ```rust
-// Record a named event (e.g. "user_opened_settings", "export_completed")
 telemetry::record_event("settings_test_event", cx);
-
-// Record an error that should appear in telemetry
 telemetry::record_error("settings_test_error", cx);
-
-// Attach a user property for segmentation
-telemetry::set_user_property("plan_phase", "phase21", cx);
+telemetry::set_user_property("segment", "beta", cx);
 ```
 
-Each call goes through the current sink. On success, `TelemetrySnapshot::events_recorded` increments. On failure (e.g. the OTLP exporter is disconnected), the error is captured in `last_export_error` and `last_error` on the snapshot.
+A successful call increments `events_recorded` and clears `last_error`. A failed call sets `last_error` and does not increment the count.
 
 ## Flushing and shutdown
 
 ```rust
-// Push pending spans to the collector without disabling telemetry.
-// Safe to call repeatedly (e.g. from a "Flush Telemetry" button).
-telemetry::flush(cx);
-
-// Flush and then permanently shut down the tracer provider.
-// No further spans can be exported after this. Call once at app exit.
-telemetry::shutdown(cx);
+telemetry::flush(cx);     // safe to call repeatedly
+telemetry::shutdown(cx);  // call once, at app exit
 ```
 
-`flush` calls `force_flush` on the SDK tracer provider. The provider stays active and continues accepting new spans. `shutdown` calls `flush` first, then terminates the global tracer provider via `global::shutdown_tracer_provider()`. This is a one-way operation. Call it once during app shutdown.
+- `flush` runs on the background executor and returns before the export finishes. Its result is written to `last_error`.
+- With `otlp`, `flush` calls `force_flush` on the tracer provider, which keeps running. Without a provider, `flush` succeeds in `Disabled` and `LocalOnly`. In `Remote`, it fails and sets `last_error`.
+- `shutdown` flushes, then shuts down the global OpenTelemetry tracer provider. The app calls it from `src/app/init.rs` on shutdown.
 
 ## Reading telemetry state
 
-The snapshot is a GPUI global. Any component can read it:
-
-```rust
-let snap = telemetry::snapshot(cx);
-
-println!("enabled: {}", snap.enabled);
-println!("consented: {}", snap.consented);
-println!("mode: {:?}", snap.mode);
-println!("endpoint: {:?}", snap.endpoint_redacted);
-println!("events recorded: {}", snap.events_recorded);
-println!("last error: {:?}", snap.last_error);
-```
+`telemetry::snapshot(cx)` returns a clone of the `TelemetrySnapshot` global, or the default values if the global is not set.
 
 ### TelemetrySnapshot fields
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `compiled` | `bool` | Whether telemetry code compiled in (always `true` in standard builds). |
-| `consented` | `bool` | Whether the user gave explicit consent. |
+| `compiled` | `bool` | `true` when built with the `otlp` feature. `standard` and `full` do not enable it. |
+| `consented` | `bool` | Set by `set_mode`. Startup restore sets it to `true` when a non-disabled mode is saved. |
 | `enabled` | `bool` | `consented && mode != Disabled`. The effective on/off state. |
-| `mode` | `TelemetryMode` | Current operating mode. |
-| `endpoint_redacted` | `Option<String>` | Collector host with path stripped (e.g. `telemetry.example.com/...`). `None` in disabled/local modes. |
-| `events_recorded` | `u64` | Running count of successful record calls since last mode change. |
-| `last_export_error` | `Option<String>` | Most recent error from the OTLP exporter (connection failures, flush errors). |
-| `last_error` | `Option<String>` | Most recent error from any sink operation. |
+| `mode` | `TelemetryMode` | Current mode. |
+| `endpoint_redacted` | `Option<String>` | Host and port, with the path replaced by `/…` (for example `telemetry.example.com:4318/…`). `None` until `set_mode` runs. Filled in every mode, including `Disabled`. |
+| `events_recorded` | `u64` | Count of record calls that returned `Ok`. Not reset by mode changes. Includes calls made while disabled. |
+| `last_error` | `Option<String>` | Last failure from exporter install in `set_mode`, a record call, or a flush. Cleared by the next successful record call, flush, or `set_mode`. |
 
 ## Endpoint resolution
 
-When `set_mode` is called with `mode: Remote`, the collector endpoint is resolved in this order:
+`set_mode` resolves the endpoint in this order. Empty values are skipped.
 
-1. The `endpoint` argument passed to `set_mode`.
-2. The `OTEL_EXPORTER_OTLP_ENDPOINT` environment variable.
-3. The built-in default: `http://localhost:4318`.
+1. The `endpoint` argument.
+2. The `OTEL_EXPORTER_OTLP_ENDPOINT` environment variable. It is read on each `set_mode` call.
+3. `http://localhost:4318`.
 
 ```rust
 // Explicit endpoint
@@ -150,22 +124,18 @@ telemetry::set_mode(TelemetryMode::Remote, true, Some("https://my-collector:4318
 telemetry::set_mode(TelemetryMode::Remote, true, None, cx);
 ```
 
-The resolved endpoint is stored in redacted form on the snapshot for display in diagnostics. Only the hostname is kept; the path is replaced with `...`.
+The endpoint is a base URL. The exporter appends `/v1/traces`.
 
 ## Cargo feature: `otlp`
 
-Real OTLP export requires the `otlp` feature:
+The root `Cargo.toml` defines the feature:
 
 ```toml
 [features]
 otlp = ["dep:opentelemetry-otlp", "dep:opentelemetry_sdk"]
 ```
 
-When the feature is disabled (the default), `install_otlp_tracer` is a no-op that logs the endpoint at debug level and returns success. `RemoteSink` sets `connected: true` because the tracing-only path always works. This means you can set `mode: Remote` without the feature and events will still flow through `tracing`; they just will not reach a collector.
-
-When the feature is enabled, `install_otlp_tracer` creates a real `TracerProvider` with an HTTP/Protobuf exporter and installs it on the global OpenTelemetry pipeline. The provider is held by `RemoteSink` so `force_flush` can push pending spans without shutting down. The feature pulls in `opentelemetry-otlp` (with `http-proto` and `reqwest-client` features) and `opentelemetry_sdk` (with `rt-tokio` and `trace`). See `Cargo.toml` for pinned versions.
-
-Build with the feature:
+`otlp` is off by default and is not part of `standard` or `full`. It enables `opentelemetry-otlp` (with `http-proto` and `reqwest-client`) and `opentelemetry_sdk` (with `rt-tokio` and `trace`). Versions are set in `Cargo.toml`.
 
 ```bash
 cargo build --features otlp
@@ -173,27 +143,15 @@ cargo build --features otlp
 
 ## Capability system integration
 
-Every mode change calls `set_capability`, which registers the `telemetry` capability with the app-wide capability registry:
+Each `set_mode` call, record call, and flush updates the `telemetry` capability (`Capability::TELEMETRY`) in the app-wide registry:
 
-```rust
-crate::capabilities::set(
-    "telemetry",
-    crate::capabilities::CapabilityStatus {
-        supported: snapshot.compiled,
-        enabled: snapshot.enabled,
-        degraded: snapshot.last_error.is_some(),
-        reason: if !snapshot.consented {
-            Some("telemetry disabled until consent".into())
-        } else {
-            None
-        },
-        last_error: snapshot.last_error.clone().map(Into::into),
-    },
-    cx,
-);
-```
+- `supported` is `compiled`.
+- `enabled` is `enabled`.
+- `degraded` is `true` when `last_error` is set.
+- `reason` is `telemetry disabled until consent` when `consented` is `false`.
+- `last_error` is copied from the snapshot.
 
-The diagnostics page reads this capability to display telemetry status alongside every other subsystem. See [Architecture](/docs/architecture/) for how the capability system works.
+The diagnostics page shows this status. See [Diagnostics](/docs/diagnostics/).
 
 ## Custom sinks
 
@@ -208,58 +166,14 @@ pub trait TelemetrySink: Send + Sync {
 }
 ```
 
-To add a custom sink (for example, one that writes to SQLite or posts to an internal analytics endpoint), implement the trait and wire it into `set_mode` by extending the match arm. The existing tests show the pattern: `FakeSink` in `telemetry.test.rs` implements `TelemetrySink` with an in-memory `Vec` for assertion.
+There is no registration API. `set_mode` picks the sink with a match on `(mode, consented)`. To add a sink, add a `TelemetryMode` variant and a match arm in `set_mode` in `src/services/telemetry/mod.rs`.
 
 ## Testing
 
-The test file (`src/services/telemetry.test.rs`) uses a `FakeSink` that stores calls in a `Mutex<Vec<String>>`. This lets you verify recording behavior without a real collector:
-
-```rust
-let events = Arc::new(Mutex::new(Vec::new()));
-let sink = FakeSink { events: events.clone() };
-sink.record_event("evt").expect("event");
-sink.record_error("oops").expect("error");
-
-let data = events.lock().expect("lock").clone();
-assert_eq!(data, vec!["evt", "err:oops"]);
-```
-
-Additional tests cover endpoint resolution precedence, redaction logic, and the `RemoteSink` behavior with and without the `otlp` feature. See [Testing](/docs/testing/) for the full GPUI test harness setup.
-
-## Common patterns
-
-### Consent gate in settings UI
-
-```rust
-// Only show the "Remote" button after consent is given
-let snap = telemetry::snapshot(cx);
-if snap.consented {
-    // Show mode selector (LocalOnly / Remote)
-} else {
-    // Show consent prompt first
-}
-```
-
-### Flush before shutdown
-
-```rust
-// In your app's shutdown path
-telemetry::flush(cx);
-// Other cleanup...
-telemetry::shutdown(cx);
-```
-
-### Check for degraded state
-
-```rust
-let snap = telemetry::snapshot(cx);
-if snap.last_export_error.is_some() {
-    // Show a warning: the collector is unreachable
-}
-```
+`src/services/telemetry.test.rs` covers endpoint resolution, endpoint redaction, and `RemoteSink` with and without `otlp`. Its `FakeSink` has `fail_record` and `fail_flush` flags for forcing errors. Tests install a sink by setting the `TelemetryRuntime` global, then check `snapshot(cx)` and the capability. See [Testing](/docs/testing/) for the GPUI test harness.
 
 ## Related docs
 
-- [Architecture](/docs/architecture/): capability system, entity patterns, async boundaries
-- [Testing](/docs/testing/): GPUI test harness, mocking globals, asserting on snapshot state
-- [Performance](/docs/performance/): tracing subscriber configuration, log filtering
+- [Architecture](/docs/architecture/): GPUI entity and async patterns.
+- [Testing](/docs/testing/): GPUI test harness and `TestAppContext`.
+- [Diagnostics](/docs/diagnostics/): runtime telemetry rows and capability status.

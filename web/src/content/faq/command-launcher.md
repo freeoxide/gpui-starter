@@ -1,75 +1,56 @@
 ---
-question: "How do I use the Cmd+K command launcher in a GPUI app?"
-description: "The Cmd+K command palette provides fuzzy search across all registered app actions: page navigation, theme switching, undo/redo, and custom commands. Covers built-in actions, keyboard shortcuts, and how to register your own commands."
+question: "How do I use the command launcher (Cmd+K or Ctrl+K)?"
+description: "Press Cmd+K on macOS or Ctrl+K on Linux and Windows, type to filter the commands, then press Enter. To add a command, edit src/services/commands.rs."
 category: "Features"
 order: 9
 ---
 
-The command launcher is a Spotlight-style search overlay. Press **Cmd+K** (macOS) or **Ctrl+K** (Linux/Windows) to open it. Pressing **/** also works. Start typing and the list filters in real time using the palette fuzzy scorer (name hits rank above description hits) against localized titles and subtitles.
+Press **Cmd+K** (macOS) or **Ctrl+K** (Linux, Windows) to open the command launcher. Type to filter the list, then press **Enter** to run the selected command. Press **/** to open it too, unless a text field has focus. Press the shortcut again to close it. On macOS and Windows, **Alt+Space** opens it from any application.
 
-## What you can do from the launcher
+## Built-in commands
 
-Every registered action in the app is searchable. Out of the box:
+Every entry in `REGISTRY` in `src/services/commands.rs` appears in the launcher:
 
-- **Navigate** to Home, Form, Settings, Notifications, Diagnostics, or About pages
-- **Switch themes** light/dark via the ThemeLight/ThemeDark commands (all 24 bundled themes, 40 variants, are in the app-menu Theme submenu)
-- **Run tasks** like the demo background task or a network connectivity check
-- **Open folders** (logs, config) directly in the system file manager
-- **Copy diagnostics** to clipboard
-- **Undo/Redo** the last reversible action
+- **Pages:** Home, Settings, and About. The standard build enables Form, Notifications, Diagnostics and Sign In. Open system controls and Open desktop widgets need the `system-controls` and `desktop-widgets` features.
+- **Theme:** Light Mode and Dark Mode switch the mode. To pick one of the 40 theme variants (from 24 bundled themes), use the Theme submenu in the app menu.
+- **Tools:** Start Demo Task, Check Connectivity, Copy Diagnostics, Open Logs Folder, Open Config Folder, Undo, Redo, and Restart. Open system charts needs `menubar-charts`, and the guided tour needs `tutorial`.
+- **Account:** Sign Out, enabled while you are signed in.
 
-Commands that depend on runtime conditions show as disabled with a reason. For example, Undo appears grayed out when the undo stack is empty, and Copy Diagnostics is unavailable when the clipboard backend is missing.
-
-## Keyboard shortcuts inside the launcher
+A command whose feature is off or whose condition is not met stays in the list, disabled, with a reason. Undo is disabled when the undo stack is empty, and Copy Diagnostics when no clipboard backend is available.
 
 | Key | Action |
 |-----|--------|
-| Up / Down | Move through the filtered list (wraps around) |
-| Enter | Execute the selected command and close the launcher |
-| Escape | Dismiss without running anything |
+| Up / Down | Move through the list |
+| Enter | Run the selected command and close the launcher |
+| Escape | Close without running anything |
 
-## How search filtering works
+Clicking outside the launcher closes it.
 
-The launcher performs fuzzy matching (palette scorer). Type "light" and it matches "Light Mode". Type "set" and it matches both "Settings" (title) and "Open the Settings page" (subtitle). When the query is empty, all commands are shown.
+## Search
 
-## Adding your own command
+The filter is fuzzy. It scores the localized title, and tries the subtitle at a reduced score only when the title does not match. Typing `light` matches Light Mode. An empty query lists every command in `REGISTRY` order.
 
-Commands live in `src/services/commands.rs`. The process is four steps:
+## Adding a command
 
-1. Add a variant to the `CommandId` enum
-2. Add a `CommandSpec` entry to the const `REGISTRY` table with title/subtitle locale keys and an icon
-3. Optionally add an availability check in `availability()` for commands that depend on runtime state
-4. Add a handler arm in `execute()`
+1. Add a variant to `CommandId` in `src/services/commands.rs`.
+2. Add a `CommandSpec` to `REGISTRY` with title and subtitle keys and an icon. Its position sets the display order. Add the keys to `locales/en.yml` and `locales/zh-CN.yml`:
 
 ```rust
-// 1. Add to CommandId enum
-pub enum CommandId {
-    // ... existing variants
-    ExportData,
-}
-
-// 2. Add to `REGISTRY`
-command(CommandId::ExportData, "command_export_data", "command_export_data_subtitle", IconName::Download),
-
-// 4. Handle in execute()
-CommandId::ExportData => {
-    crate::export::run_export(cx);
-}
+command(CommandId::ExportData, "command_export_data", "command_export_data_subtitle", IconName::Info),
 ```
 
-The launcher picks up new registry entries automatically. You never need to touch `src/features/command_palette.rs` itself.
+3. Add the variant to `ALL_COMMAND_IDS` in `src/services/commands.test.rs`. The test fails if that list and `REGISTRY` differ.
+4. Add an arm to `availability()`. The match has no wildcard, so the build fails until you add one. Use `feature_availability(cfg!(feature = "..."), "<reason key>")` for feature-gated commands and `disabled_reason("<key>", !condition)` for runtime checks.
+5. Add an arm to `execute()`. `services` cannot import `features`. To run feature code, register a handler with `commands::set_handler` in `src/app/init.rs`, as `OpenMenubarCharts` and `StartTour` do.
 
-## Technical details
+You never edit `src/features/command_palette.rs`. The launcher reads `REGISTRY`.
 
-The launcher opens as a `WindowKind::PopUp` window (620x460px, frameless, blurred background) centered on the primary display. A `LauncherOpen` global prevents double-opening. When the user selects a command, a `LauncherEvent::Act` is dispatched through the parent `LauncherRoot` entity, which calls `commands::execute()` and closes the popup.
+## Popup window
 
-For the full implementation walkthrough, see the [command launcher docs](/docs/command-launcher/).
+The launcher is a 620 x 460 px popup window. Only one can be open: pressing the shortcut again closes it. For placement, the window flow, and the registry internals, see the [command launcher docs](/docs/command-launcher/).
 
 ## Related
 
-- [Command launcher documentation](/docs/command-launcher/) for architecture, search internals, and popup window configuration
-- [Building a command palette in Rust with GPUI](/blog/command-palette-rust-tutorial/) for a step-by-step tutorial
-- [Building a command launcher (Cmd+K) in GPUI](/blog/building-command-launcher-gpui/) for the cross-window event design
-- [Theme system](/docs/themes/) for theme switching commands
-- [Architecture overview](/docs/architecture/) for GPUI patterns used in the launcher
-- [Keyboard shortcuts FAQ](/faq/keyboard-shortcuts/) for the full hotkey reference
+- [Command launcher documentation](/docs/command-launcher/)
+- [Keyboard shortcuts FAQ](/faq/keyboard-shortcuts/)
+- [Building a command palette in Rust with GPUI](/blog/command-palette-rust-tutorial/)

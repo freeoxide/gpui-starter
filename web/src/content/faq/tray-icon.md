@@ -1,28 +1,32 @@
 ---
-question: "How do I add a system tray icon to a Rust desktop app on macOS?"
-description: "gpui-starter ships a menu-bar tray icon built with the tray-icon crate. On macOS a left-click toggles the charts popover; on Windows the tray carries a right-click menu."
+question: "How do I add a system tray icon to a Rust app?"
+description: "Use the tray-icon crate. gpui-starter has a working macOS and Windows tray in src/shell/tray/, enabled with the platform-pack Cargo feature."
 category: "Features"
 order: 10
 ---
 
-gpui-starter includes a menu-bar tray icon that stays visible while the app runs. On macOS, left-clicking it toggles the charts popover at the click position. On Windows, the tray carries a right-click menu (including the [command launcher](/docs/command-launcher/) action).
+Use the `tray-icon` crate. gpui-starter already wires it up in `src/shell/tray/`, for macOS and Windows only, behind the `platform-pack` feature. `platform-pack` is part of `full`, not the default `standard` build. The charts action needs `menubar-charts` as well; without it, the charts click does nothing. To run with both:
 
-## What actually happens when you click
+```bash
+cargo run --features platform-pack,menubar-charts
+```
 
-The tray lives in `src/platform/desktop_shell/tray/` (compiled for macOS and Windows). On macOS:
+On macOS, a left-click toggles the charts popover at the click position. On Windows, a left-click opens the [command launcher](/docs/command-launcher/), and a right-click opens a menu with Show Window, Charts, Open Settings and Quit.
 
-1. The `tray-icon` crate fires a `TrayIconEvent::Click` through a channel receiver.
-2. A pump parked on that receiver (no periodic wake-ups) maps a left-button release to `TrayAction::ToggleCharts { x }`, toggling the charts popover at the click x position.
-3. The Alt+Space hotkey has its own forwarder thread (`src/platform/input/shortcuts.rs`) feeding the same action pump, so the tray click and the keyboard shortcut share the same action path.
+## How a macOS click runs
 
-The icon itself is the brand G ring rendered entirely in Rust as a 36px RGBA template image (no asset file on disk). It uses `with_icon_as_template(true)` so macOS adapts it to light and dark menu bar appearances automatically.
+1. `tray-icon` sends a `TrayIconEvent::Click` on a channel.
+2. A thread in `src/shell/tray/macos.rs` waits on that channel and maps a left-button release to `TrayAction::ToggleCharts { x }`.
+3. The action pump in `src/shell/tray/mod.rs` runs the action on the UI thread, which calls `features::menubar_charts::toggle_popover`.
 
-## The code
+Alt+Space does not use this path. `src/platform/input/shortcuts.rs` registers it with `global-hotkey` and it opens the command launcher.
+
+## The icon
+
+On macOS the icon is drawn in code as a 36 px template image, so macOS tints it for light and dark menu bars. No asset file is needed. On Windows it is a 16 px PNG from the embedded app icon set.
 
 ```rust
-// src/platform/desktop_shell/tray/macos.rs
-// Left-button release toggles the charts popover at the click's x position;
-// no menu is attached on macOS, so every other event is ignored.
+// src/shell/tray/macos.rs
 fn action_from_tray_event(event: &TrayIconEvent) -> Option<TrayAction> {
     if let TrayIconEvent::Click {
         button: MouseButton::Left,
@@ -37,30 +41,30 @@ fn action_from_tray_event(event: &TrayIconEvent) -> Option<TrayAction> {
 }
 ```
 
-Setup is called once during startup from `src/web.rs`:
+Setup runs once at startup, under the same cfg, in `src/web.rs`:
 
 ```rust
 crate::tray::setup(cx);
 ```
 
-## Dependencies
+## Dependencies and platforms
 
-The tray uses two crates from the Tauri team:
+- `tray-icon` 0.24, built with `default-features = false`.
+- `global-hotkey` 0.8 is used by the shortcut module, not by the tray.
+- Linux has no tray. `src/shell/mod.rs` compiles the module only on macOS and Windows, because tray-icon 0.24 needs a GTK loop that GPUI does not run.
 
-- `tray-icon` v0.24 wraps `NSStatusItem` on macOS, the system tray on Linux, and the notification area on Windows. In gpui-starter it is configured with `default-features = false` to keep the binary small.
-- `global-hotkey` v0.8 registers the Alt+Space shortcut on its own forwarder thread feeding the same action pump as tray clicks.
+## Removing the tray
 
-Both are cross-platform. The tray setup compiles for macOS and Windows (`src/platform/desktop_shell/mod.rs`); the crates themselves are not macOS-only.
+To leave the tray out of a build, leave `platform-pack` off. To delete the code, make three edits, then delete `src/shell/tray/`.
 
-## Removing or customizing the tray
+1. Delete the `crate::tray::setup(cx);` call in `src/web.rs`.
+2. Delete `pub use shell::tray;` in `src/lib.rs`.
+3. Delete `pub mod tray;` in `src/shell/mod.rs`.
 
-To remove the tray icon, delete the `crate::tray::setup(cx)` call in `src/web.rs`, remove the `pub use platform::desktop_shell::tray` re-export in `src/lib.rs`, and remove the `tray` module from `src/platform/desktop_shell/mod.rs`. Nothing else depends on it.
-
-On Windows, left-click opens the launcher and the right-click menu carries Show / Charts / Settings / Quit. On macOS no menu is attached, so a left-click toggles the charts popover at the click position instead of showing a context menu.
+Afterwards nothing in `src/` uses `tray-icon` or `crossbeam-channel`. Remove both from `Cargo.toml`, including their `dep:` entries in the `platform-pack` feature. Keep `windows-registry`, which deep-link registration uses.
 
 ## Related
 
-- [Command launcher docs](/docs/command-launcher/) for the popup window that the tray click opens
-- [System tray Rust macOS tutorial](/blog/system-tray-rust-macos-tutorial/) for a standalone walkthrough of adding a tray icon from scratch
-- [Architecture overview](/docs/architecture/) for how the tray fits into the platform shell layer
-- [Single-instance apps in Rust](/blog/single-instance-rust-app/) for how the tray coexists with the single-instance lock
+- [Command launcher](/docs/command-launcher/): the window a Windows left-click opens
+- [System tray tutorial for macOS](/blog/system-tray-rust-macos-tutorial/): a standalone walkthrough
+- [Architecture overview](/docs/architecture/): where the shell layer sits

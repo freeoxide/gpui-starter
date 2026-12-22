@@ -6,7 +6,7 @@ export async function blogFeed(selfUrl: string) {
   const channel: FeedChannel = {
     title: site.feeds?.title ?? site.name,
     link: `${site.url}/`,
-    description: "A Rust boilerplate for GPUI desktop apps. Build notes and tutorials.",
+    description: "Tutorials, framework comparisons and release notes for building Rust desktop apps with GPUI.",
     language: "en",
     locale: "en",
     selfUrl,

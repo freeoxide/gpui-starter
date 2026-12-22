@@ -1,17 +1,24 @@
 ---
 question: "How do I add form validation in a GPUI Rust app?"
-description: "gpui-starter uses gpui-form derive macros with koruma validation rules for type-safe, localized form handling. Covers built-in validators, custom rules, inline errors, and the touched pattern."
+description: "Derive GpuiForm and Koruma on a struct and add a #[koruma(...)] rule to each field. Call validate() on submit and show the localized errors per field."
 category: "Features"
 order: 8
 ---
 
-gpui-starter validates forms through two crates: `gpui-form` generates form state and UI bindings from derive macros on your struct, and `koruma` runs composable validation rules against the field values. Error messages resolve through the i18n service (`crate::i18n::localize`) so they follow the active locale without extra work.
+Derive `GpuiForm` and `Koruma` on a struct, add a `#[koruma(...)]` rule to each field, and call `validate()` on submit. gpui-starter does this with two crates. `gpui-form` derives the form state and input bindings from a struct. `koruma` runs validation rules on the field values. Error messages go through `crate::i18n::localize`, so they follow the active locale.
+
+The example form is in `src/features/pages/form_page.rs`. It is compiled with the `form` feature, which the `standard` and `full` sets include.
 
 ## Defining a form with validation
 
-One struct with derive macros does the wiring. Each field gets a component type from `gpui-form` and a validator from `koruma-collection`:
-
 ```rust
+use gpui_form::GpuiForm;
+use koruma::Koruma;
+use koruma_collection::{
+    collection::NonEmptyValidation,
+    format::{EmailValidation, PhoneNumberValidation, UrlValidation},
+};
+
 #[derive(Clone, Debug, Default, GpuiForm, Koruma)]
 #[gpui_form(koruma(fluent))]
 pub struct RegistrationForm {
@@ -37,100 +44,46 @@ pub struct RegistrationForm {
 }
 ```
 
-Two derives on one struct, each with a specific job:
-
-| Derive | What it produces |
-|--------|-----------------|
-| `GpuiForm` | Entity holders, typed value storage, factory methods for input entities |
-| `Koruma` | A `validate()` method that runs all field rules and returns `Result<(), ValidationErrors>` |
+`GpuiForm` creates the input entities and the value holder. `Koruma` generates `validate()`, which returns an error that lists the failed rules for each field. Attach a rule to a field with `#[koruma(...)]` and a builder chain such as `NonEmptyValidation::<_>::builder()`.
 
 ## Built-in validators
 
-`koruma-collection` ships validators in two categories:
+Validators come from `koruma-collection`. The root `Cargo.toml` enables its `email`, `phone-number` and `url` features. Enable them in any project that uses the format validators.
 
-**Collection validators** (`koruma_collection::collection`):
+- `NonEmptyValidation` (`koruma_collection::collection`) rejects an empty value. A value of spaces passes.
+- `EmailValidation` (`koruma_collection::format`) checks the address syntax.
+- `PhoneNumberValidation` (`koruma_collection::format`) parses the value and checks that it is valid. The validator sets no default country, so write the number with a leading `+` and its country code.
+- `UrlValidation` (`koruma_collection::format`) accepts anything `url::Url::parse` accepts, including `mailto:` and other schemes.
 
-| Validator | Checks | Use for |
-|-----------|--------|---------|
-| `NonEmptyValidation` | Field is not empty or whitespace-only | Required fields: name, password |
-
-**Format validators** (`koruma_collection::format`):
-
-| Validator | Checks | Example valid input |
-|-----------|--------|---------------------|
-| `EmailValidation` | Standard email format | `user@example.com` |
-| `PhoneNumberValidation` | North American phone format | `(555) 123-4567` |
-| `UrlValidation` | Valid URL with scheme | `https://example.com` |
-
-In the `#[koruma(...)]` attribute, validators are written as builder chains (`NonEmptyValidation::<_>::builder()`); chain option setters on the builder when a validator needs configuration.
+The crate also has length, IP address and credit card validators.
 
 ## How validation and rendering connect
 
-The `GpuiForm` derive generates a `RegistrationFormFormFields` struct that holds an `Entity<InputState>` per field. You create these in the page constructor and subscribe to `InputEvent::Change` to keep the value holder in sync; the holder stores `Option<String>` per field, so subscriptions map an empty input to `None`.
+`GpuiForm` generates `RegistrationFormFormFields`, which holds an `Entity<InputState>` per field. Create these in the page constructor and subscribe to `InputEvent::Change`. The value holder stores an `Option<String>` per field, so an empty input maps to `None`.
 
-Validation runs on submit, not on every keystroke. A `touched` boolean tracks whether the user has attempted to submit. Errors only render when `touched` is true, so the form stays clean until the user acts.
+Validation runs on submit. Errors stay hidden until the first submit. After that, the page re-validates on each edit, while `touched` and `dirty` are both set.
 
-```rust
-Button::new("submit")
-    .primary()
-    .label(crate::i18n::localize("form_submit"))
-    .on_click(cx.listener(|this, _, window, cx| {
-        this.touched = true;
-        let valid = this.current_data.validate().is_ok();
-        if valid && this.agree_terms {
-            this.submitted = true;
-            window.push_notification(
-                crate::i18n::localize("form_notification_submitted"),
-                cx,
-            );
-        } else if valid && !this.agree_terms {
-            window.push_notification(
-                crate::i18n::localize("form_notification_agree_terms"),
-                cx,
-            );
-        } else {
-            window.push_notification(
-                crate::i18n::localize("form_notification_fix_errors"),
-                cx,
-            );
-        }
-        cx.notify();
-    }))
-```
+Submit has three outcomes:
 
-Three outcomes: valid with terms accepted (success), valid without terms (reminder notification), or invalid (fix-errors notification plus inline error display on the next render).
+- Valid, with terms checked: the success message appears and `form_notification_submitted` is shown.
+- Valid, terms not checked: `form_notification_agree_terms` is shown.
+- Invalid: `form_notification_fix_errors` is shown and the field errors render.
+
+The terms checkbox is a plain `agree_terms` flag, not a validated field.
 
 ## Inline errors per field
 
-Validation produces a `ValidationErrors` struct with typed accessors for each field. You extract errors and render them next to the relevant input:
+Each failed rule maps to a message key, such as `validation.email` or `validation.non_empty`. The page localizes those keys when it renders the field. Several errors on one field are joined with newlines.
 
-```rust
-let error_for = |field_name: &str| -> Option<String> {
-    validation_errors.as_ref().and_then(|e| {
-        let errs: Vec<String> = match field_name {
-            "name" => e.name().all().into_iter().map(|m| crate::i18n::localize(&m)).collect(),
-            "email" => e.email().all().into_iter().map(|m| crate::i18n::localize(&m)).collect(),
-            _ => Vec::new(),
-        };
-        if errs.is_empty() { None } else { Some(errs.join("\n")) }
-    })
-};
-```
-
-Validation failures carry message keys that the form page resolves with `crate::i18n::localize` in the current locale. Multiple errors on the same field are joined with newlines.
-
-## Custom validators
-
-If the built-in validators do not cover your use case, you can implement koruma's validation trait directly. The [form validation tutorial](/blog/form-validation-rust-tutorial/) walks through building a password strength validator from scratch. The [koruma deep dive](/blog/form-validation-koruma-rust/) explains the trait interface and how to compose custom rules with the built-in ones.
+The keys live under `validation:` in `locales/en.yml`. Add new keys to every file in `locales/`.
 
 ## Localized labels and descriptions
 
-`FormField::label_key()` and `FormField::description_key()` return locale keys (for example `registration_form.name_description`); the page resolves them with `crate::i18n::localize(field.label_key())` and `localize(field.description_key())`. Validation error text resolves the same way from cached message keys, so a missing name field produces the localized help text, not a hard-coded English string. See the [i18n docs](/docs/i18n/) for how to add new locales.
+The example's `FormField` enum returns the label key and the description key for each field. Descriptions are keys such as `registration_form.name_description`, defined in the locale files. The page passes both keys to `localize`.
 
 ## Where to go next
 
-- [Forms documentation](/docs/forms/) for the full API reference, including wiring input subscriptions and the reset flow.
-- [Form validation tutorial](/blog/form-validation-rust-tutorial/) for a hands-on walkthrough of adding validation to a registration form.
-- [Form validation with koruma](/blog/form-validation-koruma-rust/) for the conceptual overview of how gpui-form and koruma fit together.
-- [Notifications](/docs/notifications/) for the `push_notification` API used during form submission.
-- [Architecture](/docs/architecture/) for the entity ownership patterns that underlie form state management.
+- [Forms](/docs/forms/): the form wiring and submit flow.
+- [i18n](/docs/i18n/): adding locales and translation keys.
+- [Notifications](/docs/notifications/): the `push_notification` API.
+- [Form validation tutorial](/blog/form-validation-rust-tutorial/): builds a custom validator step by step.

@@ -16,9 +16,9 @@ export default defineSite({
   signature: false,
   copyright: { holder: "freeoxide", href: "https://freeoxide.com" },
   tagline:
-    "A GPUI desktop boilerplate. Routing, themes, i18n, SQLite and keyring are wired up; tray and signed updates are opt-in features. MIT licensed.",
+    "A GPUI desktop app template. Routing, themes, i18n, SQLite and keyring storage are wired up. The tray and update checks are opt-in. MIT licensed.",
   description:
-    "A Rust boilerplate for GPUI desktop apps: 24 themes, i18n, form validation, a Cmd+K launcher, SQLite persistence, and feature-gated tray and updater.",
+    "A Rust desktop app template for GPUI: 24 themes, i18n, forms, a command launcher, SQLite and OS keyring storage. Pick the modules you need. MIT licensed.",
   nav: [
     { label: "Docs", href: "/docs/getting-started/" },
     { label: "Blog", href: "/blog/" },
@@ -93,7 +93,7 @@ export default defineSite({
   feeds: { rss: "/feed.xml", atom: "/feed.atom", title: "gpui-starter Blog" },
   sitemap: "/sitemap-index.xml",
   og: {
-    image: { src: "/og.png", width: 1200, height: 630, alt: "gpui-starter: a Rust desktop app boilerplate for GPUI" },
+    image: { src: "/og.png", width: 1200, height: 630, alt: "gpui-starter: a GPUI template for Rust desktop apps" },
   },
   icons: { dir: "./icons" },
 });

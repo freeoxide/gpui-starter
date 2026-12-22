@@ -11,35 +11,42 @@ const { channel = "stable", variant = "default" } = Astro.props;
 const links = downloadLinks[channel];
 const base = channel === "stable" ? `v${links.version}` : "the master build";
 
+const github = { href: links.page, label: `Get ${base} on GitHub` };
+const pick = (href: string, target: string) => (href ? { href, label: `Download ${base} for ${target}` } : github);
+const mac =
+  channel === "stable"
+    ? links.macUniversal
+      ? pick(links.macUniversal, "macOS")
+      : pick(links.macArm, "Apple Silicon")
+    : pick(links.debugMacArm, "Apple Silicon");
+
 const platformMap = JSON.stringify(
   channel === "stable"
     ? {
-        mac: { href: links.macUniversal, label: `Download ${base} for macOS` },
-        linuxArm: { href: links.linuxArm, label: `Download ${base} for Linux (ARM64)` },
-        linuxX64: { href: links.linuxX64, label: `Download ${base} for Linux (x86_64)` },
-        windows: { href: links.page, label: `Get ${base} on GitHub` },
-        other: { href: links.page, label: `Get ${base} on GitHub` },
+        mac,
+        linuxArm: pick(links.linuxArm, "Linux (ARM64)"),
+        linuxX64: pick(links.linuxX64, "Linux (x86_64)"),
+        windows: github,
+        other: github,
       }
     : {
-        mac: { href: links.debugMacArm, label: `Download ${base} for Apple Silicon` },
-        linuxArm: { href: links.page, label: `Get ${base} on GitHub` },
-        linuxX64: { href: links.debugLinuxX64, label: `Download ${base} for Linux (x86_64 debug)` },
-        windows: { href: links.debugWinX64, label: `Download ${base} for Windows (x64 debug)` },
-        other: { href: links.page, label: `Get ${base} on GitHub` },
+        mac,
+        linuxArm: github,
+        linuxX64: pick(links.debugLinuxX64, "Linux (x86_64 debug)"),
+        windows: pick(links.debugWinX64, "Windows (x64 debug)"),
+        other: github,
       },
 );
 ---
 
 <Button
-  href={channel === "stable" ? links.macUniversal : links.debugMacArm}
+  href={mac.href}
   size="lg"
   variant={variant}
   class="h-auto min-h-10 max-w-full py-2 shrink whitespace-normal"
   data-dl-map={platformMap}
 >
-  <span data-dl-label>
-    {channel === "stable" ? `Download v${links.version} for macOS` : `Download ${base} for Apple Silicon`}
-  </span>
+  <span data-dl-label>{mac.label}</span>
 </Button>
 
 <script>

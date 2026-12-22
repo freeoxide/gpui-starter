@@ -1,5 +1,8 @@
 import { latestVersion } from "./release";
 
+// why: the v0.2.0 release has one asset, an Apple Silicon DMG; release.yml builds the other files from the next tag on.
+const singleAsset = latestVersion === "0.2.0";
+
 // why: asset file names must match the ones release.yml and pr-builds.yml produce; rename them in both places.
 const RELEASES = "https://github.com/freeoxide/gpui-starter/releases";
 
@@ -30,11 +33,11 @@ function channel(tag: string, t: string): ChannelLinks {
   return {
     version: t,
     page: `${RELEASES}/tag/${tag}`,
-    macUniversal: `${RELEASES}/download/${tag}/GPUI-Starter-${t}.dmg`,
-    macArm: `${RELEASES}/download/${tag}/GPUI-Starter-${t}-aarch64.dmg`,
-    macIntel: `${RELEASES}/download/${tag}/GPUI-Starter-${t}-x86_64.dmg`,
-    linuxX64: `${RELEASES}/download/${tag}/gpui-starter-${t}-x86_64-linux.tar.gz`,
-    linuxArm: `${RELEASES}/download/${tag}/gpui-starter-${t}-aarch64-linux.tar.gz`,
+    macUniversal: singleAsset ? "" : `${RELEASES}/download/${tag}/GPUI-Starter-${t}.dmg`,
+    macArm: `${RELEASES}/download/${tag}/GPUI-Starter-${t}${singleAsset ? "" : "-aarch64"}.dmg`,
+    macIntel: singleAsset ? "" : `${RELEASES}/download/${tag}/GPUI-Starter-${t}-x86_64.dmg`,
+    linuxX64: singleAsset ? "" : `${RELEASES}/download/${tag}/gpui-starter-${t}-x86_64-linux.tar.gz`,
+    linuxArm: singleAsset ? "" : `${RELEASES}/download/${tag}/gpui-starter-${t}-aarch64-linux.tar.gz`,
     debugMacArm: "",
     debugLinuxX64: "",
     debugWinX64: "",
@@ -65,7 +68,7 @@ export const downloadLinks: Record<Channel, ChannelLinks> = {
 const stable = downloadLinks.stable;
 const latest = downloadLinks.latest;
 
-export const assets: Record<Channel, AssetCard[]> = {
+const cards: Record<Channel, AssetCard[]> = {
   stable: [
     {
       platform: "macOS",
@@ -77,15 +80,15 @@ export const assets: Record<Channel, AssetCard[]> = {
     {
       platform: "macOS",
       arch: "Apple Silicon",
-      file: `GPUI-Starter-${stable.version}-aarch64.dmg`,
-      hint: "Slimmer download for M-series Macs.",
+      file: stable.macArm.slice(stable.macArm.lastIndexOf("/") + 1),
+      hint: "For M-series Macs. Open it and drag GPUI Starter to Applications.",
       href: stable.macArm,
     },
     {
       platform: "macOS",
       arch: "Intel",
       file: `GPUI-Starter-${stable.version}-x86_64.dmg`,
-      hint: "Slimmer download for Intel Macs.",
+      hint: "For Intel Macs. Open it and drag GPUI Starter to Applications.",
       href: stable.macIntel,
     },
     {
@@ -126,4 +129,9 @@ export const assets: Record<Channel, AssetCard[]> = {
       href: latest.debugWinX64,
     },
   ],
+};
+
+export const assets: Record<Channel, AssetCard[]> = {
+  stable: cards.stable.filter(({ href }) => href),
+  latest: cards.latest,
 };

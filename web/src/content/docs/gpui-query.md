@@ -1,44 +1,45 @@
 ---
-title: "gpui-query: Async Data Fetching"
-description: Fetch, cache, and sync async data in GPUI with stale-while-revalidate and automatic refetching.
+title: "gpui-query: async data fetching and caching for GPUI"
+label: gpui-query
+description: "Fetch, cache and retry async data in GPUI with gpui-query: use_query, mutations, infinite queries, cache policies, cancellation and persistence."
 ---
 
-GPUI renders synchronously. Every frame, `render` reads state from entities and produces an element tree. There is no built-in mechanism for fetching data from a network, disk, or background task. You end up writing the same boilerplate each time: create an entity, spawn a task, update on completion, handle errors, handle cancellation when the user navigates away.
+GPUI renders synchronously and has no built-in data fetching. The `gpui-query` crate manages the entity, cache, retries, cancellation, and re-rendering for each fetch. You supply a key and a fetcher closure.
 
-`gpui-query` extracts that pattern into a reusable crate inspired by [TanStack Query v5](https://tanstack.com/query), adapted for GPUI's synchronous rendering model and Rust's ownership rules. Pass a key and a fetcher closure. The crate manages the entity, cache policy, retry logic, cancellation, and re-render scheduling, so you do not have to write state machines for each component.
+The API follows [TanStack Query v5](https://tanstack.com/query), adapted to GPUI and Rust ownership.
 
-## The three layers
+## Feature flags
 
-The crate is split into feature flags. Lower layers have zero GPUI coupling.
+| Feature | Provides | Depends on |
+|---------|----------|------------|
+| `core` | `QueryResource`, `CachePolicy`, `RetryPolicy`, and the other state types | `serde` |
+| `client` (default) | `QueryClient`, a global registry with type-partitioned buckets | `core`, GPUI |
+| `hook` | `use_query`, `use_mutation`, `use_infinite_query` | `client` |
+| `persist` | Persistence types and `QueryClient::persist_with` | `client`, `hook`, `serde_json`, `thiserror` |
 
-| Layer | Feature | Depends on | Purpose |
-|-------|---------|------------|---------|
-| Core | `core` | `serde` only | State machine (`QueryResource`, `CachePolicy`, `RetryPolicy`) |
-| Client | `client` | `core` + GPUI | `QueryClient` global registry with type-partitioned buckets |
-| Hook | `hook` | `client` | `use_query`, `use_mutation`, `use_infinite_query` |
-
-The `default` feature enables `client`. Add `hook` for the full ergonomic API.
+Enable the hooks in your `Cargo.toml`:
 
 ```toml
 [dependencies]
 gpui-query = { version = "0.3", features = ["hook"] }
 ```
 
+The starter enables the crate through its `query` feature, which `standard` includes. The crates.io release (0.3.1) targets gpui 0.2 and the starter uses gpui 0.3, so the root `Cargo.toml` patches `gpui-query` to rev `fc622eb` of [hmziqagent/gpui-query](https://github.com/hmziqagent/gpui-query). That revision also contains fixes made after 0.3.1. This page describes that revision. An app on gpui 0.3 needs the same patch.
+
+For working code, see `src/features/pages/query_playground/`.
+
 ## Quick start
 
-Initialize `QueryClient` as a GPUI global during app setup.
+Register `QueryClient` as a GPUI global during app setup. The starter does this in `src/shell/root/app_root/state.rs`.
 
 ```rust
-// main.rs or app initialization
-use gpui_query::QueryClient;
-
 cx.set_global(QueryClient::new());
 ```
 
-Then call `use_query` in your component's constructor. The hook returns a tuple of `(Entity<QueryResource<T, E>>, Subscription)`.
+Call `use_query` in the component's constructor. It returns `(Entity<QueryResource<T, E>>, Subscription)`. `T` must be `Clone + Send + Sync + 'static`. `E` needs the same bounds plus `Debug`.
 
 ```rust
-use gpui_query::{use_query, QueryOptions, QueryResource, CachePolicy};
+use gpui_query::{use_query, CachePolicy, QueryOptions, QueryResource, QueryStatus};
 
 struct UserList {
     users: gpui::Entity<QueryResource<Vec<User>, MyError>>,
@@ -62,32 +63,36 @@ impl UserList {
 }
 ```
 
-During `render`, read the entity state:
+Read the entity in `render`:
 
 ```rust
-fn render(&mut self, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+fn render(&mut self, _window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
     let resource = self.users.read(cx);
 
+    if let Some(users) = resource.data() {
+        return div().children(users.iter().map(|u| div().child(u.name.clone())));
+    }
     match resource.status() {
-        QueryStatus::LoadingEmpty | QueryStatus::Idle => div().child("Loading..."),
         QueryStatus::Failure => div().child(format!("Error: {:?}", resource.error())),
-        QueryStatus::Success => {
-            let data = resource.data().unwrap();
-            div().children(data.iter().map(|u| div().child(u.name.clone())))
-        }
-        _ => div(),
+        QueryStatus::Cancelled => div().child("Cancelled"),
+        _ => div().child("Loading..."),
     }
 }
 ```
 
-The `Subscription` keeps the observer alive. Store it as a field. Dropping it unsubscribes and the resource becomes eligible for garbage collection.
+Checking `data()` first keeps the list on screen during a background refetch, when the status is `LoadingWithData`.
+
+Keep the `Subscription` in a field. Dropping it stops observation.
+
+Fetchers run on GPUI's foreground executor. Move CPU-heavy work to a background task, and run clients that need Tokio, such as `reqwest`, on a Tokio runtime.
 
 ## Mutations
 
-Write operations (create, update, delete) use `use_mutation`. Call `mutate` from event handlers.
+`use_mutation` returns `(Entity<MutationResource<V, T, E>>, Subscription)`. Call `mutate` from an event handler.
 
 ```rust
-use gpui_query::hook::{use_mutation, mutate};
+use gpui_query::hook::{mutate, use_mutation};
+use gpui_query::MutationResource;
 
 struct MyView {
     create_user: gpui::Entity<MutationResource<NewUser, User, MyError>>,
@@ -108,40 +113,38 @@ impl MyView {
 }
 ```
 
-Mutations support lifecycle callbacks via `mutate_with_callbacks`. The `on_success`, `on_error`, and `on_settled` closures fire on the final outcome after all retries are exhausted.
+Calling `mutate` while the mutation is loading does nothing.
 
-## Paginated data with use_infinite_query
+`mutate_with_callbacks` takes a `MutationCallbacks` built from `on_success`, `on_error`, and `on_settled`. The callbacks run once, on the final outcome after retries.
 
-For scrollable lists that load in pages, `use_infinite_query` manages a `VecDeque` of page data with bounded memory.
+## Infinite queries
+
+`use_infinite_query` stores loaded pages in a `VecDeque`. It keeps at most `max_pages` pages (default 50) and drops the oldest one past that limit. The fetcher receives the last loaded page, or `None` for the first request, and returns `(page, has_more)`.
 
 ```rust
-use gpui_query::hook::{
-    use_infinite_query, fetch_next_page_infinite,
-    InfiniteQueryOptions,
-};
+use gpui_query::hook::{fetch_next_page_infinite, use_infinite_query, InfiniteQueryOptions};
 
 let (entity, sub) = use_infinite_query(
-    InfiniteQueryOptions::new("posts")
-        .max_pages(20),
-    // first page fetcher
-    |signal| async move { fetch_posts_page(None).await },
+    InfiniteQueryOptions::new("posts").max_pages(20),
+    |last_page: Option<&Vec<Post>>| {
+        let cursor = last_page.and_then(|page| page.last()).map(|post| post.id);
+        async move { fetch_posts_page(cursor).await }
+    },
     cx,
 );
 ```
 
-Call `fetch_next_page_infinite(&entity, fetcher, cx)` to load the next page. The resource tracks `has_next_page` and `has_previous_page` automatically.
+Call `fetch_next_page_infinite(&entity, fetcher, cx)` to load the next page. The `bool` in the result sets `has_next_page`. `fetch_previous_page_infinite` loads backward and passes the first page as the cursor. `unbounded_pages()` removes the limit, so memory grows with every page loaded.
 
 ## Cache policies
 
-`CachePolicy` controls when cached data is served without refetching.
+`CachePolicy` controls when cached data is served without a refetch. The default is `Ttl { ttl_ms: 60_000 }`.
 
 | Policy | Behavior |
 |--------|----------|
-| `NoCache` | Always fetch. No cache storage. |
-| `Ttl { ttl_ms }` | Serve cached data within the TTL window. Refetch on expiry. |
-| `StaleWhileRevalidate { ttl_ms, stale_ms }` | Serve fresh data within TTL. Serve stale data and background-revalidate within `ttl_ms + stale_ms`. |
-
-Default is `Ttl { ttl_ms: 60_000 }` (one minute).
+| `NoCache` | Always fetch. The last result stays readable on the resource. |
+| `Ttl { ttl_ms }` | Serve cached data for `ttl_ms`. Refetch after that. |
+| `StaleWhileRevalidate { ttl_ms, stale_ms }` | Serve fresh data for `ttl_ms`. From `ttl_ms` to `ttl_ms + stale_ms`, serve stale data and refetch in the background. After that, the data is expired. |
 
 ## Retry policy
 
@@ -150,24 +153,24 @@ Default is `Ttl { ttl_ms: 60_000 }` (one minute).
 ```rust
 use gpui_query::RetryPolicy;
 
-let policy = RetryPolicy::new(3)          // max 3 retries
-    .with_delay(500)                      // 500ms base delay
-    .with_exponential_backoff()           // 500ms, 1s, 2s...
-    .with_max_delay(10_000);             // cap at 10s
+let policy = RetryPolicy::new(3)   // up to 3 retries
+    .with_delay(500)               // 500 ms base delay
+    .with_exponential_backoff()    // the delay doubles on each attempt
+    .with_max_delay(10_000);       // cap at 10 s
 ```
 
-Default is 3 retries with exponential backoff, 1-second base, 30-second cap. Mutations default to no retries.
+The default is 3 retries with exponential backoff, a 1-second base delay, and a 30-second cap. `RetryPolicy::new` alone uses a fixed delay, so call `with_exponential_backoff()` to back off. Mutations do not retry by default.
 
 ## Request policy
 
-`RequestPolicy` controls concurrent fetch behavior for a single key.
+`RequestPolicy` controls how concurrent fetches for one key interact.
 
-- **`LatestWins`** (default): A new request cancels the in-flight one. The fetcher receives a cancelled signal.
+- **`LatestWins`** (default): A new request cancels the in-flight one. The replaced request's signal is cancelled.
 - **`IgnoreWhileLoading`**: New requests are dropped while one is active. Useful for preventing duplicate form submissions.
 
 ## Query keys
 
-`QueryKey` is a hierarchical array of strings, like TanStack Query's `["users", "42"]`.
+`QueryKey` is a list of string segments, like TanStack's `["users", "42"]`. Clones share one allocation, and keys implement `Serialize` and `Deserialize`.
 
 ```rust
 use gpui_query::QueryKey;
@@ -176,43 +179,41 @@ let key = QueryKey::from(["users", "42", "posts"]);
 assert!(key.starts_with(&QueryKey::from(["users"])));
 ```
 
-Internally uses `Arc<[Arc<str>]>` so cloning is cheap regardless of key length. Keys are `Serialize`/`Deserialize` for persistence.
-
 ## Invalidation and cache control
 
-`QueryClient` provides bulk operations matching TanStack Query's client API.
+`QueryClient` has the bulk operations from TanStack's client API. `QueryKeyFilter` has three variants: `Exact(&key)`, `Prefix(&key)`, and `All`.
 
 ```rust
-use gpui_query::{QueryClient, QueryKeyFilter};
+use gpui_query::{QueryClient, QueryKey, QueryKeyFilter};
 
-// Invalidate all queries starting with "users"
-client.invalidate_queries(&QueryKeyFilter::prefix("users"), cx);
+cx.update_global::<QueryClient, _>(|client, cx| {
+    // Invalidate every query whose key starts with "users"
+    client.invalidate_queries(&QueryKeyFilter::Prefix(&QueryKey::from("users")), cx);
 
-// Cancel in-flight requests matching a prefix
-client.cancel_queries(&QueryKeyFilter::prefix("temp"), cx);
+    // Cancel in-flight requests under "temp"
+    client.cancel_queries(&QueryKeyFilter::Prefix(&QueryKey::from("temp")), cx);
 
-// Reset queries to Idle (clears data)
-client.reset_queries(&QueryKeyFilter::all(), cx);
+    // Reset every query to Idle and clear its data
+    client.reset_queries(&QueryKeyFilter::All, cx);
 
-// Direct cache read/write
-let data: Option<Vec<User>> = client.get_query_data(&key, cx);
-client.set_query_data("users", my_users, cx);
+    // The data type and error type must be given explicitly
+    let users = client.get_query_data::<Vec<User>, MyError>(&QueryKey::from("users"), cx);
+    // Replaces the data. Status and timestamp stay as they were.
+    client.set_query_data::<Vec<User>, MyError>("users", my_users, cx);
 
-// Garbage collection (runs on idle resources past gc_time_ms)
-client.gc(cx);
+    // Remove unused resources past their GC time
+    client.gc(cx);
+});
 ```
-
-`QueryKeyFilter` supports `Exact`, `Prefix`, and `All` matching. Set a custom GC time with `QueryClient::new().with_gc_time(600_000)` (default is 5 minutes).
 
 ## Cooperative cancellation
 
-Every fetcher receives a `QuerySignal` (in v2, this is always provided). The signal uses a shared atomic flag. When `LatestWins` replaces a request, the old signal is cancelled.
+Every fetcher from `use_query` receives a `QuerySignal`, a shared atomic flag. When `LatestWins` replaces a request, the old signal is cancelled. Check the signal in long fetchers and return early.
 
 ```rust
 let (entity, sub) = use_query(
     QueryOptions::new("search"),
     |signal| async move {
-        // Periodically check in your fetcher
         let chunk = fetch_chunk().await;
         if signal.is_cancelled() {
             return Err(MyError::Cancelled);
@@ -226,60 +227,51 @@ let (entity, sub) = use_query(
 
 ## Imperative fetching
 
-For one-shot fetches outside a component (background tasks, app startup), use `prepare_fetch_query`.
+For a one-shot fetch outside a component, such as startup work, use `prepare_fetch_query`. It returns `None` when the request policy drops the request. Otherwise the caller runs the fetcher and completes the request.
 
 ```rust
-if let Some(prepared) = client.prepare_fetch_query::<UserData, MyError>(
-    QueryKey::from("user/42"), cx,
-) {
+let prepared = cx.update_global::<QueryClient, _>(|client, cx| {
+    client.prepare_fetch_query::<UserData, MyError>(QueryKey::from(["user", "42"]), cx)
+});
+
+if let Some(prepared) = prepared {
     let signal = prepared.signal.clone();
     cx.spawn(async move |_this, cx| {
         let data = fetch_user(42, signal).await;
-        prepared.complete_success(data?, cx);
-        Ok::<_, ()>(())
-    }).detach();
+        cx.update(|cx| match data {
+            Ok(data) => prepared.complete_success(data, cx),
+            Err(err) => prepared.complete_failure(err, cx),
+        })
+    })
+    .detach();
 }
 ```
 
-`prepare_prefetch_query` works the same but respects cache policy. If data is fresh, it returns `None`.
+`prepare_prefetch_query(key, cache_policy, request_policy, cx)` works the same way, but returns `None` on a fresh cache hit. A later `use_query` with the same key reads the prefetched data.
 
-## Persistence across restarts
+## Persistence
 
-Implement `QueryPersister` to serialize cached data to disk.
+Build with the `persist` feature. There are two paths:
 
-```rust
-use gpui_query::client::QueryPersister;
-
-struct FilePersister { path: PathBuf }
-
-impl QueryPersister for FilePersister {
-    fn load(&self) -> Vec<DehydratedEntry> {
-        std::fs::read_to_string(&self.path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
-    }
-
-    fn save(&self, entries: Vec<DehydratedEntry>) {
-        if let Ok(json) = serde_json::to_string(&entries) {
-            let _ = std::fs::write(&self.path, json);
-        }
-    }
-}
-```
-
-Call `client.persist(&persister, cx)` on shutdown and restore on startup.
+- `QueryClient::persist_with` drives a `Persister`, an async `load`/`save` pair over a `PersistSnapshot`. It saves changed values after a debounce. Register a serializer and a deserializer for each data type with `register_serializer::<T, E>` and `register_deserializer::<T, E>`. Only `Success` resources with a registered serializer are saved.
+- `QueryClient::persist` and `QueryClient::restore` use `QueryPersister`. They store only entry metadata (key, type id, and kind), not the values. Restoring data from them is up to the caller, who calls `set_query_data` for each entry.
 
 ## Configuration reference
 
-| Option | Default | Description |
-|--------|---------|-------------|
-| `CachePolicy` | `Ttl { ttl_ms: 60_000 }` | How long cached data is considered fresh |
-| `RequestPolicy` | `LatestWins` | How concurrent requests for the same key interact |
-| `RetryPolicy` (queries) | 3 retries, exponential backoff, 1s base, 30s cap | Retry behavior on fetch failure |
-| `RetryPolicy` (mutations) | No retries | Retry behavior for mutations |
-| `gc_time_ms` | 300,000 (5 minutes) | How long idle resources survive before GC |
-| `max_pages` (infinite) | 50 | Maximum pages retained in an infinite query |
+| Option | Default | Set with |
+|--------|---------|----------|
+| Cache policy | `Ttl { ttl_ms: 60_000 }` | `QueryOptions::cache_policy` |
+| Request policy | `LatestWins` | `QueryOptions::request_policy` |
+| Query retries | 3 retries, exponential backoff, 1 s base, 30 s cap | `QueryOptions::retry_policy` |
+| Mutation retries | No retries | `MutationOptions::retry_policy` |
+| GC time | 300,000 ms (5 minutes) | `QueryClient::with_gc_time` |
+| Max pages | 50 | `InfiniteQueryOptions::max_pages` |
+
+GC never removes a loading resource. Idle, failed and cancelled resources are removed after the GC time, and successful ones after twice the GC time.
+
+GC time is set on the client only. Values below 1,000 ms are raised to 1,000 ms during GC. A value of `0` turns off the automatic sweep, but `client.gc(cx)` still runs.
+
+These options are stored but have no effect: `gc_time` on the option structs, `keep_previous`, `refetch_on_window_focus`, and `refetch_on_reconnect`. Window-focus and reconnect refetching are not implemented.
 
 ## Next steps
 

@@ -14,7 +14,7 @@ import { facts, mechanics, principles } from "../lib/about";
 <Site
   head={{
     title: "About gpui-starter",
-    description: "Why gpui-starter exists, its design principles, how it works, and the person behind the project.",
+    description: "Why gpui-starter exists, the rules its code follows, how navigation, themes, queries and updates work, and who maintains it.",
   }}
   rhythm="landing"
 >
@@ -22,14 +22,14 @@ import { facts, mechanics, principles } from "../lib/about";
     size="headline"
     title="Copy it. Ship it. Make it yours."
     accent="Make it yours."
-    lede="gpui-starter is a working multi-page desktop app you can clone and build on. Every feature actually runs. The patterns come from shipping real GPUI software, not from imagining what might work."
+    lede="gpui-starter is a working multi-page desktop app. Clone all of it, or generate a project with only the modules you want."
   />
 
   <Section layout="stack" title="Why it exists.">
     <div class="flex max-w-prose flex-col gap-4 text-muted-foreground">
       <p>
-        GPUI is Zed's GPU-accelerated UI framework for Rust. The API is solid and fast, but there is almost nothing
-        written about how to structure a real app with it.
+        GPUI is Zed's GPU-accelerated UI framework for Rust. It draws the interface, and leaves
+        navigation, settings, storage and packaging to each app.
       </p>
       <p>
         gpui-starter started as a personal reference: a working desktop application with navigation, themes, i18n,

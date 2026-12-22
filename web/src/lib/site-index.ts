@@ -20,11 +20,11 @@ const page = (path: string, title: string, description?: string): SiteEntry => (
 
 const pages: SiteEntry[] = [
   page("/", site.name, site.description),
-  page("/download/", "Download", "Prebuilt macOS and Linux builds for every release, plus a build from every commit."),
-  page("/blog/", "Blog", "GPUI walkthroughs, framework comparisons and production patterns."),
+  page("/download/", "Download", "The latest macOS release, plus debug builds of master for macOS, Linux and Windows."),
+  page("/blog/", "Blog", "GPUI tutorials, framework comparisons and guides to building Rust desktop apps."),
   page("/faq/", "FAQ", "Common questions about gpui-starter, answered."),
-  page("/changelog/", "Changelog", "Every release and every change."),
-  page("/about/", "About", "Why gpui-starter exists, its design principles, and how it works."),
+  page("/changelog/", "Changelog", "What changed in each release."),
+  page("/about/", "About", "Why gpui-starter exists, the rules its code follows and how it works."),
   page("/privacy/", "Privacy policy", "How the website and the desktop app handle your data."),
   page("/terms/", "Terms of use", "MIT license, no warranty, dependency notices and trademarks."),
   page("/tags/", "Tags", "Every blog tag."),
@@ -49,6 +49,7 @@ async function blogIndex(): Promise<SiteEntry[]> {
       body: entry.body ?? "",
       html: await htmlOf(entry),
       date: entry.data.date,
+      ...(entry.data.updated ? { updated: entry.data.updated } : {}),
       topic: topicOf(entry.id, entry.data.tags),
       tags: entry.data.tags,
     })),

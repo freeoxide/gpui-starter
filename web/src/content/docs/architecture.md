@@ -1,285 +1,231 @@
 ---
-title: Architecture
-description: GPUI architecture patterns for entity state management, async boundaries, and scale-ready app design in Rust desktop apps
+title: "GPUI app architecture: state, tasks and ownership"
+label: Architecture
+description: "Architecture rules for GPUI apps in Rust: entity ownership, globals, async tasks, cancellation, SQLite persistence and secrets, with gpui-starter examples."
 ---
 
-This page covers the architecture decisions baked into gpui-starter. These are patterns I settled on after hitting real problems: entities growing without bound, async updates landing on dropped windows, streams saturating the render loop. Each section shows what went wrong and what the fix looks like in code.
+This page lists the architecture rules gpui-starter follows and the GPUI API details that cause the most bugs. Each section gives the rule and a short example. For project layout, start with [Getting Started](/docs/getting-started/). The API details were checked against `gpui` 0.3.0, the version pinned in `Cargo.toml`. Snippets without a file path are patterns with made-up type names.
 
-If you are new to the framework, start with [Getting Started](/docs/getting-started/) for project layout, then come back here for the model underneath.
+## Source layers
+
+Each directory under `src/` is a layer. From lowest to highest: `foundation`, `runtime`, `platform`, `ui`, `persistence`, `state`, `services`, `features`, `gallery`, `shell`, `app`. A file imports only from its own layer and lower ones. Any layer may import `shell::page` and `shell::route`.
+
+When a lower layer needs a higher one, register a handler at startup in `src/app/init.rs`, as `commands::set_handler` does. `tests/architecture.rs` checks the imports, and `src/CONTEXT.md` describes each layer.
 
 ## GPUI API facts
-
-A handful of GPUI API details catch people off guard. These are the ones that cause the most subtle bugs.
 
 ### Global trait bound
 
 ```rust
-// CORRECT
 pub trait Global: 'static {}
-
-// WRONG: Send + Sync are not required
-pub trait Global: 'static + Send + Sync {}
 ```
 
-`set_global` replaces and `remove_global` removes a global. They are not permanent for the app lifetime. Tests can clear globals between runs, which matters for [testing entity logic](/docs/testing/) with fresh state.
+A global does not need `Send` or `Sync`. `set_global` replaces a global and `remove_global` removes it, so a global can go away before the app exits. Use `try_global` when it may be missing: `global` and `remove_global` panic.
 
 ### Subscription::detach()
 
-`detach()` consumes the `Subscription` and returns `()`. It cannot be stored:
+`detach()` consumes the `Subscription` and returns `()`, so the handle cannot be stored afterwards:
 
 ```rust
 // WRONG: detach() returns (), not Subscription
 let s: Subscription = cx.subscribe(&entity, handler).detach();
 
-// CORRECT: store the Subscription handle if you need to cancel it later
-let s: Subscription = cx.subscribe(&entity, handler);
-self.subs.push(s); // dropped = cancelled
+// CORRECT: store the handle to cancel later; dropping it cancels
+self.subs.push(cx.subscribe(&entity, handler));
 
-// CORRECT: detach if it should live forever
+// CORRECT: detach if the subscription should live as long as the entities
 cx.subscribe(&entity, handler).detach();
 ```
 
 ### observe_global bounds differ by call site
 
-```rust
-App::observe_global::<G: Global>(...)        // requires Global marker trait
-Context<T>::observe_global::<G: 'static>(...) // only requires 'static
-```
+| Method | Bound on `G` |
+|--------|--------------|
+| `App::observe_global::<G>` | `G: Global` |
+| `Context<T>::observe_global::<G>` | `G: 'static` |
 
 ### WeakEntity in async tasks
 
-Use `WeakEntity<T>` by default in async closures that may outlive UI entities. Strong `Entity<T>` is valid only in short-lived scoped flows where ownership cycles cannot form. See [section 9](#fallible-async) for the full async error handling pattern.
+Use `WeakEntity<T>` in async closures that may outlive the entity. A strong `Entity<T>` in a long-running task can keep the entity alive after its window closes. See [Fallible async](#fallible-async).
 
 ## State tiers
-
-Use a three-tier model. Do not flatten everything into a single entity or a single global:
 
 | Tier | Churn | Mechanism | Examples |
 |------|-------|-----------|----------|
 | Hot | Rapid, visible on screen | `Entity<T>` owned by a window | Active editor draft, in-flight request state, selected list row |
-| Warm | Medium, potentially large cardinality | Normalized value store with typed IDs | Item catalogs, history index rows, environment metadata |
-| Cold | Large or archived, disk-backed | SQLite + blob files | Response bodies, stream logs, full history |
+| Warm | Medium, many items | Plain values keyed by typed IDs | Item catalogs, index rows, environment metadata |
+| Cold | Large or archived | Disk-backed storage | Logs, exported history, large payloads |
 
-The point: materialize `Entity<T>` wrappers only for items the user is actively editing. Keep the rest as plain values keyed by ID. This keeps entity count bounded and avoids the ownership traps covered in the next section.
+Create an `Entity<T>` only for an item the user is editing. Keep everything else as plain values keyed by ID. This bounds the entity count and the subscriptions that go with it.
 
 ## Ownership policy
 
-Do not keep `Vec<Entity<Item>>` as the primary long-lived store for any catalog or list.
+Do not keep `Vec<Entity<Item>>` as the main store for a catalog or list. Each entity brings its own subscriptions and observers.
 
-```rust
-// WRONG: every collection gets an entity regardless of whether it's active
-struct AppState {
-    collections: Vec<Entity<Collection>>,
-}
-
-// CORRECT: catalog is a value type; entity created only for the active editor
-struct AppState {
-    catalog: CollectionCatalog,          // value type, ID-keyed
-    active_editor: Option<Entity<CollectionEditor>>,
-}
-```
-
-The wrong version allocates a GPUI entity per collection, holds subscriptions open for all of them, and makes it easy to accidentally observe the wrong layer. The [routing and navigation](/docs/routing/) system in gpui-starter follows this pattern: the `Page` enum is a plain value, and entities are created only for the active page's view.
+gpui-starter follows the same split for pages. `AppRoot::new` builds one view per page at startup and stores them in `HashMap<Page, AnyView>` (`src/shell/root/app_root/state.rs`). The `Page` enum itself is a plain value.
 
 ## Memory budgets
 
-Define explicit caps and enforce them. Do not let response bodies, stream buffers, or history lists grow without bound.
+Set an explicit cap on every buffer that can grow: response bodies, stream buffers and history lists. The image editor's undo history caps both the entry count and the pixel memory it holds (`src/features/pages/image_editor/history.rs`):
 
 ```rust
-pub struct ResponseBudgets;
-impl ResponseBudgets {
-    pub const PREVIEW_CAP: usize = 2 * 1024 * 1024;   // 2 MiB in-memory preview
-    pub const PER_TAB_CAP: usize = 32 * 1024 * 1024;  // 32 MiB per active tab
-}
-
-pub enum BodyRef {
-    Empty,
-    InMemory { bytes: Vec<u8>, truncated: bool },
-    DiskBlob { id: String, preview: Option<Vec<u8>>, size: u64 },
-}
+pub(crate) const HISTORY_ENTRY_LIMIT: usize = 40;
+pub(crate) const HISTORY_PIXEL_BUDGET: usize = 256 * 1024 * 1024;
 ```
 
-When a cap is exceeded: keep only the preview in memory, spill the full payload to a blob store, and mark the UI as truncated with a "load from disk" action.
-
-For streaming message buffers (WebSocket, gRPC): use a fixed-size ring buffer, not a `Vec`. Keep aggregate counters (`total_received`, `dropped_count`) separately so you can show the user that data was discarded without storing all of it.
+When a buffer reaches its cap, drop the oldest entries or keep only a preview in memory, and tell the user the data is truncated.
 
 ## Streaming and backpressure
 
-Never call `cx.notify()` per incoming message at high throughput. It saturates the render loop.
+Do not call `cx.notify()` for every message at high throughput. It schedules a render per message.
 
 ```rust
 // WRONG: one notify per message
-while let Some(msg) = stream.next().await {
-    entity.update(cx, |this, cx| {
+while let Ok(msg) = rx.recv_async().await {
+    weak.update(cx, |this, cx| {
         this.buffer.push(msg);
-        cx.notify(); // fires hundreds of times/sec
+        cx.notify();
     }).ok();
 }
 
-// CORRECT: drain available messages, then notify once
-cx.spawn(async move {
-    loop {
-        let msg = rx.recv().await?;
-        entity.update(cx, |this, _| this.buffer.push_back(msg)).ok();
-        while let Ok(msg) = rx.try_recv() {
-            entity.update(cx, |this, _| this.buffer.push_back(msg)).ok();
-        }
-        entity.update(cx, |_, cx| cx.notify()).ok(); // one notify per batch
+// CORRECT: take everything queued, then notify once
+while let Ok(msg) = rx.recv_async().await {
+    let mut batch = vec![msg];
+    while let Ok(next) = rx.try_recv() {
+        batch.push(next);
     }
-}).detach();
-```
-
-Use bounded channels between the network reader and the UI flush task. On sustained overflow: drop oldest visible messages, increment a dropped counter, and degrade gracefully. The [performance guide](/docs/performance/) covers this same pattern from the render-loop side, including how to keep the visible buffer bounded.
-
-## Cancellation model
-
-Every in-flight operation needs four things:
-
-1. **Operation ID**: lets late responses identify and discard stale results
-2. **Task handle**: stored on the owning entity; dropping it cancels the task
-3. **Protocol cancellation primitive**: abort handle/token that propagates to the network layer
-4. **Lifecycle FSM**: states must be mutually exclusive
-
-```rust
-enum OpState {
-    Idle,
-    Sending,
-    Waiting,    // request sent, awaiting response headers
-    Receiving,  // streaming response body
-    Completed,
-    Failed(Error),
-    Cancelled,
-}
-```
-
-Guard against stale results after cancellation by checking the operation ID, not entity liveness:
-
-```rust
-while let Some(event) = rx.recv().await {
-    if let Err(_) = entity.update(cx, |this, cx| {
-        if this.active_op_id != operation_id { return; } // stale: discard
-        this.process(event, cx);
-    }) {
+    let updated = weak.update(cx, |this, cx| {
+        this.buffer.extend(batch);
+        cx.notify();
+    });
+    if updated.is_err() {
         break; // entity dropped
     }
 }
 ```
 
-A common mistake: checking `entity.is_alive()` instead of the operation ID. The entity might still be alive from a previous operation while the current one was cancelled. The ID comparison is the only reliable staleness check.
+Use bounded channels between the network reader and the UI task. `src/services/streaming.rs` uses a `flume` channel with a capacity of 1024. When a bounded buffer overflows, drop the oldest visible messages, count the drops, and keep the UI responsive. The [performance guide](/docs/performance/) covers the same pattern from the render side.
+
+## Cancellation model
+
+Every in-flight operation needs:
+
+1. **Operation ID**: lets late responses identify and discard stale results.
+2. **Task handle**: stored on the owning entity. Dropping it cancels the task.
+3. **Protocol cancellation**: an abort handle or token that reaches the network layer.
+4. **Lifecycle states that exclude each other**: for example `Sending`, `Waiting`, `Completed` and `Cancelled`.
+
+Check the operation ID to detect stale results. `weak` is a `WeakEntity`, whose `update` returns a `Result`:
+
+```rust
+while let Some(event) = rx.recv().await {
+    if weak.update(cx, |this, cx| {
+        if this.active_op_id != operation_id { return; } // stale: discard
+        this.process(event, cx);
+    }).is_err() {
+        break; // entity dropped
+    }
+}
+```
+
+A successful `weak.update()` or `weak.upgrade()` proves only that the entity still exists. The entity can outlive the operation that was running in it, so compare the ID.
 
 ## Task lifecycle
 
-Every `Task<T>` handle must be explicitly accounted for. Dropping it silently cancels the task.
+Every `Task<T>` needs an owner. Dropping a task cancels it.
 
 ```rust
 struct MyView {
-    inflight: Option<Task<()>>,  // reassigning cancels the previous task
+    inflight: Option<Task<()>>, // assigning a new task cancels the previous one
 }
 
 fn start(&mut self, cx: &mut Context<Self>) {
-    // Long-lived: store the handle
-    self.inflight = Some(cx.spawn(async move { /* ... */ }));
+    // Owned by the view: stored, so it runs until replaced or the view is dropped
+    self.inflight = Some(cx.spawn(async move |this, cx| { /* ... */ }));
 
-    // Fire-and-forget: explicit detach
-    cx.spawn(async move { /* ... */ }).detach();
+    // Fire and forget
+    cx.spawn(async move |this, cx| { /* ... */ }).detach();
 }
 ```
 
-The danger is accidental drops: a task stored in a local variable that goes out of scope at the end of the function. Always ask: who owns this task? If nobody, call `.detach()`. If an entity owns it, store it as a field. This is covered in more depth in the [async task hygiene section of the performance guide](/docs/performance/#pattern-7-explicit-async-task-lifecycle).
+`Context<T>::spawn` takes an async closure that receives a `WeakEntity<T>` and `&mut AsyncApp`. A task stored in a local variable is cancelled when the function returns. If no entity owns the task, call `.detach()`. See [Pattern 7 in the performance guide](/docs/performance/#pattern-7-explicit-async-task-lifecycle).
 
 ## Persistence
 
-Use SQLite (WAL mode) for structured data and a blob store for large payloads.
+Use SQLite in WAL mode for structured data. The storage backend sets this when it opens the database (`src/services/storage/runtime.rs`):
 
-```sql
-PRAGMA journal_mode = WAL;
-PRAGMA foreign_keys = ON;
-PRAGMA synchronous = NORMAL;
-PRAGMA busy_timeout = 5000;
+```rust
+conn.execute_batch("PRAGMA journal_mode = WAL;\nPRAGMA busy_timeout = 5000;")?;
 ```
 
-Required: schema versioning with migrations, crash-safe writes, and a compaction/cleanup policy.
+The SQLite backend is compiled with the `storage-sqlite` feature, which the default build includes. Without it, storage uses the in-memory backend in `src/services/storage/memory.rs`, and its contents are lost at exit. Settings are separate: `AppConfig` in `src/state/config_store.rs` is saved to `state.json` in every native build. Schema changes go through migrations in `src/persistence/sqlite/db_migrations.rs`.
 
-Keep large bodies (response payloads, stream transcripts) out of SQLite rows: reference them by blob ID instead. This keeps the database lean and queries fast. The [secure storage](/docs/secure-storage/) module follows the same separation principle: opaque references in SQLite, actual values elsewhere (the OS keyring, in that case).
+Keep large payloads out of SQLite rows. Write them as files and reference them by ID.
 
 ## Fallible async
 
-All async operations that touch app, window, or entity state are fallible by design. A dropped app, window, or entity is a normal shutdown path, not an error.
+An async task can finish after its window or entity is gone. That is a normal shutdown path, not an error. `WeakEntity::update` returns a `Result` for this reason. `AsyncApp::update` returns the closure's value directly.
 
 ```rust
-cx.spawn(async move |mut cx| {
+cx.spawn(async move |this, cx| {
     let result = do_work().await;
-    // update() returns Err if the entity was dropped: handle it, don't unwrap
-    cx.update(|this, cx| {
-        this.on_result(result, cx);
-    }).ok(); // .ok() is intentional: drop is expected on shutdown
+    // Err means the entity is gone: ignore it, do not unwrap
+    let _ = this.update(cx, |state, cx| state.on_result(result, cx));
 })
+.detach();
 ```
 
-Never rely on `.unwrap()` or `.expect()` after async boundaries for entity/window/app updates. The entity can be dropped between `do_work().await` and the `cx.update()` call. This is not edge-case behavior; it happens on every window close during a background fetch.
+Do not call `.unwrap()` or `.expect()` on these updates. `crates/gpui-auth/src/controller.rs` logs the error at debug level instead.
 
 ## Secrets
 
-Secrets must never land in the SQLite database or blob store. Store them in the platform credential store (macOS Keychain, Linux kernel keyutils, Windows Credential Manager).
+Secrets never go into SQLite or any other file. Store them in the OS keyring through `secure_storage`. The auth token store writes its JSON this way (`src/services/auth.rs`):
 
 ```rust
-// WRONG: secret value in the database
-INSERT INTO environments (key, value) VALUES ('API_TOKEN', 'sk-...');
-
-// CORRECT: opaque reference in the database, value in the keyring
-INSERT INTO secret_refs (id, keyring_key) VALUES (?, ?);
-// actual value lives in the OS keyring under `keyring_key`
+crate::services::secure_storage::set_secret_blocking(KEYRING_SERVICE, provider_id, &json)
 ```
 
-Export/import flows must redact or rebind secrets explicitly. Logging must never include raw secret values. The [secure storage docs](/docs/secure-storage/) walk through the full keyring integration with the `keyring` crate.
+The keyring backend is chosen by Cargo features: `apple-native` (macOS), `windows-native` (Windows Credential Manager) and `linux-native` (Linux). On Linux, `linux-native` uses kernel keyutils, which the `keyring` crate documents as cleared on reboot. Secrets that must survive a reboot need a different backend, such as `linux-native-sync-persistent`, which also needs a running Secret Service daemon. `secure_storage::initialize` probes the keyring at startup and reports the result as a capability.
+
+Export and import flows must redact secrets or bind them again explicitly. Never log secret values. See the [secure storage docs](/docs/secure-storage/) for the full setup.
 
 ## Virtualization
 
-Large list-based UI surfaces must use virtualization. This is not optional for:
-
-- History and activity lists
-- Collection, folder, and request trees with large node counts
-- Stream and message viewers
-
-"Large" means the rendering cost grows linearly with item count. Without virtualization, scrolling and selection degrade at a few hundred items and OOM is possible at thousands. Validate with a performance test under target maximum dataset size.
+Large lists must use virtualization, which renders only the visible rows. Rendering cost grows with the item count, so scrolling and selection slow down as lists grow. This applies to history and activity lists, large trees, and stream or message viewers. `src/ui/widgets/virtual_list.rs` wraps `v_virtual_list` from gpui-component. Test with a dataset at the largest size you expect.
 
 ## Entity reentrancy
 
-Do not re-enter a mutable update on the same entity from within its own active update path.
+Do not update an entity from inside its own update. GPUI panics with `cannot update <type> while it is already being updated`.
 
 ```rust
-// WRONG: nested update on the same entity
+// WRONG: nested update of the same entity panics
 entity.update(cx, |this, cx| {
-    this.helper(cx); // if helper calls entity.update() on the same entity -> panic/no-op
+    this.helper(cx); // if helper calls entity.update() on this entity, it panics
 });
 
-// CORRECT: mutate state and let the next render or a new update handle follow-up
+// CORRECT: change state, then notify
 entity.update(cx, |this, cx| {
     this.state = next_state;
     cx.notify();
 });
 ```
 
-Include regression tests for reentrancy and lifecycle race conditions in entity update flows. The [testing guide](/docs/testing/) shows how to write deterministic tests for state machines using `#[gpui::test]`.
+Add regression tests for reentrancy and lifecycle races. The [testing guide](/docs/testing/) shows deterministic entity tests with `#[gpui_kit::test]`.
 
 ## Render purity
 
-See [Performance](/docs/performance/) for the full treatment. Short version:
-
-`render()` must not call `set_value`, `cx.notify()`, `cx.subscribe()`, `cx.observe()`, `cx.spawn()`, or any entity `update()` that emits events. Any of these can schedule another render, creating a feedback loop.
+`render()` must not call `entity.update()`, `cx.notify()`, `cx.subscribe()`, `cx.observe()` or `cx.spawn()`. Depending on the call, GPUI repeats the work on each render, starts another render, or drops the frame request. Move that work into event handlers or spawned tasks. See the [performance guide](/docs/performance/#checklist).
 
 ## Acceptance checklist
 
-Before shipping a new view or subscriber:
+Before you ship a new view or subscriber:
 
-- [ ] No `Vec<Entity<_>>` as a primary long-lived catalog or list store
-- [ ] Response and payload memory caps defined and enforced; large bodies spill to disk
-- [ ] Stream buffers are bounded ring buffers, not `Vec`
-- [ ] High-throughput streams batch-notify, not per-message notify
-- [ ] Every operation has an ID, a stored `Task` handle, and a lifecycle FSM
-- [ ] SQLite in WAL mode with migrations; large payloads in a blob store
-- [ ] No `.unwrap()` or `.expect()` after async entity/window/app update boundaries
-- [ ] Secrets stored in platform credential store; only opaque references in the DB
-- [ ] Large list UIs use virtualization; validated by a performance test
-- [ ] No re-entrant mutable updates on the same entity
-- [ ] `render()` is a pure projection (see the [performance checklist](/docs/performance/#checklist))
+- [ ] No `Vec<Entity<_>>` as the main store for a catalog or list
+- [ ] Every buffer that can grow has a cap
+- [ ] High-throughput streams notify once per batch, not per message
+- [ ] Every operation has an ID, a stored `Task` handle and exclusive states
+- [ ] No `.unwrap()` or `.expect()` after an async entity, window or app update
+- [ ] Secrets are in the keyring; the database holds no secret values
+- [ ] Large lists use virtualization and have a test at the target size
+- [ ] No nested mutable updates of the same entity
+- [ ] `render()` does not update state, notify, subscribe or spawn

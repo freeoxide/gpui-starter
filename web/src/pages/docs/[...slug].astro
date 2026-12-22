@@ -1,8 +1,12 @@
 ---
 import { render } from "astro:content";
+import { breadcrumbList } from "@hmziqrs/brand-core/structured-data";
 import { docsForLocale, docsNeighboursV2, docsTocFromMarkdown, docsTrail } from "@hmziqrs/brand-core/docs-reference";
 import Docs from "../../layouts/Docs.astro";
 import { docsEntries, docsSite } from "../../lib/docs-site";
+import { ogPath } from "../../lib/site-index";
+import { pageTitle } from "../../lib/page-title";
+import siteConfig from "../../site";
 
 export async function getStaticPaths() {
   const entries = await docsEntries();
@@ -16,6 +20,29 @@ if (!page) throw new Error(`No docs page for ${entry.id}`);
 
 const { Content } = await render(entry);
 const { prev, next } = docsNeighboursV2(data, page);
+const path = entry.id === "index" ? "/docs/" : `/docs/${entry.id}/`;
+const url = new URL(path, siteConfig.url).href;
+const image = { src: ogPath(path), width: 1200, height: 630, alt: entry.data.title };
+const twin = path.replace(/\/$/, "");
+const docsRoot = { name: "Docs", url: `${siteConfig.url}/docs/` };
+const structuredData = [
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    headline: entry.data.title,
+    description: entry.data.description,
+    url,
+    image: new URL(image.src, siteConfig.url).href,
+    inLanguage: "en",
+    isPartOf: { "@type": "WebSite", name: siteConfig.name, url: siteConfig.url },
+    author: { "@type": "Person", name: "hmziqrs", url: "https://hmziq.rs" },
+  },
+  breadcrumbList([
+    { name: siteConfig.name, url: `${siteConfig.url}/` },
+    docsRoot,
+    ...(entry.id === "index" ? [] : [{ name: entry.data.label, url }]),
+  ]),
+];
 ---
 
 <Docs
@@ -26,6 +53,12 @@ const { prev, next } = docsNeighboursV2(data, page);
   trail={docsTrail(data, page)}
   prev={prev}
   next={next}
+  meta={{
+    title: pageTitle(entry.data.title),
+    image,
+    twins: { md: `${twin}.md`, txt: `${twin}.txt` },
+    structuredData,
+  }}
 >
   <Content />
 </Docs>

@@ -1,119 +1,94 @@
 ---
-title: Diagnostics Page
-description: Live view of app state, subsystem health, theme metadata, and debug actions.
+title: "Diagnostics page: inspect GPUI app state"
+label: Diagnostics
+description: "The gpui-starter diagnostics page lists storage, connectivity, auth, crash report and capability state, and copies a summary for bug reports."
 ---
 
-The diagnostics page (`src/features/pages/diagnostics/mod.rs`) is a read-only dashboard that reads from 13 GPUI globals and displays key/value rows covering lifecycle stage, notification backend, storage health, connectivity, telemetry, crash reports, undo stack depth, registered commands, capability status, and file system paths. Six action buttons let you refresh the view, copy a text summary to the clipboard, open the logs folder, dismiss the latest error, retry crash uploads, and reset the first-run flag.
+The diagnostics page (`src/features/pages/diagnostics/mod.rs`) shows key/value rows read from subsystem snapshots. It also has buttons for recovery actions. Reset First-Run and the crash upload button change app state, so the page is not read-only.
 
-Desktop apps accumulate state across many independent subsystems. When something goes wrong during development or in a user bug report, you need one place to see the full picture. The clipboard export produces a single-line summary that users can paste into GitHub issues.
+Use it to see the state of the whole app in one place when you debug a problem or write a bug report.
 
-For the broader architecture, see [Architecture](/docs/architecture/). For the debugging workflow this page supports, see [Rust desktop debugging techniques](/blog/rust-desktop-debugging-techniques/).
+For the architecture behind it, see [Architecture](/docs/architecture/). For the debugging workflow, see [Rust desktop debugging techniques](/blog/rust-desktop-debugging-techniques/).
 
 ## Module location
 
-The page is a standard GPUI render component at `src/features/pages/diagnostics/mod.rs`. It registers as route `gpui-starter://diagnostics` in the sidebar router. See [Routing](/docs/routing/) for how pages are mapped to URLs.
+The page is a GPUI view in `src/features/pages/diagnostics/`. `mod.rs` holds the view and its buttons. `rows.rs` builds the rows.
+
+The page needs the `diagnostics` feature. It is in the default `standard` and `full` sets, and not in `minimal`. In a custom feature set, also enable `auth-core`, `notifications` and `storage-sqlite`, which `modules.toml` lists as required. The route is `gpui-starter://diagnostics`. See [Routing](/docs/routing/).
 
 ## What the page displays
 
-The page builds a list of label/value rows by reading snapshots from GPUI globals. The rows are grouped into these categories:
+`rows::build_diagnostic_rows` reads one snapshot per subsystem:
 
-| Category | Source global | Example rows |
-|----------|--------------|--------------|
+| Category | Source | Example rows |
+|----------|--------|--------------|
 | App metadata | Compile-time env vars | App name, version |
-| Lifecycle | `LifecycleState` | Stage (Starting/Running/ShuttingDown/Crashed), startup step, shutdown step, panic summary |
-| Notifications | `NativeNotificationState` | Active backend, permission state, degraded reason |
-| Connectivity | `connectivity::snapshot()` | Online/offline, probe URL, last error |
+| Lifecycle | `LifecycleState` | Stage (Starting/Running/ShuttingDown/Crashed), startup step, shutdown step, startup error, panic summary |
+| Notifications | `notifications::snapshot()` | Active backend, permission state, degraded reason |
+| Connectivity | `connectivity::snapshot()` | State, probe URL, last error |
 | Secure storage | `secure_storage::snapshot()` | Available, last error |
-| Session | `session::snapshot()` | Session state |
-| Commands | `commands::REGISTRY` | Registered count, titles, per-command availability and disabled reason |
-| Logging | `logging::snapshot()` | Enabled, guard active, log directory, file prefix, last error |
+| Session and auth | `session::snapshot()`, `auth_ui::snapshot()` | Session state, auth state, provider, token expiry, store backend, first-run pending |
+| Commands | `commands::REGISTRY` | Count, titles, enabled state and disabled reason per command |
+| Logging | `logging::snapshot()` | Enabled, guard active, last error |
 | Storage | `storage::snapshot()` | Available, healthy, DB path, schema version, last maintenance, last migration, error |
-| Telemetry | `telemetry::snapshot()` | Compiled, consented, enabled, mode, endpoint, events recorded, export error |
+| Telemetry | `telemetry::snapshot()` | Compiled, consented, enabled, mode, endpoint, error, events recorded |
 | Accessibility | `accessibility::snapshot()` | AccessKit linked, bridge enabled, status |
-| Desktop actions | `desktop_actions::snapshot()` | Clipboard/picker/opener available, active watchers, last error |
-| Undo/redo | `undo_stack::snapshot()` | Past/future stack size, last label, last timestamp, last rejected |
+| Desktop actions | `desktop_actions::snapshot()` | Clipboard, picker, and opener availability, active watchers, last error |
+| Undo/redo | `undo_stack::snapshot()` | Stack sizes, last label, last timestamp, last rejected |
 | Shortcuts | `shortcuts::snapshot()` | Enabled, registered, accelerator, error |
-| Error surface | `error_surface::snapshot()` | Error count, latest error message |
+| Error surface | `error_surface::latest()`, `record_count()` | Count, latest message |
 | Crash reports | `crash_report::snapshot()` | Pending count, last timestamp, upload endpoint, last upload error |
-| App paths | `app_state::AppState` | Config dir, data dir, cache dir, log dir, state file, active route |
-| Capabilities | `CapabilityRegistry` | Per-capability: supported, enabled, degraded, reason, error |
+| App paths | `app_state` (only when config is loaded) | Config, data, cache, and log directories, log file prefix, state file, active route, config version, load and save errors |
+| Capabilities | `capabilities::snapshot()` | One row per registered capability |
 
 ### Capability rows
 
-Capabilities are registered by each subsystem during initialization via `capabilities::set()`. The diagnostics page iterates the full `CapabilityRegistry` and renders one row per capability. Each row shows five fields in a compact format:
+Each subsystem registers its status with `capabilities::set()` at startup. The page renders one row per entry:
 
 ```text
 Capability:native_notifications: supported=true enabled=true degraded=false reason=- error=-
 ```
 
-See the [Architecture](/docs/architecture/) page for how the capability system works.
+`reason` and `error` show `-` when unset. See [Architecture](/docs/architecture/) for the capability system.
 
 ## Action buttons
 
-The page provides these buttons:
-
 | Button | Behavior |
 |--------|----------|
-| Refresh | Emits `AppEventKind::DiagnosticsChanged` via the app event bus, which triggers global observers to refresh their state |
-| Reset First-Run | Calls `first_run::reset(cx)` to force the onboarding flow on next launch |
-| Copy Diagnostics | Calls `desktop_actions::copy_diagnostics(cx)` to copy a one-line summary to the system clipboard |
-| Open Logs Folder | Calls `desktop_actions::open_logs_folder(cx)` to reveal the log directory in Finder/Explorer |
-| Dismiss Latest Error | Calls `error_surface::dismiss()` on the most recent error surface entry |
-| Retry Crash Upload | Calls `crash_report::upload_pending_reports(cx)` to retry any pending crash report uploads |
+| Refresh | Pushes `DiagnosticsChanged` onto the app event queue. The app root's handler for that event does nothing, so the button does not re-read the snapshots. |
+| Reset First-Run | Sets `first_run_completed` to false in the app config. |
+| Copy Diagnostics | Calls `desktop_actions::copy_diagnostics(cx)`. On failure, reports to the error surface. |
+| Open Logs Folder | Calls `desktop_actions::open_logs_folder(cx)`, which opens the log directory in the system file manager. On failure, reports to the error surface. |
+| Dismiss Latest Error | Dismisses the newest entry from `error_surface::latest()`. |
+| Retry Crash Upload | Calls `crash_report::upload_pending_reports(cx)`. |
 
-The "Trigger Test Panic" button appears only in debug builds (guarded by `cfg!(debug_assertions)`). It dispatches a `TriggerTestPanic` action to verify crash report generation works end-to-end.
+A seventh button, Trigger Test Panic, appears only in debug builds (`cfg!(debug_assertions)`). It panics on purpose so you can check crash report generation end to end.
 
 ## How it works
 
-### Global subscriptions
+### Re-rendering
 
-`DiagnosticsPage::new()` calls `cx.observe_global_in` for each global it reads. When any global mutates, the page re-renders via `cx.notify()`. The dashboard updates in real time as subsystems change state: connectivity drops, notification permission is granted, a crash report is written.
-
-```rust
-subscriptions.push(
-    cx.observe_global_in::<storage::StorageSnapshot>(window, |_, _, cx| {
-        cx.notify();
-    }),
-);
-subscriptions.push(
-    cx.observe_global_in::<telemetry::TelemetrySnapshot>(window, |_, _, cx| {
-        cx.notify();
-    }),
-);
-```
-
-The subscriptions are stored in `_subscriptions: Vec<Subscription>`. GPUI drops the observation when the `Subscription` is dropped, which happens when the page is unmounted.
-
-### Rendering
-
-The `Render` implementation reads every snapshot, builds a `Vec` of rows, and renders them in a vertical flex container. Each row is a bold label followed by the value string. Fixed entries come first, then path rows if `AppState` is available, then one row per registered capability.
+`DiagnosticsPage::new` subscribes to 13 globals through a `track` helper in `mod.rs`:
 
 ```rust
-let mut rows = vec![
-    row("App", env!("CARGO_PKG_NAME")),
-    row("Version", env!("CARGO_PKG_VERSION")),
-    row("Lifecycle", lifecycle_label),
-    // ... more rows
-];
-
-for (name, status) in capabilities {
-    rows.push(row(&format!("Capability:{name}"), &format!(
-        "supported={} enabled={} degraded={}",
-        status.supported, status.enabled, status.degraded,
-    )));
+fn track<T: Global>(window: &mut Window, cx: &mut Context<DiagnosticsPage>) -> Subscription {
+    cx.observe_global_in::<T>(window, |_, _, cx| cx.notify())
 }
 ```
 
+A change to one of these globals re-renders the page. Session, connectivity, logging, and command state are not among them, so their rows update only on the next re-render. The subscriptions live in `_subscriptions`, and dropping the page drops them.
+
 ### Clipboard export
 
-`desktop_actions::copy_diagnostics(cx)` calls `build_diagnostics_text`, which formats a single-line string with app name, version, active route, lifecycle stage, and connectivity state. This is intentionally minimal so it fits in a bug report or chat message.
+`desktop_actions::copy_diagnostics(cx)` calls `build_diagnostics_text` in `src/services/desktop_actions.rs`. It returns one line for pasting into a bug report:
 
 ```rust
 fn build_diagnostics_text(cx: &App) -> String {
     let app_state = crate::app_state::config(cx);
-    let stage = cx.try_global::<LifecycleState>()
+    let stage = cx
+        .try_global::<crate::lifecycle::LifecycleState>()
         .map(|s| s.stage)
-        .unwrap_or(LifecycleStage::Starting);
+        .unwrap_or(crate::lifecycle::LifecycleStage::Starting);
     let connectivity = crate::connectivity::snapshot(cx);
     format!(
         "app={} version={} route={} lifecycle={:?} connectivity={:?}",
@@ -121,16 +96,16 @@ fn build_diagnostics_text(cx: &App) -> String {
         env!("CARGO_PKG_VERSION"),
         app_state.active_route.to_url(),
         stage,
-        connectivity.state,
+        connectivity.state
     )
 }
 ```
 
 ## Accessing the page
 
-The diagnostics page is available at URL `gpui-starter://diagnostics`. It appears in the sidebar navigation and in the command launcher (Cmd+K). Search for "Diagnostics" in the command palette to navigate there directly.
+Open `gpui-starter://diagnostics`, pick Diagnostics in the sidebar, or search for "Diagnostics" in the [command launcher](/docs/command-launcher/) (`Cmd+K` on macOS, `Ctrl+K` on Linux and Windows).
 
-Three commands are also available from the command palette without opening the page:
+These commands run from the command launcher without opening the page:
 
 | Command | Effect |
 |---------|--------|
@@ -140,45 +115,31 @@ Three commands are also available from the command palette without opening the p
 
 ## Adding custom rows
 
-To surface a new subsystem on the diagnostics page, follow this pattern:
-
-1. Create a snapshot struct for your subsystem (e.g., `MySnapshot`) and install it as a GPUI global.
-2. Implement a `snapshot(cx: &App) -> MySnapshot` function that reads the global.
-3. In `diagnostics/mod.rs`, add a `cx.observe_global_in` subscription in `DiagnosticsPage::new`.
-4. In the `Render` implementation, call your `snapshot(cx)` function and push `row()` entries into the `rows` vector.
-
-Example:
+1. Create a snapshot struct for your subsystem and install it as a GPUI global. Add a `snapshot(cx: &App)` function that reads it.
+2. In `DiagnosticsPage::new` in `mod.rs`, add `track::<MySnapshot>(window, cx)` to the `vec![]`.
+3. In `build_diagnostic_rows` in `rows.rs`, push a row with a locale key as its label:
 
 ```rust
-// In DiagnosticsPage::new
-subscriptions.push(
-    cx.observe_global_in::<my_subsystem::MySnapshot>(window, |_, _, cx| {
-        cx.notify();
-    }),
-);
-
-// In Render
-let my_snap = my_subsystem::snapshot(cx);
-rows.push(row("My Subsystem Status", &my_snap.status));
-rows.push(row("My Subsystem Error", my_snap.last_error.as_deref().unwrap_or("None")));
+let my = my_subsystem::snapshot(cx);
+rows.push(row("diagnostics_my_status", &my.status));
 ```
+
+Then add `diagnostics_my_status` to `locales/en.yml` and `locales/zh-CN.yml`. `row()` localizes the key before it renders the label.
 
 ## Extending the clipboard export
 
-`build_diagnostics_text` in `src/services/desktop_actions.rs` formats the clipboard string. To add more fields, extend the `format!` call with additional key/value pairs. Keep the output to one line. The full dump lives on the diagnostics page itself.
+Edit `build_diagnostics_text` in `src/services/desktop_actions.rs` to add fields. Keep the output on one line. The full set of rows stays on the page.
 
 ## Related docs
 
-- [Architecture](/docs/architecture/): how globals, capabilities, and the event bus tie together
-- [Notifications](/docs/notifications/): the notification subsystem whose state appears here
-- [Secure Storage](/docs/secure-storage/): credential storage status row
-- [Testing](/docs/testing/): how to mock globals when testing pages that read diagnostics data
-- [Themes](/docs/themes/): theme metadata surfaced through app state
+- [Architecture](/docs/architecture/): how globals, capabilities, and the event bus fit together
+- [Notifications](/docs/notifications/): the notification state shown here
+- [Secure Storage](/docs/secure-storage/): the credential storage row
+- [Routing](/docs/routing/): how pages map to URLs
+- [Testing](/docs/testing/): installing and removing globals in page tests
 
 ## Related blog posts
 
-- [Rust desktop debugging techniques](/blog/rust-desktop-debugging-techniques/): using the diagnostics page and log output to diagnose issues
-- [Rust desktop crash reporting](/blog/rust-desktop-crash-reporting/): how crash reports are generated and how the retry upload button works
-- [Rust desktop error boundaries](/blog/rust-desktop-error-boundaries/): the error surface system that the "Dismiss Latest Error" button interacts with
-- [Rust desktop lifecycle management](/blog/rust-desktop-lifecycle-management/): lifecycle stages shown on the page
-- [Rust desktop telemetry and privacy](/blog/rust-desktop-telemetry-privacy/): telemetry snapshot fields and what they mean
+- [Rust desktop debugging techniques](/blog/rust-desktop-debugging-techniques/)
+- [Rust desktop crash reporting](/blog/rust-desktop-crash-reporting/)
+- [Rust desktop error boundaries](/blog/rust-desktop-error-boundaries/)

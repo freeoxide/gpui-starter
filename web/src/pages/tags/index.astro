@@ -9,7 +9,7 @@ import { tagPath } from "../../lib/topics";
 const items = countBy(await postItems(), (post) => post.tags ?? []).map(([label, count]) => ({ label, count, href: tagPath(label) }));
 ---
 
-<Site head={{ title: "Tags · gpui-starter", description: "Every tag used on the gpui-starter blog, with the number of articles under each." }}>
+<Site head={{ title: "Tags · gpui-starter", description: "Every tag used on the gpui-starter blog, with the number of articles under each.", noindex: true }}>
   <Section class="pt-16 pb-32 md:pt-24">
     <PageIntro title="Tags" />
     <CountList items={items} />

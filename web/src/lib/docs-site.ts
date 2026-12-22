@@ -21,7 +21,6 @@ const groups: Readonly<Record<string, readonly string[]>> = {
     "websocket",
     "error-boundaries",
   ],
-  Guides: ["guides/forms"],
   Architecture: ["architecture", "routing", "testing", "performance"],
 };
 
@@ -40,7 +39,7 @@ async function build(): Promise<DocsSiteData> {
       locale: "en",
       slugPath: entry.id,
       filePath: `${entry.id}.md`,
-      data: { title: entry.data.title, lede: entry.data.description, section: group, order },
+      data: { title: entry.data.label, lede: entry.data.description, section: group, order },
     };
   });
   return docsSiteFromEntries(inputs, {

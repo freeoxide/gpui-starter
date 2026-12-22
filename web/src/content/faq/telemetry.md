@@ -1,59 +1,50 @@
 ---
 question: "Does gpui-starter collect telemetry or tracking data?"
-description: "No. Telemetry is disabled by default with opt-in local-only logging and optional OTLP export behind a consent gate."
+description: "No. Telemetry is off by default and sends no event data in any mode. Crash reports upload only if a build sets a crash endpoint at compile time."
 category: "Advanced"
 order: 18
 ---
 
-No. Telemetry ships disabled and stays that way until you change it. Nothing leaves the app without an explicit opt-in.
+No. Telemetry is off until you choose a mode, and no mode sends event data to a collector. Crash reports can leave the machine only in builds that set an upload URL. The app also makes one plain request at startup to check connectivity.
 
-## The short version
+## Modes
 
-The telemetry module (`src/services/telemetry/mod.rs`) has a three-mode switch and a hard consent gate. The default is `Disabled`, which means every call to `record_event` or `record_error` returns immediately without doing anything. There is no background thread, no deferred upload, no hidden buffer. The sink is a no-op.
+- **Disabled** (default): record calls succeed and do nothing. They only bump an in-memory counter.
+- **LocalOnly**: events go to the `tracing` log at `debug` and errors at `warn`, under the `gpui_starter::telemetry` target. Nothing leaves the machine.
+- **Remote**: installs an OTLP exporter in builds with the `otlp` feature. The app creates no spans, so record calls send no event data. Without `otlp`, record calls fail and their events are dropped.
 
-## The three modes
+## Consent
 
-- **Disabled** (default): all events are discarded at the call site. No data is recorded, buffered, or sent. This is the state on every fresh install.
-- **LocalOnly**: events are written to the local `tracing` subscriber at `debug`/`warn` level under the `gpui_starter::telemetry` target. They appear in whatever log output you have configured (stderr, file, etc.). They never leave the machine. There is no network component.
-- **Remote**: events are forwarded to an [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/) endpoint via OTLP HTTP/Protobuf. This is the only mode that sends data externally, and it requires two things: `consented = true` and a reachable collector URL.
+Every mode other than Disabled needs `consented` set to `true` in `telemetry::set_mode`. Without it, the app uses a sink that discards everything.
 
-## The consent gate
+Consent is not saved, but the mode is. A LocalOnly or Remote mode you chose stays on across restarts without a new prompt. Choose Disabled to turn it off.
 
-Every mode except `Disabled` requires `consented = true` in the call to `set_mode`. If consent is `false`, the sink is replaced with `DisabledSink` regardless of which mode you asked for. The match arm that handles this is `(_, false) => DisabledSink`, so there is no code path where data is recorded without consent.
+## Crash reports
 
-The consent state is also reflected in the capability system. When consent has not been given, the capability reason reads "telemetry disabled until consent" and shows up as `enabled: false` on the [diagnostics page](/faq/diagnostics/).
+Each panic is saved on the machine: to a file first, then to SQLite on the next launch. If a build sets `GPUI_CRASH_REPORT_URL` at compile time, pending reports are uploaded to that URL with no consent prompt. Without the variable, nothing is uploaded. See [crash reporting](/docs/crash-reporting/).
 
-## Remote mode configuration
+## Connectivity check
 
-Remote mode uses the standard OpenTelemetry OTLP HTTP transport on port 4318. The collector endpoint is resolved in this order:
+At startup the app sends a GET request to `https://example.com` to see whether the network works. The request carries no app data. The Check Connectivity command repeats it. Change `probe_url` in `src/services/connectivity.rs`, or remove the `connectivity::check_now` call in `src/app/init.rs`.
 
-1. The explicit `endpoint` argument passed to `set_mode`.
-2. The `OTEL_EXPORTER_OTLP_ENDPOINT` environment variable.
-3. The built-in default: `http://localhost:4318`.
+## Local logs
 
-Real export requires the `otlp` Cargo feature (see the comments in `telemetry.rs` for the exact dependency versions). Without that feature flag, the remote sink logs events through `tracing` but does not ship them anywhere. This is intentional: you can compile without the feature in release builds to guarantee zero network telemetry, even if someone calls `set_mode(Remote, true, ...)`.
+The app writes daily log files to `logs/` in the [data directory](/faq/data-storage/), whatever the telemetry mode. They are not uploaded.
 
-Connection failures during tracer installation set a `connected: false` flag on `RemoteSink`. Subsequent calls to `record_event` return `TelemetryError::NotAvailable` and the error surfaces in `TelemetrySnapshot::last_export_error`, which the diagnostics page reads.
+## Checking the state
 
-## How to remove telemetry entirely
+The [diagnostics page](/faq/diagnostics/) shows the compiled flag, consent, enabled state, mode, endpoint host, last error and event count.
 
-All telemetry logic lives behind the `TelemetrySink` trait. The rest of the codebase calls `record_event`, `record_error`, and `set_user_property` through that interface and never touches the underlying sink. To strip telemetry out completely:
+Endpoint resolution, the `otlp` feature and the sink API are in the [telemetry docs](/docs/telemetry/).
 
-1. Delete `src/services/telemetry/mod.rs` and `src/services/telemetry.test.rs`.
-2. Remove the `telemetry::initialize` call from your app setup (likely `app.rs` or `main.rs`).
-3. Remove any UI that calls `set_mode`.
+## Removing telemetry
 
-That is it. No other module depends on the telemetry sink directly.
+Delete `src/services/telemetry/` and `src/services/telemetry.test.rs`. Then remove these callers:
 
-## What gets recorded
-
-The public API exposes four operations: `record_event(name)`, `record_error(error)`, `set_user_property(key, value)`, and `flush()`. In local mode, these emit `tracing::debug!` and `tracing::warn!` spans. In remote mode, they queue spans for the OTLP batch exporter. The `flush` call pushes buffered spans to the collector without shutting down the provider, so you can call it from a settings button or on a timer.
-
-The `shutdown` function (called during app teardown) flushes remaining spans and then calls `global::shutdown_tracer_provider()`, which is a one-way operation. No further spans can be exported after shutdown.
-
-## Related
-
-- [Diagnostics page](/faq/diagnostics/) shows live telemetry state (mode, consent, endpoint, event count, errors).
-- [Architecture](/docs/architecture/) covers how the capability system and global state work together.
-- [Crash reporting for Rust desktop apps](/blog/rust-desktop-crash-reporting/) covers the separate crash reporting pipeline, which is independent of telemetry.
-- [Integrating tracing in Rust](/blog/integrating-tracing-rust-logging/) covers the `tracing` subscriber setup that local telemetry mode relies on.
+- `pub mod telemetry;` in `src/services/mod.rs`, and `telemetry` in the import list in `src/lib.rs`
+- the `telemetry::initialize`, `record_event` and `shutdown` calls in `src/app/init.rs`
+- `dev_sections/telemetry_sections.rs` and its two calls in `src/features/pages/settings/mod.rs`
+- the telemetry rows in `src/features/pages/diagnostics/`
+- `Capability::TELEMETRY` in `src/runtime/capabilities.rs`
+- optionally, the `telemetry_mode` field in `src/state/config_store.rs` and `TelemetryMode` in `src/state/records.rs`
+- optionally, the `otlp` feature and its dependencies in `Cargo.toml`, and the `telemetry` paths in `modules.toml`

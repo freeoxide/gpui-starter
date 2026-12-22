@@ -1,95 +1,57 @@
 ---
-question: "How do I store passwords and API keys securely in a Rust desktop app?"
-description: "gpui-starter stores secrets in the OS keyring (Keychain on macOS, Credential Manager on Windows, kernel keyutils on Linux) using the keyring crate, never in SQLite or config files."
+question: "How do I store passwords and API keys in a Rust app?"
+description: "Store them in the OS credential store, not in SQLite or config files. gpui-starter wraps the keyring crate for macOS, Windows and Linux."
 category: "Features"
 order: 13
 ---
 
-gpui-starter never writes secrets to SQLite, JSON config files, or log output. API keys, tokens, passwords, and signing keys all go through the OS credential store. The [`keyring`](https://crates.io/crates/keyring) crate (v3.6.3) handles the platform-specific details.
-
-The full API is documented in the [secure storage guide](/docs/secure-storage/). This FAQ covers the reasoning and the common questions.
-
-## Why not encrypt and store in the database?
-
-You could. It adds complexity for no real security gain. If you encrypt a secret and store the ciphertext in SQLite, the decryption key has to live somewhere accessible to the app. On a user's machine, "somewhere accessible" means findable. An attacker with disk access will locate the key.
-
-The OS keyring avoids this problem. macOS Keychain stores credentials in a dedicated enclave backed by the Secure Enclave Chip on Apple Silicon. Windows Credential Manager uses DPAPI tied to the user's Windows login. These are not unbreakable, but they raise the bar well above "look in the app data folder."
-
-If you are coming from Electron, this is the same approach `keytar` and `safeStorage` use. The Rust implementation is just thinner and has no native module compilation step.
-
-## How it works
-
-The `secure_storage` module wraps the keyring with four operations:
+Put secrets in the OS credential store, not in SQLite, JSON config, or logs. Use `secure_storage::set_secret`, `get_secret` and `delete_secret`. The module wraps the [`keyring`](https://crates.io/crates/keyring) crate (v3.6.3).
 
 ```rust
 use crate::secure_storage;
 
-// Write
 secure_storage::set_secret("gpui-starter", "api-token", &token, cx)?;
 
-// Read
+// Ok(None) when no entry exists
 let value = secure_storage::get_secret("gpui-starter", "api-token", cx)?;
-// Returns Ok(Some(value)), Ok(None) if missing, or Err on keyring failure
-
-// Delete
-secure_storage::delete_secret("gpui-starter", "api-token", cx)?;
-
-// Check health
-let snap = secure_storage::snapshot(cx);
-if !snap.available {
-    // keyring is unreachable, degrade gracefully
-}
 ```
 
-On startup, `secure_storage::initialize(cx)` probes the keyring with a test entry. If the probe fails, the module marks itself as degraded in the capability registry. The diagnostics view picks this up and shows the user what went wrong. See the [architecture doc](/docs/architecture/) for how the capability registry works.
+The full API is in the [secure storage guide](/docs/secure-storage/).
 
-## What the database actually stores
+## Why not encrypt the secret in the database?
 
-SQLite stores a reference row, not the secret:
+The app must be able to read the decryption key. If the key sits on the same disk, anyone who can copy the app data folder can decrypt the secret. The OS store is separate, so copying that folder does not expose secrets.
 
-```sql
--- CORRECT: reference only
-INSERT INTO secret_refs (id, service, key)
-VALUES (?, 'gpui-starter', 'prod-api-token');
+## What the database stores
 
--- WRONG: secret value in the database
-INSERT INTO environments (name, api_token)
-VALUES ('prod', 'sk-abc123');
-```
+Store a reference (service and key) in SQLite and look up the value when you need it. Never put a secret value in a table or an export file.
 
-At runtime, you look up the reference row, then call `get_secret` with the stored service and key. This separation also solves the export problem: when you export config or telemetry data, you ship the reference without ever touching the secret value. The [data storage FAQ](/faq/data-storage/) covers the rest of what goes into SQLite.
+## Availability
 
-## Cross-platform backends
+`secure_storage::initialize(cx)` runs at startup. It only checks that a keyring entry can be created for `gpui-starter` / `availability-check`. It does not read or write a credential, so a passing check does not prove access.
 
-| Platform | Backend | Notes |
-|----------|---------|-------|
-| macOS | Keychain Services | Uses the `apple-native` feature. Backed by Secure Enclave on Apple Silicon. |
-| Windows | Credential Manager | DPAPI-encrypted, tied to the user's Windows login. |
-| Linux | kernel keyutils | `linux-native` keyring backend. |
+If the check fails, the `secure_storage` capability is reported as an error and the diagnostics page shows it. The module does not fall back to writing secrets to disk. Handle `Err` from `set_secret` and `get_secret`.
 
-The crate detects the platform at compile time. No runtime configuration needed. On Linux the backend is the kernel keyutils (`linux-native`), so no Secret Service daemon or D-Bus session is required. If the keyring is unavailable, the availability check fails and the module enters degraded mode. It does not fall back to writing secrets to disk.
+## Platform backends
 
-## Logging policy
+| Platform | Backend |
+|----------|---------|
+| macOS | Keychain Services (`apple-native`) |
+| Linux | Kernel keyutils (`linux-native`), cleared on reboot |
+| Windows | Credential Manager (`windows-native`) |
 
-All `tracing` calls log the `service` and `key` fields but never the secret value:
+On Linux, keyutils holds secrets in kernel memory only, so plan for the user to sign in or enter the key again after a reboot. The starter does not enable a persistent Linux backend.
 
-```rust
-tracing::info!(
-    target: "gpui_starter::secure_storage",
-    service,
-    key,
-    "secret written"
-);
-```
+The backend is chosen at compile time from the `keyring` features in `Cargo.toml`. Keep all three. A build without one of them falls back to keyring's mock store, which does not persist secrets. On wasm the module reports unavailable and every call returns an error.
 
-If you extend the module, follow the same rule. The [configuration patterns blog post](/blog/rust-desktop-configuration-patterns/) covers a similar principle for config data.
+The module is compiled only with the `auth-core` feature, which the `standard` default enables.
 
-## Testing without the OS keyring
+## Logging
 
-There is no fake secure-storage type in the starter. In unit tests, define a small local double with the same set/get/delete shape inside your test module.
+Each call logs through `tracing` with the target `gpui_starter::secure_storage`. Log lines carry `service` and `key` and never the value. New code that touches secrets follows the same rule.
 
-For integration tests, you can inject a degraded `SecureStorageSnapshot` into the GPUI context instead of probing the real keyring. The [testing guide](/docs/testing/) has the full setup.
+## Testing
 
-## When people migrate from Electron
+The module exposes free functions, so tests cannot replace them. Put a trait in front of the calls, as the auth module does with `TokenStore` and `KeyringStore`. To exercise the degraded path in a GPUI test, set a `SecureStorageSnapshot` global with `available: false`.
 
-If you are moving from Electron's `safeStorage` API, the pattern maps directly. The main difference is error handling: Rust forces you to handle the keyring-unavailable case explicitly rather than catching a thrown exception. The [Electron to Rust migration post](/blog/migrating-electron-to-rust/) walks through the broader differences including this one.
+The auth tests in `src/services/auth.test.rs` use the real OS keyring and skip when it is unavailable.

@@ -17,18 +17,17 @@ const stableTag = "v" + downloadLinks.stable.version;
 
 <Site
   head={{
-    title: "Download gpui-starter · prebuilt macOS and Linux builds",
-    description:
-      "Download gpui-starter: signed macOS DMGs (universal, Apple Silicon, Intel) and Linux tarballs (x86_64, ARM64) for every tagged release, plus a fresh build from every commit to master.",
+    title: "Download gpui-starter for macOS, Linux and Windows",
+    description: `Download gpui-starter ${latestVersion} for macOS, or a debug build of the latest master commit for macOS, Linux and Windows. Build steps for source included.`,
   }}
   rhythm="landing"
 >
   <SitePage
     size="headline"
-    title="Grab a build, skip the compile."
-    accent="skip the compile."
-    lede="Two channels: stable follows tagged releases, and latest is rebuilt by CI from every commit to master. These are the same builds CI itself compiles and tests."
-    note="Buttons adapt to your platform. Windows has a debug build on the latest channel only."
+    title="Download gpui-starter."
+    accent="gpui-starter."
+    lede="Stable follows tagged releases. Latest is a debug build that CI makes from each commit to master."
+    note="The buttons pick a file for your platform."
   >
     <DownloadCta slot="actions" channel="stable" />
     <DownloadCta slot="actions" channel="latest" variant="outline" />
@@ -44,8 +43,6 @@ const stableTag = "v" + downloadLinks.stable.version;
     <div class="flex flex-col gap-4">
       <div class="flex flex-wrap gap-2">
         <Tag tone="brand" variant="outline">recommended</Tag>
-        <Tag variant="outline">served by the in-app updater</Tag>
-        <Tag variant="outline">notarized when signing secrets are configured</Tag>
       </div>
       <p data-stable-meta hidden class="font-mono text-xs text-muted-foreground"></p>
       <AssetList assets={assets.stable}>
@@ -53,7 +50,7 @@ const stableTag = "v" + downloadLinks.stable.version;
           <ListRow class="py-6">
             <span slot="title" class="font-medium">All assets</span>
             <span slot="meta" class="text-sm text-muted-foreground">
-              Every file for this release, plus the full release notes, on GitHub.
+              Every file for this release, on GitHub.
             </span>
             <a
               slot="actions"
@@ -79,8 +76,8 @@ const stableTag = "v" + downloadLinks.stable.version;
     <div class="flex flex-col gap-4">
       <div class="flex flex-wrap gap-2">
         <Tag tone="brand" variant="outline">rebuilt every commit</Tag>
+        <Tag variant="outline">debug build</Tag>
         <Tag variant="outline">not notarized</Tag>
-        <Tag variant="outline">updater stays on the stable channel</Tag>
         <a
           href={downloadLinks.latest.page}
           target="_blank"
@@ -109,8 +106,8 @@ const stableTag = "v" + downloadLinks.stable.version;
     <div class="flex flex-col gap-6">
       <CopyRow value={cloneCommand} kind="command" size="control" width="wide" copy="icon" />
       <p class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
-        <span><strong class="font-medium text-foreground">macOS:</strong> Xcode Command Line Tools is all you need.</span>
-        <span><strong class="font-medium text-foreground">Linux:</strong> Vulkan + X11/Wayland dev headers.</span>
+        <span><strong class="font-medium text-foreground">macOS:</strong> Rust and the Xcode Command Line Tools.</span>
+        <span><strong class="font-medium text-foreground">Linux:</strong> Rust and the Vulkan, X11 and Wayland development headers.</span>
         <a href="/docs/getting-started/" class="text-brand-ink underline underline-offset-4">Full build requirements →</a>
       </p>
     </div>

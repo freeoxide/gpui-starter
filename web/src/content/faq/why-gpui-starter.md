@@ -1,42 +1,33 @@
 ---
-question: "Why should I use gpui-starter instead of building from scratch?"
-description: "gpui-starter is a production-ready GPUI boilerplate with themes, i18n, forms, navigation, auto-update, and more so you skip weeks of wiring and ship your app faster."
+question: "Why use gpui-starter instead of starting from scratch?"
+description: "It gives you routing, 24 theme files, i18n, form validation, credential storage and SQLite in the default build, so you start on your own features."
 category: "Getting Started"
 order: 2
 ---
 
-Starting a GPUI project from `cargo init` means solving the same problems everyone hits: page routing, theme switching, form validation, secure credential storage, auto-updates, i18n, and platform integrations like system tray. Each one is a side quest that pulls you away from your actual app. gpui-starter ships all of that working out of the box (tray and auto-update behind their Cargo features, both included in `full`).
+Use it to skip writing page routing, theme switching, form validation, credential storage and i18n before your own features. gpui-starter ships these in its default build. The system tray and the auto-updater are not in the default build. Enable them with the `platform-pack` and `updater` features, or use `full`.
 
 ## What you get
 
-The boilerplate includes every piece of infrastructure a desktop app needs before it does anything interesting:
+- **Navigation.** Multi-page routing with a sidebar. See the [routing docs](/docs/routing/).
+- **Themes.** 24 built-in themes with live switching. Add a theme by placing a JSON file in `themes/`. Theme files are embedded at build time. When you run from a checkout, edits in `themes/` apply without a restart. See [themes](/docs/themes/).
+- **i18n.** English (`en`) and Chinese (`zh-CN`), using rust-i18n and YAML files in `locales/`. A new language needs a YAML file, a locale constant in `src/foundation/identity.rs`, and entries in `KNOWN_LOCALES` (`src/state/config_validation.rs`) and `AppConfig::normalized()` (`src/state/config_store.rs`), plus menu, Settings and first-run buttons. See [adding a language](/faq/internationalization/).
+- **Forms.** Validation with `gpui-form` and koruma validators (`form` feature, on by default). The example is `src/features/pages/form_page.rs`. See [forms](/docs/forms/).
+- **Command palette.** Cmd+K (macOS) or Ctrl+K (Linux, Windows) opens a fuzzy-search launcher. See [command launcher](/docs/command-launcher/).
+- **Secure storage.** Credentials go to the OS credential store through the `keyring` crate. On Linux they are cleared on reboot. See [secure storage](/docs/secure-storage/).
+- **SQLite.** Local data through rusqlite (`storage-sqlite`, on by default).
+- **Auto-updater** (`updater`, in `full`). Checks a manifest URL that you configure and notifies when a newer version is listed. It does not download updates. It applies an update that is already staged on disk, after its Ed25519 signature verifies. See [auto-updater](/docs/auto-updater/).
+- **System tray** (`platform-pack`, in `full`). macOS and Windows only.
+- **Global hotkeys.** Alt+Space opens the launcher from any application. macOS and Windows only. See [keyboard shortcuts](/faq/keyboard-shortcuts/).
+- **Also included:** custom titlebar, single-instance enforcement, native notifications, undo/redo, AccessKit accessibility, crash reporting, and a diagnostics page (`diagnostics`, on by default).
 
-- Multi-page navigation with a sidebar, route matching, and page lifecycle hooks. See [routing docs](/docs/routing/) and the [architecture overview](/docs/architecture/) for how it fits together.
-- 24 built-in themes with live switching and hot reload during development. Add your own by editing a JSON file. Full details in [themes](/docs/themes/) and the [theme system post](/blog/theme-system-deep-dive/).
-- i18n for English and Chinese using rust-i18n and YAML locale files. Adding a language is one YAML file under `locales/` plus registering the locale in `KNOWN_LOCALES` and `AppConfig::normalized()`. Covered in [i18n docs](/docs/i18n/).
-- Form validation via derive macros backed by the koruma validation crate. No hand-written match arms. See [forms](/docs/forms/).
-- Cmd+K command launcher with fuzzy search. Documented in [command launcher](/docs/command-launcher/) and the [building a command launcher tutorial](/blog/building-command-launcher-gpui/).
-- macOS system tray (platform-pack feature) with menu items on Windows and click handlers. See [system tray tutorial](/blog/system-tray-rust-macos-tutorial/).
-- Secure credential storage through the OS keychain via the `keyring` crate. Covered in [secure storage](/docs/secure-storage/).
-- SQLite persistence with rusqlite for local data. The [SQLite + Rust desktop tutorial](/blog/sqlite-rust-desktop-tutorial/) walks through the patterns used.
-- Auto-updater (updater feature) that checks a signed manifest and notifies when a newer version is available; applying an update consumes a pre-signed swap marker from your release pipeline.
-- Custom titlebar, global hotkeys, single-instance enforcement, native notifications, undo/redo, AccessKit accessibility, crash reporting, and a diagnostics page.
+## Structure
 
-## The philosophy: boilerplate, not framework
+All app code is in `src/`. Every dependency is listed in `Cargo.toml`, and the auth code lives in the separate `crates/gpui-auth` crate. See the [architecture guide](/docs/architecture/).
 
-All the code lives in `src/`. There is no crate wrapping the decisions away from you. Every module is readable, every dependency is in your `Cargo.toml`, and every architectural choice is documented in the [architecture guide](/docs/architecture/). When you need to change how routing works or swap out the storage layer, you edit the code directly. No plugin system, no abstraction tax.
+## When it fits
 
-This is the same approach the [Zed editor](https://zed.dev) takes with GPUI: own your rendering pipeline, own your state, own your build. The difference is that gpui-starter gives you a working starting point instead of a blank file.
-
-## When it makes sense
-
-Use gpui-starter when you want to build a native desktop app with GPUI and would rather spend your first week on features instead of infrastructure. If you are evaluating whether GPUI is the right choice at all, the [GPUI vs Tauri comparison](/blog/gpui-vs-tauri-framework/) and the [Rust GUI frameworks comparison for 2026](/blog/rust-gui-frameworks-comparison-2026/) cover the tradeoffs.
-
-If you are coming from Electron or Tauri, the [migrating from Electron to Rust guide](/blog/migrating-electron-to-rust/) maps the conceptual shifts.
-
-## When it does not fit
-
-If your app is a single-window utility with no navigation or settings, you probably do not need a boilerplate. A bare `cargo init` with the `gpui` crate is lighter. gpui-starter adds value when you would otherwise reinvent the pieces listed above.
+The starter pays off when you would otherwise rebuild the pieces above. If your app is a single window with no navigation or settings, a bare `cargo init` with the `gpui` crate is lighter. If you are coming from Electron or Tauri, see the [Electron migration guide](/blog/migrating-electron-to-rust/) and [GPUI vs Tauri](/blog/gpui-vs-tauri-framework/).
 
 ## Get started
 
@@ -46,6 +37,4 @@ cd my-app
 cargo run
 ```
 
-To leave out the parts you do not need, generate the project with the [`create-gpui-starter` CLI](/docs/cli/).
-
-The [getting started guide](/docs/getting-started/) covers the project structure and first steps. The [scaling a GPUI app to production](/blog/scaling-gpui-prototype-to-production/) post covers what to think about once your app grows past the prototype stage.
+`cargo run` builds the standard feature set. Add `--features full` for the tray, the updater and the showcase pages. To leave out parts you do not need, generate the project with the [`create-gpui-starter` CLI](/docs/cli/). The [getting started guide](/docs/getting-started/) covers the first steps.

@@ -8,6 +8,7 @@ const blog = defineCollection({
     title: z.string(),
     description: z.string(),
     date: z.coerce.date(),
+    updated: z.coerce.date().optional(),
     tags: z.array(z.string()).default([]),
     draft: z.boolean().default(false),
   }),
@@ -15,7 +16,7 @@ const blog = defineCollection({
 
 const docs = defineCollection({
   loader: glob({ pattern: "**/*.md", base: "./src/content/docs" }),
-  schema: z.strictObject({ title: z.string(), description: z.string() }),
+  schema: z.strictObject({ title: z.string(), label: z.string(), description: z.string() }),
 });
 
 const faq = defineCollection({

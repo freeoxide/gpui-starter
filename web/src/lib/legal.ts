@@ -19,7 +19,7 @@ export const privacy: LegalDocument = {
         ],
         [
           "p",
-          "The **default build** runs locally on your machine and makes no outbound telemetry calls. Optional features such as `updater`, `telemetry`/`otlp`, and WebSocket collaboration are feature-gated and opt-in depending on what an app author enables.",
+          "The **default build** runs locally on your machine and sends no telemetry. At startup it requests `https://example.com` to check the network connection. Optional features such as `updater`, `telemetry`/`otlp`, and WebSocket collaboration are feature-gated and opt-in depending on what an app author enables.",
         ],
       ],
     },
@@ -118,7 +118,7 @@ export const privacy: LegalDocument = {
 export const terms: LegalDocument = {
   title: "Terms of Use.",
   accent: "Use.",
-  updated: "2026-06-05",
+  updated: "2026-12-22",
   lede: "gpui-starter is free, open source under the MIT license, and provided as-is with no warranty. You own what you build. Keep the license notice intact and respect the licenses of bundled dependencies.",
   sections: [
     {
@@ -177,10 +177,10 @@ export const terms: LegalDocument = {
         [
           "defs",
           [
-            ["GPUI", "Zed Industries, GPU-accelerated UI", "https://github.com/zed-industries/zed"],
+            ["GPUI", "Zed Industries, GPU-accelerated UI", "https://github.com/zed-industries/gpui"],
             ["GPUI Kit", "Longbridge, UI component library", "https://github.com/longbridge/gpui-kit"],
             ["rust-i18n", "YAML localization for Rust", "https://crates.io/crates/rust-i18n"],
-            ["koruma", "Composable validation with derive macros", "https://github.com/nickel-org/koruma"],
+            ["koruma", "Composable validation with derive macros", "https://github.com/stayhydated/koruma"],
           ],
         ],
       ],
@@ -207,7 +207,7 @@ export const terms: LegalDocument = {
       blocks: [
         [
           "p",
-          "GPUI is a trademark of Zed Industries, Inc. **gpui-starter is an independent open-source project.** It has no affiliation with, endorsement from, or sponsorship by Zed Industries. All other trademarks belong to their respective owners.",
+          "GPUI is developed by Zed Industries, Inc. **gpui-starter is an independent open-source project.** It has no affiliation with, endorsement from, or sponsorship by Zed Industries. All other trademarks belong to their respective owners.",
         ],
       ],
     },

@@ -1,15 +1,22 @@
 ---
-title: Auto-Updater
-description: Signed auto-updates with Ed25519 verification, GitHub Releases integration, and user prompts.
+title: "Rust desktop auto-updater: update checks for GPUI"
+label: Auto-updater
+description: "What the gpui-starter updater does: check a JSON manifest, notify the user, and apply a staged, Ed25519-signed binary. It does not download updates."
 ---
 
-The auto-updater service (`src/services/updater/mod.rs`) checks for new versions by fetching the signed update manifest and comparing its version with the current app version (semver). When a newer version is available it sets the status to `Available` and dispatches a notification. Nothing in the check path downloads an artifact or runs codesign verification. It runs on a 4-hour periodic timer.
+The updater (`src/services/updater/mod.rs`) does two things. It checks a JSON manifest for a newer version and notifies the user, and at startup it installs a signed binary that something else has already staged. It does not download updates.
 
-This page covers the update lifecycle, manifest format, signature verification, configuration, and the release pipeline. For the notification system that delivers update prompts, see [Notifications](/docs/notifications/). For the CI workflow, see [CI/CD for Rust desktop apps](/blog/rust-desktop-ci-cd-guide/).
+It is a starting point, not a finished update system. Before you ship it:
+
+- **Enable the feature.** Build with `--features updater`. The default `standard` set does not include it. `full` does.
+- **Add the feature to the packaging builds.** The scripts and `.github/workflows/release.yml` build with default features, so the packages they produce have no updater, even where `GPUI_UPDATE_MANIFEST_URL` is set.
+- **Replace the public key.** The committed `src/services/updater_public_key.bin` is a placeholder of 32 zero bytes and gives no protection. See [Generating keys](#generating-keys).
+- **Turn on automatic checks.** They are off by default.
+- **Write the download step.** Fetch the artifact, stage it, and write the [swap marker](#applying-an-update).
 
 ## Update lifecycle
 
-The updater follows a state machine with five states:
+The status is one of five states:
 
 ```flow
 `Idle`
@@ -19,8 +26,6 @@ The updater follows a state machine with five states:
   `Available { version, notes }`
   `Error`  # on failure
 ```
-
-Each state is represented by `UpdateStatus`:
 
 ```rust
 pub enum UpdateStatus {
@@ -32,96 +37,97 @@ pub enum UpdateStatus {
 }
 ```
 
-The current state is stored as a GPUI global (`UpdateSnapshot`). Any component can read it with `snapshot(cx)`. The status bar in `src/shell/status_bar.rs` uses this to display update indicators.
+The current state is stored in the `UpdateSnapshot` GPUI global. Read it with `updater::snapshot(cx)`. The status bar in `src/shell/status_bar.rs` shows it.
 
 ### When checks happen
 
-The updater checks on three triggers:
+Automatic checks run on two triggers. Both require the `update_check_on_startup` config key to be `true` (default `false`) and a manifest URL other than the placeholder (`auto_checks_enabled` in `src/services/updater/mod.rs`).
 
-1. **Startup**: 5 seconds after `initialize(cx)` is called during app init.
-2. **Periodic**: Every 4 hours, but only if the current status is `Idle`, `UpToDate`, or `Error`. Checks are skipped while a check is already in progress.
-3. **Manual**: Call `check_for_updates` from app/services code (for example a menu item handler).
+1. **Startup**: 5 seconds after `initialize(cx)`.
+2. **Periodic**: every 4 hours, only while the status is `Idle`, `UpToDate`, or `Error`.
 
-Before each check, the updater verifies network connectivity. If the app is offline, the check fails immediately and retry backoff kicks in.
+Before each check, the updater checks connectivity. If the app is offline, the check fails at once and enters the retry path.
 
 ## Initialization
 
-Call `initialize` during app startup, after the Tokio runtime global is installed:
+Call `initialize` during app startup, after the Tokio runtime is installed:
 
 ```rust
-services::updater::initialize(cx);
+gpui_starter::updater::initialize(cx);
 ```
 
-This installs the `UpdateSnapshot` global and schedules both the startup and periodic check loops.
+It installs the `UpdateSnapshot` global and starts the check loops. The function exists only with the `updater` Cargo feature, which also enables `notifications`.
 
 ## Checking for updates
 
-Automatic checks (startup and periodic) run only when the `update_check_on_startup` config is enabled (default false) and a non-placeholder manifest URL is configured (`auto_checks_enabled` in `src/services/updater/mod.rs`). The manual call below always runs.
+There is no public entry point for a manual check. `check_for_updates` is in the private `check` module, so code outside `src/services/updater/` cannot call it.
 
-You can trigger a check programmatically:
-
-```rust
-// Crate-internal check entry point (src/services/updater/check.rs):
-pub fn check_for_updates(cx: &mut App) { /* ... */ }
-```
-
-The check is guarded: if the status is already `Checking`, the call is a no-op. On wasm the check resolves to `UpToDate` without fetching a manifest. On a successful check, the manifest version is compared against the current app version using semver. If newer, the status moves to `Available` and a notification is dispatched.
+If the status is already `Checking`, the call does nothing. On wasm, the check reports `UpToDate` without fetching a manifest. On success, the manifest version is compared with the running version. If the manifest version is newer, the status becomes `Available` and a notification is recorded. The notification reaches the OS only when the user has notifications enabled.
 
 ## Applying an update
 
-The starter does not download update artifacts and does not write the pending-swap marker itself. If your release pipeline placed a signed marker (naming a staged source file), `check_pending_swap` consumes it at startup: it re-verifies the marker's Ed25519 signature over the SHA-256 of the staged source file against the bundled public key, refuses the swap when the signature is missing or invalid, and otherwise swaps the binary (replacing the whole `.app` bundle on macOS when the source is a bundle) on a background executor.
+The starter does not download update artifacts and does not write the swap marker. Your own download code or installer must write `pending-swap.json` into the `updates` folder under the app data directory. The marker has three fields:
+
+- `source_path`: the staged executable, as a single file.
+- `version`: must be newer than the running version.
+- `signature`: base64 Ed25519 signature over the SHA-256 digest of the staged file.
+
+`check_pending_swap` runs at startup and handles the marker as follows:
+
+- If `version` is not newer, the marker is deleted and nothing changes.
+- If `signature` is empty or fails verification, the marker is deleted, nothing is installed, and the status becomes `Error`.
+- Otherwise the running executable is replaced. If the replacement fails, the marker is kept and the status becomes `Error`.
+
+A macOS `.app` bundle does not work as a source. The code has a bundle swap, but signature verification runs first and reads `source_path` as a file. A bundle is a directory, so the read fails and the update is refused.
 
 ## Manifest format
 
-The updater fetches a JSON manifest from a configurable URL:
+The updater fetches a JSON manifest from the URL set at compile time (see [Manifest URL](#manifest-url)). This example uses made-up values:
 
 ```json
 {
-  "version": "0.3.0",
-  "release_notes": "Fixed crash on startup, added dark theme variants.",
+  "version": "1.2.0",
+  "release_notes": "Fixed crash on startup.",
   "platforms": {
     "macos-aarch64": {
-      "url": "https://github.com/myorg/gpui-app/releases/download/v0.3.0/GPUI-Starter-0.3.0.dmg",
+      "url": "https://github.com/<owner>/<repo>/releases/download/v1.2.0/GPUI-Starter-1.2.0.dmg",
       "signature": "base64-encoded-ed25519-signature",
       "size": 84926864
     },
-    "linux-x86_64": {
-      "url": "https://example.com/app-linux.tar.gz",
-      "signature": "",
+    "windows-x86_64": {
+      "url": "https://github.com/<owner>/<repo>/releases/download/v1.2.0/GPUI-Starter-1.2.0-x86_64-windows.exe",
+      "signature": "base64-encoded-ed25519-signature",
       "size": 42318848
     }
   }
 }
 ```
 
-Platform keys use the pattern `{os}-{arch}`: `macos-aarch64`, `linux-x86_64`, `windows-x86_64`. The `release_notes`, `platforms`, and `signature` fields default to empty if omitted. An empty signature refuses the swap: the marker is deleted and no unverified binary is installed.
+Only `version` and `release_notes` affect the check. The updater parses `platforms`, but no code reads the per-platform `url`, `signature`, or `size`. Signatures in the manifest are not verified in the app. Only the swap marker's signature is checked (see [Applying an update](#applying-an-update)). `release_notes` and `platforms` default to empty when omitted.
+
+The generated manifest uses these keys: `macos-aarch64` and `macos-x86_64` (both point at the universal DMG), and `windows-x86_64` (the bare exe). It has no Linux entry.
 
 ## Configuration
 
 ### Manifest URL
 
-Set the manifest URL at compile time via the `GPUI_UPDATE_MANIFEST_URL` environment variable:
+The URL is read at compile time from the `GPUI_UPDATE_MANIFEST_URL` environment variable:
 
 ```bash
-GPUI_UPDATE_MANIFEST_URL=https://releases.myapp.com/manifest.json cargo build --release
+GPUI_UPDATE_MANIFEST_URL=https://releases.myapp.com/manifest.json cargo build --release --features updater
 ```
 
-If not set, it defaults to `https://releases.example.com/manifest.json`. Set this env var in your build pipeline to point to your actual manifest.
+If unset, the URL is the placeholder `https://releases.example.com/manifest.json`, and automatic checks stay off. The release workflow sets it to `https://<owner>.github.io/<repo>/manifest.json`.
+
+Some build scripts need the variable unset and others need it set. `build-deb.sh`, `build-rpm.sh`, and `build-flatpak.sh` fail if it is set. `build-appimage.sh` and `build-windows-portable.sh` fail if it is unset.
 
 ### Update channels
 
-Channels are stored in the persisted app config and read at startup:
-
-```rust
-let snap = updater::snapshot(cx);
-println!("Channel: {}", snap.update_channel);
-```
-
-The default channel is `"stable"`. The channel value is persisted in the config file and survives restarts. There is no runtime channel setter, and `fetch_manifest` only GETs the configured URL — the channel reaches the server only if your deployment encodes it in that URL.
+The `update_channel` config key (default `"stable"`) is read at startup and stored in `UpdateSnapshot.update_channel`. Known values are `stable`, `beta`, and `nightly`. Other values raise a config lint. An empty value falls back to `stable`. The channel does not change the manifest URL or the version check. There is no runtime setter.
 
 ### Retry and backoff
 
-Failed checks retry with exponential backoff. After repeated failures, the status moves to `Error` and a notification is dispatched. Successful checks reset the retry counter.
+A failed check sets the status to `Error` and retries after 30 s, then 60 s, then 120 s. After the third retry fails, the updater sends an "Update check failed" notification and stops retrying. The periodic timer still runs checks from `Error`. A successful check resets the retry counter.
 
 ### Timing constants
 
@@ -134,7 +140,7 @@ Failed checks retry with exponential backoff. After repeated failures, the statu
 
 ## Ed25519 signing
 
-The swap path verifies that staged source files were signed by you and not tampered with. The pending-swap marker carries a base64 Ed25519 signature; before swapping, the updater computes the SHA-256 hash of the staged source file and verifies the signature against that hash using the embedded public key (`src/services/updater_public_key.bin`, a raw 32-byte file compiled in via `include_bytes!`). Nothing downloads assets in the check path.
+The marker signature is checked against the raw 32-byte public key in `src/services/updater_public_key.bin`, compiled in with `include_bytes!`. The committed file is an all-zero placeholder. Signatures can be forged against that key, so replace it before you ship the updater.
 
 ### Generating keys
 
@@ -155,17 +161,14 @@ Place `updater_public_key.bin` at `src/services/updater_public_key.bin`. Store t
 
 ## Release pipeline
 
-The `.github/workflows/release.yml` workflow handles the full release cycle across macOS, Linux, and Windows:
+`.github/workflows/release.yml` runs on a `v*` tag or on manual dispatch with a version input. The tag must match the `version` in `Cargo.toml`, or the publish job fails.
 
-1. **Build**: Compiles release binaries per platform, packages installers/bundles (`.app` + DMG on macOS with codesigning, deb/rpm/AppImage/flatpak on Linux, portable zip + Inno Setup on Windows), and uploads all assets to the GitHub Release.
-2. **Sign**: `scripts/generate-manifest.sh` computes asset SHA-256 hashes, signs the manifest with `UPDATE_SIGNING_KEY`, and produces `manifest.json`.
-3. **Deploy**: Pushes `manifest.json` to the `gh-pages` branch.
-
-Trigger a release by pushing a tag (`git tag v0.3.0 && git push origin v0.3.0`) or using the workflow dispatch.
+1. **Build**: `build-macos` builds a universal binary and packages DMGs. It codesigns and notarizes the `.app` when the Apple secrets are configured, and signs it ad hoc otherwise. `build-linux` produces tarballs, deb, rpm, and AppImage packages for each architecture. `build-windows` produces the bare exe, a zip, and an Inno Setup installer. `build-flatpak` produces the Flatpak bundle. Each job uploads its artifacts. No release has been published from this full set yet: the latest published release, v0.2.0, has one Apple Silicon DMG.
+2. **Publish**: `publish-release` runs after all build jobs and the CI check. It writes `SHA256SUMS.txt`, creates the GitHub Release with every asset, then runs `scripts/generate-manifest.sh`.
+3. **Sign**: `generate-manifest.sh` takes the SHA-256 digest of the DMG and the Windows exe, signs each digest with `UPDATE_SIGNING_KEY`, and writes `manifest.json`. Without the secret, this step fails after the GitHub Release is already created.
+4. **Deploy**: pushes `manifest.json` to the `gh-pages` branch. GitHub Pages must serve that branch, or the manifest URL does not resolve.
 
 ## Reading state in the UI
-
-The `UpdateSnapshot` global holds the current update state:
 
 ```rust
 let snap = updater::snapshot(cx);
@@ -178,13 +181,11 @@ match &snap.status {
 }
 ```
 
-The status bar (`src/shell/status_bar.rs`) renders these states. You can use it as a reference.
-
 ## Related docs
 
-- [Notifications](/docs/notifications/) - How update prompts are delivered to the user
-- [Getting Started](/docs/getting-started/) - Project setup and structure overview
-- [Architecture](/docs/architecture/) - How services, globals, and actions fit together
-- [CI/CD for Rust desktop apps](/blog/rust-desktop-ci-cd-guide/) - Full guide to the release workflow
-- [Rust desktop app distribution](/blog/rust-desktop-app-distribution/) - Packaging, signing, and notarization
-- [Rust desktop security guide](/blog/rust-desktop-security-guide/) - Signing, verification, and secure delivery
+- [Notifications](/docs/notifications/): how update prompts are delivered to the user
+- [Getting Started](/docs/getting-started/): project setup and structure overview
+- [Architecture](/docs/architecture/): how services, globals, and actions fit together
+- [CI/CD for Rust desktop apps](/blog/rust-desktop-ci-cd-guide/): the release workflow
+- [Rust desktop app distribution](/blog/rust-desktop-app-distribution/): packaging, signing, and notarization
+- [Rust desktop security guide](/blog/rust-desktop-security-guide/): signing, verification, and secure delivery

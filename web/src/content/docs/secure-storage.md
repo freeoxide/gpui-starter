@@ -1,35 +1,34 @@
 ---
-title: "Secure storage"
-description: "Store credentials in the OS keyring from a GPUI app using the keyring crate with opaque database references"
+title: "Store secrets in the OS keyring from Rust and GPUI"
+label: Secure storage
+description: "Store tokens in the macOS Keychain, Windows Credential Manager or Linux keyutils from a GPUI app, and see which of them survive a reboot."
 ---
 
-## How secure storage works
+The `secure_storage` module (`src/services/secure_storage.rs`) keeps secret values in the operating system credential store. It wraps the [keyring](https://crates.io/crates/keyring) crate (v3.6.3) and exposes five functions: `initialize`, `snapshot`, `set_secret`, `get_secret`, and `delete_secret`. Secret values stay out of SQLite and log output.
 
-gpui-starter stores secrets (API tokens, passwords, signing keys) in the operating system credential store, not in SQLite or log files. The `secure_storage` module at `src/services/secure_storage.rs` wraps the [keyring](https://crates.io/crates/keyring) crate (v3.6.3) and exposes four functions: `initialize`, `snapshot`, `set_secret`, `get_secret`, and `delete_secret`.
-
-The database only holds opaque references (a service name and key pair). The actual secret values live in the platform keyring. If you are new to the project, start with the [getting started](/docs/getting-started/) guide to get the app running, then come back here.
+The module compiles only with the `auth-core` feature. The `standard` default enables it. Builds with `--no-default-features` leave it out. On Linux, stored secrets are lost at reboot (see [Platform credential stores](#platform-credential-stores)).
 
 ## Platform credential stores
 
-The `keyring` crate delegates to the native credential manager on each platform. No extra configuration is needed; the correct backend is selected at compile time.
-
 | Platform | Backend |
 |----------|---------|
-| macOS | Keychain Services (via `apple-native` feature) |
+| macOS | Keychain Services (`apple-native`) |
 | Linux | Kernel keyutils (`linux-native`) |
-| Windows | Credential Manager |
+| Windows | Credential Manager (`windows-native`) |
 
-On Linux, the `linux-native` backend uses the kernel keyutils (the user's session keyring); no Secret Service daemon is required. If the keyring is unavailable, the availability check will fail and the module degrades gracefully.
+The backend is chosen at compile time from the features on the `keyring` dependency in `Cargo.toml`. Keep all three features. A platform without its store feature falls back to keyring's in-memory mock, where writes are discarded and reads find nothing.
+
+The Linux backend keeps secrets in kernel memory and needs no Secret Service daemon. A reboot clears them, so users have to sign in again. Secrets can survive a logout: keyring also links them to the user's [persistent keyring](https://man7.org/linux/man-pages/man7/persistent-keyring.7.html), which expires after the time in `/proc/sys/kernel/keys/persistent_keyring_expiry` unless it is accessed again. The [keyring keyutils docs](https://docs.rs/keyring/3.6.3/keyring/keyutils/index.html) describe this behavior.
+
+To keep secrets across reboots on Linux, switch the `keyring` dependency to one of its Secret Service features, such as `sync-secret-service` or `linux-native-sync-persistent`. The starter does not enable either.
 
 ## Availability check and degraded mode
 
-On startup, `secure_storage::initialize(cx)` probes the keyring by creating a test entry:
+On startup, `src/app/init.rs` calls `secure_storage::initialize(cx)`. It builds a keyring entry for `gpui-starter` / `availability-check`. The probe never reads or writes a credential, so it does not prove the keyring grants access.
 
-```rust
-let available = keyring::Entry::new("gpui-starter", "availability-check").is_ok();
-```
+If the probe fails, the snapshot records the error and the `secure_storage` capability is marked `degraded` with `enabled` set to false.
 
-If the probe fails, the module registers itself as degraded in the capability registry. The global `SecureStorageSnapshot` tracks whether the keyring is reachable and records the last error. You can check it at any point:
+Read the current state at any time:
 
 ```rust
 let snap = secure_storage::snapshot(cx);
@@ -38,11 +37,11 @@ if !snap.available {
 }
 ```
 
-The capability registry entry (`"secure_storage"`) exposes `supported`, `enabled`, `degraded`, and `last_error` fields. The diagnostics view reads these fields to surface keyring problems to the user. See the [architecture](/docs/architecture/) doc for how the capability registry fits into the broader state model.
+Capability rows appear on the [diagnostics](/docs/diagnostics/) page.
 
 ## API reference
 
-All functions that mutate state take `&mut App` so they can update the global error state.
+`initialize`, `set_secret`, `get_secret`, and `delete_secret` take `&mut App`. `snapshot` takes `&App`. On wasm, `initialize` reports the store as unavailable, and every read, write and delete returns an error.
 
 ### `initialize`
 
@@ -50,7 +49,7 @@ All functions that mutate state take `&mut App` so they can update the global er
 pub fn initialize(cx: &mut App)
 ```
 
-Called once during app startup. Probes the keyring, sets the global `SecureStorageSnapshot`, and registers the capability. Does not return a value. If the keyring probe fails, the snapshot records the error and the capability is marked degraded.
+Call once during startup. Probes the keyring, sets the global `SecureStorageSnapshot`, and registers the capability. Returns nothing.
 
 ### `snapshot`
 
@@ -58,7 +57,7 @@ Called once during app startup. Probes the keyring, sets the global `SecureStora
 pub fn snapshot(cx: &App) -> SecureStorageSnapshot
 ```
 
-Returns a clone of the current keyring state. Available at any time after initialization. Returns a default (unavailable) snapshot if `initialize` has not been called.
+Returns a clone of the current state. If `initialize` has not run, returns a default snapshot with `available` set to false.
 
 ### `set_secret`
 
@@ -71,7 +70,7 @@ pub fn set_secret(
 ) -> Result<(), SecureStorageError>
 ```
 
-Writes a secret under the given service and key. On success, clears `last_error` and returns `Ok(())`. On failure, logs through `tracing` and returns a `SecureStorageError` variant with the service, key, and original `keyring::Error`.
+Writes the value. On success, clears `last_error`. On failure, stores the error text in `last_error` and returns the error.
 
 ### `get_secret`
 
@@ -83,7 +82,7 @@ pub fn get_secret(
 ) -> Result<Option<SharedString>, SecureStorageError>
 ```
 
-Returns `Some(value)` if the entry exists. Returns `None` if the entry does not exist (`keyring::Error::NoEntry`). Returns an error on read failure (keyring unreachable, permission denied, etc.).
+Returns `Ok(Some(value))` if the entry exists, `Ok(None)` if it does not, and `Err` if the read fails. Clears `last_error` on success. A failed read leaves `last_error` unchanged.
 
 ### `delete_secret`
 
@@ -95,13 +94,14 @@ pub fn delete_secret(
 ) -> Result<(), SecureStorageError>
 ```
 
-Deletes the credential from the OS keyring. Succeeds (`Ok(())`) when no entry exists; fails only when the keyring is unreachable. Clears `last_error` on success.
+Returns `Ok(())` when there is no entry. Returns `Err` for any other failure. Updates `last_error` on both outcomes.
+
+`set_secret`, `get_secret` and `delete_secret` block the calling thread until the keyring responds. The starter's own settings demo runs the crate-private `*_blocking` variants from a background task; see `spawn_keyring_demo` in `src/features/pages/settings/dev_sections/runtime_sections.rs`.
 
 ## Error types
 
-The module uses a typed error enum rather than string errors. Each variant carries the `service` and `key` that caused the failure, plus a string `reason` (kept as a string so the enum compiles on wasm, where the keyring crate does not exist):
-
 ```rust
+#[derive(Debug, thiserror::Error)]
 pub enum SecureStorageError {
     EntryCreation { service: String, key: String, reason: String },
     SetFailed { service: String, key: String, reason: String },
@@ -110,11 +110,13 @@ pub enum SecureStorageError {
 }
 ```
 
-This lets callers match on specific failure modes and display targeted UI messages. The error types also integrate with the notification system described in the [notifications](/docs/notifications/) doc.
+Each variant carries the service, the key, and a reason string. The reason is a string, not `keyring::Error`, so the enum compiles on wasm, where the keyring crate is absent.
 
 ## The reference pattern: opaque IDs in SQLite
 
-The architecture separates secret values from structured data. The database stores references; the keyring holds the values.
+Keep references in the database and values in the keyring. The starter's auth module does not use a reference table. It saves each provider's token JSON in the keyring under the service `gpui-starter.auth`, keyed by provider ID.
+
+Table and column names in the sample are illustrative. The starter has no `secret_refs` table.
 
 ```sql
 -- WRONG: secret value in the database
@@ -125,15 +127,12 @@ INSERT INTO secret_refs (id, service, key) VALUES (?, 'gpui-starter', 'prod-api-
 -- actual value lives in the OS keyring under service='gpui-starter', key='prod-api-token'
 ```
 
-To read a secret at runtime, look up the reference row from SQLite, then call `get_secret` with the stored service and key. This pattern is also documented in the [architecture](/docs/architecture/) guide under the "Secrets" section.
+To read a secret, load the reference row, then call `get_secret` with the stored service and key. The [architecture guide](/docs/architecture/) covers the rule in its Secrets section.
 
 ## Using secrets in a view
 
-A complete example of writing and reading a secret from a settings page, with error handling wired to the notification system:
-
 ```rust
 use crate::secure_storage;
-use crate::notifications;
 
 fn save_api_token(token: &str, window: &mut Window, cx: &mut Context<SettingsView>) {
     let message = match secure_storage::set_secret(
@@ -156,11 +155,13 @@ fn load_api_token(cx: &mut Context<SettingsView>) -> Option<String> {
 }
 ```
 
-The `set_secret` call updates the global `last_error` field automatically, so the diagnostics page reflects keyring health without any extra wiring from the caller.
+This sample makes the keyring calls on the UI thread. In an app, run them from a background task.
+
+`set_secret` updates `last_error`, so the diagnostics page shows a failed write without extra wiring.
 
 ## Logging policy
 
-Every function logs through `tracing` with the target `gpui_starter::secure_storage`. The log messages include the `service` and `key` fields but never the secret value itself:
+Every operation logs through `tracing` with the target `gpui_starter::secure_storage`. Log lines carry the `service` and `key` fields and never the value:
 
 ```rust
 tracing::info!(
@@ -171,41 +172,20 @@ tracing::info!(
 );
 ```
 
-If you add new code that touches secrets, follow the same rule: log the identifier, not the payload.
+New code that touches secrets follows the same rule: log the identifier, not the payload.
 
 ## Testing without the OS keyring
 
-There is no fake secure-storage type in the starter. In unit tests, define a small local double with the same set/get/delete shape inside your test module, or inject a degraded `SecureStorageSnapshot` into the GPUI context instead of probing the real keyring. See the [testing guide](/docs/testing/) for the full setup.
+The module exposes free functions, so a test cannot swap them out. Put a trait in front of the calls, as `gpui-auth` does with `TokenStore` and the app's `KeyringStore` in `src/services/auth.rs`. Give tests an in-memory implementation of the trait.
 
-## Export and import: redacting secrets
+For UI tests, set a `SecureStorageSnapshot` global with `available: false` to exercise the degraded path.
 
-When exporting application data (telemetry config, environment snapshots), secrets must never appear in the output. The telemetry module demonstrates the redaction pattern:
+The auth tests in `src/services/auth.test.rs` use the real OS keyring and skip when the probe reports it unavailable.
 
-```rust
-fn redact_endpoint(endpoint: &str) -> Option<String> {
-    let host = endpoint
-        .split("://")
-        .nth(1)
-        .unwrap_or(endpoint)
-        .split('/')
-        .next()
-        .unwrap_or(endpoint);
-    Some(format!("{host}/..."))
-}
-```
+## Keep secrets out of exported config
 
-Three rules for export/import flows:
+The starter has no config export. If you add one:
 
-1. Replace secret values with placeholders or omit them entirely.
-2. Store only the service/key reference pair so the imported config can rebind secrets on the target machine.
-3. Never log raw secret values. The `tracing` calls in `secure_storage.rs` log the service and key, never the value.
-
-## Function reference
-
-| Function | Returns | Failure mode |
-|----------|---------|--------------|
-| `initialize(cx)` | Sets global `SecureStorageSnapshot` and capability | Marks degraded if keyring probe fails |
-| `snapshot(cx)` | `SecureStorageSnapshot` | Returns default if not initialized |
-| `set_secret(service, key, value, cx)` | `Result<(), SecureStorageError>` | Error on entry creation or write failure |
-| `get_secret(service, key, cx)` | `Result<Option<SharedString>, SecureStorageError>` | `None` if no entry, error on read failure |
-| `delete_secret(service, key, cx)` | `Result<(), SecureStorageError>` | `Ok(())` when no entry exists; error when the keyring is unreachable |
+1. Replace secret values with placeholders, or omit them.
+2. Store only the service and key pair, so the imported config can rebind secrets on the target machine.
+3. Never log raw secret values.
