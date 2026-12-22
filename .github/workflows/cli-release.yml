@@ -2,8 +2,23 @@ name: CLI Release
 
 on:
   push:
+    branches: [master]
     tags:
       - "cli-v*"
+    paths:
+      - "tools/cli/**"
+      - "packaging/npm/**"
+      - "packaging/homebrew/**"
+      - "scripts/stage-cli-crate.sh"
+      - ".github/workflows/cli-release.yml"
+  pull_request:
+    branches: [master]
+    paths:
+      - "tools/cli/**"
+      - "packaging/npm/**"
+      - "packaging/homebrew/**"
+      - "scripts/stage-cli-crate.sh"
+      - ".github/workflows/cli-release.yml"
   workflow_dispatch:
 
 permissions:
@@ -11,7 +26,7 @@ permissions:
 
 concurrency:
   group: cli-release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   RUST_TOOLCHAIN: nightly-2026-10-31
@@ -22,10 +37,22 @@ jobs:
     name: Version
     if: github.repository == 'freeoxide/gpui-starter'
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       value: ${{ steps.version.outputs.value }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Require release tags to be on master
+        if: github.ref_type == 'tag'
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "Error: $GITHUB_REF_NAME is not on master" >&2
+            exit 1
+          fi
 
       - name: Match the tag to Cargo.toml
         id: version
@@ -48,31 +75,39 @@ jobs:
       matrix:
         include:
           - { target: aarch64-apple-darwin, os: macos-latest }
-          - { target: x86_64-apple-darwin, os: macos-latest }
-          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
-          - { target: x86_64-unknown-linux-musl, os: ubuntu-24.04 }
+          - { target: x86_64-apple-darwin, os: macos-26-intel }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-24.04 }
+          - { target: aarch64-pc-windows-msvc, os: windows-11-arm }
           - { target: x86_64-pc-windows-msvc, os: windows-latest }
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      # why: the wizard's syntax highlighter compiles a C library.
-      - name: Install the musl C toolchain
+      - name: Install GTK
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y musl-tools
+        run: sudo apt-get update && sudo apt-get install -y clang libgtk-4-dev
 
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: ${{ matrix.target }}
 
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: "v1-cli-release"
+          workspaces: tools/cli
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
       - name: Build
-        run: >-
-          cargo build --release --locked --features tui
-          --manifest-path tools/cli/Cargo.toml
-          --target ${{ matrix.target }}
+        env:
+          CARGO_PROFILE_RELEASE_LTO: fat
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
+        run: cargo build --release --locked --manifest-path tools/cli/Cargo.toml --target ${{ matrix.target }}
 
       - name: Generate a project with the built binary
         run: |
@@ -104,6 +139,8 @@ jobs:
           name: cli-${{ matrix.target }}
           path: dist/
           if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
 
   packages:
     name: Package (crate and npm)
@@ -112,10 +149,18 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: "v1-cli-package"
+          workspaces: tools/cli
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - uses: actions/download-artifact@v8
         with:
@@ -123,17 +168,22 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Install GTK
+        run: sudo apt-get update && sudo apt-get install -y clang libgtk-4-dev
+
       - name: Build the crate from its staged copy
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/tools/cli/target
         run: |
           set -euo pipefail
           ./scripts/stage-cli-crate.sh "$RUNNER_TEMP/crate"
           cargo package --locked --manifest-path "$RUNNER_TEMP/crate/Cargo.toml"
 
-      - name: Build the npm packages
+      - name: Build the npm package
         run: |
           set -euo pipefail
           node packaging/npm/build.mjs dist "$RUNNER_TEMP/npm"
-          for dir in "$RUNNER_TEMP"/npm/*/; do (cd "$dir" && npm pack --dry-run); done
+          (cd "$RUNNER_TEMP/npm" && npm pack --dry-run)
 
       - name: Build the Homebrew formula
         run: |
@@ -146,6 +196,7 @@ jobs:
     needs: [version, packages]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
     env:
@@ -181,8 +232,11 @@ jobs:
     needs: [version, github-release]
     if: vars.CLI_PUBLISH_HOMEBREW == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/checkout@v7
         with:
@@ -216,45 +270,57 @@ jobs:
 
   crates-io:
     name: crates.io
-    needs: github-release
-    if: vars.CLI_PUBLISH_CRATES_IO == 'true'
+    needs: [version, github-release]
     runs-on: ubuntu-24.04
+    environment: crates-io
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
 
-      - uses: rust-lang/crates-io-auth-action@v1
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
 
       - name: Publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          VERSION: ${{ needs.version.outputs.value }}
         run: |
           set -euo pipefail
+          if (cd "$RUNNER_TEMP" && cargo info --registry crates-io "gpui-starter@$VERSION"); then
+            echo "gpui-starter $VERSION is already on crates.io."
+            exit 0
+          fi
           ./scripts/stage-cli-crate.sh "$RUNNER_TEMP/crate"
-          cargo publish --locked --manifest-path "$RUNNER_TEMP/crate/Cargo.toml"
+          cargo publish --locked --no-verify --manifest-path "$RUNNER_TEMP/crate/Cargo.toml"
 
   npm:
     name: npm
-    needs: github-release
-    if: vars.CLI_PUBLISH_NPM == 'true'
+    needs: [version, github-release]
     runs-on: ubuntu-24.04
+    environment: npm
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # why: trusted publishing needs npm 11.5.1 or later.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
           registry-url: https://registry.npmjs.org
 
       - uses: actions/download-artifact@v8
@@ -264,9 +330,14 @@ jobs:
           merge-multiple: true
 
       - name: Publish
+        env:
+          VERSION: ${{ needs.version.outputs.value }}
         run: |
           set -euo pipefail
+          if npm view "gpui-starter@$VERSION" version; then
+            echo "gpui-starter $VERSION is already on npm."
+            exit 0
+          fi
           node packaging/npm/build.mjs dist "$RUNNER_TEMP/npm"
-          for dir in "$RUNNER_TEMP"/npm/gpui-starter-*/ "$RUNNER_TEMP/npm/gpui-starter/"; do
-            (cd "$dir" && npm publish --access public)
-          done
+          cd "$RUNNER_TEMP/npm"
+          npm publish --access public

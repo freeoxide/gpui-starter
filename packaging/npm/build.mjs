@@ -9,8 +9,9 @@ const name = "gpui-starter";
 const targets = [
   { target: "aarch64-apple-darwin", os: "darwin", cpu: "arm64" },
   { target: "x86_64-apple-darwin", os: "darwin", cpu: "x64" },
-  { target: "aarch64-unknown-linux-musl", os: "linux", cpu: "arm64" },
-  { target: "x86_64-unknown-linux-musl", os: "linux", cpu: "x64" },
+  { target: "aarch64-unknown-linux-gnu", os: "linux", cpu: "arm64" },
+  { target: "x86_64-unknown-linux-gnu", os: "linux", cpu: "x64" },
+  { target: "aarch64-pc-windows-msvc", os: "win32", cpu: "arm64" },
   { target: "x86_64-pc-windows-msvc", os: "win32", cpu: "x64" },
 ];
 
@@ -28,19 +29,11 @@ const manifest = readFileSync(join(root, "tools/cli/Cargo.toml"), "utf8");
 const version = /^version = "(.+)"$/m.exec(manifest)?.[1];
 if (!version) throw new Error("no version in tools/cli/Cargo.toml");
 
-const shared = {
-  version,
-  license: "MIT",
-  homepage: "https://gpui-starter.freeoxide.com/docs/cli/",
-  repository: { type: "git", url: "git+https://github.com/freeoxide/gpui-starter.git", directory: "packaging/npm" },
-};
+cpSync(join(here, "launcher"), out, { recursive: true });
+cpSync(join(root, "LICENSE"), join(out, "LICENSE"));
 
-const writePackage = (dir, contents) => writeFileSync(join(dir, "package.json"), `${JSON.stringify(contents, null, 2)}\n`);
-
-const optionalDependencies = {};
 for (const { target, os, cpu } of targets) {
-  const packageName = `${name}-${os}-${cpu}`;
-  const dir = join(out, packageName);
+  const dir = join(out, "bin", `${os}-${cpu}`);
   const windows = os === "win32";
   const exe = windows ? `${name}.exe` : name;
   const archive = resolve(archives, `${name}-${target}.${windows ? "zip" : "tar.gz"}`);
@@ -48,33 +41,19 @@ for (const { target, os, cpu } of targets) {
   if (windows) execFileSync("unzip", ["-q", archive, exe, "-d", dir]);
   else execFileSync("tar", ["-xzf", archive, "-C", dir, exe]);
   chmodSync(join(dir, exe), 0o755);
-  cpSync(join(root, "LICENSE"), join(dir, "LICENSE"));
-  writeFileSync(
-    join(dir, "README.md"),
-    `# ${packageName}\n\nThe ${os} ${cpu} binary for [${name}](https://www.npmjs.com/package/${name}). Install that package instead.\n`,
-  );
-  writePackage(dir, {
-    name: packageName,
-    description: `${name} binary for ${os} ${cpu}`,
-    ...shared,
-    os: [os],
-    cpu: [cpu],
-    files: [exe],
-  });
-  optionalDependencies[packageName] = version;
 }
 
-const main = join(out, name);
-cpSync(join(here, "launcher"), main, { recursive: true });
-cpSync(join(root, "LICENSE"), join(main, "LICENSE"));
-writePackage(main, {
+const manifestJson = {
   name,
   description: "Generate a Rust and GPUI desktop app with the modules you pick",
-  ...shared,
+  version,
+  license: "MIT",
+  homepage: "https://gpui-starter.freeoxide.com/docs/cli/",
+  repository: { type: "git", url: "git+https://github.com/freeoxide/gpui-starter.git", directory: "packaging/npm" },
   keywords: ["gpui", "rust", "desktop", "scaffold", "create"],
   bin: { [name]: "bin.js" },
-  files: ["bin.js"],
+  files: ["bin.js", "bin/"],
   engines: { node: ">=18" },
-  optionalDependencies,
-});
-console.log(`Built ${targets.length + 1} packages at ${version} in ${out}`);
+};
+writeFileSync(join(out, "package.json"), `${JSON.stringify(manifestJson, null, 2)}\n`);
+console.log(`Built ${name}@${version} with ${targets.length} platforms in ${out}`);

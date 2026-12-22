@@ -45,6 +45,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Install GTK
+        run: sudo apt-get update && sudo apt-get install -y clang libgtk-4-dev
+
       - uses: dtolnay/rust-toolchain@nightly
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
@@ -67,9 +70,9 @@ jobs:
           fi
           cargo fmt --check --manifest-path "$manifest"
           cargo clippy --locked --manifest-path "$manifest" -p gpui-starter -- -D warnings
-          cargo clippy --locked --manifest-path "$manifest" -p gpui-starter --features tui -- -D warnings
+          cargo clippy --locked --manifest-path "$manifest" -p gpui-starter --no-default-features -- -D warnings
           cargo test --locked --manifest-path "$manifest" -p gpui-starter
-          cargo test --locked --manifest-path "$manifest" -p gpui-starter --features tui
+          cargo test --locked --manifest-path "$manifest" -p gpui-starter --no-default-features
           cargo run --manifest-path "$manifest" -p gpui-starter -- --help
 
       - name: Package the publishable crate
@@ -89,7 +92,7 @@ jobs:
             echo "Generator not present; skipping"
             exit 0
           fi
-          cargo test --locked --manifest-path "$manifest" -p gpui-starter --features tui experimental_modules_add_then_remove_round_trip -- --exact --nocapture
+          cargo test --locked --manifest-path "$manifest" -p gpui-starter experimental_modules_add_then_remove_round_trip -- --exact --nocapture
 
   drift:
     name: Generated manifest list check
@@ -97,6 +100,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+
+      - name: Install GTK
+        run: sudo apt-get update && sudo apt-get install -y clang libgtk-4-dev
 
       - uses: dtolnay/rust-toolchain@nightly
         with:
@@ -127,6 +133,9 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
+
+      - name: Install GTK
+        run: sudo apt-get update && sudo apt-get install -y clang libgtk-4-dev
 
       - name: Install Linux build dependencies
         run: ./scripts/install-linux-deps.sh
@@ -164,6 +173,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Install GTK
+        run: sudo apt-get update && sudo apt-get install -y clang libgtk-4-dev
+
       - name: Install Linux build dependencies
         run: ./scripts/install-linux-deps.sh
 
@@ -197,6 +209,9 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v7
+
+      - name: Install GTK
+        run: sudo apt-get update && sudo apt-get install -y clang libgtk-4-dev
 
       - uses: dtolnay/rust-toolchain@nightly
         with:
@@ -245,6 +260,10 @@ jobs:
         os: [ubuntu-24.04, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
+
+      - name: Install GTK
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang libgtk-4-dev
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'

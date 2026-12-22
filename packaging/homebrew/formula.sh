@@ -26,8 +26,8 @@ checksum() {
 
 mac_arm="$(checksum aarch64-apple-darwin)"
 mac_intel="$(checksum x86_64-apple-darwin)"
-linux_arm="$(checksum aarch64-unknown-linux-musl)"
-linux_intel="$(checksum x86_64-unknown-linux-musl)"
+linux_arm="$(checksum aarch64-unknown-linux-gnu)"
+linux_intel="$(checksum x86_64-unknown-linux-gnu)"
 
 cat <<FORMULA
 class GpuiStarter < Formula
@@ -49,11 +49,11 @@ class GpuiStarter < Formula
 
   on_linux do
     on_arm do
-      url "$base/gpui-starter-aarch64-unknown-linux-musl.tar.gz"
+      url "$base/gpui-starter-aarch64-unknown-linux-gnu.tar.gz"
       sha256 "$linux_arm"
     end
     on_intel do
-      url "$base/gpui-starter-x86_64-unknown-linux-musl.tar.gz"
+      url "$base/gpui-starter-x86_64-unknown-linux-gnu.tar.gz"
       sha256 "$linux_intel"
     end
   end

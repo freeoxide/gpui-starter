@@ -61,7 +61,7 @@ Each push to master runs the `publish-latest` job in `.github/workflows/pr-build
 
 ### Trigger
 
-Give the new version its `CHANGELOG.md` heading in the commit you tag, not earlier. The website reads its version and stable download links from the newest heading, so an early heading publishes links that return 404.
+Give the new version its `CHANGELOG.md` heading in the commit you tag, not earlier. The website reads its version from the newest heading, so an early heading names a release that does not exist yet.
 
 `release.yml` runs on a pushed `v*` tag or on `workflow_dispatch` with a `version` input. Each job runs the version through `scripts/normalize-version.sh`, which strips one leading `v` and requires `X.Y.Z`. It then compares the result with `version` in `Cargo.toml` and fails on a mismatch. Bump `Cargo.toml` before tagging, because the deb and rpm filenames embed that version.
 
@@ -144,9 +144,9 @@ Rotating the trust anchor means replacing `src/services/updater_public_key.bin` 
 
 ## The generator CLI
 
-The CLI is the crate `gpui-starter`, the same name as the app in this repo, which is never published. It has its own version in `tools/cli/Cargo.toml` and its own `cli-v*` tags. `.github/workflows/cli-release.yml` builds it with the `tui` feature for macOS and Linux (arm64 and x86_64) and for Windows (x86_64). On a tag push it uploads the archives and their `.sha256` files to two GitHub releases: `cli-v<version>`, and `cli-latest`, which always holds the newest build. Neither is marked as the repository's latest release.
+The CLI is the crate `gpui-starter`, the same name as the app in this repo, which is never published. It has its own version in `tools/cli/Cargo.toml` and its own `cli-v*` tags. `.github/workflows/cli-release.yml` builds it for macOS, Linux and Windows on arm64 and x86_64, each on a runner of that system and CPU. Each archive holds one binary with the CLI, the wizard and the desktop app. The Linux one links to the system GTK 4.14 and glibc 2.39, as NSH's own Linux packages do. On a tag push it uploads the archives and their `.sha256` files to two GitHub releases: `cli-v<version>`, and `cli-latest`, which always holds the newest build. Neither is marked as the repository's latest release.
 
-The install commands work once these are published. The two registries need the manual [first publish](#first-publish), and Homebrew needs the [tap setup](#homebrew-tap).
+The install commands work once these are published. npm and crates.io need [trusted publishing](#first-publish), and Homebrew needs the [tap setup](#homebrew-tap).
 
 | Install | Served by |
 |---|---|
@@ -154,36 +154,42 @@ The install commands work once these are published. The two registries need the 
 | `irm https://gpui-starter.freeoxide.com/install.ps1 \| iex` | `web/public/install.ps1`, same |
 | `cargo install gpui-starter` | crates.io |
 | `cargo binstall gpui-starter` | crates.io metadata; binaries from `cli-v<version>` |
-| `npx gpui-starter@latest new my-app` | npm: a launcher plus one package per platform |
+| `npx gpui-starter@latest new my-app` | npm: one package with a launcher and the binary for every platform |
 | `brew install freeoxide/tap/gpui-starter` | `freeoxide/homebrew-tap`; binaries from `cli-v<version>`, macOS and Linux |
 
 To release, set the new version in `tools/cli/Cargo.toml` and `Cargo.lock`, merge, then push a matching tag:
 
 ```sh
-git tag cli-v0.1.0
-git push origin cli-v0.1.0
+git tag cli-v0.1.1
+git push origin cli-v0.1.1
 ```
 
-The workflow rejects a tag that does not match the crate version. Running it by hand builds and packages without publishing.
+The workflow rejects a tag that does not match the crate version or is not on `master`. Pull requests and `master` pushes that touch the CLI build and package all six targets without publishing. The `master` runs also save the Cargo caches, because a tag run can read only its own caches and those of the default branch.
 
 ### First publish
 
-Registries accept trusted publishing only for packages that already exist, so the first version goes up by hand. Both commands need a logged-in account.
+npm and crates.io accept trusted publishing only for packages that already exist, so the first version of each went up by hand. Later versions are published by the workflow, without stored tokens.
+
+Both registries need a trusted publisher for `gpui-starter`, set in the package's settings:
+
+| Field | npm | crates.io |
+|---|---|---|
+| Repository | `freeoxide/gpui-starter` | `freeoxide/gpui-starter` |
+| Workflow | `cli-release.yml` | `cli-release.yml` |
+| Environment | `npm` | `crates-io` |
+
+The two GitHub environments accept only `cli-v*` tags:
 
 ```sh
-# crates.io
-./scripts/stage-cli-crate.sh /tmp/cgs-crate
-cargo publish --locked --manifest-path /tmp/cgs-crate/Cargo.toml
-
-# npm: platform packages first, the main package last
-gh release download cli-v0.1.0 --dir /tmp/cgs-dist
-node packaging/npm/build.mjs /tmp/cgs-dist /tmp/cgs-npm
-for dir in /tmp/cgs-npm/gpui-starter-*/ /tmp/cgs-npm/gpui-starter/; do
-  (cd "$dir" && npm publish --access public)
+for env in npm crates-io; do
+  gh api -X PUT "repos/freeoxide/gpui-starter/environments/$env" --input - <<'EOF'
+{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}
+EOF
+  gh api -X POST "repos/freeoxide/gpui-starter/environments/$env/deployment-branch-policies" -f name='cli-v*' -f type=tag
 done
 ```
 
-Then add `cli-release.yml` in `freeoxide/gpui-starter` as a trusted publisher for the crate and for the six npm packages. Set the repository variables `CLI_PUBLISH_CRATES_IO` and `CLI_PUBLISH_NPM` to `true`. Later tags publish to both without stored tokens.
+The publish jobs skip versions that a registry already has, so a failed run can be retried with `gh run rerun <run-id> --failed`.
 
 The crate cannot be published from `tools/cli` directly, because it embeds starter source from outside its folder. `scripts/stage-cli-crate.sh` copies that source in.
 
@@ -196,7 +202,7 @@ The `homebrew` job runs after the GitHub release. It builds the formula with `pa
 3. Add it to `freeoxide/gpui-starter` as the Actions secret `HOMEBREW_TAP_TOKEN`.
 4. Set the repository variable `CLI_PUBLISH_HOMEBREW` to `true`.
 
-If the tag was pushed before this setup, write the formula by hand: check out that tag, download its assets with the `gh release download` command above, run `./packaging/homebrew/formula.sh /tmp/cgs-dist > gpui-starter.rb` and commit the file to `Formula/` in the tap.
+If the tag was pushed before this setup, write the formula by hand: check out that tag, download its assets with `gh release download cli-v<version> --dir dist`, run `./packaging/homebrew/formula.sh dist > gpui-starter.rb` and commit the file to `Formula/` in the tap.
 
 ## Per-format notes
 

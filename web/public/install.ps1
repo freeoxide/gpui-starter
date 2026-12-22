@@ -12,7 +12,8 @@
   $bin = "gpui-starter"
   $tag = if ($env:CGS_VERSION) { "cli-v" + $env:CGS_VERSION.TrimStart("v") } else { "cli-latest" }
   $dir = if ($env:CGS_INSTALL_DIR) { $env:CGS_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "Programs\$bin-cli" }
-  $file = "$bin-x86_64-pc-windows-msvc.zip"
+  $arch = if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq "Arm64") { "aarch64" } else { "x86_64" }
+  $file = "$bin-$arch-pc-windows-msvc.zip"
   $url = "https://github.com/freeoxide/gpui-starter/releases/download/$tag/$file"
   $tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())
   New-Item -ItemType Directory -Path $tmp | Out-Null

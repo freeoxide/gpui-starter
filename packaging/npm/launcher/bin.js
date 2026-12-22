@@ -2,18 +2,17 @@
 "use strict";
 
 const { spawnSync } = require("node:child_process");
+const { existsSync } = require("node:fs");
+const { join } = require("node:path");
 
-const commands = new Set(["new", "add", "remove", "list", "status", "regen", "wizard", "tui", "help"]);
+const commands = new Set(["new", "add", "remove", "list", "status", "regen", "wizard", "tui", "app", "help"]);
 const valueFlags = new Set(["--preset", "--features", "--feature", "--modules", "--project", "--source"]);
 const exe = process.platform === "win32" ? "gpui-starter.exe" : "gpui-starter";
-const platformPackage = `gpui-starter-${process.platform}-${process.arch}`;
+const platform = `${process.platform}-${process.arch}`;
+const binary = join(__dirname, "bin", platform, exe);
 
-let binary;
-try {
-  binary = require.resolve(`${platformPackage}/${exe}`);
-} catch {
-  console.error(`gpui-starter: ${platformPackage} is not installed.`);
-  console.error("Reinstall without --omit=optional. If your platform has no prebuilt binary, build it with:");
+if (!existsSync(binary)) {
+  console.error(`gpui-starter: no prebuilt binary for ${platform}. Build it with:`);
   console.error("  cargo install gpui-starter --locked");
   process.exit(1);
 }
@@ -26,6 +25,10 @@ const result = spawnSync(binary, args, { stdio: "inherit" });
 if (result.error) {
   console.error(`gpui-starter: ${result.error.message}`);
   process.exit(1);
+}
+const missingLibrary = 127;
+if (process.platform === "linux" && result.status === missingLibrary) {
+  console.error("gpui-starter needs GTK 4.14 and glibc 2.39 or later. On Ubuntu 24.04: sudo apt install libgtk-4-1");
 }
 if (result.signal) process.kill(process.pid, result.signal);
 process.exit(result.status ?? 1);

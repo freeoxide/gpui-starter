@@ -19,7 +19,7 @@ main() {
 
   case "$(uname -s)" in
     Darwin) os="apple-darwin" ;;
-    Linux) os="unknown-linux-musl" ;;
+    Linux) os="unknown-linux-gnu" ;;
     *) fail "unsupported system: $(uname -s). On Windows, run: irm https://gpui-starter.freeoxide.com/install.ps1 | iex" ;;
   esac
   case "$(uname -m)" in
@@ -27,7 +27,7 @@ main() {
     x86_64 | amd64) arch="x86_64" ;;
     *) fail "unsupported CPU: $(uname -m)" ;;
   esac
-  # Under Rosetta, uname reports x86_64 on Apple Silicon.
+  # why: under Rosetta, uname reports x86_64 on Apple Silicon.
   if [ "$os" = "apple-darwin" ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" = "1" ]; then
     arch="aarch64"
   fi
@@ -44,11 +44,14 @@ main() {
   got="$(sha256 "$tmp/$file")"
   [ -n "$want" ] && [ "$want" = "$got" ] || fail "checksum mismatch for $file"
 
-  tar -xzf "$tmp/$file" -C "$tmp" "$bin"
+  tar -xzf "$tmp/$file" -C "$tmp"
   mkdir -p "$dir"
   chmod 755 "$tmp/$bin"
   mv -f "$tmp/$bin" "$dir/$bin"
   echo "Installed $dir/$bin"
+  if [ "$os" = "unknown-linux-gnu" ] && ! "$dir/$bin" --version >/dev/null 2>&1; then
+    echo "$bin needs GTK 4.14 and glibc 2.39 or later. On Ubuntu 24.04: sudo apt install libgtk-4-1"
+  fi
 
   case ":$PATH:" in
     *":$dir:"*) echo "Run: $bin new my-app" ;;
