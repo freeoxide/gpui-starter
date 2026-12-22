@@ -1,0 +1,24 @@
+---
+import CopyRow from "#brand/components/copy-row.astro";
+import TerminalBody from "#brand/components/terminal-body.astro";
+import TerminalLine from "#brand/components/terminal-line.astro";
+import TerminalWindow from "#brand/components/terminal-window.astro";
+import output from "../../assets/app/generate.txt?raw";
+import { installCli } from "../../site";
+
+const command = "create-gpui-starter new my-app --preset minimal --features music";
+---
+
+<div class="grid gap-4 lg:grid-cols-12">
+  <CopyRow value={installCli} class="w-full lg:col-span-12" />
+  <div class="flex min-w-0 flex-col gap-4 lg:col-span-6">
+    <div data-new-command class="min-w-0"><CopyRow value={command} class="w-full" /></div>
+    <CopyRow value="cd my-app && cargo +nightly-2026-10-31 run" class="w-full" />
+  </div>
+  <TerminalWindow title="zsh" class="lg:col-span-6">
+    <TerminalBody>
+      <TerminalLine line={["cmd", command]} />
+      <pre class="whitespace-pre-wrap text-muted-foreground">{output.trimEnd()}</pre>
+    </TerminalBody>
+  </TerminalWindow>
+</div>

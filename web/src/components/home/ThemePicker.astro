@@ -1,75 +1,65 @@
 ---
-import OutlineCard from "#brand/blocks/site/outline-card.astro";
+import { Image } from "astro:assets";
+import Glass from "#brand/components/glass.astro";
+import ShaderMaterial from "#brand/components/shader-material.astro";
 import { themes } from "../../lib/themes";
 
-const start = themes.find(({ name }) => name === "Tokyo Night") ?? themes[0];
-const nav = ["Home", "Form", "Settings", "Notifications"];
+const start = themes.find(({ id }) => id === "tokyonight") ?? themes[0];
 ---
 
-<OutlineCard data-theme-picker class="grid h-full gap-6 p-6 md:grid-cols-2 md:items-center">
-  <div
-    data-theme-window
-    style={start?.style}
-    class="overflow-hidden rounded-card-inner border border-(--app-border) bg-(--app-bg) text-(--app-fg) transition-colors"
-  >
-    <p data-theme-name class="border-b border-(--app-border) px-4 py-3 text-center text-sm">{start?.name}</p>
-    <div class="flex min-h-64">
-      <ul class="flex w-32 shrink-0 flex-col gap-1 border-e border-(--app-border) p-2 text-sm">
-        {nav.map((label) => <li class:list={["rounded-control px-2 py-1", label === "Settings" && "bg-(--app-accent)"]}>{label}</li>)}
-      </ul>
-      <div class="flex flex-1 flex-col gap-4 p-4 text-sm">
-        <p class="text-lg font-semibold">Settings</p>
-        <p class="flex items-center justify-between gap-2">
-          Language
-          <span class="rounded-control border border-(--app-border) px-2 py-1">English</span>
-        </p>
-        <span class="mt-auto self-start rounded-control bg-(--app-primary) px-3 py-2 text-(--app-on-primary)">Test Native Notification</span>
-      </div>
-    </div>
-  </div>
-  <div role="group" aria-label="Theme" class="grid grid-cols-6 gap-2">
+<div data-theme-picker class="relative isolate overflow-hidden rounded-card p-2">
+  <ShaderMaterial preset="copper-sweep" rendering="image" controls={false} sizes="(min-width: 1280px) 1216px, 100vw" class="absolute inset-0 -z-10" />
+  <div class="mx-auto max-w-[60rem] px-2 py-6 sm:px-8 sm:py-12">
     {
-      themes.map(({ name, style }) => (
-        <button
-          type="button"
-          title={name}
-          aria-label={name}
-          aria-pressed={name === start?.name ? "true" : "false"}
-          data-theme-option
-          style={style}
-          class="grid aspect-square place-items-center rounded-control border border-(--app-border) bg-(--app-bg) outline-none focus-visible:ring-3 focus-visible:ring-ring aria-pressed:ring-2 aria-pressed:ring-primary"
-        >
-          <span class="size-3 rounded-full bg-(--app-primary)" />
-        </button>
+      themes.map(({ id, name, image }) => (
+        <Image
+          src={image}
+          alt={`The Settings page in ${name}`}
+          loading="lazy"
+          widths={[640, 1280, 2000]}
+          sizes="(min-width: 1024px) 896px, 100vw"
+          hidden={id !== start?.id}
+          data-theme-view={id}
+          class="h-auto w-full rounded-card-inner shadow-overlay"
+        />
       ))
     }
   </div>
-</OutlineCard>
-
-<style>
-  [data-theme-picker] {
-    --app-bg: var(--background);
-    --app-fg: var(--foreground);
-    --app-border: var(--border);
-    --app-accent: var(--accent);
-    --app-primary: var(--primary);
-    --app-on-primary: var(--primary-foreground);
-  }
-</style>
+  <Glass class="dark flex flex-col gap-4 rounded-card-inner p-4 text-foreground shadow-none xl:flex-row xl:items-center xl:justify-between">
+    <p data-theme-name aria-live="polite" class="text-lg font-medium">{start?.name}</p>
+    <div role="group" aria-label="Theme" class="grid grid-cols-8 gap-2 sm:grid-cols-12 xl:grid-cols-24">
+      {
+        themes.map(({ id, name, swatch, dot }) => (
+          <button
+            type="button"
+            title={name}
+            aria-label={name}
+            aria-pressed={id === start?.id ? "true" : "false"}
+            data-theme-option={id}
+            style={swatch}
+            class="grid size-8 place-items-center rounded-control border outline-none focus-visible:ring-3 focus-visible:ring-ring aria-pressed:ring-2 aria-pressed:ring-foreground"
+          >
+            <span style={dot} class="size-3 rounded-full" />
+          </button>
+        ))
+      }
+    </div>
+  </Glass>
+</div>
 
 <script>
   import { mountEach } from "@hmziqrs/brand-core/page";
 
   mountEach<HTMLElement>("[data-theme-picker]", (root) => {
-    const view = root.querySelector<HTMLElement>("[data-theme-window]");
     const name = root.querySelector<HTMLElement>("[data-theme-name]");
     const options = [...root.querySelectorAll<HTMLButtonElement>("[data-theme-option]")];
-    if (!view || !name) return;
+    const views = [...root.querySelectorAll<HTMLElement>("[data-theme-view]")];
+    if (!name) return;
     const pick = (event: Event) => {
       const chosen = event.currentTarget as HTMLButtonElement;
-      view.style.cssText = chosen.style.cssText;
       name.textContent = chosen.title;
       for (const option of options) option.setAttribute("aria-pressed", String(option === chosen));
+      for (const view of views) view.hidden = view.dataset.themeView !== chosen.dataset.themeOption;
     };
     for (const option of options) option.addEventListener("click", pick);
     return () => {

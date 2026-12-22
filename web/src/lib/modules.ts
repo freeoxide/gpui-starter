@@ -15,5 +15,3 @@ const parsed = parse(manifest) as unknown as { module: Record<string, ManifestMo
 export const modules = Object.values(parsed.module)
   .map(({ id, label, tier, order, requires, pages }) => ({ id, label, tier, order, requires, pages: pages.length }))
   .toSorted((a, b) => a.order - b.order);
-
-export const installCli = "cargo install --git https://github.com/freeoxide/gpui-starter create-gpui-starter --locked";

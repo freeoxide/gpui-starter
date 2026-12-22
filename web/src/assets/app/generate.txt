@@ -1,0 +1,10 @@
+new /private/tmp/my-app (+285 -0 files) Apply? [y/N] y
+action new
+project /private/tmp/my-app
+added about,core,error-playground,home,music,settings
+resolved about,core,error-playground,home,music,settings
+files_written 285
+files_deleted 0
+warning source wiring is cfg-driven; copying page and AppRoot as-is
+warning locale en: dropped 724 unclaimed key(s)
+next cargo run

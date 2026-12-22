@@ -2,25 +2,16 @@
 import CodeBlock from "#brand/components/code-block.astro";
 import TabStrip from "#brand/components/tab-strip.astro";
 import { Button } from "#brand/starwind/button/index.ts";
-import { apiTabs } from "../../lib/home";
-import { Content as I18nSample } from "../../samples/i18n.md";
-
-const items = apiTabs.map(({ value, label }) => ({ value, label }));
+import { codeTabs } from "../../lib/excerpts";
 ---
 
-<TabStrip driver="panel" variant="segmented" label="Built-in APIs" items={items} value={items[0]?.value}>
+<TabStrip driver="panel" variant="segmented" label="Source of each part" items={codeTabs} value={codeTabs[0]?.value}>
   {
-    apiTabs.map((tab) => (
-      <Fragment slot={`panel-${tab.value}`}>
-        {"code" in tab ? (
-          <CodeBlock code={tab.code} lang={tab.lang} label={tab.file} />
-        ) : (
-          <div class="flex flex-col gap-4">
-            <I18nSample />
-          </div>
-        )}
-        <Button href={tab.link.href} variant="link" class="mt-4 ps-0">
-          {tab.link.label}
+    codeTabs.map(({ value, link, files }) => (
+      <Fragment slot={`panel-${value}`}>
+        <CodeBlock {...(files.length > 1 ? { files } : files[0])} />
+        <Button href={link.href} variant="link" class="mt-4 ps-0">
+          {link.label}
         </Button>
       </Fragment>
     ))

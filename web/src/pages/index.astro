@@ -1,6 +1,8 @@
 ---
 import PostList from "#brand/blocks/content/post-list.astro";
 import AccentTitle from "#brand/blocks/sections/accent-title.astro";
+import Glass from "#brand/components/glass.astro";
+import CopyRow from "#brand/components/copy-row.astro";
 import HeroNote from "#brand/blocks/site/hero-note.astro";
 import HeroShell from "#brand/blocks/site/hero-shell.astro";
 import Section from "#brand/blocks/site/section.astro";
@@ -8,20 +10,19 @@ import DataTable from "#brand/components/data-table.astro";
 import ShaderMaterial from "#brand/components/shader-material.astro";
 import { site } from "#brand/site.ts";
 import { Button } from "#brand/starwind/button/index.ts";
-import { familyMaterial } from "@hmziqrs/brand-core/site";
-import AppPreview from "../components/AppPreview.astro";
 import ApiExplorer from "../components/home/ApiExplorer.astro";
 import AppExplorer from "../components/home/AppExplorer.astro";
 import ModulePicker from "../components/home/ModulePicker.astro";
-import PartsWall from "../components/home/PartsWall.astro";
+import Parts from "../components/home/Parts.astro";
 import Site from "../layouts/Site.astro";
+import { Image } from "astro:assets";
 import { comparison, structuredData } from "../lib/home";
 import { postItems } from "../lib/posts";
 import { latestVersion } from "../lib/release";
+import { shot } from "../lib/shots";
+import { installCli, repo } from "../site";
 
 const posts = (await postItems()).slice(0, 2);
-const repo = "https://github.com/freeoxide/gpui-starter";
-const iconMaterial = familyMaterial("Gs", site.family.sites) ?? "copper-sweep";
 ---
 
 <Site
@@ -35,7 +36,7 @@ const iconMaterial = familyMaterial("Gs", site.family.sites) ?? "copper-sweep";
 >
   <HeroShell asideSize="wide" class="dark py-16 text-foreground lg:py-32">
     <Fragment slot="stage">
-      <ShaderMaterial preset={iconMaterial} rendering="live" animated={false} controls={false} loading="eager" fetchpriority="high" class="absolute inset-0" />
+      <ShaderMaterial preset="copper-sweep" rendering="live" animated={false} controls={false} loading="eager" fetchpriority="high" class="absolute inset-0" />
       <div aria-hidden="true" class="absolute inset-0 bg-background/50"></div>
     </Fragment>
     <AccentTitle slot="heading" title="One repo for the whole desktop app." class="max-w-[13ch] font-semibold text-display" />
@@ -48,7 +49,20 @@ const iconMaterial = familyMaterial("Gs", site.family.sites) ?? "copper-sweep";
       <HeroNote>MIT</HeroNote>
       <HeroNote><a href="/changelog/" class="underline underline-offset-4">v{latestVersion}</a></HeroNote>
     </div>
-    <AppPreview slot="aside" />
+    <Glass slot="aside" class="min-w-0 rounded-card p-2 shadow-overlay">
+      <Image
+        src={shot("hero")}
+        alt="GPUI Starter on its first run"
+        loading="eager"
+        fetchpriority="high"
+        widths={[640, 1000, 1400, 2000]}
+        sizes="(min-width: 1280px) 700px, 100vw"
+        class="h-auto w-full rounded-card-inner"
+      />
+    </Glass>
+    <Glass slot="below" class="w-fit max-w-full rounded-card p-2 shadow-none">
+      <CopyRow value={installCli} class="rounded-card-inner border-0" />
+    </Glass>
   </HeroShell>
 
   <Section id="generate" layout="stack" title="Take only the parts you need." more={{ label: "CLI reference", href: "/docs/cli/" }}>
@@ -56,7 +70,7 @@ const iconMaterial = familyMaterial("Gs", site.family.sites) ?? "copper-sweep";
   </Section>
 
   <Section id="parts" layout="stack" title="The parts nobody wants to write twice.">
-    <PartsWall />
+    <Parts />
   </Section>
 
   <Section id="pages" layout="stack" title="Nine pages, already wired.">
@@ -84,8 +98,8 @@ const iconMaterial = familyMaterial("Gs", site.family.sites) ?? "copper-sweep";
     />
   </Section>
 
-  <Section id="install" band="brand" layout="center" title="Stop rewriting the shell.">
-    <div class="flex flex-wrap justify-center gap-3">
+  <Section id="install" band="orange" title="Stop rewriting the shell.">
+    <div class="flex flex-wrap gap-3">
       <Button href="/docs/getting-started/" size="lg">Read the docs</Button>
       <Button href={repo} target="_blank" rel="noopener" variant="outline" size="lg">Clone on GitHub</Button>
     </div>

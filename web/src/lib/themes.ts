@@ -1,26 +1,26 @@
+import { shot } from "./shots";
+
 interface ThemeFile {
   themes: { name: string; colors: Record<string, string> }[];
 }
 
 const files = import.meta.glob<ThemeFile>("../../../themes/*.json", { eager: true, import: "default" });
 
-export const themes = Object.values(files).flatMap(({ themes: [theme] }) =>
-  theme
-    ? [
-        {
-          name: theme.name,
-          style: [
-            ["--app-bg", theme.colors.background],
-            ["--app-fg", theme.colors.foreground],
-            ["--app-border", theme.colors.border],
-            ["--app-accent", theme.colors["accent.background"]],
-            ["--app-primary", theme.colors["primary.background"]],
-            ["--app-on-primary", theme.colors["primary.foreground"]],
-          ]
-            .filter(([, value]) => value)
-            .map(([key, value]) => `${key}:${value}`)
-            .join(";"),
-        },
-      ]
-    : [],
+const paint = (property: string, color: string | undefined) => (color ? `${property}:${color};` : "");
+
+export const themes = Object.entries(files).flatMap(
+  ([
+    path,
+    {
+      themes: [theme],
+    },
+  ]) => {
+    if (!theme) return [];
+    const { name, colors } = theme;
+    const id = path.slice(path.lastIndexOf("/") + 1, -".json".length);
+    const swatch = paint("background-color", colors.background) + paint("border-color", colors.border);
+    return [
+      { id, name, swatch, dot: paint("background-color", colors["primary.background"]), image: shot(`themes/${id}`) },
+    ];
+  },
 );

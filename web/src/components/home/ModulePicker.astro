@@ -1,10 +1,10 @@
 ---
 import OutlineCard from "#brand/blocks/site/outline-card.astro";
 import Chip from "#brand/components/chip.astro";
-import CopyRow from "#brand/components/copy-row.astro";
 import Rings from "#brand/components/rings.astro";
 import TabStrip from "#brand/components/tab-strip.astro";
-import { installCli, modules } from "../../lib/modules";
+import { modules } from "../../lib/modules";
+import Generated from "./Generated.astro";
 
 const presets = [
   { value: "minimal", label: "Minimal" },
@@ -61,10 +61,7 @@ const corePages = core.filter(({ pages }) => pages > 0).map(({ label }) => label
     </dl>
   </div>
 
-  <CopyRow value={installCli} kind="command" size="card" copy="label" class="w-full lg:col-span-12" />
-  <div data-new-command class="min-w-0 lg:col-span-12">
-    <CopyRow value="create-gpui-starter new my-app --preset minimal --features music" kind="command" size="card" copy="label" class="w-full" />
-  </div>
+  <div class="min-w-0 lg:col-span-12"><Generated /></div>
 </div>
 
 <script>
