@@ -24,6 +24,7 @@ const { Content } = await render(entry);
 const path = entry.id === "index" ? "/docs/" : `/docs/${entry.id}/`;
 const url = new URL(path, siteConfig.url).href;
 const image = { src: ogPathFor(path), ...OG_SIZE, alt: entry.data.title };
+const links = siteConfig.nav.map((item) => (item.href === "/docs/" ? { ...item, current: path !== "/docs/cli/" } : item));
 const twin = path.replace(/\/$/, "");
 const docsRoot = { name: "Docs", url: `${siteConfig.url}/docs/` };
 const structuredData = [
@@ -51,6 +52,7 @@ const structuredData = [
   page={page}
   toc={docsTocFromMarkdown(entry.body ?? "")}
   path={path}
+  nav={{ links }}
   footer={footer}
   meta={{
     title: headTitle(entry.data.title),

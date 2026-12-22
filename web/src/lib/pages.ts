@@ -4,8 +4,8 @@ import site, { repo } from "../site";
 
 export const headTitle = (title: string): string => (title.includes(site.name) ? title : `${title} · ${site.name}`);
 
-const notFound = standardNotFoundPage(
-  { siteName: site.name, siteUrl: site.url, updated: "2026-12-21", githubUrl: repo },
+export const notFoundPage = standardNotFoundPage(
+  { siteName: site.name, siteUrl: site.url, updated: "2026-12-21", githubUrl: repo, trailingSlash: site.trailingSlash },
   pagesMessages,
   {
     pages: [
@@ -20,5 +20,3 @@ const notFound = standardNotFoundPage(
     ],
   },
 );
-
-export const notFoundPage = { ...notFound, docs: { label: "Docs", ...notFound.docs, href: "/docs/" } };

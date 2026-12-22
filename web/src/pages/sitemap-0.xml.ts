@@ -12,7 +12,15 @@ export const GET: APIRoute = async () => {
     locales: entry.locales,
     lastmod: lastmod(entry.updated ?? entry.date),
   }));
-  return new Response(localizedSitemap(urls, ["en"], { url: site.url, baseLocale: "en", basePath: site.basePath }), {
-    headers: { "content-type": "application/xml; charset=utf-8" },
-  });
+  return new Response(
+    localizedSitemap(urls, ["en"], {
+      url: site.url,
+      baseLocale: "en",
+      basePath: site.basePath,
+      trailingSlash: site.trailingSlash,
+    }),
+    {
+      headers: { "content-type": "application/xml; charset=utf-8" },
+    },
+  );
 };

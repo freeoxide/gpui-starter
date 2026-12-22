@@ -14,7 +14,16 @@ export const GET: APIRoute = async () => {
     { title: "Generate a project with chosen modules", note: generate },
     ...llmsSectionsFromIndex(await siteIndex(), { locale: "en" }),
   ];
-  return new Response(llmsText({ name: site.name, description: site.description, url: site.url, sections }), {
-    headers: { "content-type": "text/plain; charset=utf-8" },
-  });
+  return new Response(
+    llmsText({
+      name: site.name,
+      description: site.description,
+      url: site.url,
+      trailingSlash: site.trailingSlash,
+      sections,
+    }),
+    {
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    },
+  );
 };
