@@ -2,9 +2,6 @@ name: Cache Cleanup
 
 on:
   schedule:
-    # Weekly, Monday 04:17 UTC — off-peak and off the round minute. Sweeps
-    # PR/tag/stale-branch caches before they can push the 10 GB quota into
-    # LRU-evicting the warm master caches.
     - cron: "17 4 * * 1"
   workflow_dispatch:
     inputs:
@@ -14,7 +11,6 @@ on:
         type: boolean
         default: false
 
-# Deleting caches requires actions:write.
 permissions:
   actions: write
 

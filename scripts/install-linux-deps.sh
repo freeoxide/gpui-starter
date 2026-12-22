@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
-#
-# Install the Debian/Ubuntu build (and runtime) dependencies for gpui-starter.
-#
-# GPUI's Linux backend is Wayland/X11 + Vulkan + FreeType/fontconfig. It does
-# NOT use WebKit or libzstd (those come from a Tauri template and were
-# previously listed here by mistake). `libvulkan-dev` is the build header;
-# `libvulkan1` (the loader) is a RUNTIME requirement, so both are installed.
-#
-# Verified on Ubuntu 24.04. Re-runnable.
+# why: libvulkan-dev is only the build header; libvulkan1, the loader, is a runtime requirement.
 set -euo pipefail
 
 if command -v apt-get >/dev/null 2>&1; then

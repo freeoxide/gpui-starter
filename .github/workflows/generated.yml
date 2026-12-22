@@ -1,15 +1,11 @@
 name: Generated
 
-# Bounded generator lane: unit/CLI checks plus generated minimal/standard
-# projects on PRs; full, wasm and OS rows run on the nightly schedule or
-# manual dispatch only.
 on:
   push:
     branches: [master]
     paths:
       - "tools/create-gpui-starter/**"
       - "modules.toml"
-      - "docs/plans/28-lean-starter-and-scaffold.md"
       - ".github/workflows/generated.yml"
       - "justfile"
   pull_request:
@@ -17,7 +13,6 @@ on:
     paths:
       - "tools/create-gpui-starter/**"
       - "modules.toml"
-      - "docs/plans/28-lean-starter-and-scaffold.md"
       - ".github/workflows/generated.yml"
       - "justfile"
   schedule:
@@ -228,7 +223,6 @@ jobs:
           mkdir -p "$work"
           cd "$work"
           cargo run --manifest-path "$manifest" -p create-gpui-starter -- new minimal-app --preset minimal --yes
-          # wasm-cc-env.sh reads the starter's own lockfile.
           bash -c 'cd "$GITHUB_WORKSPACE" && source ./scripts/wasm-cc-env.sh && cd "$RUNNER_TEMP/generated-wasm" && cargo +${{ env.RUST_TOOLCHAIN }} check --target wasm32-unknown-unknown --manifest-path minimal-app/Cargo.toml --lib'
 
       - name: Check showcase wasm (root --all-features, when full exists)

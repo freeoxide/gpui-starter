@@ -5,14 +5,12 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="GPUI Starter"
 BUNDLE_ID="com.gpui-starter.app"
 TARGET_DIR="$ROOT_DIR/target/release"
-# Args: <version> [universal|aarch64|x86_64|host-debug]  (arch defaults to universal)
 VERSION="${1:-}"
 ARCH="${2:-universal}"
 if [ -z "$VERSION" ]; then
     VERSION="$(grep -m1 '^version' "$ROOT_DIR/Cargo.toml" | head -1 | sed 's/.*"\([^"]*\)".*/\1/')"
 fi
 
-# Parse version into integer build number (strip dots, keep leading zeros for sort).
 BUILD_NUMBER="$(echo "$VERSION" | tr -d '.')"
 
 ARM_BIN="$ROOT_DIR/target/aarch64-apple-darwin/release/gpui-starter"
@@ -28,8 +26,6 @@ else
 fi
 [ -f "$ICON_SRC" ] || { echo "Error: app icon not found: $ICON_SRC (generate it with scripts/gen-icons.sh)" >&2; exit 1; }
 
-# Stage each arch under its own dir so the three .app bundles don't collide;
-# the .app inside is always "GPUI Starter.app" (the name users see in the DMG).
 APP_DIR="$TARGET_DIR/dist/$ARCH/$APP_NAME.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
@@ -40,8 +36,6 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
 cp "$ICON_SRC" "$RESOURCES_DIR/gpui-starter.icns"
 
-# universal = fat Mach-O (arm64 + x86_64 slices, the default download); the
-# slim builds copy a single arch for users who want a smaller download.
 case "$ARCH" in
   host-debug)
     cp "$DEBUG_BIN" "$MACOS_DIR/$APP_NAME"

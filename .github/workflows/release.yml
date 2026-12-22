@@ -14,51 +14,31 @@ on:
 permissions:
   contents: write
 
+env:
+  RUST_TOOLCHAIN: nightly-2026-10-31
+
 jobs:
-  # Release builds ship the root gpui-starter package with default features
-  # (standard starter). The showcase (--all-features / demo/full) is not shipped.
-  # -----------------------------------------------------------------------
-  # Build the macOS .app bundle, optionally codesign + notarize, create DMG.
-  # -----------------------------------------------------------------------
   build-macos:
     name: Build macOS
     runs-on: macos-latest
     env:
-      # Same discipline as ci.yml: CARGO_BUILD_JOBS=2 (the 14 GB runner swaps
-      # with more parallel rustc on the heavy gpui / gpui-kit
-      # (gpui-component) crates) and many codegen units to keep peak RSS down
-      # on a release build (optimization-heavy) so it doesn't OOM. No
-      # RUST_MIN_STACK: the glob-shadow stack overflow it papered over is
-      # fixed (see ci.yml).
       CARGO_BUILD_JOBS: "2"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "256"
       RUST_BACKTRACE: "1"
-      # kache caches compiled artifacts across runs through kache-action and
-      # the GitHub cache service. Complements rust-cache (registry + target/)
-      # for the cold release codegen that recurs per release. Tag and dispatch
-      # runs are read-only under kache's CI policy; the master CI lanes keep
-      # the store warm and releases read from it.
       RUSTC_WRAPPER: kache
-      # Bake the auto-update manifest URL into the binary at compile time
-      # (option_env! in src/services/updater/types.rs). MUST match where the
-      # publish-release job posts manifest.json (the gh-pages branch → GitHub
-      # Pages). Requires GitHub Pages enabled on the gh-pages branch in repo
-      # Settings (one-time manual step) for the URL to actually resolve.
       GPUI_UPDATE_MANIFEST_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/manifest.json"
 
     steps:
       - uses: actions/checkout@v7
 
       - name: Disable Spotlight indexing
-        # Spotlight (mds) racing file changes makes `hdiutil create` fail with
-        # "Resource busy", and indexing the ~40 GB of build output wastes time.
+        # why: Spotlight (mds) racing file changes makes `hdiutil create` fail with "Resource busy".
         run: sudo mdutil -a -i off || true
 
       - uses: dtolnay/rust-toolchain@nightly
         with:
-          # Universal macOS binary: build Apple Silicon + Intel, then merge
-          # with lipo in create-release-app.sh so one .app runs on both.
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - uses: kunobi-ninja/kache-action@v1
@@ -76,13 +56,7 @@ jobs:
           else
             RAW="${GITHUB_REF_NAME}"
           fi
-          # Shared normalizer: strips one leading 'v', validates X.Y.Z. Used by
-          # every job so a dispatch typo ("v0.2.0") and the tag form both
-          # collapse to "0.2.0" — otherwise we push a "vv0.2.0" tag and a
-          # manifest whose version fails semver parsing client-side.
           VALUE="$(./scripts/normalize-version.sh "$RAW")"
-          # Asset filenames embed the Cargo.toml version; fail in seconds, not
-          # an hour later when SHA256SUMS misses a differently-named asset.
           CARGO_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           [ "$CARGO_VERSION" = "$VALUE" ] || { echo "Error: releasing $VALUE but Cargo.toml says $CARGO_VERSION" >&2; exit 1; }
           echo "value=$VALUE" >> "$GITHUB_OUTPUT"
@@ -93,11 +67,7 @@ jobs:
           cargo build --release -p gpui-starter --target x86_64-apple-darwin
 
       - name: Free disk space for DMG staging
-        # Two release arches (~4 GB of target/) plus the runner image leave the
-        # macos-latest disk borderline; hdiutil then fails with "No space left
-        # on device". The final binaries (target/<arch>/release/gpui-starter)
-        # are self-contained, so drop the bulky per-arch deps/build artifacts.
-        # kache still serves them at ~100% on the next build.
+        # why: two release arches leave macos-latest short on disk and hdiutil fails with "No space left on device".
         run: |
           rm -rf \
             target/aarch64-apple-darwin/release/deps \
@@ -107,9 +77,6 @@ jobs:
             target/x86_64-apple-darwin/release/build \
             target/x86_64-apple-darwin/release/examples
           df -h /
-
-      # --- Codesigning ---------------------------------------------------
-      # Import Developer ID certificate when available; otherwise ad-hoc sign.
 
       - name: Import signing certificate
         if: env.APPLE_DEV_CERT_P12 != ''
@@ -139,14 +106,7 @@ jobs:
             -k "$KEYCHAIN_PASSWORD" \
             "$KEYCHAIN_PATH"
 
-          # Add to keychain search list so codesign can find it.
           security list-keychains -d user -s "$KEYCHAIN_PATH" "$(security list-keychains -d user | tr -d '"')"
-
-      # --- Stage, sign, and DMG all three arches ---------------------------
-      # Produces a universal DMG (arm64 + x86_64, the default download) PLUS
-      # slim per-arch DMGs for users who want a smaller download. Both arch
-      # binaries are already built; create-release-app.sh assembles each .app
-      # (lipo for universal, copy for the slim single-arch builds).
 
       - name: Stage, sign, and DMG all arches
         env:
@@ -160,8 +120,7 @@ jobs:
             if [ -n "${APPLE_DEV_CERT_P12:-}" ]; then
               IDENTITY="${APPLE_SIGNING_IDENTITY:-Developer ID Application}"
               codesign --force --deep --options runtime --timestamp --sign "$IDENTITY" "$APP_PATH"
-              # codesign can fall back to ad-hoc without a clear error when
-              # the identity is missing; a cert was configured, so require it.
+              # why: codesign can fall back to ad-hoc without a clear error when the identity is missing.
               SIGNATURE_INFO="$(codesign -dv "$APP_PATH" 2>&1 || true)"
               echo "$SIGNATURE_INFO" | grep -q '^Authority=Developer ID Application' \
                 || { echo "Error: $ARCH is not Developer ID signed though APPLE_DEV_CERT_P12 is configured" >&2; exit 1; }
@@ -177,8 +136,6 @@ jobs:
             ./scripts/create-dmg.sh "$APP_PATH" "$DMG"
             echo "Built $ARCH -> $DMG" >&2
           done
-
-      # --- Notarization (all three DMGs, only with cert + Apple ID) --------
 
       - name: Notarize
         if: env.APPLE_DEV_CERT_P12 != '' && env.APPLE_ID != ''
@@ -207,13 +164,11 @@ jobs:
           set -euo pipefail
           VER="${{ steps.version.outputs.value }}"
           MNT="$(mktemp -d)/dmg"
-          mkdir -p "$MNT"   # hdiutil -mountpoint needs an existing dir
+          mkdir -p "$MNT"
           for DMG in \
             "target/release/GPUI-Starter-${VER}.dmg" \
             "target/release/GPUI-Starter-${VER}-aarch64.dmg" \
             "target/release/GPUI-Starter-${VER}-x86_64.dmg"; do
-            # A raw Mach-O executable once shipped misnamed as .dmg; reject
-            # that case with a clear message, then gate on a real UDIF image.
             FILE_DESC="$(file "$DMG")"
             case "$FILE_DESC" in
               *Mach-O*) echo "Error: $DMG is a Mach-O file, not a disk image: $FILE_DESC" >&2; exit 1 ;;
@@ -222,8 +177,6 @@ jobs:
             hdiutil attach -readonly -nobrowse -mountpoint "$MNT" "$DMG" >/dev/null
             PLIST="$MNT/GPUI Starter.app/Contents/Info.plist"
             [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")" = "com.gpui-starter.app" ]
-            # VER is validated X.Y.Z by normalize-version.sh, so this pins
-            # ShortVersion to a semver value; a git hash here fails the job.
             [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")" = "$VER" ]
             [ -n "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$PLIST")" ]
             [ -n "$(/usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$PLIST")" ]
@@ -240,12 +193,6 @@ jobs:
           path: target/release/GPUI-Starter-${{ steps.version.outputs.value }}*.dmg
           if-no-files-found: error
 
-  # -----------------------------------------------------------------------
-  # Build the Linux release tarball (x86_64 on GHA, aarch64 on a native ARM
-  # runner). patchelf adds an $ORIGIN/lib rpath and the build bundles the
-  # needed .so files next to the binary — WITHOUT rpath+bundling a linux
-  # tarball fails to start on any machine lacking the exact system libs.
-  # -----------------------------------------------------------------------
   build-linux:
     name: Build Linux (${{ matrix.arch }})
     strategy:
@@ -260,11 +207,6 @@ jobs:
             target: aarch64-unknown-linux-gnu
     runs-on: ${{ matrix.runner }}
     env:
-      # Same discipline as build-macos / ci.yml. No job-wide
-      # GPUI_UPDATE_MANIFEST_URL: the tarball binary below builds with the
-      # updater compiled out (the manifest carries no linux- entry, so a
-      # baked URL would offer updates that can never download — the deb/rpm
-      # precedent). Only the AppImage step opts back in.
       CARGO_BUILD_JOBS: "2"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "256"
@@ -278,10 +220,6 @@ jobs:
         run: ./scripts/install-linux-deps.sh
 
       - name: Install packaging tools and validate metadata
-        # Runs before the long build so a broken desktop/metainfo pair fails
-        # the job in seconds, not after the release compile. zsync +
-        # desktop-file-utils serve the AppImage step (file/curl ship on the
-        # runner image); appstream provides appstreamcli.
         run: |
           sudo apt-get update -y
           sudo apt-get install -y zsync desktop-file-utils appstream
@@ -289,6 +227,8 @@ jobs:
           appstreamcli validate --explain resources/com.gpui-starter.app.metainfo.xml
 
       - uses: dtolnay/rust-toolchain@nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
 
       - uses: kunobi-ninja/kache-action@v1
 
@@ -306,8 +246,6 @@ jobs:
             RAW="${GITHUB_REF_NAME}"
           fi
           VALUE="$(./scripts/normalize-version.sh "$RAW")"
-          # Asset filenames embed the Cargo.toml version; fail in seconds, not
-          # an hour later when SHA256SUMS misses a differently-named asset.
           CARGO_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           [ "$CARGO_VERSION" = "$VALUE" ] || { echo "Error: releasing $VALUE but Cargo.toml says $CARGO_VERSION" >&2; exit 1; }
           echo "value=$VALUE" >> "$GITHUB_OUTPUT"
@@ -322,34 +260,23 @@ jobs:
           mkdir -p "$STAGE/lib"
           cp "target/release/gpui-starter" "$STAGE/gpui-starter"
 
-          # Add an $ORIGIN/lib runpath so the binary finds the bundled libs
-          # without requiring them system-wide on the user's machine. patchelf
-          # is required: a linux tarball without an rpath is broken.
           patchelf --set-rpath '$ORIGIN/lib' "$STAGE/gpui-starter" \
             || { echo "Error: patchelf not available or failed (rpath step is mandatory)" >&2; exit 1; }
 
-          # Bundle the non-system shared libs the binary actually needs.
-          # libGL/libvulkan/wayland/xcb live here so the binary is portable;
-          # glibc / ld-linux are left to the system (bundling those breaks).
           for lib in $(ldd "$STAGE/gpui-starter" | awk '/=> \// {print $3}'); do
             base="$(basename "$lib")"
             case "$base" in
               libc.so*|libm.so*|libdl.so*|librt.so*|libpthread.so*|ld-linux*|libgcc_s.so*|libutil.so*|libresolv.so*)
-                # System-provided; never bundle (breaks across glibc versions).
+                # why: bundling glibc/ld-linux breaks across glibc versions.
                 continue
                 ;;
             esac
             [ -f "$STAGE/lib/$base" ] || cp -L "$lib" "$STAGE/lib/"
           done
 
-          # Ship LICENSE + README for the tarball + PKGBUILD packaging step.
           cp LICENSE "$STAGE/" 2>/dev/null || true
           cp README.md "$STAGE/" 2>/dev/null || true
 
-          # Desktop entry + icon + install helper so the desktop environment can
-          # launch the app, show its icon, and group notifications correctly. The
-          # .desktop ships INERT inside the tarball — install-linux.sh installs
-          # them to the user's XDG dirs (run it once after extracting).
           cp resources/com.gpui-starter.app.desktop "$STAGE/" 2>/dev/null || true
           cp -r assets/app-icon/hicolor "$STAGE/hicolor" 2>/dev/null || true
           cp scripts/install-linux.sh "$STAGE/" 2>/dev/null || true
@@ -357,8 +284,6 @@ jobs:
 
       - name: Generate PKGBUILD
         env:
-          # Always point the PKGBUILD at whichever repo the release ran on,
-          # so AUR/makepkg source download resolves regardless of the default.
           REPO: ${{ github.repository }}
         run: |
           mkdir -p stage
@@ -370,10 +295,7 @@ jobs:
         run: |
           cd stage
           TARBALL="gpui-starter-${{ steps.version.outputs.value }}-${{ matrix.arch }}-linux.tar.gz"
-          # `gpui-starter` is the self-contained dir (binary + lib/ + LICENSE +
-          # README) built by the Relink step; `lib`/`LICENSE`/`README.md` live
-          # INSIDE it, not as peers in stage/, so they must not be listed here
-          # (GNU tar exits 2 "Cannot stat" on the missing names -> step fails).
+          # why: GNU tar exits 2 "Cannot stat" if lib/, LICENSE or README.md, which live inside gpui-starter/, are listed.
           tar -czf "$TARBALL" gpui-starter PKGBUILD
           echo "path=$TARBALL" >> "$GITHUB_OUTPUT"
           echo "name=$TARBALL" >> "$GITHUB_OUTPUT"
@@ -396,28 +318,20 @@ jobs:
           if-no-files-found: error
 
       - name: Install cargo packaging tools
-        # Neither cargo-deb nor cargo-generate-rpm ships prebuilt Linux
-        # binaries, so every run pays a from-source install (~1-3 min each);
-        # the version pins keep the asset-map contract (verified against
-        # 3.8.0 / 0.21.0) from drifting with a floating latest.
+        # why: the pins keep the deb/rpm asset-map contract (verified on cargo-deb 3.8.0, cargo-generate-rpm 0.21.0).
         run: |
           cargo install cargo-deb --version 3.8.0 --locked
           cargo install cargo-generate-rpm --version 0.21.0 --locked
 
       - name: Build deb
-        # The filename embeds the Cargo.toml version (cargo-deb has no
-        # version override), so dispatch inputs must match it, same
-        # discipline as release tags.
+        # why: cargo-deb has no version override, so the filename embeds the Cargo.toml version.
         run: env -u GPUI_UPDATE_MANIFEST_URL ./scripts/build-deb.sh
 
       - name: Build rpm
         run: env -u GPUI_UPDATE_MANIFEST_URL ./scripts/build-rpm.sh
 
       - name: Build AppImage
-        # option_env!(GPUI_UPDATE_MANIFEST_URL) is dep-info tracked, so each
-        # URL flip forces a relink. Deb/rpm reuse the URL-out build above
-        # (the scripts also refuse a set URL); this step opts back in for the
-        # one build that keeps the in-app updater — exactly one flip.
+        # why: option_env!(GPUI_UPDATE_MANIFEST_URL) is dep-info tracked, so each URL flip forces a relink.
         env:
           GPUI_UPDATE_MANIFEST_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/manifest.json"
         run: ./scripts/build-appimage.sh "${{ steps.version.outputs.value }}"
@@ -425,8 +339,6 @@ jobs:
       - name: Upload AppImage artifacts
         uses: actions/upload-artifact@v7
         with:
-          # Three files: .AppImage + .zsync (AppImageUpdate delta index) +
-          # .sha256 sidecar. Only the first two ship in the release.
           name: gpui-starter-${{ steps.version.outputs.value }}-${{ matrix.arch }}-appimage
           path: target/release/GPUI-Starter-${{ steps.version.outputs.value }}-${{ matrix.arch }}.AppImage*
           if-no-files-found: error
@@ -434,7 +346,6 @@ jobs:
       - name: Upload deb artifact
         uses: actions/upload-artifact@v7
         with:
-          # cargo-deb names it gpui-starter_<version>-1_<amd64|arm64>.deb.
           name: gpui-starter-${{ steps.version.outputs.value }}-${{ matrix.arch }}-deb
           path: target/debian/*.deb
           if-no-files-found: error
@@ -442,31 +353,20 @@ jobs:
       - name: Upload rpm artifact
         uses: actions/upload-artifact@v7
         with:
-          # cargo-generate-rpm names it gpui-starter-<version>-1.<arch>.rpm.
           name: gpui-starter-${{ steps.version.outputs.value }}-${{ matrix.arch }}-rpm
           path: target/generate-rpm/*.rpm
           if-no-files-found: error
 
-  # -----------------------------------------------------------------------
-  # Build the Windows artifacts: bare exe (the updater's swap target),
-  # portable zip, and the Inno Setup installer (ISCC 6.7.1 is preinstalled
-  # on windows-2025). The .sh packaging steps run under Git Bash
-  # (`shell: bash`); the cargo build keeps the default pwsh shell because
-  # Git Bash's link.exe shadows the MSVC linker (see the step note).
-  # -----------------------------------------------------------------------
   build-windows:
     name: Build Windows (x86_64)
     runs-on: windows-2025
     env:
-      # Same discipline as build-linux / ci.yml.
       CARGO_BUILD_JOBS: "2"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "256"
       RUST_BACKTRACE: "1"
       RUSTC_WRAPPER: kache
-      # Same MAX_PATH fix as ci.yml check-windows/test-windows: the default
-      # C:\Users\runneradmin\.cargo prefix puts gpui-form's longest checkout
-      # path at 266 chars (MAX_PATH is 260); C:\cargo caps it at 247.
+      # why: the default CARGO_HOME puts gpui-form paths at 266 chars, over MAX_PATH (260); C:\cargo gives 247.
       CARGO_HOME: 'C:\cargo'
       GPUI_UPDATE_MANIFEST_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/manifest.json"
 
@@ -474,6 +374,8 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
 
       - uses: kunobi-ninja/kache-action@v1
 
@@ -492,19 +394,11 @@ jobs:
             RAW="${GITHUB_REF_NAME}"
           fi
           VALUE="$(./scripts/normalize-version.sh "$RAW")"
-          # Asset filenames embed the Cargo.toml version; fail in seconds, not
-          # an hour later when SHA256SUMS misses a differently-named asset.
           CARGO_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           [ "$CARGO_VERSION" = "$VALUE" ] || { echo "Error: releasing $VALUE but Cargo.toml says $CARGO_VERSION" >&2; exit 1; }
           echo "value=$VALUE" >> "$GITHUB_OUTPUT"
 
-      # Default pwsh shell, never `shell: bash`, for any step that links:
-      # Git Bash's /usr/bin/link.exe (coreutils) shadows the MSVC linker and
-      # every link fails (ci.yml check-windows banner +
-      # scripts/windows-dev-env.sh). The bash packaging scripts re-run cargo
-      # build, but with this step done first that is a fresh cache hit (same
-      # job-level env -> identical fingerprints), so no linker ever runs
-      # inside bash.
+      # why: Git Bash's link.exe shadows the MSVC linker, so steps that link use the default pwsh shell.
       - name: Build release binary (x86_64-pc-windows-msvc)
         run: cargo build --release -p gpui-starter --target x86_64-pc-windows-msvc
 
@@ -525,8 +419,6 @@ jobs:
           $dst = "$env:RUNNER_TEMP/zipcheck"
           Remove-Item -Recurse -Force $dst -ErrorAction SilentlyContinue
           Expand-Archive -Path "target/release/GPUI-Starter-$env:VER-x86_64-windows.zip" -DestinationPath $dst
-          # ICONDIR signature scan; Latin1 round-trip keeps bytes 1:1 and the
-          # string search vectorized instead of a per-byte PowerShell loop.
           $exe = [System.IO.File]::ReadAllBytes("$dst/gpui-starter.exe")
           $text = [System.Text.Encoding]::GetEncoding(28591).GetString($exe)
           if (-not $text.Contains([string][char]0 + [char]0 + [char]1 + [char]0)) {
@@ -540,45 +432,28 @@ jobs:
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v7
         with:
-          # Bare exe + zip + setup exe, each with a .sha256 sidecar; only
-          # the three main files ship in the release.
           name: gpui-starter-${{ steps.version.outputs.value }}-x86_64-windows
           path: target/release/GPUI-Starter-${{ steps.version.outputs.value }}-x86_64-windows*
           if-no-files-found: error
 
-  # -----------------------------------------------------------------------
-  # Build the x86_64 .flatpak bundle in the flathub build container, which
-  # ships flatpak + flatpak-builder + a working bwrap and the freedesktop
-  # 25.08 SDK preinstalled; stock ubuntu runners cannot run bwrap sandbox
-  # builds reliably. x86_64 only for now: the ~2GB rust-stable extension
-  # installs per --user cache, and the aarch64 lane is a matrix duplicate
-  # (ubuntu-24.04-arm, Cryptomator precedent) once this lane proves out in
-  # a first CI run.
-  # -----------------------------------------------------------------------
   build-flatpak:
     name: Build Flatpak (x86_64)
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
-      # flatpak-builder's bwrap needs the privileges the image build itself
-      # needed (docker build --security=insecure); the job container must
-      # match.
+      # why: flatpak-builder's bwrap needs the privileges the image build needed (--security=insecure).
       options: --privileged
 
     steps:
       - uses: actions/checkout@v7
 
       - name: Install flatpak-cargo-generator
-        # Python-based image; --break-system-packages covers PEP 668
-        # externally-managed environments, the fallback covers older pip.
+        # why: --break-system-packages covers PEP 668 externally-managed Python; the fallback covers older pip.
         run: |
           python3 -m pip install --break-system-packages flatpak-cargo-generator \
             || python3 -m pip install flatpak-cargo-generator
 
       - name: Restore flatpak user installation cache
-        # The 25.08 SDK is preinstalled system-wide in the image; the
-        # rust-stable extension and the --user SDK copy flatpak-builder
-        # resolves are per-run downloads (~2GB) without this cache.
         uses: actions/cache@v4
         with:
           path: /root/.local/share/flatpak
@@ -593,15 +468,12 @@ jobs:
             RAW="${GITHUB_REF_NAME}"
           fi
           VALUE="$(./scripts/normalize-version.sh "$RAW")"
-          # Asset filenames embed the Cargo.toml version; fail in seconds, not
-          # an hour later when SHA256SUMS misses a differently-named asset.
           CARGO_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           [ "$CARGO_VERSION" = "$VALUE" ] || { echo "Error: releasing $VALUE but Cargo.toml says $CARGO_VERSION" >&2; exit 1; }
           echo "value=$VALUE" >> "$GITHUB_OUTPUT"
 
       - name: Build flatpak bundle
-        # The script hard-fails when GPUI_UPDATE_MANIFEST_URL is set; env -u
-        # keeps that contract even if a job-level env ever appears here.
+        # why: the script hard-fails when GPUI_UPDATE_MANIFEST_URL is set, so env -u guards a job-level env.
         run: env -u GPUI_UPDATE_MANIFEST_URL ./scripts/build-flatpak.sh "${{ steps.version.outputs.value }}"
 
       - name: Upload flatpak artifact
@@ -611,16 +483,9 @@ jobs:
           path: target/release/GPUI-Starter-${{ steps.version.outputs.value }}-x86_64.flatpak
           if-no-files-found: error
 
-  # -----------------------------------------------------------------------
-  # Gate on ci.yml for the tagged commit: without it the builds above can
-  # publish a release whose clippy/tests are red. Dispatch runs skip the
-  # gate (no tag to match a ci run to); they still fail fast on the
-  # version check.
-  # -----------------------------------------------------------------------
   ci-passed:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
-    # ci.yml's test lane alone can need 60-100+ min after a Cargo.lock change.
     timeout-minutes: 120
     permissions:
       actions: read
@@ -633,8 +498,6 @@ jobs:
             run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=1" \
               --jq '.workflow_runs[0] | "\(.status) \(.conclusion) \(.id)"') || run="api error"
             echo "ci for $GITHUB_SHA: $run"
-            # No event filter: a tag can point at a branch tip whose only ci
-            # run is the pull_request one for that same head SHA.
             case "$run" in
               "completed success "*) exit 0 ;;
               completed*) echo "ci did not pass for $GITHUB_SHA — rerun it and re-tag" >&2; exit 1 ;;
@@ -642,9 +505,6 @@ jobs:
             sleep 30
           done
 
-  # -----------------------------------------------------------------------
-  # Create GitHub Release and publish the update manifest to gh-pages.
-  # -----------------------------------------------------------------------
   publish-release:
     name: Publish Release
     needs: [build-macos, build-linux, build-windows, build-flatpak, ci-passed]
@@ -661,12 +521,7 @@ jobs:
           else
             RAW="${GITHUB_REF_NAME}"
           fi
-          # Shared normalizer (see scripts/normalize-version.sh). Identical to
-          # the build-macos / build-linux steps so every job agrees on the
-          # version without duplicating the strip+validate logic.
           VALUE="$(./scripts/normalize-version.sh "$RAW")"
-          # Asset filenames embed the Cargo.toml version; fail in seconds, not
-          # an hour later when SHA256SUMS misses a differently-named asset.
           CARGO_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           [ "$CARGO_VERSION" = "$VALUE" ] || { echo "Error: releasing $VALUE but Cargo.toml says $CARGO_VERSION" >&2; exit 1; }
           echo "value=$VALUE" >> "$GITHUB_OUTPUT"
@@ -674,16 +529,12 @@ jobs:
       - name: Download DMG artifacts
         uses: actions/download-artifact@v8
         with:
-          # macos-dmgs bundles the universal + slim arm64/x86_64 DMGs.
           name: macos-dmgs
           path: ./artifacts
 
       - name: Download packaging artifacts
         uses: actions/download-artifact@v8
         with:
-          # Every packaging upload shares the gpui-starter-<ver>- prefix
-          # (tarballs, deb, rpm, AppImage, flatpak, windows);
-          # merge-multiple so all arches land flat in ./artifacts.
           pattern: gpui-starter-${{ steps.version.outputs.value }}-*
           merge-multiple: true
           path: ./artifacts
@@ -692,9 +543,6 @@ jobs:
         run: |
           cd artifacts
           VER="${{ steps.version.outputs.value }}"
-          # Must mirror the release files list below exactly: sha256sum fails
-          # loudly on a missing asset (e.g. a deb/rpm filename that embedded
-          # a different Cargo.toml version) instead of shipping partial sums.
           sha256sum \
             "GPUI-Starter-${VER}.dmg" \
             "GPUI-Starter-${VER}-aarch64.dmg" \
@@ -748,15 +596,11 @@ jobs:
         run: |
           GITHUB_REPO="${{ github.repository }}"
 
-          # Install the Python signing dependency. ubuntu-24.04 does NOT ship
-          # the `cryptography` module, and generate-manifest.sh hard-fails on
-          # a set-but-unusable UPDATE_SIGNING_KEY. Gated on the secret so
-          # non-signing runs skip the install.
+          # why: ubuntu-24.04 lacks the cryptography module that generate-manifest.sh needs.
           if [ -n "${UPDATE_SIGNING_KEY:-}" ]; then
             python3 -m pip install --user --break-system-packages cryptography
           fi
 
-          # Generate manifest JSON from the GitHub Release assets.
           ./scripts/generate-manifest.sh \
             "${{ steps.version.outputs.value }}" \
             "$GITHUB_REPO" \
@@ -764,18 +608,11 @@ jobs:
 
           cat manifest.json
 
-          # Publish manifest.json to the gh-pages branch.
-          # Clone or init gh-pages, place manifest, and push.
           GH_PAGES_DIR="$(mktemp -d)"
           trap 'rm -rf "$GH_PAGES_DIR"' EXIT
 
-          # Authenticated remote URL — reused for BOTH the clone and the orphan
-          # `git remote add` so the two cannot drift apart.
           REMOTE_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPO}.git"
 
-          # Distinguish "gh-pages branch does not exist yet" from a genuine
-          # clone failure (network/auth), so a transient error does NOT silently
-          # clobber history via a blind orphan re-init.
           CLONE_ERR="$(mktemp)"
           if git clone --branch gh-pages --depth 1 "$REMOTE_URL" "$GH_PAGES_DIR" 2>"$CLONE_ERR"; then
             rm -f "$CLONE_ERR"
@@ -786,9 +623,7 @@ jobs:
             git init "$GH_PAGES_DIR"
             cd "$GH_PAGES_DIR"
             git checkout --orphan gh-pages
-            # A fresh `git init` has NO remotes — add `origin` before the push
-            # below, otherwise `git push origin gh-pages` fails with
-            # "fatal: 'origin' does not appear to be a git repository" (exit 128).
+            # why: a fresh git init has no remotes, so git push origin fails with exit 128 without adding origin.
             git remote add origin "$REMOTE_URL"
             cd -
           else
@@ -806,8 +641,5 @@ jobs:
               -c user.email="github-actions[bot]@users.noreply.github.com" \
               commit -m "Update manifest.json for v${{ steps.version.outputs.value }}" \
               --allow-empty
-          # --force-with-lease is safe here: the depth-1 clone above retained
-          # refs/remotes/origin/gh-pages, so this refuses to overwrite if another
-          # push landed in between (correct behavior for a racing sibling job).
           git push --force-with-lease origin gh-pages
           cd -

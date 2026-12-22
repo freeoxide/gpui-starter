@@ -1,21 +1,4 @@
 <!doctype html>
-<!-- Wasm dev harness for gpui-starter.
-
-     Served by wasm/serve.sh (COOP/COEP required so wasm_thread can use
-     SharedArrayBuffer / crossOriginIsolated). The gpui web platform
-     (gpui_platform_web) CREATES ITS OWN <canvas> (100% x 100%, display:block) and
-     appends it to document.body when the window opens — this page only
-     provides full-viewport styling, a loading indicator, and an error
-     surface so a failed boot is visible without opening devtools.
-
-     Artifacts come from wasm/build.sh (wasm-bindgen --target web):
-       ./pkg/gpui_starter.js + ./pkg/gpui_starter_bg.wasm
-
-     PWA: manifest.webmanifest + sw.js (registered below, feature-detected,
-     fails silently outside secure contexts). sw.js is served no-store with
-     the build version injected; when a new build activates it postMessages
-     this page, which shows the #update-toast reload affordance.
--->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -107,9 +90,6 @@
     #update-toast button:hover { background: #ffffff; }
   </style>
   <script>
-    // Error surface: registered before anything else can fail so a broken
-    // boot is visible in the DOM (not only in devtools). Panel stays hidden
-    // while empty — "app rendered" implies it never appears.
     (function () {
       var panel = null;
       function show(message) {
@@ -132,13 +112,7 @@
     })();
   </script>
   <script>
-    // WebGL screenshot fidelity: without `preserveDrawingBuffer` the browser
-    // invalidates the drawing buffer after compositing, and headless
-    // (software-rasterized) capture pipelines photograph the gpui canvas as
-    // a blank rectangle even while the app renders correctly on screen. The
-    // app renders via wgpu's WebGL2 backend, so force the flag for every
-    // webgl/webgl2 context created on this page. Minor perf cost, exact
-    // pixels for screenshots/CI — the right trade for a dev harness.
+    // why: without preserveDrawingBuffer, headless capture photographs the gpui WebGL canvas as blank.
     (function () {
       var orig = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (type, opts) {
@@ -163,20 +137,11 @@
     <button type="button">Reload</button>
   </div>
   <script>
-    // Report isolation status (needs the COOP/COEP headers serve.sh sends).
     document.getElementById("coi").textContent = String(window.crossOriginIsolated);
   </script>
   <script>
-    // Service worker (PWA install + versioned app-shell cache + update
-    // detection). Feature-detected and fail-silent: file:// and plain
-    // http:// (except localhost, which IS a secure context) have no SW —
-    // the app boots exactly the same without it.
     (function () {
       if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
-      // The version this page booted under: asked from the controlling SW
-      // when there is one, else read from the network (first-ever visit —
-      // the SW registering now will match it, so no toast on install). Only
-      // a takeover by a DIFFERENT version shows the reload toast.
       var bootVersion = null;
       var toast = document.getElementById("update-toast");
       function showUpdateToast() {
@@ -191,7 +156,7 @@
         fetch("./pkg/version.json", { cache: "no-store" })
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (j) { bootVersion = (j && j.version) || null; })
-          .catch(function () { /* dev harness without version.json */ });
+          .catch(function () {});
       }
       navigator.serviceWorker.addEventListener("message", function (e) {
         var d = e.data;
@@ -207,17 +172,12 @@
       navigator.serviceWorker
         .register("./sw.js")
         .then(function (reg) {
-          // Nudge the browser's own update check while long-lived tabs sit
-          // open; sw.js is no-store, so this is one cheap conditional GET.
           setInterval(function () { reg.update().catch(function () {}); }, 60 * 60 * 1000);
         })
-        .catch(function () { /* dev contexts / SW unavailable — fine */ });
+        .catch(function () {});
     })();
   </script>
   <script type="module">
-    // Hide the loading indicator once the gpui web platform has appended its
-    // canvas to <body> — that (plus an empty #errors) is the DOM-level proof
-    // that the app booted and rendered.
     const loading = document.getElementById("loading");
     const observer = new MutationObserver(() => {
       if (document.querySelector("body > canvas")) {
@@ -227,8 +187,6 @@
     });
     observer.observe(document.body, { childList: true });
 
-    // Instantiate the module; `#[wasm_bindgen(start)]` (src/web.rs) runs the
-    // shared bootstrap during initialization — no explicit call needed.
     import("./pkg/gpui_starter.js")
       .then((mod) => mod.default())
       .catch((err) => {

@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-#
-# Regenerate every app-icon artifact from assets/app-icon/gpui-starter.svg:
-# the Linux hicolor PNG set, the macOS .icns, the Windows .ico, and the
-# legacy resources/gpui-starter.png. Run after changing the SVG; the
-# generated files are committed (see docs/research/icons-and-windows.md A4).
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -23,8 +18,7 @@ need() {
     exit 1
 }
 
-# rsvg-convert is the preferred renderer; ImageMagick SVG output depends on
-# its librsvg delegate, so it is only a fallback when rsvg-convert is absent.
+# why: ImageMagick's SVG output depends on its librsvg delegate, so it is only a fallback.
 RASTERIZER=""
 if command -v rsvg-convert >/dev/null 2>&1; then
     RASTERIZER=rsvg-convert
@@ -77,8 +71,6 @@ for size in "${ICNS_SIZES[@]}"; do
     ICNS_INPUTS+=("$TMP_DIR/icon-${size}.png")
 done
 png2icns "$ICON_DIR/gpui-starter.icns" "${ICNS_INPUTS[@]}"
-# macOS-only fallback if png2icns output proves incomplete in CI:
-# iconutil -c icns gpui-starter.iconset from the same PNGs (research A1).
 echo "icns entries:"
 icns2png -l "$ICON_DIR/gpui-starter.icns" || true
 

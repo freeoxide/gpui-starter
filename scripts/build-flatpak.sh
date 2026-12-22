@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-#
-# Build a local com.gpui-starter.app .flatpak bundle: regenerates the cargo
-# vendor sources from Cargo.lock, runs flatpak-builder over
-# packaging/flatpak/com.gpui-starter.app.yml (freedesktop 25.08 + rust-stable
-# SDK extension, --features notifications-portal), then packs the repo into
-# target/release/GPUI-Starter-<version>-<arch>.flatpak. Decision record:
-# docs/research/linux-packages.md.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,8 +10,6 @@ need() {
     exit 1
 }
 
-# Same gate as build-deb.sh: flatpak update owns upgrades, so the in-app
-# updater URL must not be compiled into the sandboxed binary.
 if [ -n "${GPUI_UPDATE_MANIFEST_URL:-}" ]; then
     echo "Error: GPUI_UPDATE_MANIFEST_URL is set; it must stay unset for flatpak builds:" >&2
     echo "  env -u GPUI_UPDATE_MANIFEST_URL ./scripts/build-flatpak.sh" >&2
@@ -60,8 +51,7 @@ flatpak-builder \
     packaging/flatpak/com.gpui-starter.app.yml
 
 mkdir -p "$(dirname "$OUT")"
-# --runtime-repo lets `flatpak install ./<bundle>` pull the freedesktop
-# runtime on user machines instead of shipping the 25.08 Platform inside.
+# why: --runtime-repo lets `flatpak install` pull the runtime on user machines instead of bundling it.
 flatpak build-bundle \
     --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
     "$STAGE/repo" \

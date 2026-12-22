@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Stage a publishable copy of tools/create-gpui-starter, with the starter
-# source it embeds, into an empty directory outside the repo.
 set -euo pipefail
 
 [ $# -eq 1 ] || { echo "usage: $0 <empty-output-dir>" >&2; exit 2; }
@@ -8,7 +6,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$1"
 out="$(cd "$1" && pwd)"
 [ -z "$(ls -A "$out")" ] || { echo "Error: $out is not empty" >&2; exit 1; }
-# Inside a git checkout Cargo would skip files that the repo ignores.
+# why: inside a git checkout Cargo skips files the repo ignores.
 if git -C "$out" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "Error: $out is inside a git checkout" >&2
   exit 1

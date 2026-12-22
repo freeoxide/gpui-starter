@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Serve the wasm harness at http://127.0.0.1:8642/ with COOP/COEP headers
-# (required for SharedArrayBuffer / crossOriginIsolated). Run wasm/build.sh
-# first, or use `just wasm-serve` which does both.
-#
-# Stop: Ctrl-C (foreground) or `kill "$(cat wasm/serve.pid)"` (background).
-# The PID is written to wasm/serve.pid; a previous instance is stopped first,
-# so re-running never leaves orphan servers behind.
 set -euo pipefail
 
 DIR="$(cd "$(dirname "$0")" && pwd)"

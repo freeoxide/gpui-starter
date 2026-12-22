@@ -1,20 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Usage: generate-manifest.sh <VERSION> <GITHUB_REPO> [OUTPUT_FILE]
-# Example: generate-manifest.sh 0.2.0 myorg/gpui-app manifest.json
-# If OUTPUT_FILE is omitted, writes to stdout.
-#
-# Optional environment variables:
-#   UPDATE_SIGNING_KEY  — base64-encoded 64-byte Ed25519 private key
-#                         (seed || public key). Required: the updater refuses
-#                         unsigned assets, so a missing or unusable key fails
-#                         the run instead of shipping an unsigned manifest.
-#   ARTIFACTS_DIR       — directory holding the built release assets to hash
-#                         and sign (default: ./artifacts, where the release
-#                         workflow's download-artifact step puts them). Assets
-#                         are never re-downloaded from the release API.
-
 if [ $# -lt 2 ]; then
     echo "Usage: $0 <VERSION> <GITHUB_REPO> [OUTPUT_FILE]" >&2
     exit 1
@@ -25,8 +11,6 @@ GITHUB_REPO="$2"
 OUTPUT_FILE="${3:-}"
 ARTIFACTS_DIR="${ARTIFACTS_DIR:-artifacts}"
 
-# The updater refuses unsigned assets, so a manifest with empty signatures
-# bricks updates for every user until the next release; fail the run instead.
 if [ -z "${UPDATE_SIGNING_KEY:-}" ]; then
     echo "Error: UPDATE_SIGNING_KEY is not set; refusing to generate an unsigned manifest" >&2
     exit 1
@@ -34,8 +18,7 @@ fi
 
 API_URL="https://api.github.com/repos/${GITHUB_REPO}/releases/tags/v${VERSION}"
 
-# Authenticated curl: passes GH_TOKEN when present (private repos, and to dodge
-# the shared-IP 60 req/hr anonymous limit). No-op for public repos w/o a token.
+# why: anonymous GitHub API calls are limited to 60 req/hr per shared IP.
 gh_curl() {
     if [ -n "${GH_TOKEN:-}" ]; then
         curl -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "$@"
@@ -44,7 +27,6 @@ gh_curl() {
     fi
 }
 
-# Fetch release metadata from GitHub.
 RELEASE_JSON="$(gh_curl -sf "$API_URL")"
 
 if [ -z "$RELEASE_JSON" ]; then
@@ -52,22 +34,12 @@ if [ -z "$RELEASE_JSON" ]; then
     exit 1
 fi
 
-# Extract the release body as notes. Do NOT pre-escape here: the downstream
-# `jq -n --arg notes` (below) is the single source of truth for JSON escaping.
-# The old manual gsub chain double-escaped and turned "\n" into literal "\\n".
+# why: jq -n --arg below does the JSON escaping; pre-escaping turned "\n" into a literal "\\n".
 RELEASE_NOTES="$(echo "$RELEASE_JSON" | jq -r '.body // ""')"
 
-# Build the platforms object. Keys mirror platform_key() in
-# src/services/updater/types.rs (os-arch). The universal DMG serves both
-# macOS rows; windows-x86_64 points at the BARE exe because the updater
-# swaps single files (the zip and setup exe are for humans). deb/rpm/flatpak
-# compile the URL out (the system package manager owns their updates) and
-# the AppImage updates via its embedded zsync info, so no linux- entry.
 DMG_NAME="GPUI-Starter-${VERSION}.dmg"
 EXE_NAME="GPUI-Starter-${VERSION}-x86_64-windows.exe"
 
-# Look up one release asset by exact name; a missing asset must fail the
-# release instead of shipping a manifest without that platform.
 find_asset() {
     echo "$RELEASE_JSON" | jq -r --arg name "$1" '.assets[] | select(.name == $name)'
 }
@@ -89,11 +61,6 @@ DMG_SIZE="$(echo "$DMG_ASSET" | jq -r '.size')"
 EXE_URL="$(echo "$EXE_ASSET" | jq -r '.browser_download_url')"
 EXE_SIZE="$(echo "$EXE_ASSET" | jq -r '.size')"
 
-# Signs a sha256 hex digest passed as $1 and prints the base64 signature;
-# empty output means failure, which callers turn into a hard error. The hash
-# travels via env (not shell interpolation) to avoid injection/quoting
-# pitfalls. NOTE: `cryptography` is NOT on ubuntu images by default; the
-# release workflow pip-installs it before calling this script.
 sign_sha256() {
     FILE_HASH="$1" python3 -c '
 import base64, os, sys
@@ -117,9 +84,6 @@ except Exception as e:
 '
 }
 
-# Signs the local asset at path $1; prints the base64 signature or exits
-# non-zero. Hashing the files in ARTIFACTS_DIR avoids re-downloading assets
-# from the release API, a CI step that can transiently fail.
 sign_local_asset() {
     if [ ! -f "$1" ]; then
         echo "Error: Asset '$1' not found; cannot sign the manifest" >&2
@@ -139,8 +103,6 @@ echo "Signing manifest with Ed25519..." >&2
 DMG_SIGNATURE="$(sign_local_asset "${ARTIFACTS_DIR}/${DMG_NAME}")"
 EXE_SIGNATURE="$(sign_local_asset "${ARTIFACTS_DIR}/${EXE_NAME}")"
 
-# Generate the manifest JSON matching the UpdateManifest struct in updater.rs:
-#   { version, release_notes, platforms: { "<key>": { url, signature, size } } }
 MANIFEST="$(jq -n \
     --arg version "$VERSION" \
     --arg notes "$RELEASE_NOTES" \

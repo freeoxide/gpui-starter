@@ -1,29 +1,4 @@
 #!/usr/bin/env bash
-#
-# Delete GitHub Actions caches that can no longer speed up a future build.
-# Complements GitHub's own 10 GB LRU eviction, which only fires once the
-# quota is already full:
-#
-#   refs/pull/*/merge            PR-scoped caches, useless once the PR goes
-#                                idle (visible only inside that PR anyway)
-#   refs/tags/*                  only restorable by re-runs of the same tag
-#   refs/heads/<other>           only restorable inside that branch
-#   refs/heads/<default branch>  kept while recently accessed; older ones are
-#                                superseded by newer per-commit rust-cache
-#                                entries and left for LRU only as fallback
-#
-# TTLs are days since last access, configurable via env:
-#   PR_TTL_DAYS (3), TAG_TTL_DAYS (14), BRANCH_TTL_DAYS (7),
-#   DEFAULT_TTL_DAYS (30)
-#
-# RETIRED_KEY_PREFIXES (comma-separated) are cache families whose writer no
-# longer exists in any workflow; they can never be read again, so they are
-# deleted regardless of TTL or ref. sccache/ was retired by the kache
-# migration and its ~1.8k stale master entries otherwise sit out the
-# 30-day default-branch TTL.
-#
-# DRY_RUN=1 lists what would be deleted without deleting anything.
-# Requires gh with GH_TOKEN set; deletion needs the actions:write scope.
 
 set -euo pipefail
 

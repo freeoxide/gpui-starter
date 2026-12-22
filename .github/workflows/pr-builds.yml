@@ -1,45 +1,20 @@
 name: PR Builds
 
-# Runnable debug binaries as PR-check artifacts, so UI work (e.g. the
-# example gallery) can be tested from the Checks page without a local
-# cargo build. Quality gates stay in ci.yml; release distributions stay
-# in release.yml — this file only produces throwaway test builds. The
-# artifact feature embeds assets that debug rust-embed would otherwise
-# read from this runner's fs (missing on the download machine).
-#
-# Master pushes reuse the same lanes to keep the rust-cache lines warm AND
-# republish the rolling `latest` release (see publish-latest): one release,
-# stable asset names, replaced on every push so it always holds the newest
-# master build — whether that arrived as a merge or a direct commit.
 on:
   pull_request:
     branches: [master]
-  # Master pushes do NOT upload; they exist to keep the rust-cache lines
-  # warm that PR runs restore (same quota discipline as ci.yml: saves are
-  # master-only, exactly one warm line per lane).
   push:
     branches: [master]
 
-# contents:write covers the publish-latest release upsert; PR runs never
-# publish (every publish step is push-gated), and fork PR tokens are
-# read-only regardless.
 permissions:
   contents: write
 
-# Cancel a superseded run when the same PR is pushed to again mid-build —
-# these lanes are long enough that stale runs are pure waste.
 concurrency:
   group: pr-builds-${{ github.ref }}
   cancel-in-progress: true
 
-# Same env discipline as ci.yml (peak-RSS / target-hygiene knobs for the
-# 14 GB runners; see the long note there). Dev profile: this is a test
-# build, not a distribution — release-only cfg divergence is already
-# caught by the release-profile `cargo check` in ci.yml.
 env:
-  # Same pinned nightly as ci.yml: a floating nightly lets an upstream
-  # rustc regression fail unrelated PRs (2026-11-17's mono-check ICEs on
-  # pathfinder_simd's llvm fabs shim on aarch64).
+  # why: a floating nightly lets rustc regressions fail unrelated PRs (2026-11-17 ICE in pathfinder_simd on aarch64).
   RUST_TOOLCHAIN: nightly-2026-10-31
   CARGO_TERM_COLOR: always
   CARGO_BUILD_JOBS: "2"
@@ -47,25 +22,11 @@ env:
   CARGO_PROFILE_DEV_CODEGEN_UNITS: "256"
   CARGO_PROFILE_DEV_DEBUG: none
   RUST_BACKTRACE: "1"
-  # Pinned here and by kache-action on every run (master and PR alike):
-  # cargo mixes the wrapper into its build fingerprints, so it must never
-  # differ per-event. kache complements rust-cache with compile-level hits
-  # that cross profile boundaries (dev/test/release share rustc outputs).
+  # why: cargo mixes RUSTC_WRAPPER into build fingerprints, so it must match on every run.
   RUSTC_WRAPPER: kache
-  # GPUI_UPDATE_MANIFEST_URL is deliberately unset: option_env! in
-  # src/services/updater/types.rs disables the updater when absent, so a
-  # test build never checks the published manifest.
 
 jobs:
-  # ---------------------------------------------------------------------
-  # Linux x86_64: raw binary + $ORIGIN/lib rpath + bundled non-system
-  # .so files, plus the desktop entry / icon / installer staging from
-  # the release.yml bundling step. Without the
-  # rpath/bundle a Linux artifact fails to start on any machine lacking
-  # the exact system libs — a test build that won't launch is worse than
-  # none. Runners pinned to ubuntu-24.04 for the same reason as ci.yml
-  # (ubuntu-latest flips to Ubuntu 26 on 2026-10-19).
-  # ---------------------------------------------------------------------
+  # why: ubuntu-latest moves to Ubuntu 26 on 2026-10-19 and changes system deps.
   build-linux:
     name: Build (Linux x86_64)
     runs-on: ubuntu-24.04
@@ -85,12 +46,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           prefix-key: "v2-linux-prbuild"
-          # Master-only saves; PRs restore only (see ci.yml check job).
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Build debug binary
-        # --features artifact: the binary leaves this runner, and rust-embed
-        # only embeds at compile time in release or with debug-embed.
+        # why: rust-embed embeds at compile time only in release or with debug-embed, and the binary leaves this runner.
         run: cargo build -p gpui-starter --features artifact
 
       - name: Relink rpath and bundle shared libraries
@@ -100,9 +59,7 @@ jobs:
           mkdir -p "$STAGE/lib" stage
           cp "target/debug/gpui-starter" "$STAGE/gpui-starter"
           patchelf --set-rpath '$ORIGIN/lib' "$STAGE/gpui-starter"
-          # Bundle the non-system shared libs the binary needs; glibc /
-          # ld-linux stay on the system (bundling those breaks across
-          # glibc versions).
+          # why: bundling glibc/ld-linux breaks across glibc versions.
           for lib in $(ldd "$STAGE/gpui-starter" | awk '/=> \// {print $3}'); do
             base="$(basename "$lib")"
             case "$base" in
@@ -116,8 +73,6 @@ jobs:
           cp -r assets/app-icon/hicolor "$STAGE/hicolor" 2>/dev/null || true
           cp scripts/install-linux.sh "$STAGE/" 2>/dev/null || true
           chmod +x "$STAGE/install-linux.sh" 2>/dev/null || true
-          # GITHUB_SHA on a PR event is the merge commit, so this labels
-          # exactly the combination the artifact was tested as.
           tar -czf "stage/gpui-starter-${GITHUB_SHA:0:12}-linux-x86_64-debug.tar.gz" -C stage gpui-starter
 
       - name: Verify tarball contents
@@ -137,9 +92,6 @@ jobs:
           path: stage/*.tar.gz
           if-no-files-found: error
 
-      # GitHub attaches artifacts to the workflow RUN, never to the job
-      # page people land on — so each lane's summary carries the direct
-      # link plus what is inside the archive.
       - name: Link the artifact from this job's summary
         if: github.event_name == 'pull_request'
         env:
@@ -151,19 +103,13 @@ jobs:
             echo "Artifact: gpui-starter-linux-x86_64-debug — tarball with the binary, bundled libs, desktop entry, icons, and install-linux.sh; run ./gpui-starter/gpui-starter."
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # ---------------------------------------------------------------------
-  # Windows x64: the linked .exe alone. MSVC's runtime (vcruntime) is
-  # dynamically linked and expected on the test machine (standard VC++
-  # redist). Default pwsh shell, never `shell: bash` — see the
-  # check-windows note in ci.yml on Git Bash link.exe shadowing.
-  # ---------------------------------------------------------------------
+  # why: shell: bash would put Git Bash's link.exe ahead of MSVC's linker.
   build-windows:
     name: Build (Windows x64)
     runs-on: windows-latest
     timeout-minutes: 240
     env:
-      # Same CARGO_HOME / CARGO_TARGET_DIR quirks as the ci.yml Windows
-      # lanes (gpui-form MAX_PATH: 266 > 260).
+      # why: the default CARGO_HOME puts gpui-form paths at 266 chars, over MAX_PATH (260).
       CARGO_HOME: 'C:\cargo'
       CARGO_TARGET_DIR: 'C:\t'
     steps:
@@ -179,18 +125,13 @@ jobs:
         with:
           prefix-key: "v2-windows-prbuild"
           save-if: ${{ github.ref == 'refs/heads/master' }}
-          # v2 does not read CARGO_TARGET_DIR; point the cache at C:\t
-          # (same reasoning as the test-windows lane in ci.yml).
+          # why: rust-cache v2 does not read CARGO_TARGET_DIR, so the cache points at C:\t.
           cache-directories: 'C:\t'
 
       - name: Build debug binary
-        # --features artifact: the binary leaves this runner, and rust-embed
-        # only embeds at compile time in release or with debug-embed.
+        # why: rust-embed embeds at compile time only in release or with debug-embed, and the binary leaves this runner.
         run: cargo build -p gpui-starter --features artifact
 
-      # The icon is embedded by build.rs for every Windows build; the AUMID
-      # shortcut is self-registered at app start (src/platform/toast_identity.rs),
-      # not assertable headless.
       - name: Verify exe embeds an icon
         shell: pwsh
         run: |
@@ -216,12 +157,6 @@ jobs:
           "Artifacts live on the run page, not on this job page: $env:RUN_URL" | Add-Content -Path $env:GITHUB_STEP_SUMMARY
           "Artifact: gpui-starter-windows-x64-debug - gpui-starter.exe (x64, debug; needs the VC++ runtime)." | Add-Content -Path $env:GITHUB_STEP_SUMMARY
 
-  # ---------------------------------------------------------------------
-  # macOS (host arch, arm64 on macos-latest): a host-debug .app bundle
-  # from create-release-app.sh, ad-hoc signed and zipped with ditto. No
-  # DMG or notarization — release.yml's job. Ad-hoc signing means
-  # Gatekeeper asks on first launch; right-click > Open accepts it.
-  # ---------------------------------------------------------------------
   build-macos:
     name: Build (macOS arm64)
     runs-on: macos-latest
@@ -241,18 +176,13 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Build debug binary
-        # --features artifact: the binary leaves this runner, and rust-embed
-        # only embeds at compile time in release or with debug-embed.
+        # why: rust-embed embeds at compile time only in release or with debug-embed, and the binary leaves this runner.
         run: cargo build -p gpui-starter --features artifact
 
-      # A bare binary has no NSBundle identifier, so the notifications
-      # backend refuses it (src/services/notifications/backend/user_notify.rs).
+      # why: a bare binary has no NSBundle identifier, so the notifications backend refuses it.
       - name: Bundle debug .app and zip
         run: |
           set -euo pipefail
-          # ShortVersion must be the Cargo.toml semver (normalize-version.sh
-          # rejects anything that is not X.Y.Z); the commit hash identifies
-          # the build via CFBundleVersion, never the user-facing version.
           APP_VERSION="$(./scripts/normalize-version.sh \
             "$(grep -m1 '^version' Cargo.toml | sed 's/.*"\([^"]*\)".*/\1/')")"
           APP="$(./scripts/create-release-app.sh "$APP_VERSION" host-debug)"
@@ -267,9 +197,6 @@ jobs:
           set -euo pipefail
           rm -rf /tmp/appcheck && mkdir -p /tmp/appcheck
           ZIP="stage/gpui-starter-macos-arm64-debug-app.zip"
-          # unzip -Z1 prints the bare entry list. Single-level zip: the
-          # executable sits directly under the app bundle and a nested .zip
-          # means the artifact was double-packed.
           ZIP_LIST="$(unzip -Z1 "$ZIP")"
           echo "$ZIP_LIST" | grep -qx 'GPUI Starter.app/Contents/MacOS/GPUI Starter'
           if echo "$ZIP_LIST" | grep -q '\.zip$'; then
@@ -280,7 +207,6 @@ jobs:
           APP="/tmp/appcheck/GPUI Starter.app"
           PLIST="$APP/Contents/Info.plist"
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")" = "com.gpui-starter.app" ]
-          # ShortVersion must be semver; the git hash belongs in CFBundleVersion only.
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST" \
             | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'
           [ -n "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$PLIST")" ]
@@ -307,14 +233,6 @@ jobs:
             echo "Artifact: gpui-starter-macos-arm64-debug-app — zip containing the ad-hoc signed GPUI Starter.app (arm64 debug). Unzip, right-click the app, Open."
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # ---------------------------------------------------------------------
-  # Rolling `latest` release: every master push replaces the assets of the
-  # single `latest` release, so it always holds the newest master build
-  # (merge or direct commit — both land as pushes). Stable asset names are
-  # what make replacement work: softprops swaps same-named files, while a
-  # sha-per-file name would only accumulate. The tag moves to the built
-  # commit first, so the release always points at what it ships.
-  # ---------------------------------------------------------------------
   publish-latest:
     name: Publish latest builds
     if: github.event_name == 'push'
@@ -345,16 +263,13 @@ jobs:
 
       - name: Move the latest tag to this build
         run: |
-          # Runners have no git ident configured; tag creation hard-fails
-          # without one (release.yml sets the same identity for gh-pages).
+          # why: runners have no git identity, and tag creation fails without one.
           git -c user.name="github-actions[bot]" \
               -c user.email="github-actions[bot]@users.noreply.github.com" \
             tag -fa latest -m "Rolling latest master build" "${GITHUB_SHA}"
           git push -f origin "refs/tags/latest"
 
-      # action-gh-release overwrites same-named assets but never deletes
-      # names that fall out of files:, so the pre-bundle bare binary has to
-      # go by hand (a no-op once it is gone).
+      # why: action-gh-release never deletes names that fall out of files:, so the old bare binary goes by hand.
       - name: Delete the stale mac bare-binary asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

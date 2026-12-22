@@ -1,5 +1,3 @@
-// Builds the npm packages from release archives.
-// Usage: node packaging/npm/build.mjs <archives-dir> <out-dir>
 import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

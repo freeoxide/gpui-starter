@@ -1,40 +1,9 @@
 #!/usr/bin/env bash
-# Build the web (wasm32-unknown-unknown) artifact into wasm/pkg/.
-#
-#   wasm/build.sh                  showcase: -p gpui-starter --features full (default)
-#   wasm/build.sh --standard       starter: -p gpui-starter (default features, 9 pages)
-#   wasm/build.sh --minimal        starter: -p gpui-starter --no-default-features (4 pages)
-#   wasm/build.sh --features <csv> starter/showcase plus extra Cargo features
-#   wasm/build.sh --release        release build (slow: 30-60 min for the gpui graph)
-#   wasm/build.sh -p <package> [--manifest-path <path>]
-#                                  build another package (demo wrappers are workspace
-#                                  members; their lib must be a cdylib)
-#
-# Steps: (1) cargo +nightly build of the lib cdylib (NIGHTLY is mandatory:
-# wasm_thread uses `#![feature(stdarch_wasm_atomic_wait)]`), (2) wasm-bindgen
-# --target web post-processing into wasm/pkg/ next to index.html.
-# Serving needs the COOP/COEP headers in wasm/serve.sh, not this script.
-#
-# The wasm-bindgen CLI version MUST match the crate's wasm-bindgen pin
-# (=0.2.129 in Cargo.toml) or the post-process fails with schema errors.
-# Both profiles finish by writing wasm/pkg/version.json with a null
-# version (200 for the harness boot probe, SW stays in dev no-op).
-# Acquire the pinned CLI from GitHub release assets:
-#   https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.129/ \
-#     wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz
-# (the release asset is named `wasm-bindgen-…`, not `wasm-bindgen-cli-…`).
-#
-# --release additionally runs wasm-opt (binaryen) over the bindgen output.
-# Acquire the pinned binaryen from GitHub release assets (~seconds):
-#   https://github.com/WebAssembly/binaryen/releases/download/version_123/ \
-#     binaryen-version_123-x86_64-linux.tar.gz
-#   -> extract bin/wasm-opt to ~/.local/bin. Missing binary = warning +
-#   unoptimized artifact (the step is skippable; set WASM_OPT to override).
+# why: the wasm-bindgen CLI must match the crate's pin (=0.2.129) or post-processing fails with schema errors.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# tree-sitter grammars are C; this exports clang/ar and the wasm headers.
 source ./scripts/wasm-cc-env.sh
 
 TOOLCHAIN="${RUST_TOOLCHAIN:-nightly-2026-10-31}"
@@ -57,7 +26,7 @@ while [[ $# -gt 0 ]]; do
         --all-features|--standard|--minimal|--no-default-features)
             case "$1" in
                 --all-features) FEATURE_ARGS=(--all-features) ;;
-                --standard) FEATURE_ARGS=(--default-features) ;;
+                --standard) FEATURE_ARGS=(--features standard) ;;
                 --minimal|--no-default-features) FEATURE_ARGS=(--no-default-features) ;;
             esac
             ;;
@@ -94,16 +63,14 @@ if [[ -n "${MANIFEST_PATH}" ]]; then
 fi
 MANIFEST_ARG="${MANIFEST_PATH:-Cargo.toml}"
 
-# Resolve cargo's target directory the way cargo itself does: the global
-# ~/.cargo/config.toml redirects it to ~/.cache/cargo-target, so the artifact
-# is NOT under ./target/. Honor an explicit CARGO_TARGET_DIR first.
+# why: ~/.cargo/config.toml can redirect the target dir, so the artifact may not be under ./target/.
 if [[ -n "${CARGO_TARGET_DIR:-}" ]]; then
     TARGET_DIR="${CARGO_TARGET_DIR}"
 else
-    TARGET_DIR="$(GPMANIFEST="${MANIFEST_ARG}" python3 -c '
+    TARGET_DIR="$(GPMANIFEST="${MANIFEST_ARG}" GPTOOLCHAIN="${TOOLCHAIN}" python3 -c '
 import json, os, subprocess
 meta = json.loads(subprocess.check_output(
-    ["cargo", "+nightly", "metadata", "--format-version", "1", "--no-deps",
+    ["cargo", "+" + os.environ["GPTOOLCHAIN"], "metadata", "--format-version", "1", "--no-deps",
      "--manifest-path", os.environ["GPMANIFEST"]]))
 print(meta["target_directory"])
 ')"
@@ -139,8 +106,6 @@ mkdir -p wasm/pkg
     --out-dir wasm/pkg \
     --out-name gpui_starter
 
-# Release-only wasm-opt pass (binaryen) over the bindgen output. Skippable:
-# a missing binary logs a warning and keeps the unoptimized artifact.
 if [[ "${PROFILE_DIR}" == "release" ]]; then
     OPT="${WASM_OPT:-wasm-opt}"
     if command -v "${OPT}" >/dev/null 2>&1; then
@@ -160,15 +125,7 @@ if [[ "${PROFILE_DIR}" == "release" ]]; then
     fi
 fi
 
-# version.json: the harness boot probe (index.html) and sw.js's update
-# check both GET /pkg/version.json — write it on EVERY build so plain
-# debug runs no longer log a 404 to the console. `version` stays null
-# here ON PURPOSE: serve_http.py injects any non-null version into
-# sw.js's BUILD_VERSION, flipping the SW out of its deliberate dev
-# no-op (see the sw.js header — cache-first /pkg/* on a ~95 MB debug
-# artifact would shadow live rebuilds). `just wasm-release` /
-# precompress.mjs overwrites this file with the real content hash once
-# the release artifacts + compressed siblings are final.
+# why: version stays null so serve_http.py does not inject it and sw.js stays in its dev no-op.
 printf '{"version":null,"generated":"%s"}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > wasm/pkg/version.json
 echo "==> wrote wasm/pkg/version.json (version: null — dev no-op SW)"

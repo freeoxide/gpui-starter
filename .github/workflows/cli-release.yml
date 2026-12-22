@@ -1,7 +1,5 @@
 name: CLI Release
 
-# Ships tools/create-gpui-starter on its own tags, separate from app releases
-# (release.yml, `v*`). See docs/releasing.md, "The generator CLI".
 on:
   push:
     tags:
@@ -60,7 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The wizard's syntax highlighter builds a C library.
+      # why: the wizard's syntax highlighter compiles a C library.
       - name: Install the musl C toolchain
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y musl-tools
@@ -155,7 +153,6 @@ jobs:
           path: dist
           merge-multiple: true
 
-      # --latest=false: the app's own release stays the repo's "latest".
       - name: Publish cli-v${{ needs.version.outputs.value }}
         run: |
           gh release view "cli-v$VERSION" >/dev/null 2>&1 ||
@@ -173,8 +170,6 @@ jobs:
           gh release edit cli-latest --prerelease \
             --notes "The files the install scripts download. Currently $VERSION."
 
-  # Off until the first version is published by hand and the registry trusts
-  # this workflow (docs/releasing.md).
   crates-io:
     name: crates.io
     needs: github-release
@@ -212,7 +207,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Trusted publishing needs npm 11.5.1 or later.
+      # why: trusted publishing needs npm 11.5.1 or later.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -224,7 +219,6 @@ jobs:
           path: dist
           merge-multiple: true
 
-      # Platform packages first: the main package depends on them.
       - name: Publish
         run: |
           set -euo pipefail
