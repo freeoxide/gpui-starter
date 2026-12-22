@@ -1,24 +1,22 @@
 # QA Matrix
 
-This matrix validates desktop boilerplate behavior across platforms. The wasm
-target is covered by its own gates (`just wasm-check`, smoke-run via
-`just wasm-serve`) and is not part of these manual passes.
+Manual pass for desktop behavior on macOS, Windows and Linux. The wasm target has its own gates (`just wasm-check`, and `just wasm-serve` for a browser smoke run) and is not part of these passes.
 
 ## Core Startup And Lifecycle
 
 | Case | macOS | Windows | Linux | Expected |
 |---|---|---|---|---|
 | App cold start | ☐ | ☐ | ☐ | Window opens, lifecycle reaches `Running` |
-| Graceful quit | ☐ | ☐ | ☐ | Lifecycle enters `ShuttingDown`, tasks cancelled, app exits cleanly |
-| Panic capture smoke test | ☐ | ☐ | ☐ | Panic summary appears in diagnostics/logs |
+| Graceful quit | ☐ | ☐ | ☐ | Lifecycle enters `ShuttingDown`, app exits cleanly |
+| Panic capture smoke test | ☐ | ☐ | ☐ | Panic summary appears in diagnostics or logs |
 
 ## Routing / Deep Links / Single Instance
 
 | Case | macOS | Windows | Linux | Expected |
 |---|---|---|---|---|
-| Internal navigation | ☐ | ☐ | ☐ | Sidebar/launcher/menu navigate to same routes |
+| Internal navigation | ☐ | ☐ | ☐ | Sidebar, launcher and menu open the same routes |
 | Deep link parse valid | ☐ | ☐ | ☐ | `gpui-starter://settings` opens Settings |
-| Deep link parse invalid | ☐ | ☐ | ☐ | Error logged, app does not crash |
+| Deep link parse invalid | ☐ | ☐ | ☐ | Error is reported, app does not crash |
 | Second-instance forwarding | ☐ | ☐ | ☐ | Second launch forwards payload and exits |
 
 ## Notifications (Local + In-App)
@@ -34,9 +32,9 @@ target is covered by its own gates (`just wasm-check`, smoke-run via
 | Case | macOS | Windows | Linux | Expected |
 |---|---|---|---|---|
 | Connectivity probe | ☐ | ☐ | ☐ | State updates online/offline with error detail |
-| Secure storage set/get/delete | ☐ | ☐ | ☐ | Operations succeed or degrade with clear reason |
-| Storage boot migration | ☐ | ☐ | ☐ | SQLite schema initialized and version visible |
-| Telemetry mode switch | ☐ | ☐ | ☐ | Disabled/local/remote mode reflected in diagnostics |
+| Secure storage set/get/delete | ☐ | ☐ | ☐ | Operations succeed or degrade with a clear reason |
+| Storage boot migration | ☐ | ☐ | ☐ | SQLite schema initialized and version visible in diagnostics |
+| Telemetry mode switch | ☐ | ☐ | ☐ | Disabled, LocalOnly or Remote mode reflected in diagnostics |
 | Secure storage unavailable path | ☐ | ☐ | ☐ | Unavailable backend degrades with visible reason |
 
 ## Observability
@@ -50,28 +48,24 @@ target is covered by its own gates (`just wasm-check`, smoke-run via
 
 ## Accessibility
 
+Keyboard traversal and focus visibility are covered by the [accessibility checklist](accessibility-checklist.md).
+
 | Case | macOS | Windows | Linux | Expected |
 |---|---|---|---|---|
-| Keyboard-only traversal | ☐ | ☐ | ☐ | Full nav and actions without mouse |
-| Focus visibility | ☐ | ☐ | ☐ | Active focus always visible |
 | Menu accessibility smoke | ☐ | ☐ | ☐ | Standard menu commands reachable |
 
 ## Automation Gates
 
-Per-package gates only (never `--workspace --all-features` as a universal gate; see `AGENTS.md`). `just fmt` is the write-mode variant of the fmt check.
+Per-package gates only. Do not use `--workspace --all-features` as a gate; the rules are in [CONTRIBUTING.md](../CONTRIBUTING.md#quality-gates).
+`just clippy` and `just test` run the per-package clippy and test commands.
 
 ```sh
 cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple --check
-cargo clippy -p gpui-starter --all-features -- -D warnings
-cargo clippy -p gpui-auth -- -D warnings
-cargo clippy -p collab-protocol -- -D warnings
-cargo clippy -p collab-server -- -D warnings
-cargo test -p gpui-starter --all-features
-cargo test -p gpui-auth
-cargo test -p collab-protocol
-cargo test -p collab-server
+just clippy
+just test
 just gen-check
 just gen-test
+just wasm-check
 ```
 
-- `just wasm-check` (nightly `wasm32-unknown-unknown` check of the lib)
+`just fmt` rewrites files; the `--check` line above is the format check. `just wasm-check` uses the pinned nightly, `nightly-2026-10-31`.

@@ -1,10 +1,6 @@
 # gpui-auth
 
-Auth foundation for GPUI apps: a `TokenSet` model, a `TokenStore` trait with an
-in-memory implementation, PKCE/state helpers, an `AuthProvider` trait with a
-scripted mock, and an `AuthController` GPUI entity that drives flows. No UI and
-no app imports — the host app adapts it in one file (`src/services/auth.rs` in
-gpui-starter).
+Auth foundation for GPUI apps: the `TokenSet` model, PKCE and state helpers, the `TokenStore` and `AuthProvider` traits with in-memory and scripted implementations, and the `AuthController` entity that runs sign-in flows. No UI. The host wires it up in `src/services/auth.rs`.
 
 ## Usage
 
@@ -14,7 +10,7 @@ use gpui_auth::{AuthController, AuthIo, InMemoryStore, MockProvider};
 
 let io = AuthIo {
     http: reqwest::Client::new(),
-    runtime: None, // native: Some(rt) for real providers; None = direct await
+    runtime: None, // native: Some(rt) for real providers; None awaits directly
 };
 let controller = cx.new(|cx| {
     AuthController::new(
@@ -27,77 +23,61 @@ let controller = cx.new(|cx| {
 controller.update(cx, |c, cx| c.start_sign_in(cx));
 ```
 
-The host routes `gpui-starter://auth/callback` links to
-`complete_callback(link, cx)`; everything else (state matching, exchange,
-persistence, sign-out) is the controller's job.
+`MockProvider` requires the `mock-provider` feature. On wasm, `AuthIo` has only `http`.
 
-## Email + password (plan 22)
+The host routes `gpui-starter://auth/callback` links to `complete_callback(link, cx)`. The controller handles state matching, exchange, persistence and sign-out.
 
-`email.rs` adds the credential seams: `AuthBackend` (app-owned backend, every
-method takes `now_unix`), `PasswordAuth` (what the controller calls), and
-`EmailPasswordProvider` (provider id `"email"`, `ReuseUntilDead`, no browser
-flow — `start_flow` returns `NoBrowserFlow`). The controller gains
-`sign_up_with_password`, `sign_in_with_password`, `refresh_if_needed`, and the
-`enable_password` / `set_clock` registrations;
-wire them before first use:
+## Email and password
+
+`email.rs` adds the credential seams:
+
+- `AuthBackend` is the app-owned backend. `sign_up`, `sign_in` and `refresh` take `now_unix`.
+- `PasswordAuth` is the interface the controller calls.
+- `EmailPasswordProvider` has id `"email"`, the `ReuseUntilDead` refresh policy, and a `start_flow` that returns `NoBrowserFlow`.
+
+The controller adds `sign_up_with_password`, `sign_in_with_password` and `refresh_if_needed`. Password calls fail with `PasswordAuthUnavailable` until the host registers a provider. Without a clock, `refresh_if_needed` logs a warning and skips:
 
 ```rust
-let provider = Arc::new(EmailPasswordProvider::new(backend, clock));
+let backend: Arc<dyn AuthBackend> = Arc::new(DemoBackend::new());
+let clock: Arc<dyn Fn() -> i64 + Send + Sync> =
+    Arc::new(|| chrono::Utc::now().timestamp());
+let provider = Arc::new(EmailPasswordProvider::new(backend, clock.clone()));
 controller.update(cx, |c, _| {
     c.enable_password(provider.clone() as Arc<dyn PasswordAuth>);
     c.set_clock(clock);
 });
 ```
 
-`DemoBackend` (native only, id `"demo"`) is the reference backend: argon2id
-hashing (`"v1$b64url(salt)$b64url(hash)"`, 8 MiB / 2 passes by default,
-`with_params` for cheaper test costs) run off the async worker under
-`spawn_blocking`, random unguessable tokens (`demo-access-{b64}`, 900 s
-access TTL, 30-day session cap), refresh that keeps the refresh token, and
-idempotent revoke.
+`DemoBackend` is the native reference backend, with id `"demo"`. It hashes passwords with Argon2id (`v1$b64url(salt)$b64url(hash)`, 8 MiB and 2 passes by default) on `spawn_blocking` when a tokio runtime is current, and inline otherwise. `with_params` lowers the cost for tests. Access tokens are `demo-access-{b64}` values from 32 random bytes, valid for 900 s. Sessions last at most 30 days. Refresh keeps the refresh token, and revoke is idempotent.
 
-Demo caveats: users and sessions live in process memory — after an app
-restart the persisted `TokenSet` restores `SignedIn` until the first
-`refresh_if_needed` surfaces `RefreshRejected` (sign in again to recover);
-`verified` is always `false` (nothing is sent, the state exists
-so UI can badge it).
+Demo caveats:
+
+- Users and sessions live in process memory. After a restart, the persisted `TokenSet` restores `SignedIn` until `refresh_if_needed` returns `RefreshRejected`. Sign in again to recover.
+- `verified` is always `false`. Nothing is sent.
 
 ## Security rules
 
-- Secrets live in exactly two places: the controller's transient `TokenSet`
-  values (zeroized on drop) and the `TokenStore`. Never in config files, never
-  in logs (`SecretString`'s `Debug` prints `[redacted]`; use
-  `TokenSet::redacted_summary` for logging).
-- Every browser flow carries PKCE S256 and a fresh high-entropy `state`; the
-  controller exact-matches the state on callback and drops the flow on
-  mismatch (RFC 7636, RFC 8252).
-- Client secrets never enter `FlowLaunch` or `TokenSet`; providers receive
-  them at construction from host config input (RFC 8252 §8.5: embedded
-  secrets in native apps are not confidential).
-- The crate is clock-free: expiry checks take `now_unix` parameters, so no
-  wasm clock hazard exists.
+- Tokens live in the `TokenStore` and, while in use, in `TokenSet` values. Secret fields are `SecretString`, which zeroizes on drop and prints as `[redacted]`. Log `TokenSet::redacted_summary`, never the fields. The summary still includes the account id and email.
+- `FlowLaunch` carries `state` and an optional S256 `PkcePair`. A callback whose `state` differs from the launch value fails with `StateMismatch`.
+- Neither `FlowLaunch` nor `TokenSet` has a client-secret field. Native apps are public clients (RFC 8252 §8.5), so a secret shipped in the binary is not confidential.
+- The crate reads no clock. Expiry checks take `now_unix`, and the host injects the clock.
+
+Where tokens are stored on each platform is covered in [docs/security.md](../../docs/security.md).
 
 ## Wasm posture
 
 | Concern | Behavior |
 | --- | --- |
-| Store | `InMemoryStore` — tokens vanish on reload; the user re-authenticates |
-| Executor | Provider futures run on the GPUI executor (`AuthIo::drive` has no tokio on wasm) |
-| Randomness | `getrandom` `wasm_js` backend (browser crypto) |
-| HTTP | `reqwest` fetch futures (json-only feature set) |
-| Browser flows | Not available until the host ships an https-redirect path; scheme registration is a no-op on web |
+| Store | `InMemoryStore`. Tokens are lost on reload. |
+| Executor | Provider futures run on the GPUI executor. `AuthIo::drive` awaits directly, with no tokio. |
+| Randomness | `getrandom` with the `wasm_js` backend. |
+| HTTP | `reqwest` with the `json` feature only. |
+| Providers | The host installs the scripted mock provider. The password backend is native only. |
 
-Native hosts pass `Some(tokio_runtime)` to `AuthIo` so reqwest futures run on
-tokio (`rt.spawn`); `None` falls through to a direct await, which is the
-documented test/mock-only convention.
+Native hosts pass the tokio runtime in `AuthIo::runtime` so reqwest futures run on tokio. `None` awaits directly and is for tests and mocks.
 
-## Extraction checklist
+## Packaging
 
-- Own manifest: yes (`publish = false`).
-- Zero app imports: `grep -rn "gpui_starter" src/` returns nothing.
-- Feature flags: `mock-provider` gates the scripted provider; delete one word
-  in the host manifest to ship without it.
-- README: this file.
-- Publish path: flip `publish`, set a version, keep the gpui pin aligned
-  with the consumer's kit (`gpui-kit` pins the engine to one exact
-  version), then `cargo publish` from this directory.
+- The crate sets `publish = false`.
+- It must not import the app: `grep -rn gpui_starter crates/gpui-auth/src` prints nothing.
+- The root manifest enables `mock-provider`. The wasm branch of `src/services/auth.rs` uses `MockProvider`, so removing the feature also means changing that file.

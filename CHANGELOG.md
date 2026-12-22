@@ -64,11 +64,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The updater verifies Ed25519 signatures strictly. With the placeholder all-zero public key, it accepted forged signatures.
+- Navigate in the sidebar context menu opens the page you clicked. In the default build, Error Playground opened About.
+- `wasm/build.sh --standard` passes `--features standard` instead of a flag Cargo does not have.
+- The release workflow uses the pinned nightly toolchain.
 - Generator transaction hardening: rollback removal failures, unreadable journals, and staging leftovers now surface as errors instead of being silently dropped; `remove` on a stale state file naming an unknown module errors instead of panicking; headless `new` recovers its target before the empty-directory check and the wizard recovers its target directory after an interrupted `new` (dry-run previews skip recovery and report `pending_transaction`); `--features` pre-seeds the wizard selection in both modes and Enter in the picker is the confirmation (`--json` wizard apply needs no `--yes`); unknown stored module ids are dropped by the wizard with a warning. Cfg-driven removal now deletes a removed module's migration files with it (tombstone versions stay in state; fallback mode keeps migration files as `tombstone:<module>`). The embedded generator source now exposes the collab crates under `demo/` like the manifest, so `collab-canvas` works without a local source tree.
 - Fixed two failures that made the parallel test suite unreliable on a machine with a GPU. The config store's "save scheduled" flag was a process-global atomic, and the suite gives each test its own `App`, so another test's pending save could keep this one from arming its timer. The flag is now per-app state and `an_armed_save_in_another_app_does_not_block_this_one` covers it. Test engines are built without wgpu's debug flags: in debug builds they turn on object naming and the validation layers, which crash the software Vulkan driver (llvmpipe) when several test threads create resources at once, with the fault in `vkSetDebugUtilsObjectNameEXT`. The engines still acquire a real device, so the tests that need one still run their assertions. Measured on the library suite run in parallel: before, 4 segfaults in 12 runs and 1 config-store failure in 12; after, 0 of either in 100. `debounce_test_lock` and its call sites are gone with the global flag.
 - Fixed the gallery's go-to-line dialog pulling keyboard focus back into its input on every redraw, so Tab could not reach its buttons. The dialog's builder re-runs on each layer rebuild and focused the input on every run; it now does so once per opening, as gpui-kit 0.12 documents for `open_dialog`. `tab_leaves_the_input_of_the_go_to_line_dialog` fails on the old code. The defect predates the kit upgrade: the port copied it from the upstream example, which still has it.
 
-## [0.3.0] - 2026-06-05
+## [0.2.0] - 2026-06-18
 
 ### Added
 
@@ -83,19 +87,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Error boundary with action-based triggers
 - Release workflow with codesigning and notarization
 - Deploy workflow for Cloudflare Pages
-
-### Changed
-
-- 60 new blog posts covering GPUI development topics
-- Improved documentation coverage across all pages
-- Updated FAQ entries with better SEO targeting
-- Enhanced structured data and meta optimization
-- Internal linking improvements across all pages
-
-## [0.2.0] - 2025-06-15
-
-### Added
-
 - Desktop notification system with native OS backends, in-app toast fallback, and persistent inbox
 - Diagnostics page showing live app state, subsystem status, and debug actions
 - Telemetry module with disabled/local/remote modes and consent gate
@@ -114,12 +105,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 60 new blog posts covering GPUI development topics
+- Improved documentation coverage across all pages
+- Updated FAQ entries with better SEO targeting
+- Enhanced structured data and meta optimization
+- Internal linking improvements across all pages
 - Expanded documentation site with 5 new reference pages (command launcher, notifications, secure storage, routing, testing)
 - Added 12 new blog posts covering GPUI development topics
 - Added 8 new FAQ entries across Features and Advanced categories
 - Updated llms.txt with comprehensive feature coverage
 
-## [0.1.0] - 2025-05-15
+## [0.1.0] - 2026-05-15
 
 ### Added
 

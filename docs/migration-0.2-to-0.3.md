@@ -1,104 +1,70 @@
 # Migrating from 0.2 to 0.3
 
-0.3 changes the default build, not the release identity. The binary is
-still `gpui-starter`, the app id is still `com.gpui-starter.app`, the
-`gpui-starter://` scheme is unchanged, and a release still ships the same
-18 assets. Details: `docs/releasing.md`.
+0.3 is the current source. It has not been released: `Cargo.toml` still says
+0.2.1, and the latest published build is 0.2.0. It changes the default build,
+not the app identity. The binary is still `gpui-starter`, the app id is still
+`com.gpui-starter.app`, and the `gpui-starter://` scheme is unchanged.
 
 ## What changed for a root checkout
 
 | 0.2 | 0.3 |
 |---|---|
 | `cargo run` opened the full 25-page app | `cargo run` opens the standard starter (9 pages) |
-| Heavy stacks were unconditional dependencies | They sit behind addable features (`full` / `--all-features`) |
-| Every page was constructed at startup | Pages are still constructed eagerly at startup into the `AppRoot` page map; only the active page renders |
+| Heavy stacks were unconditional dependencies | They sit behind addable features (`full`) |
 
-To get the old behaviour back:
+To get the old build back:
 
 ```sh
-cargo run --all-features          # root showcase, 25 pages
-just demo-full                    # same app through the demo/full wrapper
+cargo run --features full         # root showcase, 25 pages
+just demo-full                    # same selection through demo/full
 ```
 
 To get the smallest app:
 
 ```sh
 cargo run --no-default-features   # 4 core pages
-just demo-simple                  # same selection in demo/simple
+just demo-simple                  # same selection through demo/simple
 ```
 
-Feature selections replace the old all-in build:
-
-- `default = ["standard"]`: core pages plus the standard modules.
-- `--no-default-features`: the 4 core pages only.
-- `full` (`--all-features`): all 25 pages plus the heavy stacks.
-
-The minimal tree must not contain `wgpu`, `cpal`, `symphonia`, `hound`,
-`rust_socketio`, `rusqlite`, any `tree-sitter` crate, or `collab-protocol`.
-See `docs/demo-matrix.md` for the full gate lists.
+The minimal tree must not contain the banned crates listed in
+[demo-matrix.md](demo-matrix.md), or a direct `wgpu` dependency. A transitive
+`wgpu` from `gpui_platform_linux` is allowed.
 
 ## Saved config and deep links
 
-The root build keeps all 25 `Page` variants, so an existing config with an
-`active_route` for a page still loads. If that page is disabled in the
-current selection, the shell opens Home instead and reports a notice on
-the error surface. Nothing is migrated or deleted.
+The root build keeps all 25 `Page` variants, so a saved `active_route` still
+loads. If the current build does not include that page, the shell shows Home.
 
-Generated projects are different: in cfg-driven mode their page enum is
-retained in full and `Page::all()`/Cargo features prune the available
-pages, so a deep link to a removed host is rejected (the fallback pruned
-rendering prunes the enum itself). Add the module back with the generator
-instead of editing the generated enum.
+In cfg-driven generated projects the page enum keeps every variant, and
+`Page::all()` with the Cargo features decides which pages exist. A deep link to
+a removed page is rejected. To bring the page back, add the module with the
+generator instead of editing the generated enum.
 
-## Music and global chrome
+## Music
 
-Music no longer mounts a global now-playing bar. The transport lives at
-the bottom of the Music page and playback is simulated in the page engine;
-real output is the `audio` module. If you script against the global bar
-node (`now-playing-bar` outside the Music page), move that handling into
-the page.
+The Music page owns its transport bar. Its playback is simulated by the page
+engine; real audio output comes from the `audio` module. If you script against the `now-playing-bar`
+node outside the Music page, move that handling into the page.
 
 ## Generated projects
 
-Use the generator for module changes in a generated project:
-
-```sh
-create-gpui-starter add music
-create-gpui-starter add canvas infinite-canvas
-create-gpui-starter remove music
-create-gpui-starter list
-```
-
-Core pages (Home, Settings, About, Error Playground) cannot be removed.
-Removing a module with dependents is refused unless you pass
-`--with-dependents`. A hand-edit to a generated file blocks the operation
-(exit 3); `--force` rewrites generator-owned files only. Files the
-generator does not own are never touched.
-
-Collab is now an addable module. `add collab-canvas` vendors
-`collab-protocol` and `collab-server` into the project, adds a
-`collab-server` just recipe, and defaults to `127.0.0.1:3001`. The app
-opens in demo mode with the server down. Loopback only, no auth. Run the
-server yourself with `just collab-server`; the generator never starts it.
+Use the generator for module changes: `create-gpui-starter add`, `remove` and
+`list`. Core pages cannot be removed. The rules for dependents, hand-edited
+files and `--force`, and the vendored collab server, are in
+[cli.md](cli.md#subcommands).
 
 ## i18n and errors
 
-No change for the root starter: i18n and the error surface ship by
-default, with `en` and `zh-CN`. Generated minimal projects ship `en.yml`
-only; add the `locale-zh` module for Chinese. Duplicate locale keys across
-modules are a generator error, not a silent overwrite.
+The root starter ships `en` and `zh-CN`. Generated minimal projects ship `en.yml`
+only; add the `locale-zh` module for Chinese. Duplicate module, feature, page, or title keys
+are generator errors, not silent overwrites.
 
 ## Wasm
 
-`wasm/build.sh` default is now explicit: showcase (`--all-features` on the
-root lib). Build the starter with `--standard` (default features, 9
-pages) or `--minimal` (4 pages). The wasm-bindgen CLI pin (0.2.129) is
-unchanged, and serving still needs the COOP/COEP headers from
-`wasm/serve.sh`. Local gates: `just wasm-check` (minimal and standard),
+`wasm/build.sh` builds the showcase (`--features full`) by default. Pass
+`--features standard` (9 pages) or `--minimal` (4 pages) to build the starter.
+The wasm-bindgen CLI must match the `=0.2.129` pin in `Cargo.toml`. Serving
+needs the COOP/COEP headers that `wasm/serve.sh` sets.
+
+Local gates: `just wasm-check` (minimal and standard) and
 `just wasm-check-showcase`.
-
-## Release installs
-
-No action needed. Existing installs update to the standard starter
-through the usual manifest flow, keeping the same binary name, app id,
-scheme, and asset names.
