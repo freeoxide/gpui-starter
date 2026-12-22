@@ -18,19 +18,21 @@ The root package `gpui-starter` builds the standard starter, which opens 9 pages
 
 ## Quick Start
 
-Install the `create-gpui-starter` CLI and generate a project with the modules you want:
+Install the `gpui-starter` CLI and generate a project with the modules you want:
 
 ```sh
-cargo install --git https://github.com/freeoxide/gpui-starter create-gpui-starter --locked
-create-gpui-starter new my-app --preset minimal --features music,canvas
+cargo install gpui-starter --locked
+gpui-starter new my-app --preset minimal --features music,canvas
 cd my-app
 cargo run
 ```
 
+[docs/cli.md](docs/cli.md#install-and-run) lists the prebuilt binaries: `cargo binstall`, npm, and shell or PowerShell scripts.
+
 Presets are `minimal` (4 pages), `standard` (9, the default), and `full` (25). To run the CLI from a clone without installing it:
 
 ```sh
-cargo run --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter -- new my-app
+cargo run --manifest-path tools/cli/Cargo.toml -p gpui-starter -- new my-app
 ```
 
 Run this repo directly:
@@ -60,16 +62,16 @@ On the root package, module features compose directly: `cargo run --features mus
 Generated projects only. The core pages (Home, Settings, About, Error Playground) are locked. `add` pulls in required modules. `remove` refuses while dependents remain unless you pass `--with-dependents`. A hand-edited tracked file blocks the change with exit code 3. `--force` skips that check for the files the plan would write or delete.
 
 ```sh
-create-gpui-starter list
-create-gpui-starter add music
-create-gpui-starter add canvas infinite-canvas
-create-gpui-starter add collab-canvas
-create-gpui-starter remove music
-create-gpui-starter regen
-create-gpui-starter status
+gpui-starter list
+gpui-starter add music
+gpui-starter add canvas infinite-canvas
+gpui-starter add collab-canvas
+gpui-starter remove music
+gpui-starter regen
+gpui-starter status
 ```
 
-`regen` re-resolves the stored module selection against the current source. `--dry-run` previews a change without writing. With `--json`, mutating commands need `--yes` or `--dry-run`. The `wizard` picker exists only in builds made with `--features tui`. Exit codes and JSON fields are in [docs/cli.md](docs/cli.md).
+`regen` re-resolves the stored module selection against the current source. `--dry-run` previews a change without writing. With `--json`, mutating commands need `--yes` or `--dry-run`. The `wizard` picker is in the prebuilt binaries. A `cargo install` build needs `--features tui` to include it. Exit codes and JSON fields are in [docs/cli.md](docs/cli.md).
 
 `add collab-canvas` vendors the collab protocol and server crates and adds a `collab-server` just recipe to the generated project. The server binds `127.0.0.1` unless `COLLAB_HOST` is set, and it has no authentication. Do not expose it to a network.
 

@@ -144,7 +144,7 @@ Rotating the trust anchor means replacing `src/services/updater_public_key.bin` 
 
 ## The generator CLI
 
-`create-gpui-starter` has its own version in `tools/create-gpui-starter/Cargo.toml` and its own `cli-v*` tags. `.github/workflows/cli-release.yml` builds it with the `tui` feature for macOS and Linux (arm64 and x86_64) and for Windows (x86_64). On a tag push it uploads the archives and their `.sha256` files to two GitHub releases: `cli-v<version>`, and `cli-latest`, which always holds the newest build. Neither is marked as the repository's latest release.
+The CLI is the crate `gpui-starter`, the same name as the app in this repo, which is never published. It has its own version in `tools/cli/Cargo.toml` and its own `cli-v*` tags. `.github/workflows/cli-release.yml` builds it with the `tui` feature for macOS and Linux (arm64 and x86_64) and for Windows (x86_64). On a tag push it uploads the archives and their `.sha256` files to two GitHub releases: `cli-v<version>`, and `cli-latest`, which always holds the newest build. Neither is marked as the repository's latest release.
 
 The install commands work once these are published. The two registries need the manual [first publish](#first-publish), and Homebrew needs the [tap setup](#homebrew-tap).
 
@@ -152,12 +152,12 @@ The install commands work once these are published. The two registries need the 
 |---|---|
 | `curl -fsSL https://gpui-starter.freeoxide.com/install.sh \| sh` | `web/public/install.sh`, downloads from `cli-latest` |
 | `irm https://gpui-starter.freeoxide.com/install.ps1 \| iex` | `web/public/install.ps1`, same |
-| `cargo install create-gpui-starter` | crates.io |
-| `cargo binstall create-gpui-starter` | crates.io metadata; binaries from `cli-v<version>` |
-| `npm create gpui-starter@latest my-app` | npm: a launcher plus one package per platform |
-| `brew install freeoxide/tap/create-gpui-starter` | `freeoxide/homebrew-tap`; binaries from `cli-v<version>`, macOS and Linux |
+| `cargo install gpui-starter` | crates.io |
+| `cargo binstall gpui-starter` | crates.io metadata; binaries from `cli-v<version>` |
+| `npx gpui-starter@latest new my-app` | npm: a launcher plus one package per platform |
+| `brew install freeoxide/tap/gpui-starter` | `freeoxide/homebrew-tap`; binaries from `cli-v<version>`, macOS and Linux |
 
-To release, set the new version in `tools/create-gpui-starter/Cargo.toml` and `Cargo.lock`, merge, then push a matching tag:
+To release, set the new version in `tools/cli/Cargo.toml` and `Cargo.lock`, merge, then push a matching tag:
 
 ```sh
 git tag cli-v0.1.0
@@ -178,25 +178,25 @@ cargo publish --locked --manifest-path /tmp/cgs-crate/Cargo.toml
 # npm: platform packages first, the main package last
 gh release download cli-v0.1.0 --dir /tmp/cgs-dist
 node packaging/npm/build.mjs /tmp/cgs-dist /tmp/cgs-npm
-for dir in /tmp/cgs-npm/create-gpui-starter-*/ /tmp/cgs-npm/create-gpui-starter/; do
+for dir in /tmp/cgs-npm/gpui-starter-*/ /tmp/cgs-npm/gpui-starter/; do
   (cd "$dir" && npm publish --access public)
 done
 ```
 
 Then add `cli-release.yml` in `freeoxide/gpui-starter` as a trusted publisher for the crate and for the six npm packages. Set the repository variables `CLI_PUBLISH_CRATES_IO` and `CLI_PUBLISH_NPM` to `true`. Later tags publish to both without stored tokens.
 
-The crate cannot be published from `tools/create-gpui-starter` directly, because it embeds starter source from outside its folder. `scripts/stage-cli-crate.sh` copies that source in.
+The crate cannot be published from `tools/cli` directly, because it embeds starter source from outside its folder. `scripts/stage-cli-crate.sh` copies that source in.
 
 ### Homebrew tap
 
-The `homebrew` job runs after the GitHub release. It builds the formula with `packaging/homebrew/formula.sh` and commits `Formula/create-gpui-starter.rb` to `freeoxide/homebrew-tap` when the content changes. An owner of the `freeoxide` organization sets it up once, before the first tag:
+The `homebrew` job runs after the GitHub release. It builds the formula with `packaging/homebrew/formula.sh` and commits `Formula/gpui-starter.rb` to `freeoxide/homebrew-tap` when the content changes. An owner of the `freeoxide` organization sets it up once, before the first tag:
 
 1. Create the public repository `freeoxide/homebrew-tap` with a README, so it has a default branch.
 2. Create a fine-grained personal access token with `freeoxide` as resource owner, access to `freeoxide/homebrew-tap` only, and the repository permission Contents: read and write. Replace it before it expires.
 3. Add it to `freeoxide/gpui-starter` as the Actions secret `HOMEBREW_TAP_TOKEN`.
 4. Set the repository variable `CLI_PUBLISH_HOMEBREW` to `true`.
 
-If the tag was pushed before this setup, write the formula by hand: check out that tag, download its assets with the `gh release download` command above, run `./packaging/homebrew/formula.sh /tmp/cgs-dist > create-gpui-starter.rb` and commit the file to `Formula/` in the tap.
+If the tag was pushed before this setup, write the formula by hand: check out that tag, download its assets with the `gh release download` command above, run `./packaging/homebrew/formula.sh /tmp/cgs-dist > gpui-starter.rb` and commit the file to `Formula/` in the tap.
 
 ## Per-format notes
 

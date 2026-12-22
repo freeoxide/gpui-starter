@@ -1,17 +1,17 @@
-# Installs the create-gpui-starter CLI on Windows.
+# Installs the gpui-starter CLI on Windows.
 #   irm https://gpui-starter.freeoxide.com/install.ps1 | iex
 # Options (environment):
 #   CGS_VERSION      version to install, for example 0.1.0 (default: latest)
-#   CGS_INSTALL_DIR  target directory (default: %LOCALAPPDATA%\Programs\create-gpui-starter)
+#   CGS_INSTALL_DIR  target directory (default: %LOCALAPPDATA%\Programs\gpui-starter-cli)
 & {
   $ErrorActionPreference = "Stop"
   $ProgressPreference = "SilentlyContinue"
 
   if ([Environment]::Is64BitOperatingSystem -eq $false) { throw "A 64-bit Windows is required." }
 
-  $bin = "create-gpui-starter"
+  $bin = "gpui-starter"
   $tag = if ($env:CGS_VERSION) { "cli-v" + $env:CGS_VERSION.TrimStart("v") } else { "cli-latest" }
-  $dir = if ($env:CGS_INSTALL_DIR) { $env:CGS_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "Programs\$bin" }
+  $dir = if ($env:CGS_INSTALL_DIR) { $env:CGS_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "Programs\$bin-cli" }
   $file = "$bin-x86_64-pc-windows-msvc.zip"
   $url = "https://github.com/freeoxide/gpui-starter/releases/download/$tag/$file"
   $tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())

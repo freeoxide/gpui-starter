@@ -40,10 +40,10 @@ com.gpui-starter.app.instance
 
 tests/snapshots/
 *.pending-snap
-*.create-gpui-starter-staging/
-*.create-gpui-starter-tmp
-.create-gpui-starter.journal.json
-.create-gpui-starter.lock
+*.gpui-starter-staging/
+*.gpui-starter-tmp
+.gpui-starter.journal.json
+.gpui-starter.lock
 
 # Wasm harness build artifacts (wasm-bindgen output, precompressed
 # siblings, version.json — all under pkg/) + serve PID + precompressed

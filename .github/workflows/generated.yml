@@ -4,14 +4,14 @@ on:
   push:
     branches: [master]
     paths:
-      - "tools/create-gpui-starter/**"
+      - "tools/cli/**"
       - "modules.toml"
       - ".github/workflows/generated.yml"
       - "justfile"
   pull_request:
     branches: [master]
     paths:
-      - "tools/create-gpui-starter/**"
+      - "tools/cli/**"
       - "modules.toml"
       - ".github/workflows/generated.yml"
       - "justfile"
@@ -51,26 +51,26 @@ jobs:
           components: clippy, rustfmt
 
       - uses: Swatinem/rust-cache@v2
-        if: hashFiles('tools/create-gpui-starter/Cargo.toml') != ''
+        if: hashFiles('tools/cli/Cargo.toml') != ''
         with:
           prefix-key: "v2-linux-generator"
-          workspaces: tools/create-gpui-starter
+          workspaces: tools/cli
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Generator checks (when present)
         run: |
           set -euo pipefail
-          manifest="tools/create-gpui-starter/Cargo.toml"
+          manifest="tools/cli/Cargo.toml"
           if [ ! -f "$manifest" ]; then
             echo "Generator not present; skipping"
             exit 0
           fi
           cargo fmt --check --manifest-path "$manifest"
-          cargo clippy --locked --manifest-path "$manifest" -p create-gpui-starter -- -D warnings
-          cargo clippy --locked --manifest-path "$manifest" -p create-gpui-starter --features tui -- -D warnings
-          cargo test --locked --manifest-path "$manifest" -p create-gpui-starter
-          cargo test --locked --manifest-path "$manifest" -p create-gpui-starter --features tui
-          cargo run --manifest-path "$manifest" -p create-gpui-starter -- --help
+          cargo clippy --locked --manifest-path "$manifest" -p gpui-starter -- -D warnings
+          cargo clippy --locked --manifest-path "$manifest" -p gpui-starter --features tui -- -D warnings
+          cargo test --locked --manifest-path "$manifest" -p gpui-starter
+          cargo test --locked --manifest-path "$manifest" -p gpui-starter --features tui
+          cargo run --manifest-path "$manifest" -p gpui-starter -- --help
 
       - name: Package the publishable crate
         run: |
@@ -84,12 +84,12 @@ jobs:
           GENERATOR_EXPERIMENTAL: "1"
         run: |
           set -euo pipefail
-          manifest="tools/create-gpui-starter/Cargo.toml"
+          manifest="tools/cli/Cargo.toml"
           if [ ! -f "$manifest" ]; then
             echo "Generator not present; skipping"
             exit 0
           fi
-          cargo test --locked --manifest-path "$manifest" -p create-gpui-starter --features tui experimental_modules_add_then_remove_round_trip -- --exact --nocapture
+          cargo test --locked --manifest-path "$manifest" -p gpui-starter --features tui experimental_modules_add_then_remove_round_trip -- --exact --nocapture
 
   drift:
     name: Generated manifest list check
@@ -103,21 +103,21 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
 
       - uses: Swatinem/rust-cache@v2
-        if: hashFiles('tools/create-gpui-starter/Cargo.toml') != ''
+        if: hashFiles('tools/cli/Cargo.toml') != ''
         with:
           prefix-key: "v2-linux-generator-drift"
-          workspaces: tools/create-gpui-starter
+          workspaces: tools/cli
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Validate manifest and generator (when present)
         run: |
           set -euo pipefail
-          manifest="tools/create-gpui-starter/Cargo.toml"
+          manifest="tools/cli/Cargo.toml"
           if [ ! -f "$manifest" ] || [ ! -f modules.toml ]; then
             echo "Generator or modules.toml not present; skipping"
             exit 0
           fi
-          cargo run --manifest-path "$manifest" -p create-gpui-starter -- list --source . --json > /tmp/modules.json
+          cargo run --manifest-path "$manifest" -p gpui-starter -- list --source . --json > /tmp/modules.json
           test -s /tmp/modules.json
 
   generated-linux:
@@ -143,7 +143,7 @@ jobs:
       - name: Generate and check minimal and standard (when present)
         run: |
           set -euo pipefail
-          manifest="$GITHUB_WORKSPACE/tools/create-gpui-starter/Cargo.toml"
+          manifest="$GITHUB_WORKSPACE/tools/cli/Cargo.toml"
           if [ ! -f "$manifest" ]; then
             echo "Generator not present; skipping"
             exit 0
@@ -151,9 +151,9 @@ jobs:
           work="$RUNNER_TEMP/generated"
           mkdir -p "$work"
           cd "$work"
-          cargo run --manifest-path "$manifest" -p create-gpui-starter -- new minimal-app --preset minimal --yes
+          cargo run --manifest-path "$manifest" -p gpui-starter -- new minimal-app --preset minimal --yes
           cargo check --manifest-path minimal-app/Cargo.toml
-          cargo run --manifest-path "$manifest" -p create-gpui-starter -- new standard-app --preset standard --yes
+          cargo run --manifest-path "$manifest" -p gpui-starter -- new standard-app --preset standard --yes
           cargo check --manifest-path standard-app/Cargo.toml
 
   generated-full:
@@ -179,7 +179,7 @@ jobs:
       - name: Generate and check full (when present)
         run: |
           set -euo pipefail
-          manifest="$GITHUB_WORKSPACE/tools/create-gpui-starter/Cargo.toml"
+          manifest="$GITHUB_WORKSPACE/tools/cli/Cargo.toml"
           if [ ! -f "$manifest" ]; then
             echo "Generator not present; skipping"
             exit 0
@@ -187,7 +187,7 @@ jobs:
           work="$RUNNER_TEMP/generated-full"
           mkdir -p "$work"
           cd "$work"
-          cargo run --manifest-path "$manifest" -p create-gpui-starter -- new full-app --preset full --yes
+          cargo run --manifest-path "$manifest" -p gpui-starter -- new full-app --preset full --yes
           cargo check --manifest-path full-app/Cargo.toml
 
   generated-wasm:
@@ -214,7 +214,7 @@ jobs:
       - name: Check generated minimal wasm (when present)
         run: |
           set -euo pipefail
-          manifest="$GITHUB_WORKSPACE/tools/create-gpui-starter/Cargo.toml"
+          manifest="$GITHUB_WORKSPACE/tools/cli/Cargo.toml"
           if [ ! -f "$manifest" ]; then
             echo "Generator not present; skipping"
             exit 0
@@ -222,7 +222,7 @@ jobs:
           work="$RUNNER_TEMP/generated-wasm"
           mkdir -p "$work"
           cd "$work"
-          cargo run --manifest-path "$manifest" -p create-gpui-starter -- new minimal-app --preset minimal --yes
+          cargo run --manifest-path "$manifest" -p gpui-starter -- new minimal-app --preset minimal --yes
           bash -c 'cd "$GITHUB_WORKSPACE" && source ./scripts/wasm-cc-env.sh && cd "$RUNNER_TEMP/generated-wasm" && cargo +${{ env.RUST_TOOLCHAIN }} check --target wasm32-unknown-unknown --manifest-path minimal-app/Cargo.toml --lib'
 
       - name: Check showcase wasm (root --all-features, when full exists)
@@ -263,7 +263,7 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           set -euo pipefail
-          manifest="$GITHUB_WORKSPACE/tools/create-gpui-starter/Cargo.toml"
+          manifest="$GITHUB_WORKSPACE/tools/cli/Cargo.toml"
           if [ ! -f "$manifest" ]; then
             echo "Generator not present; skipping"
             exit 0
@@ -272,7 +272,7 @@ jobs:
           mkdir -p "$work"
           cd "$work"
           for preset in minimal standard; do
-            cargo run --manifest-path "$manifest" -p create-gpui-starter -- new "$preset-app" --preset "$preset" --yes
+            cargo run --manifest-path "$manifest" -p gpui-starter -- new "$preset-app" --preset "$preset" --yes
             cargo check --manifest-path "$preset-app/Cargo.toml"
           done
 
@@ -282,7 +282,7 @@ jobs:
         env:
           CARGO_HOME: 'C:\cargo'
         run: |
-          $manifest = Join-Path $env:GITHUB_WORKSPACE "tools/create-gpui-starter/Cargo.toml"
+          $manifest = Join-Path $env:GITHUB_WORKSPACE "tools/cli/Cargo.toml"
           if (-not (Test-Path $manifest)) {
             "Generator not present; skipping"
             exit 0
@@ -291,7 +291,7 @@ jobs:
           New-Item -ItemType Directory -Force $work | Out-Null
           Push-Location $work
           foreach ($preset in "minimal", "standard") {
-            cargo run --manifest-path $manifest -p create-gpui-starter -- new "$preset-app" --preset $preset --yes
+            cargo run --manifest-path $manifest -p gpui-starter -- new "$preset-app" --preset $preset --yes
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             cargo check --manifest-path "$preset-app/Cargo.toml"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

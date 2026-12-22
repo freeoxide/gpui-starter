@@ -8,8 +8,8 @@ use crate::error::{GenError, GenResult};
 
 pub const SCHEMA_VERSION: u32 = 1;
 pub const GENERATOR_VERSION: &str = "0.1.0";
-pub const STATE_FILE: &str = ".create-gpui-starter.json";
-pub const JOURNAL_FILE: &str = ".create-gpui-starter.journal.json";
+pub const STATE_FILE: &str = ".gpui-starter.json";
+pub const JOURNAL_FILE: &str = ".gpui-starter.journal.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]

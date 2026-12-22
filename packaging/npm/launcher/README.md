@@ -1,10 +1,10 @@
-# create-gpui-starter
+# gpui-starter
 
 Generates a Rust desktop app on GPUI with only the modules you pick.
 
 ```sh
-npm create gpui-starter my-app
-npm create gpui-starter my-app -- --preset minimal --features music,canvas
+npx gpui-starter new my-app
+npx gpui-starter new my-app --preset minimal --features music,canvas
 ```
 
 The package runs a prebuilt binary. The generated project is Rust and needs

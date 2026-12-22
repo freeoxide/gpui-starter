@@ -123,8 +123,8 @@ Install the generator and create a project (GPUI Starter pins the toolchain `nig
 
 ```sh
 rustup toolchain install nightly-2026-10-31
-cargo +nightly-2026-10-31 install --git https://github.com/freeoxide/gpui-starter create-gpui-starter --locked
-create-gpui-starter new my-app
+cargo +nightly-2026-10-31 install gpui-starter --locked
+gpui-starter new my-app
 cd my-app
 cargo +nightly-2026-10-31 run
 ```

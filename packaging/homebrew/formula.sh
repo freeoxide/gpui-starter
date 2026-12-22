@@ -7,11 +7,11 @@ if [ "$#" -ne 1 ]; then
 fi
 dist="$1"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/tools/create-gpui-starter/Cargo.toml" | head -1)"
+version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/tools/cli/Cargo.toml" | head -1)"
 base="https://github.com/freeoxide/gpui-starter/releases/download/cli-v$version"
 
 checksum() {
-  local name="create-gpui-starter-$1.tar.gz" sum
+  local name="gpui-starter-$1.tar.gz" sum
   if [ ! -f "$dist/$name" ] || [ ! -f "$dist/$name.sha256" ]; then
     echo "Error: $dist needs $name and $name.sha256" >&2
     return 1
@@ -30,7 +30,7 @@ linux_arm="$(checksum aarch64-unknown-linux-musl)"
 linux_intel="$(checksum x86_64-unknown-linux-musl)"
 
 cat <<FORMULA
-class CreateGpuiStarter < Formula
+class GpuiStarter < Formula
   desc "Generate a GPUI desktop app with the gpui-starter modules you pick"
   homepage "https://gpui-starter.freeoxide.com/docs/cli/"
   version "$version"
@@ -38,32 +38,32 @@ class CreateGpuiStarter < Formula
 
   on_macos do
     on_arm do
-      url "$base/create-gpui-starter-aarch64-apple-darwin.tar.gz"
+      url "$base/gpui-starter-aarch64-apple-darwin.tar.gz"
       sha256 "$mac_arm"
     end
     on_intel do
-      url "$base/create-gpui-starter-x86_64-apple-darwin.tar.gz"
+      url "$base/gpui-starter-x86_64-apple-darwin.tar.gz"
       sha256 "$mac_intel"
     end
   end
 
   on_linux do
     on_arm do
-      url "$base/create-gpui-starter-aarch64-unknown-linux-musl.tar.gz"
+      url "$base/gpui-starter-aarch64-unknown-linux-musl.tar.gz"
       sha256 "$linux_arm"
     end
     on_intel do
-      url "$base/create-gpui-starter-x86_64-unknown-linux-musl.tar.gz"
+      url "$base/gpui-starter-x86_64-unknown-linux-musl.tar.gz"
       sha256 "$linux_intel"
     end
   end
 
   def install
-    bin.install "create-gpui-starter"
+    bin.install "gpui-starter"
   end
 
   test do
-    assert_match "create-gpui-starter #{version}", shell_output("#{bin}/create-gpui-starter --version")
+    assert_match "gpui-starter #{version}", shell_output("#{bin}/gpui-starter --version")
   end
 end
 FORMULA

@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `create-gpui-starter`, a generator that builds a project from 41 modules and can add or remove them later. It has a terminal wizard behind the `tui` feature.
+- The `gpui-starter` CLI, a generator that builds a project from 41 modules and can add or remove them later. It has a terminal wizard behind the `tui` feature.
 - Pages: Gallery, Infinite Canvas, Shared Canvas, Floating UI, Image Editor, Microphone, Music, Analytics, System Controls, Desktop Widgets, WGPU, Shader Canvas, Model Viewer and Sign In.
 - A macOS notch floater, menu-bar charts and a guided tour.
 - Sign-in with email and password or social providers, in the `gpui-auth` crate.

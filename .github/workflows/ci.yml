@@ -90,7 +90,7 @@ jobs:
       - name: Check formatting
         run: |
           cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple --check
-          for manifest in tools/create-gpui-starter/Cargo.toml; do
+          for manifest in tools/cli/Cargo.toml; do
             if [ -f "$manifest" ]; then cargo fmt --check --manifest-path "$manifest"; fi
           done
 

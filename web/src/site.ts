@@ -2,7 +2,7 @@ import { hmziq } from "@hmziqrs/brand-core/presets/hmziq";
 import { defineSite } from "@hmziqrs/brand-core/site";
 
 export const repo = "https://github.com/freeoxide/gpui-starter";
-export const installCli = `cargo install --git ${repo} create-gpui-starter --locked`;
+export const installCli = "cargo install gpui-starter --locked";
 
 export default defineSite({
   id: "gpui-starter",

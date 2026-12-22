@@ -12,7 +12,7 @@ if git -C "$out" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   exit 1
 fi
 
-crate="$root/tools/create-gpui-starter"
+crate="$root/tools/cli"
 cp -R "$crate/src" "$crate/build.rs" "$crate/Cargo.toml" "$crate/Cargo.lock" "$crate/README.md" "$root/LICENSE" "$out/"
 
 (

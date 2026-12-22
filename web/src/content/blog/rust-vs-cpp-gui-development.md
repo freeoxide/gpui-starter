@@ -111,8 +111,8 @@ You can also mix them: keep a C++ core behind a C interface and write the new UI
 
 ```sh
 rustup toolchain install nightly-2026-10-31
-cargo +nightly-2026-10-31 install --git https://github.com/freeoxide/gpui-starter create-gpui-starter --locked
-create-gpui-starter new my-app
+cargo +nightly-2026-10-31 install gpui-starter --locked
+gpui-starter new my-app
 cd my-app
 cargo +nightly-2026-10-31 run
 ```

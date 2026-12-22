@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
-const name = "create-gpui-starter";
+const name = "gpui-starter";
 const targets = [
   { target: "aarch64-apple-darwin", os: "darwin", cpu: "arm64" },
   { target: "x86_64-apple-darwin", os: "darwin", cpu: "x64" },
@@ -24,9 +24,9 @@ if (existsSync(out) && readdirSync(out).length > 0) {
   process.exit(1);
 }
 
-const manifest = readFileSync(join(root, "tools/create-gpui-starter/Cargo.toml"), "utf8");
+const manifest = readFileSync(join(root, "tools/cli/Cargo.toml"), "utf8");
 const version = /^version = "(.+)"$/m.exec(manifest)?.[1];
-if (!version) throw new Error("no version in tools/create-gpui-starter/Cargo.toml");
+if (!version) throw new Error("no version in tools/cli/Cargo.toml");
 
 const shared = {
   version,
@@ -65,7 +65,7 @@ for (const { target, os, cpu } of targets) {
 }
 
 const main = join(out, name);
-cpSync(join(here, name), main, { recursive: true });
+cpSync(join(here, "launcher"), main, { recursive: true });
 cpSync(join(root, "LICENSE"), join(main, "LICENSE"));
 writePackage(main, {
   name,

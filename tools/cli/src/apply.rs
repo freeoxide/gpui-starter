@@ -32,7 +32,7 @@ pub fn staging_path(project_dir: &Path) -> PathBuf {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "project".to_string());
-    name.push_str(".create-gpui-starter-staging");
+    name.push_str(".gpui-starter-staging");
     let parent = project_dir.parent().unwrap_or_else(|| Path::new("."));
     parent.join(name)
 }
@@ -45,8 +45,8 @@ fn remove_dir_all_if_exists(path: &Path) -> GenResult<()> {
     Ok(())
 }
 
-const TMP_SUFFIX: &str = ".create-gpui-starter-tmp";
-const STAGING_MARKER: &str = ".create-gpui-starter-staging";
+const TMP_SUFFIX: &str = ".gpui-starter-tmp";
+const STAGING_MARKER: &str = ".gpui-starter-staging";
 
 fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> GenResult<()> {
     if let Some(parent) = path.parent()
@@ -413,7 +413,7 @@ fn rollback(project_dir: &Path, staging: &Path, journal: &Journal) -> GenResult<
     Ok(())
 }
 
-const LOCK_FILE: &str = ".create-gpui-starter.lock";
+const LOCK_FILE: &str = ".gpui-starter.lock";
 
 struct ProjectLock {
     path: PathBuf,
@@ -534,7 +534,7 @@ impl ProjectLock {
                                 let _ = std::fs::remove_file(&path);
                             }
                             return Err(GenError::io(format!(
-                                "another create-gpui-starter operation is in progress ({})",
+                                "another gpui-starter operation is in progress ({})",
                                 path.display()
                             )));
                         }
@@ -552,7 +552,7 @@ impl ProjectLock {
                         continue;
                     }
                     return Err(GenError::io(format!(
-                        "another create-gpui-starter operation is in progress ({}); remove the lock file only if no such process is running",
+                        "another gpui-starter operation is in progress ({}); remove the lock file only if no such process is running",
                         path.display()
                     )));
                 }
@@ -562,7 +562,7 @@ impl ProjectLock {
             }
         }
         Err(GenError::io(format!(
-            "another create-gpui-starter operation is in progress ({})",
+            "another gpui-starter operation is in progress ({})",
             path.display()
         )))
     }
@@ -660,7 +660,7 @@ pub fn apply_plan(plan: &Plan) -> GenResult<()> {
     }
     std::fs::create_dir_all(&staging)
         .map_err(|e| GenError::io(format!("create {}: {e}", staging.display())))?;
-    std::fs::write(staging.join(STAGING_MARKER), b"create-gpui-starter\n")
+    std::fs::write(staging.join(STAGING_MARKER), b"gpui-starter\n")
         .map_err(|e| GenError::io(format!("create staging marker: {e}")))?;
     let rendered_root = staging.join("rendered");
     let backup_root = staging.join("backup");

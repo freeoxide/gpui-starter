@@ -26,7 +26,7 @@ struct Cli {
     version: bool,
 }
 
-const USAGE: &str = "usage: create-gpui-starter <new|add|remove|list|status|regen|wizard> [options]\n  new <name> [--preset minimal|standard|full] [--features a,b] [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  add <module>... [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  remove <module>... [--project DIR] [--with-dependents] [--dry-run] [--yes] [--force] [--json]\n  list [--project DIR] [--source DIR] [--json]\n  status [--project DIR] [--json]\n  regen [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  wizard [name] [--preset minimal|standard|full] [--features a,b] [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json] (requires the tui feature)";
+const USAGE: &str = "usage: gpui-starter <new|add|remove|list|status|regen|wizard> [options]\n  new <name> [--preset minimal|standard|full] [--features a,b] [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  add <module>... [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  remove <module>... [--project DIR] [--with-dependents] [--dry-run] [--yes] [--force] [--json]\n  list [--project DIR] [--source DIR] [--json]\n  status [--project DIR] [--json]\n  regen [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  wizard [name] [--preset minimal|standard|full] [--features a,b] [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json] (requires the tui feature)";
 
 fn outln(args: std::fmt::Arguments<'_>) {
     use std::io::Write;
@@ -773,7 +773,7 @@ fn run_inner(args: &[String]) -> GenResult<i32> {
         return Ok(0);
     }
     if cli.version {
-        println!("create-gpui-starter {}", env!("CARGO_PKG_VERSION"));
+        println!("gpui-starter {}", env!("CARGO_PKG_VERSION"));
         return Ok(0);
     }
     if cli.tui {

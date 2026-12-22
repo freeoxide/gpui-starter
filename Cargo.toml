@@ -7,7 +7,7 @@ members = [
     "crates/gpui-auth",
 ]
 default-members = ["."]
-exclude = ["tools/create-gpui-starter"]
+exclude = ["tools/cli"]
 
 [workspace.dependencies]
 # why: freeoxide master pins gpui-pre 0.3.16 and kit 0.13.0, which cannot unify with kit 1.0.0's gpui 0.3.0.

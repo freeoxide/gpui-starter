@@ -48,7 +48,7 @@ cargo run --all-features          # full showcase, 25 pages
 cargo run --release               # optimized build for performance testing
 ```
 
-To generate a project with only the modules you pick, use [`create-gpui-starter`](/docs/cli/) instead of cloning.
+To generate a project with only the modules you pick, use [`gpui-starter`](/docs/cli/) instead of cloning.
 
 ## Project layout
 

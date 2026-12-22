@@ -29,9 +29,11 @@ The default build has nine pages. `cargo run --no-default-features` builds the f
 To choose modules, generate a project with the [CLI](/docs/cli/) instead of cloning:
 
 ```bash
-cargo install --git https://github.com/freeoxide/gpui-starter create-gpui-starter --locked
-create-gpui-starter new my-app --preset minimal
+cargo install gpui-starter --locked
+gpui-starter new my-app --preset minimal
 ```
+
+`cargo install` builds the CLI from source. The [CLI page](/docs/cli/#install-the-cli) lists prebuilt binaries, which need no Rust to install. The generated project needs the Rust toolchain from [Prerequisites](#prerequisites) either way.
 
 `--preset` takes `minimal` (4 pages), `standard` (the default, 9 pages), or `full` (25 pages). `--features music,canvas` adds modules. The command asks for confirmation before it writes files. Without a terminal, pass `--yes`.
 

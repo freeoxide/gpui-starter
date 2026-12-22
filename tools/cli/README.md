@@ -1,10 +1,10 @@
-# create-gpui-starter
+# gpui-starter CLI
 
 Scaffolds a gpui-starter project from the root `modules.toml` and adds, removes, or regenerates modules in it. The generator is its own Cargo workspace, so its dependencies stay out of the root lockfile.
 
 The full reference (commands, flags, exit codes, JSON output, source resolution) is in [docs/cli.md](../../docs/cli.md).
 
-Run these from `tools/create-gpui-starter/`:
+Run these from `tools/cli/`:
 
 ```sh
 cargo run -- new my-app --preset standard --yes
@@ -44,7 +44,7 @@ The generator chooses a wiring mode from the source's `src/shell/page.rs`:
 
 ## State
 
-`.create-gpui-starter.json` in the project root records the requested and resolved modules and a SHA-256 for each tracked file. It has no timestamps.
+`.gpui-starter.json` in the project root records the requested and resolved modules and a SHA-256 for each tracked file. It has no timestamps.
 
 ## TUI
 

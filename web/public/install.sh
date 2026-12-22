@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs the create-gpui-starter CLI.
+# Installs the gpui-starter CLI.
 #   curl -fsSL https://gpui-starter.freeoxide.com/install.sh | sh
 # Options (environment):
 #   CGS_VERSION      version to install, for example 0.1.0 (default: latest)
@@ -7,7 +7,7 @@
 set -eu
 
 main() {
-  bin="create-gpui-starter"
+  bin="gpui-starter"
   repo="https://github.com/freeoxide/gpui-starter"
   dir="${CGS_INSTALL_DIR:-$HOME/.local/bin}"
   base="${CGS_BASE_URL:-$repo/releases/download}"
@@ -80,7 +80,7 @@ sha256() {
 fail() {
   echo "error: $1" >&2
   echo "With Rust installed you can build it instead:" >&2
-  echo "  cargo install --git https://github.com/freeoxide/gpui-starter create-gpui-starter --locked" >&2
+  echo "  cargo install gpui-starter --locked" >&2
   exit 1
 }
 

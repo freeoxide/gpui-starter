@@ -62,7 +62,7 @@ Keep writes on the server's side of the boundary. If two people can edit the sam
 
 The default build includes themes, settings, a [command launcher](/docs/command-launcher/), [forms](/docs/forms/), sign-in, [notifications](/docs/notifications/), a [diagnostics page](/docs/diagnostics/), SQLite and OS keyring storage. The tray (macOS and Windows) and the updater are opt-in features, `platform-pack` and `updater`.
 
-The `create-gpui-starter` generator makes a smaller project with only the modules you choose. See the [CLI reference](/docs/cli/).
+The `gpui-starter` generator makes a smaller project with only the modules you choose. See the [CLI reference](/docs/cli/).
 
 ## Get it onto company machines
 

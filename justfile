@@ -10,7 +10,7 @@ mac *args='':
 fmt:
     cargo sort-derives
     cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple
-    @for manifest in tools/create-gpui-starter/Cargo.toml; do if [ -f "$$manifest" ]; then cargo fmt --manifest-path "$$manifest"; fi; done
+    @for manifest in tools/cli/Cargo.toml; do if [ -f "$$manifest" ]; then cargo fmt --manifest-path "$$manifest"; fi; done
     taplo fmt
     rumdl fmt .
 
@@ -84,12 +84,12 @@ docs-check:
     python3 scripts/check-docs.py
 
 gen-check:
-    cargo check --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter
-    cargo check --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter --features tui
+    cargo check --manifest-path tools/cli/Cargo.toml -p gpui-starter
+    cargo check --manifest-path tools/cli/Cargo.toml -p gpui-starter --features tui
 
 gen-test:
-    cargo test --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter
-    cargo test --manifest-path tools/create-gpui-starter/Cargo.toml -p create-gpui-starter --features tui
+    cargo test --manifest-path tools/cli/Cargo.toml -p gpui-starter
+    cargo test --manifest-path tools/cli/Cargo.toml -p gpui-starter --features tui
 
 tla-audit:
     ./scripts/tla-audit.sh

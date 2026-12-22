@@ -11,7 +11,7 @@ smaller apps from it, and a website. `CLAUDE.md` is a symlink to this file.
 | Add a page, command, theme or locale | [CONTRIBUTING.md](CONTRIBUTING.md#how-to-add-things) |
 | Check work, open a PR | [CONTRIBUTING.md](CONTRIBUTING.md#quality-gates) |
 | Change module selection | `modules.toml`, then [docs/features.md](docs/features.md) |
-| Change the generator | [tools/create-gpui-starter/README.md](tools/create-gpui-starter/README.md) |
+| Change the generator | [tools/cli/README.md](tools/cli/README.md) |
 | Change sign-in internals | [crates/gpui-auth/README.md](crates/gpui-auth/README.md) |
 | Run or change a demo | [demo/README.md](demo/README.md) |
 | Build, package or release | [scripts/CONTEXT.md](scripts/CONTEXT.md) |

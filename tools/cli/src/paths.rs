@@ -188,7 +188,7 @@ pub fn derive_names(name: &str) -> GenResult<ProjectNames> {
     } else {
         slug.clone()
     };
-    let app_id = format!("com.create-gpui-starter.{slug}");
+    let app_id = format!("com.gpui-starter.{slug}");
     Ok(ProjectNames {
         slug,
         crate_name,

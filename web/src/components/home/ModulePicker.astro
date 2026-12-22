@@ -44,7 +44,7 @@ const corePages = core.filter(({ pages }) => pages > 0).map(({ label }) => label
   </OutlineCard>
 
   <div class="band-brand relative isolate flex min-h-64 flex-col justify-between gap-8 overflow-hidden rounded-card p-6 lg:col-span-4 lg:p-8" aria-live="polite">
-    <Rings placement="corner" seed="create-gpui-starter" color="var(--on-brand)" class="-z-10 opacity-60" />
+    <Rings placement="corner" seed="gpui-starter" color="var(--on-brand)" class="-z-10 opacity-60" />
     <div>
       <p class="text-lg font-medium">my-app</p>
       <ul data-page-list class="mt-4 columns-2 gap-4 text-sm"></ul>
@@ -120,7 +120,7 @@ const corePages = core.filter(({ pages }) => pages > 0).map(({ label }) => label
       );
       moduleCount.textContent = String(Number(root.dataset.coreModules) + resolved.size);
       const options = `new my-app --preset ${preset}${asked.length > 0 ? ` --features ${asked.join(",")}` : ""}`;
-      copy.dataset.copyText = `create-gpui-starter ${options}`;
+      copy.dataset.copyText = `gpui-starter ${options}`;
       command.replaceChildren(...[...command.children].slice(0, 2), ` ${options}`);
     };
 

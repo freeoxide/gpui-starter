@@ -3,12 +3,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use create_gpui_starter::apply;
-use create_gpui_starter::error::{GenError, GenResult};
-use create_gpui_starter::manifest::parse_manifest;
-use create_gpui_starter::plan::{PlanOptions, Wizard};
-use create_gpui_starter::source::{EmbeddedSource, FsSource, Source};
-use create_gpui_starter::state::{JOURNAL_FILE, ProjectState, state_path};
+use gpui_starter::apply;
+use gpui_starter::error::{GenError, GenResult};
+use gpui_starter::manifest::parse_manifest;
+use gpui_starter::plan::{PlanOptions, Wizard};
+use gpui_starter::source::{EmbeddedSource, FsSource, Source};
+use gpui_starter::state::{JOURNAL_FILE, ProjectState, state_path};
 
 static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
 
@@ -19,10 +19,8 @@ struct TempRoot {
 impl TempRoot {
     fn new(label: &str) -> GenResult<Self> {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "create-gpui-starter-{label}-{}-{id}",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("gpui-starter-{label}-{}-{id}", std::process::id()));
         if path.symlink_metadata().is_ok() {
             std::fs::remove_dir_all(&path).map_err(|e| GenError::io(e.to_string()))?;
         }
@@ -136,10 +134,10 @@ fn apply_writes_state_only_plan_and_matching_gitignore() -> GenResult<()> {
     apply::apply_plan(&plan)?;
     let gitignore = std::fs::read_to_string(project.join(".gitignore"))
         .map_err(|e| GenError::io(e.to_string()))?;
-    assert!(gitignore.contains(".create-gpui-starter.journal.json"));
-    assert!(gitignore.contains("*.create-gpui-starter-tmp"));
-    assert!(gitignore.contains("*.create-gpui-starter-staging/"));
-    assert!(gitignore.contains(".create-gpui-starter.lock"));
+    assert!(gitignore.contains(".gpui-starter.journal.json"));
+    assert!(gitignore.contains("*.gpui-starter-tmp"));
+    assert!(gitignore.contains("*.gpui-starter-staging/"));
+    assert!(gitignore.contains(".gpui-starter.lock"));
     Ok(())
 }
 
@@ -152,10 +150,10 @@ fn recover_sweeps_tmp_files_and_preserves_foreign_staging() -> GenResult<()> {
     let plan = wizard.plan_new(PlanOptions { force: false })?;
     apply::apply_plan(&plan)?;
 
-    let tmp = project.join("src").join("lib.rs.create-gpui-starter-tmp");
+    let tmp = project.join("src").join("lib.rs.gpui-starter-tmp");
     let nested_dir = project.join("nested").join("deep");
     std::fs::create_dir_all(&nested_dir).map_err(|e| GenError::io(e.to_string()))?;
-    let nested_tmp = nested_dir.join("ghost.create-gpui-starter-tmp");
+    let nested_tmp = nested_dir.join("ghost.gpui-starter-tmp");
     std::fs::write(&tmp, b"x").map_err(|e| GenError::io(e.to_string()))?;
     std::fs::write(&nested_tmp, b"x").map_err(|e| GenError::io(e.to_string()))?;
 
@@ -212,7 +210,7 @@ fn repo_source() -> Arc<dyn Source> {
 
 fn round_trip_modules(
     source: &Arc<dyn Source>,
-    tier: create_gpui_starter::manifest::Tier,
+    tier: gpui_starter::manifest::Tier,
 ) -> GenResult<()> {
     let root = TempRoot::new("roundtrip")?;
     let project = root.path.join("app");
@@ -257,10 +255,7 @@ fn round_trip_modules(
 
 #[test]
 fn supported_modules_add_then_remove_round_trip() -> GenResult<()> {
-    round_trip_modules(
-        &embedded_source(),
-        create_gpui_starter::manifest::Tier::Addable,
-    )
+    round_trip_modules(&embedded_source(), gpui_starter::manifest::Tier::Addable)
 }
 
 #[test]
@@ -270,7 +265,7 @@ fn experimental_modules_add_then_remove_round_trip() -> GenResult<()> {
     }
     round_trip_modules(
         &embedded_source(),
-        create_gpui_starter::manifest::Tier::Experimental,
+        gpui_starter::manifest::Tier::Experimental,
     )
 }
 #[test]
@@ -376,11 +371,8 @@ fn recover_removes_owned_staging_with_marker() -> GenResult<()> {
     apply::apply_plan(&wizard.plan_new(PlanOptions { force: false })?)?;
     let staging = apply::staging_path(&project);
     std::fs::create_dir_all(&staging).map_err(|e| GenError::io(e.to_string()))?;
-    std::fs::write(
-        staging.join(".create-gpui-starter-staging"),
-        b"create-gpui-starter\n",
-    )
-    .map_err(|e| GenError::io(e.to_string()))?;
+    std::fs::write(staging.join(".gpui-starter-staging"), b"gpui-starter\n")
+        .map_err(|e| GenError::io(e.to_string()))?;
     let recovered = apply::recover(&project)?;
     assert!(!recovered);
     assert!(!staging.exists());
@@ -431,11 +423,8 @@ fn recover_cleans_committed_journal_and_staging() -> GenResult<()> {
     let before = ProjectState::load(&project)?;
     let staging = apply::staging_path(&project);
     std::fs::create_dir_all(staging.join("backup")).map_err(|e| GenError::io(e.to_string()))?;
-    std::fs::write(
-        staging.join(".create-gpui-starter-staging"),
-        b"create-gpui-starter\n",
-    )
-    .map_err(|e| GenError::io(e.to_string()))?;
+    std::fs::write(staging.join(".gpui-starter-staging"), b"gpui-starter\n")
+        .map_err(|e| GenError::io(e.to_string()))?;
     let journal = serde_json::json!({"phase": "committed", "entries": [], "state_existed": true, "state_link_target": null});
     std::fs::write(
         project.join(JOURNAL_FILE),
@@ -684,7 +673,7 @@ fn manifest_validation_rejects_bad_ids_features_variants_and_ports() {
 
 #[test]
 fn glob_match_handles_star_star_and_question_without_backtracking() {
-    use create_gpui_starter::source::glob_match;
+    use gpui_starter::source::glob_match;
     assert!(!glob_match(
         "src/*a*a*a*a*a*a*a*a*b.rs",
         "src/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.rs"
@@ -780,7 +769,7 @@ fn recover_tolerates_unreadable_directories_in_tmp_sweep() -> GenResult<()> {
     apply::apply_plan(&wizard.plan_new(PlanOptions { force: false })?)?;
     let private_dir = project.join("private_dir");
     std::fs::create_dir_all(&private_dir).map_err(|e| GenError::io(e.to_string()))?;
-    std::fs::write(private_dir.join("x.create-gpui-starter-tmp"), b"x")
+    std::fs::write(private_dir.join("x.gpui-starter-tmp"), b"x")
         .map_err(|e| GenError::io(e.to_string()))?;
     std::fs::set_permissions(&private_dir, std::fs::Permissions::from_mode(0o000))
         .map_err(|e| GenError::io(e.to_string()))?;
@@ -802,7 +791,7 @@ fn journal_validation_rejects_reserved_paths_state_backup_and_unknown_phase() ->
     std::fs::copy(state_path(&project), staging.join("backup/state"))
         .map_err(|e| GenError::io(e.to_string()))?;
     let journals = [
-        serde_json::json!({"phase": "applying", "entries": [{"path": ".create-gpui-starter.json", "existed": true, "backup": "0", "link_target": null}], "state_existed": false, "state_link_target": null}),
+        serde_json::json!({"phase": "applying", "entries": [{"path": ".gpui-starter.json", "existed": true, "backup": "0", "link_target": null}], "state_existed": false, "state_link_target": null}),
         serde_json::json!({"phase": "applying", "entries": [{"path": "src/lib.rs", "existed": true, "backup": "state", "link_target": null}], "state_existed": false, "state_link_target": null}),
         serde_json::json!({"phase": "bogus-phase", "entries": [], "state_existed": false, "state_link_target": null}),
         serde_json::json!({"phase": "applying", "entries": [{"path": "src/lib.rs", "existed": true, "backup": "0", "link_target": "other"}], "state_existed": false, "state_link_target": null}),
@@ -891,7 +880,7 @@ fn stale_garbage_lock_is_broken_but_fresh_garbage_lock_blocks() -> GenResult<()>
     let project = root.path.join("app");
     let wizard = new_wizard(&source, project.clone(), "minimal")?;
     apply::apply_plan(&wizard.plan_new(PlanOptions { force: false })?)?;
-    let lock_path = project.join(".create-gpui-starter.lock");
+    let lock_path = project.join(".gpui-starter.lock");
     let wizard = existing_wizard(&source, project.clone())?;
     let plan = wizard.plan_regen(PlanOptions { force: false })?;
     std::fs::write(&lock_path, b"garbage\n").map_err(|e| GenError::io(e.to_string()))?;
@@ -934,7 +923,7 @@ fn journal_validation_rejects_normalized_reserved_paths_and_empty_state_link() -
     std::fs::copy(state_path(&project), staging.join("backup/state"))
         .map_err(|e| GenError::io(e.to_string()))?;
     let journals = [
-        serde_json::json!({"phase": "applying", "entries": [{"path": "./.create-gpui-starter.json", "existed": true, "backup": "0", "link_target": null}], "state_existed": true, "state_link_target": null}),
+        serde_json::json!({"phase": "applying", "entries": [{"path": "./.gpui-starter.json", "existed": true, "backup": "0", "link_target": null}], "state_existed": true, "state_link_target": null}),
         serde_json::json!({"phase": "applying", "entries": [], "state_existed": true, "state_link_target": ""}),
     ];
     for journal in journals {
@@ -1098,7 +1087,7 @@ fn sweep_removes_empty_journal_tmp_directory() -> GenResult<()> {
     let project = root.path.join("app");
     let wizard = new_wizard(&source, project.clone(), "minimal")?;
     apply::apply_plan(&wizard.plan_new(PlanOptions { force: false })?)?;
-    let tmp_dir = project.join(".create-gpui-starter.journal.json.create-gpui-starter-tmp");
+    let tmp_dir = project.join(".gpui-starter.journal.json.gpui-starter-tmp");
     std::fs::create_dir(&tmp_dir).map_err(|e| GenError::io(e.to_string()))?;
     assert!(!apply::recover(&project)?);
     assert!(!tmp_dir.exists());

@@ -466,12 +466,12 @@ pub fn run(wizard: Wizard) -> GenResult<Outcome> {
     let desired = seed_desired(&wizard.manifest, &wizard.initial_requested);
     let title = if wizard.current.is_some() {
         format!(
-            "create-gpui-starter: add/remove modules in {}",
+            "gpui-starter: add/remove modules in {}",
             wizard.project_dir.display()
         )
     } else {
         format!(
-            "create-gpui-starter: new project {} (preset {})",
+            "gpui-starter: new project {} (preset {})",
             wizard.meta.name, wizard.meta.preset
         )
     };

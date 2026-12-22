@@ -31,7 +31,7 @@ jobs:
         id: version
         run: |
           set -euo pipefail
-          version="$(sed -n 's/^version = "\(.*\)"/\1/p' tools/create-gpui-starter/Cargo.toml | head -1)"
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' tools/cli/Cargo.toml | head -1)"
           if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "cli-v$version" ]; then
             echo "Error: tag $GITHUB_REF_NAME but Cargo.toml says $version" >&2
             exit 1
@@ -71,13 +71,13 @@ jobs:
       - name: Build
         run: >-
           cargo build --release --locked --features tui
-          --manifest-path tools/create-gpui-starter/Cargo.toml
+          --manifest-path tools/cli/Cargo.toml
           --target ${{ matrix.target }}
 
       - name: Generate a project with the built binary
         run: |
           set -euo pipefail
-          bin="$PWD/tools/create-gpui-starter/target/${{ matrix.target }}/release/create-gpui-starter"
+          bin="$PWD/tools/cli/target/${{ matrix.target }}/release/gpui-starter"
           cd "$RUNNER_TEMP"
           "$bin" new smoke-app --preset standard --yes
           test -f smoke-app/Cargo.toml
@@ -85,14 +85,14 @@ jobs:
       - name: Archive
         run: |
           set -euo pipefail
-          name="create-gpui-starter-${{ matrix.target }}"
+          name="gpui-starter-${{ matrix.target }}"
           out="$PWD/dist"
           mkdir -p "$out"
-          cd "tools/create-gpui-starter/target/${{ matrix.target }}/release"
+          cd "tools/cli/target/${{ matrix.target }}/release"
           if [ "$RUNNER_OS" = "Windows" ]; then
-            7z a "$out/$name.zip" create-gpui-starter.exe
+            7z a "$out/$name.zip" gpui-starter.exe
           else
-            tar -czf "$out/$name.tar.gz" create-gpui-starter
+            tar -czf "$out/$name.tar.gz" gpui-starter
           fi
           cd "$out"
           for file in "$name".*; do
@@ -138,8 +138,8 @@ jobs:
       - name: Build the Homebrew formula
         run: |
           set -euo pipefail
-          ./packaging/homebrew/formula.sh dist > "$RUNNER_TEMP/create-gpui-starter.rb"
-          ruby -c "$RUNNER_TEMP/create-gpui-starter.rb"
+          ./packaging/homebrew/formula.sh dist > "$RUNNER_TEMP/gpui-starter.rb"
+          ruby -c "$RUNNER_TEMP/gpui-starter.rb"
 
   github-release:
     name: GitHub release
@@ -163,15 +163,15 @@ jobs:
         run: |
           gh release view "cli-v$VERSION" >/dev/null 2>&1 ||
             gh release create "cli-v$VERSION" --verify-tag --latest=false \
-              --title "create-gpui-starter $VERSION" \
-              --notes "Prebuilt create-gpui-starter binaries. Install steps: https://gpui-starter.freeoxide.com/docs/cli/"
+              --title "gpui-starter CLI $VERSION" \
+              --notes "Prebuilt gpui-starter CLI binaries. Install steps: https://gpui-starter.freeoxide.com/docs/cli/"
           gh release upload "cli-v$VERSION" dist/* --clobber
 
       - name: Point cli-latest at this version
         run: |
           gh release view cli-latest >/dev/null 2>&1 ||
             gh release create cli-latest --prerelease --latest=false --target "$GITHUB_SHA" \
-              --title "create-gpui-starter (latest)" --notes ""
+              --title "gpui-starter CLI (latest)" --notes ""
           gh release upload cli-latest dist/* --clobber
           gh release edit cli-latest --prerelease \
             --notes "The files the install scripts download. Currently $VERSION."
@@ -202,16 +202,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p tap/Formula
-          ./packaging/homebrew/formula.sh dist > tap/Formula/create-gpui-starter.rb
+          ./packaging/homebrew/formula.sh dist > tap/Formula/gpui-starter.rb
           cd tap
-          git add Formula/create-gpui-starter.rb
+          git add Formula/gpui-starter.rb
           if git diff --cached --quiet; then
             echo "The formula is unchanged."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: create-gpui-starter $VERSION"
+          git commit -m "chore: gpui-starter $VERSION"
           git push
 
   crates-io:
@@ -267,6 +267,6 @@ jobs:
         run: |
           set -euo pipefail
           node packaging/npm/build.mjs dist "$RUNNER_TEMP/npm"
-          for dir in "$RUNNER_TEMP"/npm/create-gpui-starter-*/ "$RUNNER_TEMP/npm/create-gpui-starter/"; do
+          for dir in "$RUNNER_TEMP"/npm/gpui-starter-*/ "$RUNNER_TEMP/npm/gpui-starter/"; do
             (cd "$dir" && npm publish --access public)
           done
