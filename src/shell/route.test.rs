@@ -199,3 +199,11 @@ fn settings_notifications_localizes_as_settings_page() {
         crate::i18n::localize(Page::Settings.title_key()),
     );
 }
+
+#[test]
+fn navigate_to_page_uses_the_position_in_the_enabled_page_list() {
+    for page in Page::all() {
+        let NavigateToPage(index) = NavigateToPage::to(*page);
+        assert_eq!(Page::all()[index], *page);
+    }
+}

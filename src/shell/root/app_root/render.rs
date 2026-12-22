@@ -99,7 +99,7 @@ impl Render for AppRoot {
                             menu.menu_with_icon(
                                 crate::i18n::localize("menu_navigate"),
                                 Icon::new(IconName::ArrowRight),
-                                Box::new(NavigateToPage(page as usize)),
+                                Box::new(NavigateToPage::to(page)),
                             )
                             .separator()
                             .menu_with_icon(
@@ -111,7 +111,7 @@ impl Render for AppRoot {
                             .menu_with_icon(
                                 crate::i18n::localize("menu_settings"),
                                 Icon::new(IconName::Settings2),
-                                Box::new(NavigateToPage(Page::Settings as usize)),
+                                Box::new(NavigateToPage::to(Page::Settings)),
                             )
                         });
                         NavItem {

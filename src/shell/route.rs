@@ -9,6 +9,13 @@ use crate::{errors::AppError, page::Page};
 #[action(namespace = app, no_json)]
 pub struct NavigateToPage(pub usize);
 
+impl NavigateToPage {
+    pub fn to(page: Page) -> Self {
+        let index = Page::all().iter().position(|entry| *entry == page);
+        Self(index.unwrap_or_default())
+    }
+}
+
 const INVALID_SEGMENT_CHARS: &[char] = &['/', '\\', '<', '>', '|', '"'];
 
 fn validate_path_segment(segment: &str) -> Result<(), AppError> {
