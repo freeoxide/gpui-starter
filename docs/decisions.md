@@ -28,6 +28,9 @@ Choices the code cannot explain, and behaviour nobody has tested on real hardwar
 - **Menu-bar charts:** the popover is placed with the main window's scale factor, so it can be offset on displays with mixed DPI.
 - **macOS floating windows:** turning always-on-top on after a window opens changes its level only. The window still takes focus on click.
 - **Linux tray:** there is none. `tray-icon` needs a GTK event loop, which GPUI does not run.
+- **Accessibility:** title bar window buttons and panel resize handles have no roles, and checked menu items do not report their state. The gaps are in gpui-component and gpui.
+- **Accessibility:** Tab does not reach sidebar items. A tab stop on the wrapper would change how mouse clicks move focus.
+- **Accessibility:** form labels are not linked to inputs. Each input carries its own `aria_label`.
 - **Digit shortcuts:** `secondary-1` to `secondary-9` follow the order of `Page::all()`. Add new pages at the end.
 
 ## Not tested on real hardware

@@ -209,21 +209,6 @@ Run `cargo insta review` to accept or reject changes. Install that command with 
 
 Files in `tests/` are integration targets. They cover behavior across modules that unit tests cannot reach.
 
-### Documentation and QA checks
-
-`tests/qa_docs.rs` checks that QA documents exist and contain the sections the QA process needs:
-
-```rust
-#[test]
-fn qa_matrix_contains_core_cases() {
-    let content = repo_file("docs/qa-matrix.md");
-    let normalized = content.to_lowercase();
-    assert!(normalized.contains("second-instance forwarding"));
-    assert!(normalized.contains("open logs folder"));
-    assert!(normalized.contains("secure storage unavailable path"));
-}
-```
-
 ### Navigation
 
 `tests/e2e_navigation.rs` checks deep-link parsing and sidebar page registration without a GPUI context. The [routing](/docs/routing/) page covers the deep-link scheme.
@@ -280,7 +265,7 @@ cargo test -p gpui-starter --all-features --test snapshot_tests
 cargo insta review
 
 # Integration targets
-cargo test -p gpui-starter --all-features --test e2e_lifecycle --test e2e_navigation --test qa_docs
+cargo test -p gpui-starter --all-features --test e2e_lifecycle --test e2e_navigation
 ```
 
 ## Test organization

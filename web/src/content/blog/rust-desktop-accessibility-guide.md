@@ -106,7 +106,7 @@ The [diagnostics page](/docs/diagnostics/) shows whether the bridge is ready or 
 - Menu items with a checkmark do not report the checked state.
 - Canvas and shader content is invisible to screen readers.
 
-The current list is in `docs/accessibility-checklist.md` in the repository.
+The current list is under Known limits in `docs/decisions.md` in the repository.
 
 ## Make everything work from the keyboard
 

@@ -67,7 +67,7 @@ Run the gates for each package you touched:
 | Root tests | `cargo test -p gpui-starter --all-features` (`just test`) |
 | Workspace crates | `cargo clippy` with `-D warnings` and `cargo test` for `gpui-auth`, `collab-protocol`, and `collab-server` (`just clippy`, `just test`) |
 | Formatting | `cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple --check`, plus `--manifest-path` for `tools/create-gpui-starter` (see `.github/workflows/ci.yml`) |
-| Lean trees | `cargo tree -p gpui-starter --no-default-features` and `cargo tree -p gpui-starter` (`just tree-minimal`, `just tree-standard`). Banned crates are listed in [docs/demo-matrix.md](docs/demo-matrix.md). |
+| Lean trees | `cargo tree -p gpui-starter --no-default-features` and `cargo tree -p gpui-starter` (`just tree-minimal`, `just tree-standard`). The `Check (minimal)` job in `ci.yml` lists the banned crates. |
 | Wasm, starter | `just wasm-check` (minimal and standard, `wasm32-unknown-unknown`) |
 | Wasm, showcase | `just wasm-check-showcase` (`--features full`) |
 | Generator | `just gen-check` and `just gen-test`, each with and without `--features tui` |
@@ -186,5 +186,4 @@ cross-crate tests in `tests/`, unit tests next to the code under test. CI lanes:
 - [src/CONTEXT.md](src/CONTEXT.md): layers and import rules.
 - [docs/architecture.md](docs/architecture.md): startup, data flow, and pinned dependencies.
 - [docs/features.md](docs/features.md): module table and feature selections.
-- [docs/demo-matrix.md](docs/demo-matrix.md): lean tree gates and banned crates.
-- [docs/gpui-architecture.md](docs/gpui-architecture.md): where GPUI state lives and who owns it.
+- [GPUI architecture](web/src/content/docs/architecture.md) and [performance](web/src/content/docs/performance.md): state ownership and rendering rules.

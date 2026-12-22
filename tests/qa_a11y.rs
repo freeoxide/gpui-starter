@@ -60,29 +60,17 @@ fn virtual_list_item_chains_with_selection_state() {
 }
 
 #[test]
-fn checklist_documents_the_real_bridge() {
-    let content = repo_file("docs/accessibility-checklist.md");
-    let normalized = content.to_lowercase();
-
-    assert!(normalized.contains("accesskit"));
-    assert!(normalized.contains("live region"));
-    assert!(normalized.contains("wasm"));
-    assert!(normalized.contains("diagnostics"));
-    assert!(!normalized.contains("track accesskit integration points"));
-}
-
-#[test]
-fn checklist_bridge_claims_anchor_in_code() {
+fn shell_and_palette_expose_landmarks_and_live_regions() {
     let palette = repo_file("src/features/command_palette.rs");
     assert!(
         palette.contains("launcher-status"),
-        "palette live region must exist as documented"
+        "palette live region must exist"
     );
 
     let shell = repo_file("src/shell/root/app_root/render.rs");
     assert!(
         shell.contains("Role::Navigation"),
-        "navigation landmark must exist as documented"
+        "navigation landmark must exist"
     );
     assert!(
         shell.contains("sidebar_main_navigation"),
@@ -92,7 +80,7 @@ fn checklist_bridge_claims_anchor_in_code() {
     let virtual_list = repo_file("src/ui/widgets/virtual_list.rs");
     assert!(
         virtual_list.contains("Role::ListItem"),
-        "virtual list rows must be list items as documented"
+        "virtual list rows must be list items"
     );
 }
 

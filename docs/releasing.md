@@ -1,6 +1,6 @@
 # Releasing
 
-What the release workflow builds, how to cut a release, and what the update manifest contains. Local packaging recipes are in [cli.md](cli.md).
+What the release workflow builds, how to cut a release, and what the update manifest contains. Local packaging recipes are in [Per-format notes](#per-format-notes).
 
 The latest published release is [v0.2.0](https://github.com/freeoxide/gpui-starter/releases/tag/v0.2.0), with one asset: `GPUI-Starter-0.2.0.dmg` for Apple Silicon. The other formats below are built by `release.yml` for the next release and cannot be downloaded yet.
 
@@ -8,8 +8,7 @@ The latest published release is [v0.2.0](https://github.com/freeoxide/gpui-start
 
 The release binary is `gpui-starter` from the root package, built with default features (the `standard` selection, see [features.md](features.md)). That selection has no tray (`platform-pack`) and no updater (`updater`). The binary keeps the app id `com.gpui-starter.app` and the URL scheme `gpui-starter://`.
 
-Do not point a release at a demo wrapper. The showcase (`--all-features`, `demo/full`) and `demo/simple` are not shipped. See [demo-matrix.md](demo-matrix.md).
-
+Do not point a release at a demo wrapper. The showcase (`--all-features`, `demo/full`) and `demo/simple` are not shipped.
 Release-path builds name the package explicitly:
 
 - `release.yml` runs `cargo build --release -p gpui-starter` in each platform job, with `--target` where needed.
@@ -188,6 +187,17 @@ Then add `cli-release.yml` in `freeoxide/gpui-starter` as a trusted publisher fo
 The crate cannot be published from `tools/create-gpui-starter` directly, because it embeds starter source from outside its folder. `scripts/stage-cli-crate.sh` copies that source in.
 
 ## Per-format notes
+
+Recipes that build one format locally:
+
+| Recipe | What it does | Prerequisites |
+|---|---|---|
+| `deb` | Builds the `.deb` with `./scripts/build-deb.sh`. | `cargo-deb`, `patchelf`. `GPUI_UPDATE_MANIFEST_URL` must be unset. |
+| `rpm` | Builds the `.rpm` with `./scripts/build-rpm.sh`. | `cargo-generate-rpm`, `patchelf`. `GPUI_UPDATE_MANIFEST_URL` must be unset. |
+| `appimage` | Builds the AppImage with `./scripts/build-appimage.sh`. | `patchelf`, `curl`, `file`, `desktop-file-utils`, `zsync`. `GPUI_UPDATE_MANIFEST_URL` must be set. |
+| `flatpak` | Builds the local `.flatpak` bundle with `./scripts/build-flatpak.sh`. | `flatpak`, `flatpak-builder`, `flatpak-cargo-generator`. `GPUI_UPDATE_MANIFEST_URL` must be unset. |
+| `win-portable` | Builds the portable `.exe` and `.zip` with `./scripts/build-windows-portable.sh`. | Git Bash on Windows. `GPUI_UPDATE_MANIFEST_URL` must be set. |
+| `win-installer` | Builds the Inno Setup installer with `./scripts/build-windows-installer.sh`. | Run `win-portable` first. `ISCC` must be on `PATH`. |
 
 ### Linux tarball
 

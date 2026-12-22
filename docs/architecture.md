@@ -1,6 +1,6 @@
 # Architecture
 
-This page covers pins, startup and shutdown order, event flow, and persistence. For the layer table and import rules, see [src/CONTEXT.md](../src/CONTEXT.md). For GPUI state rules, see [gpui-architecture.md](gpui-architecture.md).
+This page covers pins, startup and shutdown order, event flow, and persistence. For the layer table and import rules, see [src/CONTEXT.md](../src/CONTEXT.md). For GPUI state and rendering rules, see the [architecture](../web/src/content/docs/architecture.md) and [performance](../web/src/content/docs/performance.md) guides.
 
 ## Pinned and patched dependencies
 
@@ -79,11 +79,18 @@ Restart (`ctrl-r` on Unix and Windows) is refused once the relaunch budget is sp
 - A failed write sets `last_save_error`, and the in-memory config still updates. The app never blocks on I/O.
 - A `state.json` that cannot be parsed, is over 1 MiB, or comes from a newer version is renamed to `state.json.bad`, and defaults load.
 - Window bounds are saved on move and resize, flushed at quit, and restored at launch with a minimum of 480 by 320.
-- Structured data goes to SQLite behind the `storage-sqlite` feature. Its rules are in [gpui-architecture.md](gpui-architecture.md#8-persistence).
+- Structured data goes to SQLite behind the `storage-sqlite` feature. Its rules are in the [architecture guide](../web/src/content/docs/architecture.md#persistence).
 
 ## Accessibility
 
-An element is announced only with an `.id(...)` and a role. Use the `A11yExt` helpers in `src/services/accessibility.rs`. Manual checks are in [accessibility-checklist.md](accessibility-checklist.md).
+An element is announced only with an `.id(...)` and a role. Use the `A11yExt` helpers in `src/services/accessibility.rs`. Focusable elements also call `track_focus`.
+
+- Text children produce no accessibility node. Label the container, or render the text as a labeled node.
+- Changes the user must hear go through polite live regions. Nothing that changes per frame is live.
+- Call `accessibility::refresh` at App level. Called inside a window update, it reports that window as inactive.
+- The wasm build has no bridge to assistive technology.
+
+Gaps that remain are in [decisions.md](decisions.md#known-limits).
 
 ## Errors
 

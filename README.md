@@ -2,7 +2,7 @@
 
 A desktop application boilerplate built on [GPUI](https://github.com/zed-industries/zed), the UI framework from Zed.
 
-The root package `gpui-starter` builds the standard starter, which opens 9 pages by default. The 25-page showcase and the 4-page minimal app are feature selections on the same code. Modules are declared in `modules.toml`. See [docs/features.md](docs/features.md) for the module table, [docs/demo-matrix.md](docs/demo-matrix.md) for the CI lane that checks each selection, and [docs/cli.md](docs/cli.md) for the generator CLI and `justfile` recipes.
+The root package `gpui-starter` builds the standard starter, which opens 9 pages by default. The 25-page showcase and the 4-page minimal app are feature selections on the same code. Modules are declared in `modules.toml`. See [docs/features.md](docs/features.md) for the module table and [docs/cli.md](docs/cli.md) for the generator CLI. `just` lists the development recipes.
 
 ## Prerequisites
 
@@ -106,7 +106,7 @@ The latest release is [v0.2.0](https://github.com/freeoxide/gpui-starter/release
 
 The release workflow also builds an Intel and a universal DMG, `.deb`, `.rpm`, AppImage, Flatpak, tarball and Windows packages for the next release. They cannot be downloaded yet. [docs/releasing.md](docs/releasing.md) lists them. Release builds use the default features, so they have no tray and no updater.
 
-To build one format locally, run the `deb`, `rpm`, `appimage`, `flatpak`, `win-portable`, or `win-installer` recipe; [docs/cli.md](docs/cli.md#8-local-packaging) lists the prerequisites. Upgrading from 0.2: [docs/migration-0.2-to-0.3.md](docs/migration-0.2-to-0.3.md).
+To build one format locally, run the `deb`, `rpm`, `appimage`, `flatpak`, `win-portable`, or `win-installer` recipe; [docs/releasing.md](docs/releasing.md#per-format-notes) lists the prerequisites.
 
 ## Modules
 

@@ -15,7 +15,7 @@ The Cargo feature column is the feature name in generated projects. The five cor
 
 | Selection | Pages | Notes |
 |---|---|---|
-| `--no-default-features` (minimal) | 4 | Core pages only. The lean tree gates are in [docs/demo-matrix.md](demo-matrix.md). |
+| `--no-default-features` (minimal) | 4 | Core pages only. CI fails if a heavy crate enters its dependency tree. |
 | default (`standard`) | 9 | The shipped starter and the release build. |
 | `--features full` | 25 | The showcase, with heavy stacks. `demo/full` wraps it. |
 | `--all-features` | 25 | `full` plus `otlp`, `devtools`, `ai-chat`, `notifications-portal` and `artifact`. CI uses it for the full lanes. |
