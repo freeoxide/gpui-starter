@@ -150,7 +150,7 @@ fn handle_panic(summary: &str, is_render: bool) {
     }
 
     if let Some(data_dir) = APP_DATA_DIR.get() {
-        let backtrace = std::backtrace::Backtrace::capture();
+        let backtrace = std::backtrace::Backtrace::force_capture();
         let bt_string = match backtrace.status() {
             std::backtrace::BacktraceStatus::Captured => backtrace.to_string(),
             _ => String::new(),

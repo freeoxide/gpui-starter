@@ -34,7 +34,7 @@ Every panic produces a `CrashReport`:
 pub struct CrashReport {
     pub id: String,                 // crash-<nanos in hex>-<pid>-<sequence>
     pub panic_message: String,      // Panic info string, at most 2048 characters
-    pub backtrace: String,          // At most 8192 characters, empty unless RUST_BACKTRACE or RUST_LIB_BACKTRACE is set
+    pub backtrace: String,          // At most 8192 characters
     pub app_version: String,        // CARGO_PKG_VERSION at compile time
     pub os: String,                 // std::env::consts::OS
     pub arch: String,               // std::env::consts::ARCH
@@ -58,7 +58,7 @@ Paths under the home directory are replaced with `~` in the panic message, the b
 
 Panics before `set_app_data_dir` runs write no file. That call happens after `app_state` initializes.
 
-The backtrace is captured only when `RUST_BACKTRACE` or `RUST_LIB_BACKTRACE` is set. Otherwise the field is empty.
+The backtrace is always captured. `RUST_BACKTRACE` does not need to be set.
 
 ## Crash marker
 

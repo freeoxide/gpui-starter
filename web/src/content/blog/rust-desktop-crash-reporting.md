@@ -66,7 +66,7 @@ Each report is saved as `crash_reports/<id>.json` in the data directory.
 
 ## Get a backtrace
 
-`Backtrace::capture()` returns an empty trace unless `RUST_BACKTRACE` or `RUST_LIB_BACKTRACE` is set, and users will not set them. The starter uses `capture()`, so its reports normally have no backtrace. In your app, use:
+`Backtrace::capture()` returns an empty trace unless `RUST_BACKTRACE` or `RUST_LIB_BACKTRACE` is set, and users will not set them. Use `force_capture()`, as the starter does:
 
 ```rust
 let backtrace = std::backtrace::Backtrace::force_capture();

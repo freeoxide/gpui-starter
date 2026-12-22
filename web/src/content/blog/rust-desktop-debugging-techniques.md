@@ -152,4 +152,4 @@ A test panic is worth having, because it proves the reporting path works before 
 - `src/services/crash_report.rs`: JSON reports with recent errors, and upload only when built with `GPUI_CRASH_REPORT_URL`
 - `src/features/pages/diagnostics/`: a page that copies diagnostics to the clipboard and opens the log folder
 
-Its hook uses `Backtrace::capture()`, so set `RUST_BACKTRACE=1` to get a backtrace in its reports. See the [diagnostics](/docs/diagnostics/) and [crash reporting](/docs/crash-reporting/) docs.
+Its hook uses `Backtrace::force_capture()`, so each report has a backtrace. See the [diagnostics](/docs/diagnostics/) and [crash reporting](/docs/crash-reporting/) docs.
