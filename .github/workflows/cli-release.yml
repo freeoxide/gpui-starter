@@ -135,6 +135,12 @@ jobs:
           node packaging/npm/build.mjs dist "$RUNNER_TEMP/npm"
           for dir in "$RUNNER_TEMP"/npm/*/; do (cd "$dir" && npm pack --dry-run); done
 
+      - name: Build the Homebrew formula
+        run: |
+          set -euo pipefail
+          ./packaging/homebrew/formula.sh dist > "$RUNNER_TEMP/create-gpui-starter.rb"
+          ruby -c "$RUNNER_TEMP/create-gpui-starter.rb"
+
   github-release:
     name: GitHub release
     needs: [version, packages]
@@ -169,6 +175,44 @@ jobs:
           gh release upload cli-latest dist/* --clobber
           gh release edit cli-latest --prerelease \
             --notes "The files the install scripts download. Currently $VERSION."
+
+  homebrew:
+    name: Homebrew
+    needs: [version, github-release]
+    if: vars.CLI_PUBLISH_HOMEBREW == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: freeoxide/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cli-*
+          path: dist
+          merge-multiple: true
+
+      - name: Write the formula to the tap
+        env:
+          VERSION: ${{ needs.version.outputs.value }}
+        run: |
+          set -euo pipefail
+          mkdir -p tap/Formula
+          ./packaging/homebrew/formula.sh dist > tap/Formula/create-gpui-starter.rb
+          cd tap
+          git add Formula/create-gpui-starter.rb
+          if git diff --cached --quiet; then
+            echo "The formula is unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: create-gpui-starter $VERSION"
+          git push
 
   crates-io:
     name: crates.io

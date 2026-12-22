@@ -23,6 +23,7 @@ struct Cli {
     json: bool,
     tui: bool,
     help: bool,
+    version: bool,
 }
 
 const USAGE: &str = "usage: create-gpui-starter <new|add|remove|list|status|regen|wizard> [options]\n  new <name> [--preset minimal|standard|full] [--features a,b] [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  add <module>... [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  remove <module>... [--project DIR] [--with-dependents] [--dry-run] [--yes] [--force] [--json]\n  list [--project DIR] [--source DIR] [--json]\n  status [--project DIR] [--json]\n  regen [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  wizard [name] [--preset minimal|standard|full] [--features a,b] [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json] (requires the tui feature)";
@@ -89,6 +90,8 @@ fn parse_args(args: &[String]) -> GenResult<Cli> {
                 flag.as_str(),
                 "--help"
                     | "-h"
+                    | "--version"
+                    | "-V"
                     | "--dry-run"
                     | "--yes"
                     | "-y"
@@ -103,6 +106,7 @@ fn parse_args(args: &[String]) -> GenResult<Cli> {
         }
         match flag.as_str() {
             "--help" | "-h" => cli.help = true,
+            "--version" | "-V" => cli.version = true,
             "help" if cli.command.is_none() && cli.positional.is_empty() => cli.help = true,
             "--preset" => {
                 let value = take_value(args, &mut index, inline_value, "--preset")?;
@@ -768,6 +772,10 @@ fn run_inner(args: &[String]) -> GenResult<i32> {
         println!("{USAGE}");
         return Ok(0);
     }
+    if cli.version {
+        println!("create-gpui-starter {}", env!("CARGO_PKG_VERSION"));
+        return Ok(0);
+    }
     if cli.tui {
         return cmd_wizard(&cli);
     }
@@ -825,6 +833,14 @@ mod tests {
         assert_eq!(cli.positional, vec!["help".to_string()]);
         let cli = parse_args(&args(&["help"])).unwrap();
         assert!(cli.help);
+    }
+
+    #[test]
+    fn version_flag_is_accepted_without_a_command() {
+        for flag in ["--version", "-V"] {
+            assert!(parse_args(&args(&[flag])).unwrap().version);
+        }
+        assert!(parse_args(&args(&["--version=1"])).is_err());
     }
 
     #[test]

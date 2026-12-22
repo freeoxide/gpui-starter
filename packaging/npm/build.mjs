@@ -49,6 +49,10 @@ for (const { target, os, cpu } of targets) {
   else execFileSync("tar", ["-xzf", archive, "-C", dir, exe]);
   chmodSync(join(dir, exe), 0o755);
   cpSync(join(root, "LICENSE"), join(dir, "LICENSE"));
+  writeFileSync(
+    join(dir, "README.md"),
+    `# ${packageName}\n\nThe ${os} ${cpu} binary for [${name}](https://www.npmjs.com/package/${name}). Install that package instead.\n`,
+  );
   writePackage(dir, {
     name: packageName,
     description: `${name} binary for ${os} ${cpu}`,
