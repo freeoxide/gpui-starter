@@ -1,6 +1,2 @@
 @import "tailwindcss";
 @import "#brand/styles/index.css";
-
-:root {
-  --nav-h: 3.5rem;
-}

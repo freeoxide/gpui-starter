@@ -30,9 +30,9 @@
     "sharp"
   ],
   "dependencies": {
-    "@hmziqrs/brand-astro": "0.4.3",
-    "@hmziqrs/brand-core": "0.4.3",
-    "@hmziqrs/brand-textures": "0.4.3",
+    "@hmziqrs/brand-astro": "0.4.4",
+    "@hmziqrs/brand-core": "0.4.4",
+    "@hmziqrs/brand-textures": "0.4.4",
     "@inlang/paraglide-js": "3.5.1",
     "@inlang/plugin-message-format": "4.6.4",
     "@lucide/astro": "^1.94.0",
@@ -43,7 +43,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@hmziqrs/brand-check": "0.4.3",
+    "@hmziqrs/brand-check": "0.4.4",
     "@resvg/resvg-js": "^2.6.2",
     "bun-types": "^1.4.5",
     "cf": "1.1.0",

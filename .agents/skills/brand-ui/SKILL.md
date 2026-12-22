@@ -29,12 +29,12 @@ description: Discover, compose, and verify @hmziqrs/brand-* UI components with t
 - **Page opening (`above-h1`):** Nothing above `<h1>` inside `<main>` (no eyebrows, kickers, or badges).
 - **One choice per job (hard rule):** Use the piece `find` marks as the one to use. A variant existing in the kit is not a reason to use it.
 - **Hero and closing band:** `HeroShell` opens a landing page and `<Section band="orange">` closes it. `find` and `show` warn about the pieces not to use.
-- **Screenshots of an app:** real captures in dark and light, shown with `<ThemedImage image={{ src: light, alt }} dark={dark} />`. Never simulate output in JavaScript or HTML.
+- **Screens of an app:** draw them in HTML from the repository's own data (theme files, locale strings) when it has any. Otherwise use a real capture in dark and light with `<ThemedImage image={{ src: light, alt }} dark={dark} />`. Never one screenshot per theme, and never invented output.
 - **Reading order (hard rule):** People read top to bottom. Never put a heading on the left and its text on the right, in kit or hand-written markup (`split-heading`).
 - **Section headings (hard rule):** Never use horizontal/split section heading layouts (`layout="split"` is removed from `Section` and `SectionHead`; default is `"stack"`, only `"stack" | "center"` allowed). Omit section `lede` descriptions after headings — let the heading and content speak directly.
 - **Blog lists (hard rule):** Never list posts as plain vertical rows, on any page. Use `variant="pictures"` or `variant="cards"`, also for tags, categories and archives (`post-rows`).
 - **Materials (hard rule):** A material belongs to an initiative (freeoxide projects use `copper-sweep`). Personal projects have plain icons. Use it in the icon, the hero, or behind a real object such as an app window (`SurfaceTile`), with text on frosted glass or a solid plate (`material-use`). At most two materials and three such surfaces per page besides the hero; most tiles stay plain. No tints, washes or glows. Reference: `https://brand.hmziq.rs`.
-- **Frosted glass:** use `Glass` for windows, captions and panels over a material or picture, and for overlays and the header. Never on the plain page, on other glass, or over a colored gradient (`glass-ground`).
+- **Frosted glass:** use `Glass` for captions, commands and panels over a material or picture, and for overlays and the header. Never around an opaque window, on the plain page, on other glass, or over a colored gradient (`glass-ground`).
 - **Logo hover:** the kit lights up the site name in the header and footer. Do not add another logo effect, and do not enlarge the footer name: 88px is the limit.
 - **Header and footer (hard rule):** Every page uses the kit `NavBar` and `SiteFooter` filled from `site.ts` (`site-chrome`, `sticky-nav`). Do not build a second one for docs.
 - **Dark card surface:** Dark-mode `--card` matches `--background` (no gray lifted card fills).
