@@ -1,267 +1,160 @@
 ---
-title: "File watching in Rust desktop apps with notify"
-description: "How to watch files for changes in Rust desktop apps using the notify crate: hot-reload, live configuration updates, and cross-platform event handling."
+title: "Watch Files in Rust with notify 9"
+description: "Watch files and folders in Rust with notify 9: set up a watcher, survive editor saves, debounce events, update a GPUI view, and handle platform limits."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [Rust, file-watching, notify]
 draft: false
 ---
 
-Every desktop app that loads files from disk eventually runs into the same question: how do I know when something changed? You might want to hot-reload a config file, or watch a log directory for new entries, or keep a text editor in sync with external changes on disk. Polling with a timer works, but it wastes CPU and has latency. The operating system already knows when files change. You just need to listen.
+Use the [`notify`](https://docs.rs/notify) crate to watch files in Rust. Create a watcher with `notify::recommended_watcher`, keep it alive, watch the parent folder instead of a single file, and treat events as a hint to read the file again. This post uses notify 9, which needs Rust 1.91 or later.
 
-The `notify` crate is the standard way to do this in Rust. It wraps the native file change APIs on each platform (FSEvents on macOS, inotify on Linux, ReadDirectoryChangesW on Windows) behind a single interface.
-
-## Setting up a basic watcher
-
-Add the dependency to your `Cargo.toml`:
+## Create a watcher
 
 ```toml
 [dependencies]
-notify = "8"
+notify = "9"
 ```
 
-The core type is `RecommendedWatcher`, which picks the best backend for your OS automatically. Creating one requires a callback function that receives events:
-
 ```rust
-use notify::{RecommendedWatcher, RecursiveMode, Watcher};
-use std::path::Path;
+use std::{path::Path, sync::mpsc};
 
-fn main() -> Result<(), notify::Error> {
-    let mut watcher = notify::recommended_watcher(|res| {
-        match res {
-            Ok(event) => println!("changed: {:?}", event),
-            Err(e) => eprintln!("watch error: {e}"),
+use notify::{Event, RecursiveMode, Watcher as _};
+
+fn main() -> notify::Result<()> {
+    let (tx, rx) = mpsc::channel::<notify::Result<Event>>();
+    let mut watcher = notify::recommended_watcher(tx)?;
+    watcher.watch(Path::new("config"), RecursiveMode::NonRecursive)?;
+
+    for result in rx {
+        match result {
+            Ok(event) => println!("{:?} {:?}", event.kind, event.paths),
+            Err(error) => eprintln!("watch error: {error}"),
         }
-    })?;
-
-    watcher.watch(Path::new("./config.toml"), RecursiveMode::NonRecursive)?;
-
-    // Keep the watcher alive
-    std::thread::sleep(std::time::Duration::from_secs(60));
+    }
     Ok(())
 }
 ```
 
-That is the minimum viable watcher. `recommended_watcher` returns a `RecommendedWatcher` that calls your closure every time the filesystem reports a change. `RecursiveMode::NonRecursive` watches only the path you gave it. `RecursiveMode::Recursive` watches the directory and everything inside it.
+The path must exist when you call `watch`. Events stop when the watcher is dropped, so store it in a struct that lives as long as you need events. This is the usual cause of a watcher that never fires.
 
-One thing to know: the watcher stops when it is dropped. If you create it inside a function and return without storing it somewhere, it gets cleaned up immediately and you will never see events. This catches people off guard.
+## Watch the folder, not the file
 
-## Understanding event kinds
-
-The callback receives `notify::Result<notify::Event>`. Each event has a `kind` field that tells you what happened, and a `paths` field telling you where it happened.
+Many editors save by writing a temporary file and renaming it over the original. A watch on the original file can end there, because on Linux it follows the old inode. Watch the parent folder without recursion, and filter by path:
 
 ```rust
-use notify::{Event, EventKind};
-
-fn handle_event(event: Event) {
-    match event.kind {
-        EventKind::Create(_) => {
-            println!("file created: {:?}", event.paths);
-        }
-        EventKind::Modify(kind) => {
-            println!("file modified: {:?}", event.paths);
-        }
-        EventKind::Remove(_) => {
-            println!("file removed: {:?}", event.paths);
-        }
-        EventKind::Access(_) => {
-            // File was read (not changed). Usually ignorable.
-        }
-        EventKind::Other => {
-            // Platform-specific meta-event. Usually safe to ignore.
-        }
-        _ => {}
-    }
+fn concerns(event: &Event, target: &Path) -> bool {
+    event.need_rescan()
+        || event.paths.iter().any(|path| path.file_name() == target.file_name())
 }
 ```
 
-The modify and create kinds have sub-variants (like `ModifyKind::Data` for content changes vs `ModifyKind::Metadata` for permission changes). In practice, matching on the top-level category is enough for most apps. If you care specifically about content changes vs metadata changes, you can drill into the sub-variants.
+`need_rescan()` is true when the backend may have lost events. Then you have to assume that anything changed.
 
-There are also helper methods on `EventKind` for quick checks:
+Do not rely on exact event kinds. The same save can appear as a modify, a create or a rename, depending on the platform and the editor. Read access events should be ignored: check `event.kind.is_access()`.
 
-```rust
-if event.kind.is_modify() {
-    // handle any modification
-}
-if event.kind.is_create() {
-    // handle any creation
-}
-```
+## Debounce and update a GPUI view
 
-## The event duplication problem
-
-Here is the part that the README does not warn you about enough. Most file editors do not write files atomically. When you save a file in VS Code, it creates a temp file, writes to it, then renames it over the original. This means a single save can produce 3 to 5 events: a create for the temp file, one or two modify events, a remove for the old file, and a rename. Some editors also truncate the file first, which triggers an additional modify event with the file contents emptied.
-
-This is not a bug in `notify`. It is how filesystem APIs work. The OS reports every individual operation, and applications compose multiple operations into what the user thinks of as "saving a file."
-
-For configuration hot-reload, you usually want to debounce these events so you reload once instead of 5 times. You have two options: roll your own debounce with a timer, or use the `notify-debouncer-mini` crate.
-
-```toml
-[dependencies]
-notify = "8"
-notify-debouncer-mini = "0.6"
-```
+One save often produces several events. Wait for a short pause, then reload once. In GPUI, forward events through a channel and do the waiting in a task:
 
 ```rust
-use notify_debouncer_mini::{new_debouncer, DebounceEventResult};
-use std::time::Duration;
-
-let mut debouncer = new_debouncer(Duration::from_millis(200), None, |result: DebounceEventResult| {
-    match result {
-        Ok(events) => {
-            for event in events {
-                println!("debounced event: {:?}", event);
-            }
-        }
-        Err(errors) => {
-            for e in errors {
-                eprintln!("error: {e}");
-            }
-        }
-    }
-})?;
-
-debouncer.watcher()
-    .watch(Path::new("./config.toml"), RecursiveMode::NonRecursive)?;
-```
-
-The debouncer waits 200ms after the last event before delivering. If 5 events arrive in 50ms (which is typical for a file save), you get one event instead of 5. Adjust the timeout based on your needs. 200ms works well for config reloads. For something like a live file browser, you might want 50ms to feel more responsive.
-
-## Integrating with a UI framework
-
-Watching files in a CLI tool is straightforward. Doing it inside a GUI app means dealing with threads. The `notify` watcher calls your callback from a background thread, and most UI frameworks require all state mutations to happen on the main thread.
-
-The pattern I use is a channel between the watcher thread and the main loop:
-
-```rust
-use std::sync::mpsc;
-use notify::{RecommendedWatcher, RecursiveMode, Watcher, Event};
-
-let (tx, rx) = mpsc::channel();
-
-let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
-    if let Ok(event) = res {
-        let _ = tx.send(event);
-    }
-})?;
-
-watcher.watch(Path::new("./config.toml"), RecursiveMode::NonRecursive)?;
-
-// In your main loop or event loop tick:
-while let Ok(event) = rx.try_recv() {
-    if event.kind.is_modify() {
-        reload_config();
-    }
-}
-```
-
-This separates the filesystem watching from the UI update. The background thread sends events into the channel. The main thread drains the channel during its update cycle, avoiding cross-thread UI mutations and data races.
-
-## Watching directories recursively
-
-Watching a single file works for config hot-reload. But what if you are building something like a file manager or a build tool that needs to track an entire directory tree?
-
-```rust
-watcher.watch(Path::new("./src"), RecursiveMode::Recursive)?;
-```
-
-That one flag change gives you events for every file and subdirectory under `./src`. There are two caveats.
-
-First, platforms have limits on how many files you can watch simultaneously. On Linux, the default `inotify` limit is around 8192 watches (one per file or directory). For large monorepos, you can hit this ceiling. The fix is to increase `fs.inotify.max_user_watches` in sysctl, but your app cannot do that automatically. You should handle the error gracefully and tell the user what happened.
-
-Second, newly created directories inside a recursive watch might not get watched on all platforms. The behavior differs between OSes. If you need to track directory creation, test on all target platforms.
-
-## How gpui-starter uses notify
-
-In [gpui-starter](/docs/getting-started/), we wrap `notify` in a service called `DesktopActions` that manages watcher lifetimes and reports state back to the UI. The service tracks how many watchers are active, exposes a snapshot of that state to the rendering layer, and cleans everything up on shutdown.
-
-Here is the core of the watcher registration:
-
-```rust
-use notify::{RecommendedWatcher, RecursiveMode, Watcher};
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-
-struct WatcherManager {
-    next_id: u64,
-    watchers: BTreeMap<u64, RecommendedWatcher>,
+struct ConfigView {
+    config: Option<Config>,
+    error: Option<String>,
+    _watcher: notify::RecommendedWatcher,
+    _reload: Task<()>,
 }
 
-impl WatcherManager {
-    fn watch(&mut self, path: PathBuf) -> Result<u64, notify::Error> {
-        let id = self.next_id;
-        self.next_id += 1;
-
-        let mut watcher = notify::recommended_watcher(move |res| {
-            match res {
-                Ok(event) => tracing::debug!(kind = ?event.kind, "file changed"),
-                Err(err) => tracing::warn!(error = %err, "watch error"),
+fn watch(path: PathBuf, cx: &mut Context<ConfigView>) -> notify::Result<ConfigView> {
+    let (tx, rx) = flume::unbounded::<()>();
+    let target = path.clone();
+    let mut watcher =
+        notify::recommended_watcher(move |result: notify::Result<notify::Event>| {
+            if result.is_ok_and(|event| !event.kind.is_access() && concerns(&event, &target)) {
+                tx.send(()).ok();
             }
         })?;
+    let folder = path.parent().unwrap_or(Path::new("."));
+    watcher.watch(folder, RecursiveMode::NonRecursive)?;
 
-        watcher.watch(&path, RecursiveMode::NonRecursive)?;
-        self.watchers.insert(id, watcher);
-        Ok(id)
-    }
+    let reload = cx.spawn(async move |this, cx| {
+        while rx.recv_async().await.is_ok() {
+            cx.background_executor()
+                .timer(Duration::from_millis(200))
+                .await;
+            rx.drain();
+            let file = path.clone();
+            let loaded = cx
+                .background_executor()
+                .spawn(async move { Config::load(&file) })
+                .await;
+            let updated = this.update(cx, |this, cx| {
+                match loaded {
+                    Ok(config) => {
+                        this.config = Some(config);
+                        this.error = None;
+                    }
+                    Err(error) => this.error = Some(error.to_string()),
+                }
+                cx.notify();
+            });
+            if updated.is_err() {
+                break;
+            }
+        }
+    });
 
-    fn unwatch(&mut self, id: u64) -> bool {
-        self.watchers.remove(&id).is_some()
-    }
+    Ok(ConfigView { config: None, error: None, _watcher: watcher, _reload: reload })
 }
 ```
 
-Each watcher gets a numeric ID. The caller holds onto that ID and uses it to unregister later. This pattern avoids leaking file descriptors when a component unmounts or the user navigates away from a view that was watching a directory. The `shutdown` method clears all watchers at once during app teardown.
+`Config` is your own type. Keep the last valid value when a reload fails, because a file can be read halfway through a save. The callback runs on notify's thread, so it only sends a message and does no parsing.
 
-We use this for two things: watching the config directory for live preference changes, and watching the log directory for real-time log tailing in the diagnostics view.
+If the app also writes this file, it will see its own change. Compare the loaded content with the current value, and skip the update when they match.
 
-## Cross-platform behavior differences
+### Use a debouncer crate
 
-`notify` abstracts the platform APIs well, but the underlying behavior is not identical everywhere. These are the differences I have run into:
+The notify project publishes two helpers. Version 0.8 of each is built on notify 9:
 
-On macOS, FSEvents sometimes reports modify events for files that have not actually changed. This happens because macOS updates access timestamps on read. If you have `noatime` disabled (the default), just reading a file can trigger an event. Filter on `EventKind::Modify(ModifyKind::Data)` to ignore pure metadata changes.
+- [`notify-debouncer-mini`](https://docs.rs/notify-debouncer-mini) reports that a path changed, without details.
+- [`notify-debouncer-full`](https://docs.rs/notify-debouncer-full) keeps event kinds and matches up renames.
 
-On Linux, `inotify` does not report events for NFS mounts or certain pseudo-filesystems. If your app needs to watch network-mounted files, you will need a polling fallback.
+Their constructors differ. The mini version takes a timeout and a handler. The full version takes a timeout, an optional tick rate and a handler.
 
-On Windows, `ReadDirectoryChangesW` can miss events if the buffer overflows during heavy filesystem activity. The `notify` crate reports this as an `EventKind::Other` event. You should handle this case by re-scanning the directory.
+## Know the platform limits
 
-None of these differences are fatal. Test on all target platforms and add fallback logic for edge cases. For most desktop apps watching local config files or project directories, `notify` works reliably across all three platforms.
+| Platform | Backend | Watch for |
+|---|---|---|
+| Linux | inotify | One watch per folder in a recursive watch, with a per-user limit |
+| macOS | FSEvents | Events for a path can arrive merged |
+| Windows | ReadDirectoryChangesW | A burst can overflow the buffer and lose events |
+| BSD | kqueue | One file descriptor per watched file |
 
-## Error handling patterns
+On Linux, check the limit with `sysctl fs.inotify.max_user_watches`. Reaching it gives `ErrorKind::MaxFilesWatch`. Tell the user, and watch fewer folders. A recursive watch on a project should leave out `target/` and `node_modules/`.
 
-The `notify::Error` type carries two useful fields: `kind` (what went wrong) and `paths` (which paths are affected). The most common errors you will see:
-
-- `PathNotFound` when you try to watch a path that does not exist yet
-- `MaxFilesWatch` on Linux when you exceed the inotify limit
-- `Io` for permission denied or other OS-level failures
-
-A practical setup validates that the path exists before watching and handles startup errors without crashing:
+Network shares, and Windows drives mounted in WSL 2, may send no events. Use `PollWatcher` there:
 
 ```rust
-fn safe_watch(path: &Path) -> Result<RecommendedWatcher, notify::Error> {
-    if !path.exists() {
-        std::fs::create_dir_all(path)?;
-    }
-
-    let mut watcher = notify::recommended_watcher(|res| {
-        if let Err(e) = res {
-            eprintln!("watch error: {e}");
-        }
-    })?;
-
-    watcher.watch(path, RecursiveMode::Recursive)?;
-    Ok(watcher)
-}
+let config = notify::Config::default()
+    .with_poll_interval(Duration::from_secs(2));
+let watcher = notify::PollWatcher::new(tx, config)?;
 ```
 
-The callback itself can also receive errors. These are runtime errors like buffer overflows or dropped watches. Log them, but do not crash. The watcher usually recovers on its own.
+Polling reads metadata for every watched file at each interval, so keep the watched set small.
 
-## When to use polling instead
+## What GPUI Starter does
 
-`notify` is the right choice for most desktop apps. But there are cases where polling is genuinely better. If you are watching a file on a network drive, the native file watching APIs either do not work (NFS on Linux) or have high latency (SMB on macOS). A simple `std::fs::metadata` check every second or two is more reliable.
+The template uses file watching in two places:
 
-Another case is when you need content-level change detection. Filesystem events tell you *that* something changed, not *what* changed. If you need to compute a diff or detect specific content changes, you will end up reading the file anyway. In that scenario, polling with a content hash can be simpler than wiring up file events and then reading the file in response.
+- **Themes.** In a development checkout, `src/app/init.rs` calls `ThemeRegistry::watch_dir` on `themes/`, so an edited theme file reloads while the app runs. See [themes](/docs/themes/).
+- **Log and config folders.** `watch_log_dir` and `watch_config_dir` in `src/services/desktop_actions.rs` start watchers from buttons in the developer section of Settings. They write each event to the log and do nothing else.
 
-For a deeper look at how this fits into a real app architecture, check out the [architecture overview](/docs/architecture/) and the [theme system](/blog/theme-system-deep-dive/) which uses file watching internally for hot-reload during development.
+An outside edit to `state.json` is not reloaded. To add that, handle the event where `register_watcher` now logs it.
 
-## Getting started with gpui-starter
+`register_watcher` stores watchers in a map keyed by canonical path, so a second request for the same folder returns the existing id. `desktop_actions::shutdown` drops them when the app quits.
 
-If you want to see this pattern in a working application, [gpui-starter](https://github.com/freeoxide/gpui-starter) ships with file watching built into the desktop actions service. The setup handles watcher registration, cleanup, and error reporting without extra configuration. Read the [getting started guide](/docs/getting-started/) to have a working app running in under five minutes.
+## Related pages
+
+- [Configuration patterns](/blog/rust-desktop-configuration-patterns/)
+- [Structured logging with tracing](/blog/integrating-tracing-rust-logging/)
+- [Build a file manager in Rust](/blog/building-file-manager-rust-gpui/)

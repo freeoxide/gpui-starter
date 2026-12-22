@@ -1,382 +1,196 @@
 ---
-title: "HTTP requests in Rust desktop apps with reqwest"
-description: "How to use reqwest for HTTP requests in Rust desktop applications: async patterns, error handling, and response parsing with real code examples."
+title: "HTTP Requests in Rust Desktop Apps with reqwest"
+description: "Use reqwest in a Rust desktop app: share one client, run requests on Tokio from GPUI, handle status errors, retry safely, and stream large downloads."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [Rust, HTTP, reqwest]
 draft: false
 ---
 
-Desktop applications need to talk to APIs. Whether you're fetching user data, downloading files, or calling a backend service, you need an HTTP client that works well with Rust's async runtime. reqwest is the standard choice: it handles TLS, cookies, redirects, and JSON out of the box.
+To make HTTP requests from a Rust desktop app, create one `reqwest::Client`, run its requests on a Tokio runtime, and send the result back to the UI thread. In a GPUI app this step is required: GPUI has its own executor, and reqwest's async client needs Tokio.
 
-This post covers how I use reqwest in Rust desktop apps, including async patterns that work with GPUI's entity system, practical error handling, and response parsing.
+GPUI Starter already has the runtime and client in `src/services/tokio_runtime.rs`.
 
-## Why reqwest
+## Dependencies
 
-Rust has several HTTP client crates. [hyper](https://hyper.rs/) is the low-level foundation. [ureq](https://github.com/algesten/ureq) is a simpler synchronous option. reqwest sits on top of hyper and gives you an ergonomic async API with reasonable defaults.
-
-The main reasons I reach for reqwest:
-
-- It defaults to HTTPS with native TLS. No extra configuration for most cases.
-- It supports streaming request and response bodies, which matters for large downloads or uploads.
-- JSON deserialization with serde is built in. One method call to go from an HTTP response to a typed struct.
-- Connection pooling and cookie handling are opt-in with a couple of lines.
-
-If you are already using [tokio](https://tokio.rs/) or another async runtime, reqwest fits in without friction. If you are building a GPUI app, the story is slightly different because GPUI has its own async dispatch, but the integration is straightforward.
-
-## Basic setup
-
-Add reqwest to your `Cargo.toml`:
+GPUI Starter uses reqwest 0.12 with rustls:
 
 ```toml
 [dependencies]
-reqwest = { version = "0.12", features = ["json"] }
+reqwest = { version = "0.12.24", default-features = false, features = [
+    "cookies", "json", "multipart", "rustls-tls", "stream",
+] }
 serde = { version = "1", features = ["derive"] }
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["rt-multi-thread"] }
 ```
 
-The `json` feature pulls in serde and gives you the `json()` method on responses. You almost always want this.
+In [reqwest 0.13](https://seanmonstar.com/blog/reqwest-v013-rustls-default/), rustls is the default, the feature is named `rustls`, and `query` and `form` became opt-in features. Code from older posts may need those changes.
 
-A simple GET request looks like this:
+## Share one client
+
+A `Client` holds the connection pool, TLS setup and cookie store. Cloning it is cheap and shares the pool. Creating one per request throws the pool away and repeats the TLS handshake.
+
+The template's client has a 15-second timeout, stores cookies and does not follow redirects:
 
 ```rust
-use reqwest::Error;
-
-#[tokio::main]
-async fn main() -> Result<(), Error> {
-    let body: String = reqwest::get("https://api.example.com/status")
-        .await?
-        .text()
-        .await?;
-
-    println!("Response: {body}");
-    Ok(())
-}
+let http_client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(15))
+    .cookie_store(true)
+    .redirect(reqwest::redirect::Policy::none())
+    .build()
+    .expect("failed to build reqwest client");
 ```
 
-That handles DNS resolution, TLS negotiation, the HTTP request, and reading the full response body in four lines. The `?` operator propagates errors up, which is the idiomatic Rust approach.
+Because redirects are off, a 301 or 302 comes back as an ordinary response. If an API you call redirects, build a separate client with a policy for it. reqwest has no overall timeout by default, so always set one.
 
-## Typed responses with serde
+## Fetch typed JSON
 
-Raw strings are fine for debugging, but real apps need typed data. Define a struct, derive `Deserialize`, and reqwest handles the rest.
+`send()` succeeds for any HTTP status, including 404 and 500. Call `error_for_status()` before you parse:
 
 ```rust
-use serde::Deserialize;
-
-#[derive(Deserialize, Debug)]
-struct User {
+#[derive(serde::Deserialize)]
+struct Project {
     id: u64,
     name: String,
-    email: String,
 }
 
-async fn fetch_user(id: u64) -> Result<User, reqwest::Error> {
-    let url = format!("https://api.example.com/users/{id}");
-    let user: User = reqwest::get(&url)
-        .await?
-        .json()
-        .await?;
-
-    Ok(user)
-}
-```
-
-If the API returns a field that doesn't match your struct, serde will give you a clear error message telling you which field failed and why. This is one of those areas where Rust's type system really pays off. You catch schema mismatches early instead of debugging `undefined` in production.
-
-For nested responses, nest your structs:
-
-```rust
-#[derive(Deserialize, Debug)]
-struct ApiResponse {
-    data: Vec<User>,
-    total: u64,
-    page: u32,
-}
-```
-
-## Error handling that doesn't hide failures
-
-reqwest's `Error` type covers connection failures, HTTP status errors (if you opt in), and body parsing errors. By default, reqwest does not treat a 404 or 500 as an error. The request succeeds, and you get the response body. You need to opt into status code checking with `error_for_status()`.
-
-Here is the pattern I use in production:
-
-```rust
-use reqwest::StatusCode;
-
-enum AppError {
-    Network(reqwest::Error),
-    Api { status: u16, message: String },
-    Parse(reqwest::Error),
-}
-
-async fn fetch_with_error_handling(
+async fn fetch_projects(
     client: &reqwest::Client,
-    url: &str,
-) -> Result<User, AppError> {
-    let response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(AppError::Network)?;
-
-    if !response.status().is_success() {
-        let status = response.status().as_u16();
-        let body = response.text().await.unwrap_or_default();
-        return Err(AppError::Api { status, message: body });
-    }
-
-    response.json::<User>().await.map_err(AppError::Parse)
-}
-```
-
-This separates network failures (DNS, timeout, connection refused) from API-level errors (404, 403, 500) from parse errors (unexpected JSON shape). Each variant can be handled differently in your UI. A network error might trigger a retry, while a 403 means you need to re-authenticate.
-
-## Reusing a client instance
-
-Creating a new client for every request wastes resources. A `reqwest::Client` maintains a connection pool internally. Create it once and share it across your app.
-
-```rust
-use std::sync::Arc;
-
-struct AppState {
-    http_client: reqwest::Client,
-    base_url: String,
-}
-
-impl AppState {
-    fn new(base_url: String) -> Self {
-        let http_client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .connect_timeout(std::time::Duration::from_secs(5))
-            .build()
-            .expect("failed to build HTTP client");
-
-        Self { http_client, base_url }
-    }
-
-    async fn get<T: serde::de::DeserializeOwned>(
-        &self,
-        path: &str,
-    ) -> Result<T, AppError> {
-        let url = format!("{}{path}", self.base_url);
-        let response = self.http_client
-            .get(&url)
-            .send()
-            .await
-            .map_err(AppError::Network)?;
-
-        if !response.status().is_success() {
-            let status = response.status().as_u16();
-            let body = response.text().await.unwrap_or_default();
-            return Err(AppError::Api { status, message: body });
-        }
-
-        response.json::<T>().await.map_err(AppError::Parse)
-    }
-}
-```
-
-Wrapping the client in a struct lets you set consistent timeouts, default headers, and base URLs in one place. Every call through `AppState::get` gets the same configuration.
-
-## Adding authentication headers
-
-Most APIs require authentication. reqwest handles this through request builders:
-
-```rust
-async fn fetch_authenticated(
-    client: &reqwest::Client,
-    token: &str,
-    url: &str,
-) -> Result<User, reqwest::Error> {
+    base_url: &str,
+) -> Result<Vec<Project>, reqwest::Error> {
     client
-        .get(url)
-        .header("Authorization", format!("Bearer {token}"))
+        .get(format!("{base_url}/projects"))
+        .query(&[("limit", "50")])
         .send()
         .await?
+        .error_for_status()?
         .json()
         .await
 }
 ```
 
-For apps that make many authenticated requests, consider adding a default header to the client builder:
+`error_for_status()` does not turn a redirect into an error. With redirects off, the JSON step fails instead. It also discards the response body, so check `status()` yourself if the API explains errors in the body.
+
+Tell the user what they can act on. `error.is_timeout()`, `error.is_connect()`, `error.is_decode()` and `error.status()` separate the common cases.
+
+## Call it from a GPUI view
+
+Spawn the request on Tokio, wait for its handle in a GPUI task, then update the view:
 
 ```rust
-let client = reqwest::Client::builder()
-    .default_headers({
-        let mut headers = reqwest::header::HeaderMap::new();
-        headers.insert(
-            reqwest::header::AUTHORIZATION,
-            format!("Bearer {token}")
-                .parse()
-                .expect("invalid token"),
-        );
-        headers
-    })
-    .build()?;
-```
+use crate::services::tokio_runtime::runtime_and_client;
 
-This is where [secure credential storage](/docs/secure-storage/) becomes relevant. You don't want to hardcode tokens or store them in plain text files. On macOS, use the system keychain. If you are building a GPUI app, check out the [secure storage guide](/blog/secure-storage-rust-tutorial/) for how to integrate keyring-rs properly.
+fn refresh(&mut self, cx: &mut Context<Self>) {
+    let Some((runtime, client)) = runtime_and_client(cx) else {
+        self.error = Some("HTTP runtime is not available".into());
+        return;
+    };
+    let base_url = self.base_url.clone();
 
-## POST requests and JSON bodies
-
-Sending data to an API is just as straightforward. Serialize a struct with serde and pass it to the `json()` method on the request builder:
-
-```rust
-#[derive(serde::Serialize)]
-struct CreatePost {
-    title: String,
-    body: String,
-    published: bool,
-}
-
-async fn create_post(
-    client: &reqwest::Client,
-    post: &CreatePost,
-) -> Result<Post, reqwest::Error> {
-    client
-        .post("https://api.example.com/posts")
-        .json(post)
-        .send()
-        .await?
-        .json()
-        .await
-}
-```
-
-reqwest sets the `Content-Type: application/json` header automatically when you use `.json()`. One less thing to forget.
-
-## Using reqwest with GPUI
-
-GPUI has its own async dispatch system built around entities. You don't call `#[tokio::main]` directly. Instead, you spawn async tasks through the GPUI context.
-
-Here is what that looks like in practice:
-
-```rust
-use gpui::{App, Entity, AsyncWindowContext};
-use serde::Deserialize;
-
-#[derive(Deserialize)]
-struct ReleaseInfo {
-    version: String,
-    notes: String,
-}
-
-struct UpdateService {
-    client: reqwest::Client,
-    latest: Option<ReleaseInfo>,
-}
-
-impl UpdateService {
-    fn new() -> Self {
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(15))
-            .build()
-            .expect("failed to build client");
-
-        Self {
-            client,
-            latest: None,
-        }
-    }
-
-    fn check_for_updates(&mut self, cx: &mut AsyncWindowContext) {
-        let client = self.client.clone();
-        cx.spawn(async move |this, cx| {
-            let result: Result<ReleaseInfo, reqwest::Error> = client
-                .get("https://api.example.com/releases/latest")
-                .send()
-                .await?
-                .json()
-                .await;
-
+    self.request = Some(cx.spawn(async move |this, cx| {
+        let result = runtime
+            .spawn(async move { fetch_projects(&client, &base_url).await })
+            .await;
+        this.update(cx, |this, cx| {
             match result {
-                Ok(info) => {
-                    this.update(cx, |service, _cx| {
-                        service.latest = Some(info);
-                    })?;
-                }
-                Err(e) => {
-                    eprintln!("Update check failed: {e}");
-                }
+                Ok(Ok(projects)) => this.projects = projects,
+                Ok(Err(error)) => this.error = Some(error.to_string()),
+                Err(error) => this.error = Some(format!("request task failed: {error}")),
             }
-
-            Ok(())
+            cx.notify();
         })
-        .detach();
-    }
+        .ok();
+    }));
 }
 ```
 
-The important part is `cx.spawn()`. It takes an async block and runs it on GPUI's runtime. The `this` handle lets you update the entity's state from inside the async block, and GPUI handles the thread safety. No mutex, no channels, no manual synchronization.
+`request` is an `Option<Task<()>>` field. A second refresh replaces the first task, so an old response cannot overwrite a new one. The old Tokio task still runs to its end, since dropping a `JoinHandle` does not stop it. Call `abort()` on the handle if the request itself must stop.
 
-This pattern works for any kind of background HTTP work: checking for updates, fetching data for a view, uploading logs. For more on GPUI's entity system, see the [state management guide](/blog/state-management-gpui-entities/).
+Without `runtime.spawn`, reqwest panics because no Tokio reactor is running.
 
-## Timeouts and retries
+Two services in the template use this pattern: `check_now` in `src/services/connectivity.rs`, and `fetch_manifest` in `src/services/updater/check.rs`. `check_now` polls the handle on a short timer instead of awaiting it directly, because a wake from a Tokio thread can race with GPUI's executor going to sleep. It also drops results from an older check by comparing a generation counter.
 
-Network requests fail. What matters is how your app recovers.
+For cached queries with loading states and refetching, see [gpui-query](/docs/gpui-query/).
 
-Always set timeouts. A request that hangs forever will stall whatever part of your UI is waiting on it:
+## Send data and authenticate
 
 ```rust
-let client = reqwest::Client::builder()
-    .timeout(std::time::Duration::from_secs(10))
-    .connect_timeout(std::time::Duration::from_secs(5))
-    .build()?;
+let response = client
+    .post(format!("{base_url}/projects"))
+    .bearer_auth(&token)
+    .json(&NewProject { name })
+    .send()
+    .await?;
 ```
 
-For retries, I use a simple exponential backoff rather than pulling in a retry crate:
+`bearer_auth` marks the header as sensitive, which hides it from debug output. Do not log the token yourself, and keep it in the OS keyring as described in [secure storage](/docs/secure-storage/).
+
+Set the token per request, not as a default header on the client. Tokens expire, and default headers go to every host that client contacts.
+
+## Retry only what is safe
+
+Retry connection errors, timeouts and 502, 503 or 504 responses. Do not retry other 4xx responses, except 429 after the delay the server asks for. Retry a `POST` only if the API accepts an idempotency key, because the first attempt may have worked even though the response was lost.
 
 ```rust
-async fn fetch_with_retry(
+async fn get_with_retry(
     client: &reqwest::Client,
     url: &str,
-    max_attempts: u32,
-) -> Result<String, reqwest::Error> {
-    let mut attempt = 0;
-    loop {
+) -> Result<reqwest::Response, reqwest::Error> {
+    let mut delay = Duration::from_millis(500);
+    for _ in 0..2 {
         match client.get(url).send().await {
-            Ok(response) => return response.text().await,
-            Err(e) if attempt < max_attempts => {
-                attempt += 1;
-                let delay = std::time::Duration::from_millis(
-                    500 * 2u64.pow(attempt),
-                );
-                tokio::time::sleep(delay).await;
+            Ok(response) if !matches!(response.status().as_u16(), 502..=504) => {
+                return response.error_for_status();
             }
-            Err(e) => return Err(e),
+            Err(error) if !error.is_timeout() && !error.is_connect() => return Err(error),
+            _ => {}
         }
+        tokio::time::sleep(delay).await;
+        delay *= 2;
     }
+    client.get(url).send().await?.error_for_status()
 }
 ```
 
-This retries up to `max_attempts` times with delays of 1s, 2s, 4s. It only retries on connection-level errors. HTTP errors (4xx, 5xx) are returned immediately because retrying a bad request or a server error is usually pointless without user intervention.
+`tokio::time::sleep` works here because the function runs on the Tokio runtime. Add random jitter if many clients might retry together.
 
-## Streaming large responses
+## Stream large downloads
 
-For downloading files or streaming data, reading the entire response into memory is wasteful. reqwest supports byte streams:
+`bytes()` loads the whole body into memory. For a file, write each chunk as it arrives:
 
 ```rust
-use tokio::io::AsyncWriteExt;
+use tokio::io::AsyncWriteExt as _;
 
-async fn download_file(
+async fn download(
     client: &reqwest::Client,
     url: &str,
-    path: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let mut response = client.get(url).send().await?;
+    path: &std::path::Path,
+    progress: flume::Sender<u64>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut response = client
+        .get(url)
+        .timeout(Duration::from_secs(600))
+        .send()
+        .await?
+        .error_for_status()?;
     let mut file = tokio::fs::File::create(path).await?;
-
+    let mut written = 0;
     while let Some(chunk) = response.chunk().await? {
         file.write_all(&chunk).await?;
+        written += chunk.len() as u64;
+        progress.try_send(written).ok();
     }
-
+    file.flush().await?;
     Ok(())
 }
 ```
 
-Each `chunk()` call returns the next batch of bytes as they arrive. You can also use `response.bytes_stream()` from the `stream` feature for more control over the stream, including applying timeouts to individual chunks.
+This needs Tokio's `fs` and `io-util` features. The request timeout covers the whole body, so the 15-second default would cut off a slow download. Write to a temporary name, check the size or checksum, then rename.
 
-## Wrapping up
+For line-by-line or token streams, `src/services/streaming.rs` moves items from a Tokio stream into a GPUI entity.
 
-reqwest handles the routine parts of HTTP so you can focus on your app. Set up a client once, reuse it everywhere, handle errors explicitly, and use serde for typed responses. Those four patterns cover most of what a desktop app needs from an HTTP client.
+## Related pages
 
-If you are building a desktop app with GPUI and want a starting point that already has the async plumbing, project structure, and common patterns wired up, take a look at [gpui-starter](/docs/getting-started/). It includes request examples, error boundaries, and a full app scaffold so you can skip the boilerplate and start building features. The source is on [GitHub](https://github.com/freeoxide/gpui-starter).
+- [Async patterns](/blog/rust-desktop-async-patterns/)
+- [Serialization with serde](/blog/integrating-serde-rust-serialization/)
+- [WebSocket options](/docs/websocket/)

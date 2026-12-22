@@ -1,23 +1,19 @@
 ---
-title: "Privacy-first telemetry for Rust desktop apps"
-description: "Build telemetry into Rust desktop apps with user consent gates, local-only mode, and privacy-first defaults. Real code from a production GPUI application."
+title: "Opt-in telemetry for Rust desktop apps"
+description: "Design privacy-first telemetry in a Rust desktop app: off by default, consent checked before any sink exists, a local-only mode and optional OpenTelemetry."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [Rust, telemetry, privacy]
 draft: false
 ---
 
-Telemetry in desktop software is a trust problem masquerading as an engineering problem. Users have been burned enough times by apps phoning home without asking that many now block network access entirely or uninstall anything that looks suspicious. If you build desktop apps in Rust and want usage data, you have to earn it.
+Privacy-first telemetry in a desktop app means it is off until the user turns it on, the code cannot send anything without consent, and you can list every event it records. In Rust, a small trait with a "disabled" implementation covers most of this.
 
-Here is how we designed the telemetry system in gpui-starter. The approach: disabled by default, consent-gated at the type level, local-only as a first-class mode, and behind a trait so the rest of the codebase never touches the sink directly.
+The code is from [gpui-starter](https://github.com/freeoxide/gpui-starter), in `src/services/telemetry/`. One limit up front: the starter's remote mode sets up an OpenTelemetry exporter but does not yet turn events into spans, so **no event data reaches a collector**. The [telemetry docs](/docs/telemetry/) describe the current state.
 
-## The default is off
-
-Most telemetry SDKs default to enabled and ask you to add an opt-out flag. That is backwards for desktop software. When someone installs a native app, the implicit contract is that it runs on their machine, talking to the network only when they expect it to.
-
-Our `TelemetryMode` enum starts at `Disabled`:
+## Start with telemetry off
 
 ```rust
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TelemetryMode {
     Disabled,
     LocalOnly,
@@ -25,77 +21,9 @@ pub enum TelemetryMode {
 }
 ```
 
-The initialization function wires up a `DisabledSink` that discards every event:
+`Disabled` is the default. The user changes it in the developer section of Settings, and the choice is saved in `state.json` and restored on the next launch.
 
-```rust
-pub fn initialize(cx: &mut App) {
-    let snapshot = TelemetrySnapshot::default();
-    let runtime = TelemetryRuntime {
-        sink: Arc::new(DisabledSink),
-    };
-    set_capability(&snapshot, cx);
-    cx.set_global(snapshot);
-    cx.set_global(runtime);
-}
-```
-
-No network calls. No file writes. No threads spawned in the background. The app boots, telemetry is inert, and nothing changes until the user explicitly flips a setting.
-
-## Consent belongs in the control flow
-
-The consent gate is not stored in a config file that gets synced to cloud storage. It is checked at the call site where the sink gets created:
-
-```rust
-pub fn set_mode(mode: TelemetryMode, consented: bool, endpoint: Option<&str>, cx: &mut App) {
-    let enabled = consented && mode != TelemetryMode::Disabled;
-
-    let sink: Arc<dyn TelemetrySink> = match (&mode, consented) {
-        (TelemetryMode::Disabled, _) | (_, false) => Arc::new(DisabledSink),
-        (TelemetryMode::LocalOnly, true) => Arc::new(LocalSink),
-        (TelemetryMode::Remote, true) => {
-            let sink = RemoteSink::new(&resolved);
-            Arc::new(sink)
-        }
-    };
-    // ...
-}
-```
-
-If `consented` is `false`, the match arm `(_, false)` catches every mode and returns a `DisabledSink`. There is no code path where events get recorded or transmitted without consent being `true`. You cannot accidentally fall through to the `Remote` branch because Rust's match is exhaustive.
-
-This matters because telemetry bugs are almost never "we intentionally collected data we shouldn't have." They are "we refactored the config loader and the opt-out flag stopped being read." Putting consent in the type system means the compiler enforces it.
-
-## Local-only mode is your debugging friend
-
-The `LocalOnly` mode writes events to the local log stream through the `tracing` crate. Nothing leaves the machine:
-
-```rust
-impl TelemetrySink for LocalSink {
-    fn record_event(&self, name: &str) -> Result<(), TelemetryError> {
-        tracing::debug!(
-            target: "gpui_starter::telemetry",
-            event = %name,
-            "local telemetry event"
-        );
-        Ok(())
-    }
-
-    fn record_error(&self, error: &str) -> Result<(), TelemetryError> {
-        tracing::warn!(
-            target: "gpui_starter::telemetry",
-            error = %error,
-            "local telemetry error"
-        );
-        Ok(())
-    }
-}
-```
-
-This is useful for two things. First, during development you get structured event logs without standing up a collector. Second, you can ask users reporting bugs to enable local-only mode and share their logs. They can verify nothing sensitive is in there because it all goes through standard `tracing` filters they control.
-
-## The trait boundary keeps concerns separated
-
-Every part of the application that wants to record telemetry goes through the `TelemetrySink` trait:
+## Put a trait in front of the backend
 
 ```rust
 pub trait TelemetrySink: Send + Sync {
@@ -106,141 +34,82 @@ pub trait TelemetrySink: Send + Sync {
 }
 ```
 
-The public API wraps this in free functions so callers never see the sink:
+The rest of the app calls `telemetry::record_event("name", cx)` and never sees which sink is active. There are three:
+
+| Mode | Sink | What it does |
+|---|---|---|
+| `Disabled` | `DisabledSink` | Discards everything |
+| `LocalOnly` | `LocalSink` | Writes to the app's log through `tracing` |
+| `Remote` | `RemoteSink` | Sets up OTLP export; events currently go to the log only |
+
+## Check consent where the sink is created
 
 ```rust
-pub fn record_event(name: &str, cx: &mut App) {
-    with_runtime(cx, |runtime, cx| {
-        let result = runtime.sink.record_event(name);
-        handle_record_result(result, cx);
-    });
+match (&mode, consented) {
+    (TelemetryMode::Disabled, _) | (_, false) => Arc::new(DisabledSink),
+    (TelemetryMode::LocalOnly, true) => Arc::new(LocalSink),
+    (TelemetryMode::Remote, true) => Arc::new(RemoteSink::new(&resolved, runtime)),
 }
 ```
 
-If you want to rip telemetry out entirely, you delete the module and the `initialize` call. No grep across the codebase. No worrying that some widget is holding a direct reference to an analytics client. The coupling is one function call per event site.
+This is shortened from `set_mode`. Without consent, no other sink exists to call. A check at each call site is easier to forget.
 
-This pattern also makes testing straightforward. Our test module uses a `FakeTelemetrySink` that records calls in memory, which you can read about in the [testing guide](/docs/testing/). The fake has real state and real behavior, not a mock that returns canned responses.
+It is a runtime check on a `bool`, not a guarantee from the type system. The starter treats a saved mode as consent on the next launch. If you copy this, save the mode only after the user agrees, and store the consent date and the version of the text they agreed to.
 
-## Remote mode uses OpenTelemetry, not a custom protocol
+## Offer a local-only mode
 
-When a user opts into remote telemetry, we use the OpenTelemetry Protocol (OTLP) over HTTP. No proprietary SDK, no custom binary format:
-
-```rust
-fn install_otlp_tracer(endpoint: &str) -> Result<TracerProvider, TelemetryError> {
-    let exporter = opentelemetry_otlp::new_exporter()
-        .http()
-        .with_endpoint(&format!("{endpoint}/v1/traces"));
-
-    let provider = opentelemetry_otlp::new_pipeline()
-        .tracing()
-        .with_exporter(exporter)
-        .with_trace_config(
-            opentelemetry_sdk::trace::Config::default()
-                .with_resource(Resource::new(vec![
-                    KeyValue::new("service.name", "gpui-starter"),
-                ]))
-        )
-        .install_batch(Tokio)
-        .map_err(|e| TelemetryError::Otlp(Box::new(e)))?;
-
-    global::set_tracer_provider(provider.clone());
-    Ok(provider)
-}
-```
-
-Using OTLP means users can point the endpoint at their own collector. They can run Jaeger locally, use Grafana Tempo, or forward to Honeycomb. The choice of backend is theirs, not yours. The message to users is: "send data wherever you want, we do not care."
-
-The OTLP export is behind a Cargo feature flag (`otlp`). Builds without the feature still compile and run. They log events locally but never open a network connection. This is useful for package maintainers who want to ship your app with telemetry compiled out entirely.
-
-## Endpoint redaction in diagnostics
-
-When something goes wrong, you need diagnostics. But diagnostics should not contain the full collector URL. Our snapshot type redacts the endpoint:
+`LocalSink` writes lines like this and opens no connection:
 
 ```rust
-fn redact_endpoint(endpoint: &str) -> Option<String> {
-    let host = endpoint
-        .split("://")
-        .nth(1)
-        .unwrap_or(endpoint)
-        .split('/')
-        .next()
-        .unwrap_or(endpoint);
-    Some(format!("{host}/…"))
-}
+tracing::debug!(target: "gpui_starter::telemetry", event = %name, "local telemetry event");
 ```
 
-The diagnostics view shows `telemetry.example.com/…` instead of the full URL with path and query string. This matches the pattern we use for [secure credential storage](/docs/secure-storage/), where secrets get redacted before they appear in logs or error reports.
+You can develop without a collector. A user can also turn it on, reproduce a bug, read the log, and decide whether to send it to you.
 
-## What we do not collect
+## Compile the network code out
 
-A few things the system deliberately omits:
+Export needs the `otlp` Cargo feature, which is in neither the `standard` nor the `full` set:
 
-- Hardware IDs or machine fingerprints. These are surveillance tools, even when anonymized.
-- Window titles, file paths, or clipboard contents. The content of someone's work is none of our business.
-- IP addresses stored alongside events. The collector might see them, but we do not attach them to records.
-- Session replay or screenshot data.
-
-The events that do get recorded are coarse: "settings panel opened," "export completed," "error during file save." Generic nouns and verbs. No parameters, no file contents, no user input.
-
-## The capability system surfaces telemetry state
-
-gpui-starter has a capabilities registry that tracks whether each subsystem is working. Telemetry registers itself there:
-
-```rust
-fn set_capability(snapshot: &TelemetrySnapshot, cx: &mut App) {
-    crate::capabilities::set(
-        "telemetry",
-        crate::capabilities::CapabilityStatus {
-            supported: snapshot.compiled,
-            enabled: snapshot.enabled,
-            degraded: snapshot.last_error.is_some(),
-            reason: if !snapshot.consented {
-                Some("telemetry disabled until consent".into())
-            } else {
-                None
-            },
-            last_error: snapshot.last_error.clone().map(Into::into),
-        },
-        cx,
-    );
-}
+```bash
+cargo run --features otlp
 ```
 
-The UI can display this to the user: "Telemetry: disabled (not consented)" or "Telemetry: remote, sending to localhost:4318." Being upfront about what the app is doing is what makes opt-in telemetry viable.
+Without it, choosing Remote reports that OTLP is not compiled in. With it, the endpoint comes from `OTEL_EXPORTER_OTLP_ENDPOINT`, or `http://localhost:4318` if that is unset, and `/v1/traces` is added.
 
-You can read more about how capabilities work across the app in the [architecture overview](/docs/architecture/).
+To send real data, create a span in `RemoteSink::record_event` with the installed tracer provider. Then run a local collector and look at exactly what arrives before you ship.
 
-## The tradeoffs
+## Keep events coarse
 
-This approach has real costs.
+An event should be a fixed name that you chose, with no user content. The starter records four:
 
-Coarse events mean less insight. I cannot tell you which specific button someone clicked or how long they spent on a screen. If you need that granularity for product decisions, this system will frustrate you.
+- `app_runtime_initialized`
+- `app_shutdown_requested`
+- `settings_test_event` and `settings_test_error`, from test buttons in Settings
 
-Local-only mode produces no data you can aggregate. You get logs on one machine. That helps the user sitting at that machine. It does not help you build a usage dashboard.
+When you add your own, leave out file paths, window titles, search text, clipboard contents and hardware identifiers. Be careful with `record_error`: an error message can contain a path or a URL with a token. Send a category instead of the message.
 
-The consent gate means most users will leave telemetry disabled. In our experience, about 8-12% of desktop app users opt into remote telemetry when you make it easy and explain what gets collected. That is a small sample size for any statistical analysis.
+A collector also sees the sender's IP address, even if you never record it. Say so in your privacy policy, and configure the server not to keep it.
 
-These are acceptable tradeoffs for us because we are not running a SaaS that optimizes on engagement metrics. We are building a tool. The people who opt in give us enough signal to fix crashes and prioritize features. The people who opt out get a quieter app. Both outcomes are fine.
+## Show the user what is happening
 
-## Shutdown is explicit
+The Diagnostics page shows the mode, whether consent was given, the number of events recorded, the last error and the endpoint. The endpoint is cut to its host, because a full URL can include a key:
 
-When the app quits, we flush pending spans and shut down the tracer provider:
-
-```rust
-pub fn shutdown(cx: &mut App) {
-    flush(cx);
-    global::shutdown_tracer_provider();
-}
+```text
+https://telemetry.example.com/v1?key=abc  ->  telemetry.example.com/…
 ```
 
-`shutdown_tracer_provider` is a one-way operation. After it runs, no more spans get exported. This prevents a common bug where the app's teardown logic tries to record events after the telemetry system has already been partially deinitialized. Crashing on shutdown is embarrassing. This avoids it.
+Telemetry also registers in the app's capability list, so a failed exporter appears as degraded and not as a silent failure.
 
-## Why this matters for Rust desktop specifically
+## Flush on shutdown
 
-Rust desktop apps tend to attract users who care about what runs on their machines. These are people who chose a native app over Electron, who read the Cargo.toml, who compile from source. If you treat telemetry as an afterthought, you will lose their trust before you ship your first release.
+Batched spans are lost if the process exits first. On quit, the starter flushes the sink and then shuts down the tracer provider. Put a time limit on this in your app, so an unreachable collector cannot keep it from closing.
 
-This structure is not specific to GPUI. The trait-sink pattern, the consent gate, the three-mode enum, and the feature-flagged OTLP export work in any Rust application. You could drop the same module into a Tauri app, an egui tool, or a CLI program with minimal changes.
+## Test the consent rule
 
-If you want to see the full implementation in context, the [getting started guide](/docs/getting-started/) walks through the gpui-starter project structure. The telemetry module lives in `src/services/telemetry.rs`, and the test module in `src/services/telemetry.test.rs` shows how to write fakes that verify behavior without touching the network.
+The tests in `src/services/telemetry.test.rs` use a small `FakeSink` and cover the default mode, saving and restoring it, and setting Remote without consent. If you write one test yourself, make it that last one: ask for Remote with `consented = false`, then assert that telemetry is not enabled.
 
-The source code is on [GitHub](https://github.com/freeoxide/gpui-starter) under the same license as the rest of the project.
+## What opt-in costs you
+
+Most people will not opt in, so the numbers do not represent all users. Coarse events also cannot tell you why someone gave up on a screen. Interviews and bug reports answer that better.
+
+Crash reports are a separate decision with separate data. See [crash reporting in Rust desktop apps](/blog/rust-desktop-crash-reporting/).

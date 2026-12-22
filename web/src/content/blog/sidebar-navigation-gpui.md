@@ -1,146 +1,222 @@
 ---
-title: "Sidebar navigation in GPUI: routing without a router"
-description: "How gpui-starter builds multi-page navigation with Rust enums and pattern matching instead of a web-style router, plus deep link parsing and testing."
+title: "Sidebar navigation in GPUI: a Rust tutorial"
+description: "Build multi-page sidebar navigation in GPUI with a Page enum, a resizable panel, keyboard shortcuts, deep links and a saved route, using gpui-starter code."
 date: 2026-05-07
-tags: [GPUI, Rust, desktop]
+updated: 2026-12-22
+tags: [GPUI, Rust, navigation, tutorial]
 draft: false
 ---
 
-Desktop apps don't have URLs. No browser history, no address bar. When you click a sidebar item, the app needs to show a different view, and it needs to do that without anything resembling a web router.
+GPUI has no built-in router. For a desktop app with a sidebar, model pages as a Rust enum, keep the active page in the root view, and send every navigation through one method. This tutorial shows how [gpui-starter](https://github.com/freeoxide/gpui-starter) does it, including resizing, shortcuts, deep links and restoring the last page.
 
-In gpui-starter, navigation is built around a Rust enum. No router library, no path matching. Types and pattern matching do the job.
+The excerpts are trimmed from these files:
 
-## The Page enum
+| File | Contents |
+|---|---|
+| `src/shell/page.rs` | `Page` enum |
+| `src/shell/route.rs` | `AppRoute`, deep link parser, `NavigateToPage` action |
+| `src/shell/root/app_root/state.rs` | `AppRoot`, page creation, `set_route` |
+| `src/shell/root/app_root/render.rs` | Sidebar and layout |
 
-Every screen in the app is a variant of a single enum:
+## Define pages as an enum
 
 ```rust
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Page {
     Home,
+    Form,
     Settings,
-    Profile,
-    About,
+    // ...
 }
-```
 
-That is the entire routing table. When the app needs to know "what page are we on," it reads this value. When it needs to switch pages, it writes a new value. The enum lives inside the app's main [entity](/docs/architecture/), which means GPUI's reactivity system handles the rest.
-
-If you add a new screen, you add a variant. The compiler then tells you every place you forgot to handle it. The main advantage of modeling routes as an enum is exhaustiveness checking. You can't forget a route because Rust won't let you.
-
-## Rendering from the active page
-
-The sidebar and the content area share the same entity. When the entity's page field changes, both views re-render. The content area uses a match statement:
-
-```rust
-fn render_content(&self, cx: &ViewContext<Self>) -> impl IntoElement {
-    let page = self.page.clone();
-
-    div()
-        .flex_1()
-        .child(match page {
-            Page::Home => self.render_home(cx),
-            Page::Settings => self.render_settings(cx),
-            Page::Profile => self.render_profile(cx),
-            Page::About => self.render_about(cx),
-        })
-}
-```
-
-The match block maps each variant to a render function. If you add a `Page::Dashboard` variant and forget to add it here, Rust refuses to compile. That's the whole mechanism.
-
-This works because GPUI re-renders on every frame when an entity is marked dirty. Changing the page value marks the entity as changed, the framework schedules a re-render, and the match block picks the right view.
-
-## The sidebar module
-
-The sidebar in gpui-starter is its own module. It renders a list of items, each bound to a `Page` variant. Clicking an item calls `cx.emit(PageEvent::Navigate(page))` or directly mutates the entity, depending on the architecture you pick.
-
-A simplified version:
-
-```rust
-fn render_sidebar(&self, cx: &ViewContext<Self>) -> impl IntoElement {
-    let active = self.page.clone();
-
-    div()
-        .w(px(240.0))
-        .h_full()
-        .bg(cx.theme().sidebar)
-        .flex()
-        .flex_col()
-        .children(
-            [
-                (Page::Home, "Home", Icon::Home),
-                (Page::Settings, "Settings", Icon::Settings),
-                (Page::Profile, "Profile", Icon::User),
-                (Page::About, "About", Icon::Info),
-            ]
-            .map(|(page, label, icon)| {
-                let is_active = active == page;
-                SidebarItem::new(page, label, icon, is_active)
-            }),
-        )
-}
-```
-
-The `SidebarItem` component handles hover states, active indicators, and the click handler. When clicked, it calls:
-
-```rust
-cx.update(&mut entity, |state, cx| {
-    state.page = new_page;
-    cx.notify();
-});
-```
-
-That `cx.notify()` call triggers the re-render. GPUI does not diff a virtual DOM. It re-runs the view's render function and draws the result. The match block in `render_content` picks the new variant, and the new view appears.
-
-## How page changes propagate
-
-GPUI uses an entity system. Think of it as a reactive store with type safety. Each entity owns some state and exposes it through `ViewContext`. When you mutate state and call `cx.notify()`, GPUI knows that view needs to re-render on the next frame.
-
-For navigation, the flow is:
-
-1. User clicks a sidebar item.
-2. The click handler updates `state.page` to the new variant.
-3. `cx.notify()` marks the view as dirty.
-4. On the next frame, GPUI calls the view's `render` method.
-5. The match block in `render_content` sees the new variant and renders the corresponding view.
-
-There is no event bus or prop drilling. The entity is the source of truth, and `cx.notify()` is the signal that something changed.
-
-If you want multiple views to react to page changes, you can subscribe to the entity. Any view that reads `self.page` during render will automatically stay in sync because it re-renders when the entity notifies. For more on how entities work across the app, see the [state management with GPUI entities](/blog/state-management-gpui-entities/) post.
-
-## Deep links: parsing URLs into Page variants
-
-Desktop apps can receive URLs. macOS and Linux both support registering custom URL schemes. When the OS sends your app a URL like `myapp://settings`, you need to turn that string into a `Page` variant.
-
-gpui-starter handles this with a `FromStr` implementation:
-
-```rust
-impl FromStr for Page {
-    type Err = ParsePageError;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s.trim_start_matches("myapp://").trim_end_matches('/') {
-            "" | "home" => Ok(Page::Home),
-            "settings" => Ok(Page::Settings),
-            "profile" => Ok(Page::Profile),
-            "about" => Ok(Page::About),
-            other => Err(ParsePageError::Unknown(other.to_string())),
+impl Page {
+    pub const fn host(self) -> &'static str {
+        match self {
+            Page::Home => "home",
+            Page::Form => "form",
+            Page::Settings => "settings",
+            // ...
         }
+    }
+
+    pub fn all() -> &'static [Page] {
+        &[
+            Page::Home,
+            #[cfg(feature = "form")]
+            Page::Form,
+            Page::Settings,
+            // ...
+        ]
     }
 }
 ```
 
-When the app receives a deep link, it parses the URL into a `Page`, updates the entity, and calls `cx.notify()`. The same render path handles it. Deep links and sidebar clicks end up in the same place: a new value in the page field.
+Similar methods return the title, the locale key and the icon. If you add a variant, the compiler reports every one of these matches that lacks it. It does not check `all()`, so a page missing from that list compiles but never appears in the sidebar.
 
-This also makes testing straightforward. You can test routing by asserting that `Page::from_str("myapp://settings") == Ok(Page::Settings)`. No need to simulate clicks or render a UI. For a broader look at testing GPUI views, check [testing GPUI applications](/blog/testing-gpui-applications/).
+`all()` also applies Cargo features. The default build has nine pages.
 
-## Why this works for desktop
+## Store the active route
 
-Web frameworks need routers because URLs are the primary navigation mechanism. The browser's back button, bookmarks, and shared links all depend on URLs existing.
+`AppRoute` wraps `Page` so that a route can point to part of a page:
 
-Desktop apps have different constraints. Navigation is driven by user interaction within the app window. There is no back button (though you could build one by keeping a `Vec<Page>` history). Bookmarks don't exist. Deep links are a bonus, not the primary path.
+```rust
+pub enum AppRoute {
+    Page(Page),
+    SettingsNotifications,
+}
+```
 
-An enum plus a match statement covers the common case. You get compile-time guarantees that every page is handled, and a single source of truth for what pages exist. Deep link support is just a `FromStr` impl away.
+`AppRoot` is the main window's view. It holds `active_route: AppRoute` and a `HashMap<Page, AnyView>`. The map is filled at startup by calling `create_page` for each entry in `Page::all()`. Because the views stay alive, a page keeps its entity state, such as form input, while another page is showing.
 
-If you are building something like this yourself, start with the [getting started](/docs/getting-started/) guide for the full setup. The sidebar module in gpui-starter demonstrates this pattern end to end, and the [architecture](/docs/architecture/) docs explain how entities fit into the larger app structure. For a different take on state flow, the [entity system explained](/blog/gpui-entity-system-explained/) post goes deeper on reactivity.
+The content area looks up the active view:
+
+```rust
+pub(crate) fn unchecked_active_page_view(&self) -> AnyView {
+    let page = self.active_route.page_for_render();
+    self.pages
+        .get(&page)
+        .or_else(|| self.pages.get(&Page::Home))
+        .cloned()
+        .expect("home page is always in the page map")
+}
+```
+
+## Send every navigation through one method
+
+```rust
+pub(crate) fn set_route(
+    &mut self,
+    route: AppRoute,
+    window: &mut Window,
+    cx: &mut Context<Self>,
+) {
+    if self.active_route == route {
+        return;
+    }
+    self.active_route = route.clone();
+    self.render_error = false;
+    self.error_page = None;
+    crate::app_state::update_config(cx, |config| {
+        config.active_route = route;
+    });
+    self.focus_handle.focus(window, cx);
+    cx.notify();
+}
+```
+
+It clears any [error page](/docs/error-boundaries/), saves the route, moves keyboard focus and asks for a redraw. Sidebar clicks, shortcuts, palette commands and deep links all end here.
+
+## Render the sidebar
+
+The components come from `gpui_kit::component::sidebar`. This is a simplified version of the starter's sidebar, which adds accessibility roles, a header and a context menu:
+
+```rust
+let sidebar = Sidebar::new("app-sidebar")
+    .w(relative(1.))
+    .collapsed(self.collapsed)
+    .child(
+        SidebarGroup::new("Navigation").children(Page::all().iter().map(|&page| {
+            SidebarMenuItem::new(page.localized_title())
+                .icon(Icon::new(page.icon()).small())
+                .active(active_page == page)
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.set_route(AppRoute::page(page), window, cx);
+                }))
+        })),
+    );
+```
+
+## Make it resizable and collapsible
+
+`h_resizable` creates a horizontal split with a draggable divider:
+
+```rust
+let sidebar_panel = resizable_panel()
+    .size(px(255.))
+    .size_range(px(180.)..px(400.))
+    .fixed()
+    .child(sidebar);
+let content_panel = resizable_panel().child(content);
+
+h_resizable("app-layout")
+    .child(sidebar_panel)
+    .child(content_panel)
+```
+
+The collapsed sidebar is not a narrow panel. `AppRoot` switches to a plain flex row, because the resizable panel would hold the collapsed rail at its saved width. `Cmd+B` on macOS, or `Ctrl+B` on Linux and Windows, toggles it, and the state is saved as `sidebar_collapsed`.
+
+For right-to-left locales, the starter swaps the two panels. The check is `is_rtl_locale` in `src/shell/root/actions.rs`. The bundled locales, English and Simplified Chinese, do not use it.
+
+## Add keyboard shortcuts
+
+The first nine pages get `Cmd+1` to `Cmd+9` on macOS and `Ctrl+1` to `Ctrl+9` elsewhere. GPUI's `secondary-` modifier covers both:
+
+```rust
+let bindings = Page::all()
+    .iter()
+    .enumerate()
+    .take(9)
+    .map(|(i, _)| {
+        crate::services::keys::binding(
+            &crate::services::keys::page(i), // "secondary-1", "secondary-2", ...
+            NavigateToPage(i),
+            None,
+            cx,
+        )
+    })
+    .collect::<Vec<_>>();
+cx.bind_keys(bindings);
+```
+
+The root element handles the action:
+
+```rust
+.on_action(cx.listener(|this, action: &NavigateToPage, window, cx| {
+    if let Some(&page) = Page::all().get(action.0) {
+        this.set_route(AppRoute::page(page), window, cx);
+    }
+}))
+```
+
+The number is a position in `Page::all()`, not the enum discriminant. The two differ as soon as a Cargo feature removes a page.
+
+## Open pages from deep links
+
+`AppRoute::parse_deep_link` turns a URL such as `gpui-starter://settings/notifications` into a route. After checking the scheme, host and path segments, it ends with:
+
+```rust
+match (page, segments.as_slice()) {
+    (Page::Settings, ["notifications"]) => Ok(Self::SettingsNotifications),
+    (page, []) => Ok(Self::Page(page)),
+    _ => Err(AppError::invalid_deep_link(input, "unknown route")),
+}
+```
+
+Any program can open a link, so the parser rejects unknown hosts, path traversal and forbidden characters. The OS must also know about the scheme. The starter registers it at startup on Windows when built with `platform-pack`. See [deep link handling](/docs/routing/#deep-link-handling) for the current platform limits.
+
+The parser needs no window, so its tests are plain unit tests:
+
+```rust
+#[test]
+fn parses_settings_notifications() {
+    assert_eq!(
+        AppRoute::parse_deep_link("gpui-starter://settings/notifications").unwrap(),
+        AppRoute::SettingsNotifications,
+    );
+}
+```
+
+## Restore the last page
+
+`set_route` writes the route to `AppConfig`, which is saved after a 300 ms debounce. `AppRoot::new` reads it back:
+
+```rust
+let (active_route, collapsed) =
+    crate::app_state::with_config(cx, |c| (c.active_route.clone(), c.sidebar_collapsed));
+```
+
+## Limits of this design
+
+There is no back button. Add a history stack in `set_route` if you need one. Creating every page at startup also costs time and memory, so an app with heavy pages may prefer to create them on first visit.
+
+To add a page of your own, follow [Adding a new page](/docs/routing/#adding-a-new-page).

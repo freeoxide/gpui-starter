@@ -1,138 +1,139 @@
 ---
-title: "Rust vs Swift for desktop development: a practical comparison"
-description: "Practical comparison of Rust and Swift for desktop app development: performance, memory safety, UI frameworks, cross-platform support, and when each wins."
+title: "Rust vs Swift for desktop apps: which should you use?"
+description: "Rust and Swift compared for desktop apps: platform reach, SwiftUI and AppKit against Rust toolkits, memory and data-race safety, tooling and distribution."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [Rust, Swift, comparison]
 draft: false
 ---
 
-I recently shipped a production desktop app written entirely in Rust using GPUI. Before committing to that stack, I spent time evaluating Swift as an alternative. Both languages claim memory safety. Both compile to native code. Both have strong corporate backing. But the actual experience of building desktop software in each is very different, and the right choice depends heavily on what you are building and who you are targeting.
+Use Swift for a Mac app that should look and behave like the rest of macOS. Use Rust if the same desktop app must run on Windows or Linux as well. Both languages run on all three systems, but SwiftUI and AppKit are limited to Apple platforms.
 
-This post is the comparison I wish I had when I was making that decision. I will focus on the things that actually matter when you are writing desktop apps: platform support, UI frameworks, memory safety models, build and distribution tooling, and the practical pain you will feel in each ecosystem.
+| | Swift | Rust |
+|---|---|---|
+| Language platforms | Apple platforms, Linux, Windows | macOS, Windows, Linux and more |
+| Main UI toolkits | SwiftUI, AppKit (Apple only) | GPUI, iced, egui, Slint, Tauri |
+| Memory management | Automatic reference counting | Ownership and borrowing |
+| Data-race checks | Compile errors in Swift 6 mode | Compile errors in safe code |
+| Native macOS controls | Yes | Not in most toolkits |
+| Main tools | Xcode, Swift Package Manager | Cargo, rust-analyzer |
 
-## Platform support and the elephant in the room
+## Platform support
 
-Swift runs on macOS, iOS, tvOS, and watchOS. Apple controls the language, the standard library, and the primary UI frameworks. You can technically run Swift on Linux and Windows through the Swift.org toolchain, and projects like SwiftUI for Windows exist as experiments. But in practice, Swift desktop development means macOS development.
+Swift has [official toolchains for macOS, Linux and Windows](https://www.swift.org/platform-support/). SwiftUI and AppKit do not run outside Apple platforms, so a cross-platform Swift app needs a separate UI on each system. Bindings exist, but adoption is thin: The Browser Company's [swift-winui](https://github.com/thebrowsercompany/swift-winui) repository was archived in October 2025.
 
-Rust compiles to macOS, Windows, Linux, BSD, and more. The cross-compilation story is not perfect (linking against platform SDKs on Windows from a Linux host takes setup), but `cargo build --target` works for the common cases. If you need your desktop app to run on more than one OS, Rust starts with a real advantage.
+Several Rust toolkits share one UI codebase across macOS, Windows and Linux. You still need to build, sign and test on each one.
 
-This is not a minor point. If your users are all on Macs, Swift is the natural fit. If you need to ship to Windows users too, Rust saves you from maintaining a separate codebase or fighting with cross-platform Swift tooling that few people use in production.
+## UI frameworks
 
-## UI frameworks: AppKit/SwiftUI vs the Rust ecosystem
-
-Swift gives you access to AppKit and SwiftUI. SwiftUI has matured significantly since its introduction. Apple keeps expanding its capabilities, and for many common UI patterns (forms, lists, navigation, settings windows), you can build something polished quickly.
+SwiftUI gives you standard Mac controls, settings windows, menus and accessibility with little code:
 
 ```swift
+import SwiftUI
+
 @main
 struct MyApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            Text("Connected")
+                .font(.title)
+                .padding()
         }
     }
 }
 ```
 
-The problem with SwiftUI is that it hits a complexity wall. Custom layouts, non-standard interactions, and anything Apple did not anticipate become progressively harder. When you need fine-grained control over rendering, you drop down to AppKit or even Core Animation, and that code is harder to write and maintain.
+When SwiftUI lacks something, you can embed AppKit views.
 
-Rust has no single dominant UI framework. [egui](/blog/gpui-vs-egui-vs-iced/) provides immediate-mode rendering that is great for tools and prototypes. iced implements the Elm architecture. GPUI (from the Zed editor team) gives you a retained-mode, GPU-accelerated UI framework that performs well for complex applications. Tauri and Dioxus let you use web technologies with a Rust backend.
+Rust has no default toolkit. This is a similar view in GPUI, using gpui-kit 1.0:
 
 ```rust
-fn render(&mut self, cx: &mut ViewContext<Self>) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_col()
-        .p_4()
-        .gap_2()
-        .child(
-            div()
-                .text_sm()
-                .text_color(cx.theme().muted)
-                .child("Status")
-        )
-        .child(
-            div()
-                .text_xl()
-                .font_weight(FontWeight::BOLD)
-                .child("Connected")
-        )
+use gpui_kit::*;
+
+struct StatusView;
+
+impl Render for StatusView {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .p_4()
+            .text_xl()
+            .font_weight(FontWeight::BOLD)
+            .child("Connected")
+    }
+}
+
+fn main() {
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .run(|cx| {
+            gpui_kit::init(cx);
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| StatusView)
+            })
+            .detach_and_log_err(cx);
+        });
 }
 ```
 
-I picked GPUI for my project because it gives me the rendering performance and layout control I need without requiring a browser runtime. But the tradeoff is real: GPUI has a smaller community, fewer tutorials, and rougher edges than SwiftUI. You will read source code instead of documentation sometimes. For more on that decision, see my [GPUI framework comparison](/blog/gpui-vs-egui-vs-iced/).
+GPUI draws its own controls, so they will not match macOS exactly or pick up system design changes. The [Rust GUI frameworks comparison](/blog/rust-gui-frameworks-comparison-2026/) covers the alternatives.
 
-## Memory safety: borrow checker vs ARC
+## Memory management
 
-Both languages prevent use-after-free, buffer overflows, and most null pointer dereferences at compile time. But they do it differently, and the difference affects how you write code every day.
-
-Rust uses ownership and borrowing. The compiler tracks which code owns each piece of data and when references are valid. This is strict. It rejects programs that would be safe at runtime but cannot be proven safe statically. You will fight the borrow checker early on, and you will learn to structure your code differently because of it.
-
-Swift uses automatic reference counting (ARC) with optional explicit weak/unowned references. It is less strict than Rust's model. Most code just works. You get retain cycles if you are careless with closures and delegates, and weak references can be nil when you do not expect it, but the day-to-day friction is lower than Rust.
+Rust checks ownership and borrowing at compile time. Moving a value makes the old name unusable:
 
 ```rust
-// Rust: ownership is explicit
-fn process(data: Vec<u8>) -> Vec<u8> {
-    let mut result = data; // data moved here
-    result.push(42);
-    result
+fn append(mut data: Vec<u8>) -> Vec<u8> {
+    data.push(42);
+    data
 }
+```
 
-// Swift: ARC handles it
-func process(_ data: Data) -> Data {
-    var result = data // data is copied (COW) or retained
+Swift counts references to class instances and copies value types on write:
+
+```swift
+func append(_ data: [UInt8]) -> [UInt8] {
+    var result = data
     result.append(42)
     return result
 }
 ```
 
-For desktop app code, where you are often shuttling UI state, event handlers, and callbacks around, Swift's approach is easier to work with. Rust requires more architectural discipline. That discipline pays off in correctness, but it slows you down when you are prototyping.
+Swift is usually quicker to write. Its common mistake is a retain cycle, fixed with `weak` or `unowned`. Rust asks for more design up front, and its `Rc` and `Arc` types can also form cycles. Both languages check array bounds at run time.
 
-The place where Rust's safety model wins decisively is concurrent code. Rust's `Send` and `Sync` traits give you compile-time guarantees that data races cannot happen. Swift has actor isolation and structured concurrency (introduced in Swift 5.5), which help, but the guarantees are weaker. If your desktop app does heavy background processing (image manipulation, data analysis, network handling), Rust's concurrency safety is a genuine advantage.
+## Concurrency safety
 
-## Build tooling and distribution
+Safe Rust prevents data races through the `Send` and `Sync` traits. Swift now does this too: the [Swift 6 language mode](https://www.swift.org/blog/announcing-swift-6/) reports potential data races as compiler errors. It is opt-in, so projects in an older language mode do not get the same errors.
 
-Swift uses Xcode and the Swift Package Manager. Xcode is a capable IDE with good debugging, profiling, and interface building tools. It handles code signing, notarization, and App Store packaging. If you are distributing on the Mac App Store, the entire pipeline is integrated.
+## Tooling and distribution
 
-Rust uses Cargo. Cargo is excellent as a build tool and package manager. It handles dependencies, testing, benchmarking, and compilation profiles with minimal configuration. But there is no official Rust IDE experience comparable to Xcode. rust-analyzer in VS Code or Zed gets you most of the way there, but debugging and profiling require separate tool setup.
+Xcode combines the editor, previews, debugger, Instruments, signing and App Store upload. In Rust, Cargo covers building, testing and dependencies, while the editor and profiler are separate choices. Instruments can profile Rust binaries on macOS.
 
-Distribution is where the gap widens. Apple's notarization, signing, and App Store tooling are built into the development workflow. For Rust desktop apps, you need to handle each platform's requirements manually: `codesign` and `notarytool` on macOS, MSIX or NSIS installers on Windows, AppImage or `.deb` on Linux. Tools like `cargo-bundle` and `tauri-bundler` help, but it is more work.
+Outside the Mac App Store, both need a Developer ID signature and [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). Xcode automates more of it. A Rust project normally scripts `codesign` and `notarytool`, and needs separate Windows and Linux packages. GPUI Starter's `.github/workflows/release.yml` is one example.
 
-## Ecosystem and library availability
+## Access to Apple APIs
 
-Swift's ecosystem is deep on Apple platforms and thin everywhere else. If you need CloudKit, Core Data, Metal, Vision framework, or any Apple API, Swift gives you first-class access. The CocoaPods and SPM ecosystems have thousands of Apple-platform libraries.
+Swift gets Apple frameworks directly. Rust reaches many of them through the `objc2` crates, but the calls are lower level and Swift-only frameworks need a bridge. If your app centres on CloudKit, widgets or App Intents, use Swift.
 
-Rust's ecosystem is broader but shallower in platform-specific areas. crates.io has over 150,000 crates covering networking, databases, parsing, cryptography, and more. For cross-platform concerns (HTTP, serialization, file I/O), Rust's library quality is high. For platform-specific APIs, you will be writing FFI bindings or using crates that wrap native APIs, which adds maintenance burden.
+## Can you combine them?
 
-## Performance characteristics
+Yes. Put shared logic in a Rust library with a C interface or generated bindings, then write the Mac interface in SwiftUI. You get native controls on macOS, at the cost of building another interface for each other platform.
 
-Both languages compile to native code and perform similarly for most desktop workloads. Rust has an edge in predictable latency because it has no reference counting overhead and gives you control over allocation patterns. Swift's ARC introduces retain/release calls that can cause micro-pauses in tight loops, though the compiler optimizes many of these away.
+## Which should you choose?
 
-In practice, for a typical desktop app (UI rendering, file I/O, network calls, data processing), both languages are fast enough that raw performance is not the deciding factor. The more relevant metric is how much work the runtime does behind your back. Rust does less, which makes performance easier to reason about.
+**Choose Swift** for Mac-only apps, Mac App Store products and apps built around Apple frameworks.
 
-## When to pick Swift
+**Choose Rust** for one codebase across macOS, Windows and Linux, or for an app with a large systems component and a custom interface.
 
-Choose Swift when:
+## Try a cross-platform Rust app
 
-- Your target platform is exclusively Apple (macOS, and maybe iOS)
-- You want tight integration with Apple APIs and services
-- You value faster prototyping over compile-time safety guarantees
-- You plan to distribute through the Mac App Store
-- Your team already knows Swift and Apple's frameworks
+[GPUI Starter](https://github.com/freeoxide/gpui-starter) is a template for GPUI desktop apps. Install the generator and create a project (GPUI Starter pins the toolchain `nightly-2026-10-31`):
 
-## When to pick Rust
+```sh
+rustup toolchain install nightly-2026-10-31
+cargo +nightly-2026-10-31 install --git https://github.com/freeoxide/gpui-starter create-gpui-starter --locked
+create-gpui-starter new my-app
+cd my-app
+cargo +nightly-2026-10-31 run
+```
 
-Choose Rust when:
-
-- You need to support Windows and Linux in addition to macOS
-- Your app does significant concurrent processing where data race prevention matters
-- You want a single codebase across all desktop platforms
-- You need predictable performance with minimal runtime overhead
-- Your team values compiler-enforced correctness and is willing to accept the learning curve
-
-Both are good languages. The decision is not about which is better in the abstract. It is about which constraints matter more for your project: Apple ecosystem integration or cross-platform reach, faster iteration or stronger safety guarantees, integrated tooling or open flexibility.
-
-## What I ended up building
-
-I chose Rust and [built gpui-starter](https://github.com/freeoxide/gpui-starter), a production-ready boilerplate for desktop apps using GPUI. It includes SQLite persistence, 24 themes with hot-reload, i18n support, form validation, a command palette, macOS tray integration, secure credential storage, undo/redo, auto-updating with Ed25519 signing, and accessibility support via AccessKit. If you are considering Rust for a desktop app and want a working starting point instead of starting from zero, check out the [getting started guide](/docs/getting-started/) and the repository.
-
-The Rust desktop ecosystem is younger than Apple's, and it shows. But it is growing fast, and for cross-platform desktop apps, I would make the same choice again.
+The default `standard` preset has 9 pages, 24 theme files, English and Simplified Chinese through rust-i18n, validated forms, a command launcher and SQLite storage. The tray (`platform-pack`, macOS and Windows) and the updater (`updater`) are opt-in modules. See [Getting started](/docs/getting-started/) and the [CLI reference](/docs/cli/).

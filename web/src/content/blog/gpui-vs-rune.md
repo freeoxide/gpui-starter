@@ -1,28 +1,68 @@
 ---
-title: "GPUI vs Rune: what the \"Rune > GPUI\" posts leave out"
-description: "Rune is a new Rust GPU UI framework with retained springs and headless agent tooling. GPUI is the framework Zed ships on. Measured results, missing benchmarks, and how to choose."
+title: "GPUI vs Rune: Rust GPU UI frameworks compared"
+description: "Compare GPUI and Rune on platforms, state, animation, headless testing, installation and published benchmarks, with guidance on which Rust UI framework to use."
 date: 2026-12-08T10:00:00Z
+updated: 2026-12-22
 tags: [Rust, GPUI, comparison, Rune]
 draft: false
 ---
 
-Launch-week posts claim Rune is smoother than GPUI, or that Rune is the framework GPUI should have been. Sentiment and demos do not settle those claims. Underneath the hype sit concrete differences: a different animation model, headless verification, and Android support that GPUI lacks. Both frameworks remain pre-1.0, and public Rune-versus-GPUI numbers come only from internal studies with narrow scopes. This post stays with the engineering tradeoffs.
+Choose GPUI for a versioned crate with years of use in the Zed editor. Choose Rune if spring animation, Android or headless verification matters more than a stable release. Published benchmarks do not show one framework winning every workload.
+
+Details are current as of December 22, 2026.
 
 ## What Rune is
 
-Rune is an MIT-licensed Rust UI framework from Anomaly. The repository was created on October 22, 2026. As of December 8, 2026, it has no tagged releases and the core crate is version 0.0.1. The supported way to use it is a git dependency pinned to a dev revision, plus a `[patch.crates-io]` block mirroring Rune's vendored forks (winit, wgpu-hal, naga, parley_engine, sctk-adwaita, tiny-skia-path, and AccessKit adapters; check the pinned rev's Cargo.toml). If that sounds like a lot of pin management, it is. The repository ships a `check_rune_pins.py` script precisely because the pins are easy to get wrong.
+[Rune](https://github.com/anomalyco/rune) is an MIT-licensed Rust UI framework from Anomaly. The repository was created on October 22, 2026, and has no tagged releases. It is a separate codebase; its authors [recommended against forking GPUI](https://github.com/anomalyco/rune/blob/dev/research/01-gpui-zed-warp.md).
 
-It targets macOS, Windows, Linux, iOS, Android, and the web. Desktop and Android are marked built. iOS is in progress. The web target is experimental.
+Rune draws with its own Metal backend on macOS and with wgpu elsewhere by default. It has its own [layout engine](https://github.com/anomalyco/rune/blob/dev/ARCHITECTURE.md) for flexbox, grid and block layout, and shapes text with Parley.
 
-The framework is not a GPUI fork. Anomaly's own research note argues against forking GPUI and describes Rune as a fresh modular stack.
+## What GPUI is
 
-## The architecture
+GPUI is the Apache-2.0 Rust UI framework behind the Zed editor and Delta. Version [0.3.0](https://crates.io/crates/gpui) reached crates.io on December 9, 2026. The [README](https://github.com/zed-industries/gpui/blob/main/README.md) lists macOS, Windows, Linux and WebAssembly, with experimental iOS support, and warns that pre-1.0 releases can include breaking API changes. It draws through Metal on macOS, DirectX 11 on Windows, and wgpu on Linux and the web.
 
-Rune apps keep state in a plain Rust struct. A view function takes `&State` and returns a keyed element tree:
+Text goes through each platform's own text system on macOS and Windows. Components come from libraries such as [gpui-kit](https://github.com/longbridge/gpui-kit).
+
+## GPUI and Rune compared
+
+| | Rune | GPUI 0.3.0 |
+|---|---|---|
+| Install | Git dependency pinned to a commit | `cargo add gpui gpui_platform` |
+| License | MIT | Apache-2.0 |
+| Desktop | macOS, Windows, Linux | macOS, Windows, Linux |
+| Android | [Built](https://github.com/anomalyco/rune/blob/dev/PLAN.md#10-milestones) | Not listed |
+| iOS | In progress | Experimental |
+| Web | [Experimental](https://github.com/anomalyco/rune/blob/dev/WEB.md); WebGPU with a CPU fallback | WebAssembly; WebGPU or WebGL2 |
+| State | Plain struct, view function, queued handlers | Entities, views and `cx.notify()` |
+| Components | `rune-kit`, in the same repository | gpui-kit or your own |
+| Hot reload | `rune dev` | `hot-reload` feature with `dx serve --hot-patch` |
+| Production use | Too new for a long record | Zed and Delta |
+
+## Installing each framework
+
+Rune's README asks you to pin a commit from its `dev` branch:
+
+```toml
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "<dev rev>" }
+```
+
+The [README](https://github.com/anomalyco/rune#add-it) says no `[patch.crates-io]` entries are required.
+
+GPUI comes from crates.io:
+
+```toml
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+```
+
+## State and views
+
+A Rune view is a function from your state to a keyed element tree. This is shortened from the README, with theme colors removed:
 
 ```rust
 fn view(s: &State, _: &mut Cx<State>) -> El {
-    let label = text(if s.on { "Lights on" } else { "Lights off" });
     let knob = el()
         .key("knob")
         .size(18.0, 18.0)
@@ -34,6 +74,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         .role("switch")
         .label("Lights")
         .checked(s.on)
+        .focusable(true)
         .size(38.0, 22.0)
         .motion(motion::SNAPPY)
         .on_press(|s: &mut State| s.on = !s.on)
@@ -41,82 +82,101 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
 }
 ```
 
-Trimmed from the README for length: theme fills and outer wrapper omitted.
+Handlers receive `&mut State` between frames, and Rune then runs the view again.
 
-Handlers are queued and run between frames with `&mut State`. There are no entities to lease and no `cx.notify()`. Layout is Taffy 0.15, text is Parley with HarfRust and skrifa, and painting is a single instanced 128-byte uber-quad pipeline. macOS uses a native Metal backend. Other platforms use wgpu.
+A GPUI view is a Rust type that implements `Render`. You update it through its context and call `cx.notify()`:
 
-The headline feature is animation. Springs are retained analytic tracks, not values sampled by re-running the view. When a spring is retargeted, it keeps its exact position and velocity. Layout animates per edge. Exiting elements stay mounted until they settle. This is closer to SwiftUI's model than to a frame-by-frame animation helper.
+```rust
+use gpui_kit::component::button::*;
+use gpui_kit::*;
 
-The other differentiator is headless verification. Every app can run on a deterministic virtual clock without a display server. `--snap` renders PNGs, `--tree` dumps the element and accessibility trees, `--script` replays input, and `--trace` emits motion traces. The pitch to coding agents is explicit: generate UI, render it headlessly, inspect the tree, and verify the result in CI.
+struct Counter {
+    count: usize,
+}
 
-## Latest features
+impl Render for Counter {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_3()
+            .child(format!("Count: {}", self.count))
+            .child(
+                Button::new("increment")
+                    .primary()
+                    .label("Add one")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.count += 1;
+                        cx.notify();
+                    })),
+            )
+    }
+}
+```
 
-As of December 8, 2026:
+## Animation
 
-- Retained analytic springs keep exact position and velocity when retargeted; layout animates per edge, and exiting elements stay mounted until they settle.
-- Headless runs use a deterministic virtual clock: `--snap` renders PNGs, `--tree` dumps element and accessibility trees, `--script` replays input, and `--trace` emits motion traces.
-- Layout and text use Taffy 0.15 with Parley, HarfRust, and skrifa on every platform.
-- Painting goes through a single instanced 128-byte uber-quad pipeline, with a native Metal backend on macOS and wgpu elsewhere.
-- Platform status in December 2026: desktop and Android built, iOS in progress, web experimental.
-- `rune-kit` ships components in-tree, and function-body hot patching is built; the sub-50 ms token reload target is not.
+Animation is the clearest design difference. Rune [stores springs as retained tracks](https://github.com/anomalyco/rune/blob/dev/PLAN.md) and advances them without running view code. A redirected spring keeps its position and velocity, layout changes animate per edge, and removed elements stay mounted until they fade out.
 
-## The GPUI side
+GPUI 0.3.0 has timed animations, easing functions and springs that can be redirected without a restart. It has no built-in equivalent of Rune's automatic per-edge layout animation.
 
-GPUI is Zed's framework. It is Apache-2.0, published on crates.io, and at 0.2.2 when this was written. It uses entities owned by the app context, views that implement `Render`, and a Tailwind-like Rust styling API. The renderer batches a small primitive set and draws through Metal on macOS, DirectX 11 on Windows, and wgpu on Linux and the web.
+Rune still runs layout, default animation and painting on one UI thread. A general render thread is a [plan, not a current feature](https://github.com/anomalyco/rune/blob/dev/ARCHITECTURE.md).
 
-GPUI is pre-1.0 and changes often, but it has something Rune does not: a production reference. Zed and Delta run on it every day. The text stack, the editor, and the accessibility work have been exercised at scale.
+## Headless testing for coding agents
 
-## Performance: no clean bake-off
+Every Rune app can run without a window on a virtual clock. Command-line flags cover common checks:
 
-There is no independent, same-machine, same-workload Rune-versus-GPUI benchmark that I could find. What exists is Rune's own internal study and a memory-floor comparison.
+- `--snap` renders a PNG.
+- `--tree` prints the element tree.
+- `--script` replays input.
+- `--trace` records motion.
 
-Rune's study measures thread CPU per drawn frame on a 12-core M2 Max, headless at scale 2, with GPU execution and presentation excluded. Median frame times were 1.16 ms for agent-client scroll, 1.14 ms for streaming, 3.44 ms for typing, and 0.56 ms for team-chat scroll. Those are good numbers. The same study also found resize and card-open paths missing the 8.3 ms budget for 120 Hz: team-chat resize had a p50 of 18.4 ms and 241 of 336 frames over budget, and task-board card-open had a p95 of 25.5 ms. The authors attribute the misses to rebuilding too much, not to Taffy or text shaping.
+GPUI has a Rust test harness behind the `test-support` feature, including simulated input. gpui-kit 1.0 adds a debug-only `driver` feature for scripted input and screenshots. You add these to a project yourself.
 
-The memory comparison is a single Windows machine on one day. A Rune hello window used 22.2 MB private working set on an Intel Iris Xe and 69.6 MB on an RTX 3080 Ti. GPUI's hello used 37.5 MB and 31.9 MB. Most of the RTX gap is the bare D3D12 driver footprint, not framework code. Treat that figure as a data point, not a ranking.
+## Rune vs GPUI benchmarks
 
-Internal numbers leave no universal winner. Both frameworks target a 120 Hz-class desktop feel and publish credible results for some workloads, with gaps varying by scene. Any sentence that starts with "Rune is faster than GPUI" needs a workload, a machine, and a pinned revision.
+Two authors of competing frameworks have measured both. Neither test comes from Rune or Zed.
 
-## Motion and agent tooling
+[MyGo's benchmark](https://mygo.run/benchmarks) ran on an Apple M5 on December 7, 2026, with Rune 0.0.1 and GPUI 0.2.2:
 
-Rune's motion model is the strongest reason to pick it. Retained springs with velocity-preserving retargets, per-edge layout animation, presence transitions, and reduced-motion fallbacks are core. GPUI has animation elements and spring helpers, but Rune's implementation is more ambitious and more deeply integrated into layout and paint.
-
-Headless verification is the second reason. If your workflow is agent-generated UI, Rune gives the agent a way to check its own work: render a PNG, dump the tree, replay input, compare traces. GPUI has a test-support feature and headless test contexts, but it does not ship an agent-oriented CLI that does the same thing.
-
-Those advantages coincide with the least-proven parts of the framework. Rune's PLAN.md still marks a general render thread and rope-backed editing for multi-megabyte files as targets. The current frame path is single-threaded. Hot reload exists for function bodies, but the sub-50 ms token reload target is not built.
-
-## Platform reach and distribution
-
-Rune's platform edge is Android. GPUI has macOS, Windows, Linux, web, and experimental iOS; it does not document an Android target. Rune has Android built, with a Kotlin/JNI host, and iOS in progress. Its web target is experimental but real, with WebGPU and an optional WebGL2 fallback.
-
-Distribution is GPUI's edge. `cargo add gpui` gives you a versioned crate. Rune makes you pin a dev revision and mirror its patched forks in your workspace. Every Rune bump is a review of the patch list. Pin review becomes a recurring operational cost for teams that want boring upgrades.
-
-The licenses differ too. GPUI is Apache-2.0. Rune's workspace is MIT, but the vendored forks keep their upstream licenses, so a redistribution review is on you.
-
-## A decision table
-
-| Dimension | Rune | GPUI |
+| Median result | Rune | GPUI |
 |---|---|---|
-| Status | No releases, crate 0.0.1, pin a dev rev | 0.2.2 on crates.io, pre-1.0 |
-| License | MIT workspace, vendored forks vary | Apache-2.0 |
-| Platforms | macOS, Windows, Linux, iOS in progress, Android, experimental web | macOS, Windows, Linux, web, experimental iOS |
-| Rendering | Own Metal backend on macOS, wgpu elsewhere | Metal, DirectX 11, wgpu |
-| Layout and text | Taffy 0.15, Parley/HarfRust/skrifa everywhere | Taffy, platform text systems |
-| State model | Plain state, view function, queued handlers | Entities, views, `cx.notify()` |
-| Animation | Retained analytic springs, velocity-preserving retargets | Animation elements and spring helpers |
-| Agent tooling | Headless PNG/tree/script/trace on a virtual clock | Test-support contexts, no agent CLI |
-| Production proof | Anomaly's own apps, weeks old | Zed and Delta, years of use |
-| Components | `rune-kit` in-tree | Core is widgetless; gpui-kit/community |
-| Hot reload | Function-body patch, about 1-8 s today; 50 ms target | Subsecond behind a feature |
-| Upgrade cost | Git pin plus a patch block for vendored forks | Cargo version |
+| Stripped counter binary | 23.3 MB | 3.7 MB |
+| Startup | 145 ms | 148 ms |
+| 100,000-row list, CPU per frame | 1.94 ms | 2.34 ms |
+| 600 changing cells, CPU per frame | 5.17 ms | 13.7 ms |
+| 600 changing cells, 99th percentile frame time | 33.3 ms | 18.3 ms |
+| Document re-wrap, CPU per frame | 3.82 ms | 2.97 ms |
 
-## Which one should you pick?
+[One's benchmark](https://onestack.dev/docs/benchmarks) ran on an Apple M2 on December 20, 2026:
 
-Pick Rune if spring motion and presence are part of the product's feel, if Android or a first-class overlay/tray shell is on the roadmap, or if your coding agents need headless verification as part of the loop. Budget for pin management and API churn. The framework is moving quickly and does not take pull requests; bug reports go through issues.
+| Result | Rune | GPUI |
+|---|---|---|
+| Row hover, 30 rows | 36.6 ms | 70.1 ms |
+| Chart toggle, 3,000 rows | 48.0 ms | 158.8 ms |
+| Memory, 30 rows | 97.2 MB | 112.3 MB |
+| Scrolling 1,000,000 rows | 0.7 fps | At least 58.5 fps |
 
-Pick GPUI if you want a crates.io dependency, editor-grade text infrastructure, and the confidence that comes from Zed and Delta running the same renderer. Accept the entity model, the pre-1.0 breaking changes, and the fact that text editing, focus, and accessibility are yours to assemble.
+Rune responded faster in the dashboard and used less CPU for changing cells. GPUI had steadier frames in the first test and scrolled the very large list, where Rune stalled. Both frameworks have changed since, so test your own workload.
 
-Pick neither blindly for a regulated or decade-lifespan product without a prototype on your target operating systems. Both are pre-1.0. Rune additionally has no release line at all, and its headline agent and animation features are still being finished.
+Rune's [own study](https://github.com/anomalyco/rune/blob/dev/research/33-real-bottlenecks.md) measures its frame costs. Median scrolling frames took 0.56 to 1.93 ms in its agent transcript, task board and chat views, while resizing the chat app took 18.4 ms.
 
-Carry the risk your team can absorb for a year: missing platform reach, or missing distribution discipline. Rune trades distribution discipline for motion and agent-verifiable UI. GPUI trades platform reach for production proof and a conventional crate ecosystem.
+## Which one to choose
 
-For primary sources, read the [Rune repository](https://github.com/anomalyco/rune), its [architecture](https://github.com/anomalyco/rune/blob/dev/ARCHITECTURE.md) and [plan](https://github.com/anomalyco/rune/blob/dev/PLAN.md), and the [GPUI repository](https://github.com/zed-industries/gpui). The [gpui-starter architecture docs](/docs/architecture/) cover the GPUI side of this site.
+Choose Rune if:
+
+- animation is central to the product
+- you need Android from the same Rust code
+- agents must render and inspect the UI without a display
+- you can pin commits and review each update
+
+Choose GPUI if:
+
+- you want normal Cargo version updates
+- your app is a desktop tool with large lists or heavy text
+- you want a framework with a large app already built on it
+
+Rune [does not accept pull requests](https://github.com/anomalyco/rune#contributing), so fixes go through its issue tracker. GPUI is also pre-1.0 and can break APIs between releases.
+
+To try GPUI, start with [gpui-starter](/docs/getting-started/). For other options, see the [Rust GUI framework comparison](/blog/rust-gui-frameworks-comparison-2026/).

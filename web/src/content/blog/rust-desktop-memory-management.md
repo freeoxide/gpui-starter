@@ -1,206 +1,173 @@
 ---
-title: "Memory management patterns for Rust desktop applications"
-description: "Memory management strategies for Rust desktop apps: entity lifetimes, buffer pools, memory budgets, and leak prevention with real Rust code examples."
+title: "Memory management in long-running Rust desktop apps"
+description: "Keep a Rust desktop app from growing over days of use: reference cycles, GPUI entity lifetimes, bounded caches, buffer reuse and how to find retained memory."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [Rust, memory, deep-dive]
 draft: false
 ---
 
-Rust's ownership system eliminates whole classes of memory bugs at compile time. No use-after-free, no double free, no dangling pointers. But when you build a desktop application that runs for hours or days, the compiler can only protect you from so much. Memory leaks, unbounded growth, and poorly managed lifetimes are still your problem. The borrow checker prevents unsafe memory access. It does not prevent your app from consuming 2GB of RAM after six hours of use because you kept holding references to data you no longer needed.
+Safe Rust prevents use-after-free, but it does not prevent memory growth. A desktop app that stays open for days grows for three usual reasons: reference cycles, collections with no limit, and tasks or callbacks that keep state alive. This post covers how to avoid each and how to find one you already have.
 
-These are the memory management patterns I rely on in Rust desktop apps. Practical techniques, not theoretical. I have hit every one of these problems in production.
+The entity examples use GPUI 0.3.0. The rest applies to any Rust GUI app.
 
-## Why desktop apps are different
+## Break reference cycles with Weak
 
-Server processes get restarted regularly. Deployments, crash loops, orchestration systems. A memory leak in a web service is bad, but it gets capped by restart cadence. Desktop apps run for days. Users leave them open. They sleep their laptops and wake them up. They switch between heavy workspaces, open and close panels, load and unload files.
-
-This means two things. First, small leaks compound. A 1MB per hour leak is 24MB per day and 168MB per week. On a machine with 8GB of RAM running multiple apps, that matters. Second, peak memory matters more than average memory. Your app might sit at 50MB most of the time, but if opening a large file spikes to 800MB and that memory never gets returned, the user notices.
-
-The ownership model gives you the tools to handle this well. You just have to use them intentionally.
-
-## Entity lifetimes and GPUI's model
-
-In [GPUI](/blog/building-desktop-apps-rust-gpui/), application state lives in entities. An entity is a unit of state with a defined lifetime tied to the application's context. When you create an entity, GPUI tracks it. When the context drops, the entity gets cleaned up.
+Two `Rc` or `Arc` values that point at each other are never freed. Make the back-reference weak:
 
 ```rust
-#[derive(Clone)]
-struct Document {
-    buffer: Model<Buffer>,
-    diagnostics: Vec<Diagnostic>,
-}
+use std::{cell::RefCell, rc::{Rc, Weak}};
 
-impl Document {
-    fn new(cx: &mut App) -> Self {
-        let buffer = cx.new_model(|_cx| Buffer::new());
-        Document {
-            buffer,
-            diagnostics: Vec::new(),
-        }
-    }
-}
-```
-
-The thing to understand: `Model<T>` is a reference-counted handle. The underlying data lives as long as any handle to it exists. This is convenient, but it means you need to think about when handles get dropped.
-
-A common mistake in GPUI apps is registering callbacks that capture entity handles and never unregistering them. The callback holds a reference, the reference keeps the entity alive, and the entity keeps its entire dependency graph in memory.
-
-```rust
-// Bad: closure captures `project` and keeps it alive forever
-cx.on_release(move |_, _| {
-    // This closure holds a clone of `project`
-    project.read(cx).cleanup();
-});
-
-// Better: use a weak reference or scope the subscription
-let weak = project.downgrade();
-let subscription = cx.subscribe(&project, move |this, event, cx| {
-    // Subscription is tied to the entity's lifetime
-    this.handle_event(event, cx);
-});
-```
-
-The subscription pattern is GPUI's answer to this problem. When you subscribe to an entity, the subscription lives as long as the entity does. When the entity drops, the subscription drops too. No manual cleanup needed.
-
-If you are coming from a garbage-collected language, this feels backward. In JavaScript or Java, you write code and trust the GC to figure out when things can be freed. In Rust desktop apps, you design your data structures so ownership is obvious and lifetimes are narrow.
-
-## Buffer pools for transient allocations
-
-Desktop apps do a lot of transient allocation. Rendering frames, parsing files, processing network responses. Each of these creates temporary data that gets dropped almost immediately. The allocator handles this fine for small amounts, but when you are allocating and freeing megabytes per frame, the overhead adds up.
-
-Buffer pooling is a straightforward solution. Instead of allocating a new buffer for each operation, you keep a pool of buffers and reuse them.
-
-```rust
-struct BufferPool {
-    buffers: Vec<Vec<u8>>,
-    buffer_size: usize,
-}
-
-impl BufferPool {
-    fn new(buffer_size: usize) -> Self {
-        BufferPool {
-            buffers: Vec::new(),
-            buffer_size,
-        }
-    }
-
-    fn acquire(&mut self) -> Vec<u8> {
-        self.buffers
-            .pop()
-            .unwrap_or_else(|| vec![0u8; self.buffer_size])
-    }
-
-    fn release(&mut self, mut buffer: Vec<u8>) {
-        buffer.clear();
-        self.buffers.push(buffer);
-    }
-}
-```
-
-This pattern shows up everywhere in high-performance Rust code. The `Vec` is allocated once, cleared between uses, and returned to the pool. No allocator call per frame.
-
-The tradeoff is that you hold memory even when you are not using it. For a desktop app, that is usually fine. A pool of 10 buffers at 64KB each is 640KB. That is nothing. But it means your peak memory stays stable instead of spiking every time the user scrolls through a large file.
-
-I use this for text rendering buffers, image decode buffers, and network read buffers. Any place where you allocate, fill, process, and drop in a tight loop.
-
-## Memory budgets per subsystem
-
-Instead of treating memory as a global free-for-all, give each subsystem a budget and enforce it.
-
-```rust
-struct MemoryBudget {
-    limit: usize,
-    used: AtomicUsize,
-}
-
-impl MemoryBudget {
-    fn new(limit: usize) -> Self {
-        MemoryBudget {
-            limit,
-            used: AtomicUsize::new(0),
-        }
-    }
-
-    fn allocate(&self, size: usize) -> Result<BudgetAllocation, BudgetExceeded> {
-        loop {
-            let current = self.used.load(Ordering::Relaxed);
-            if current + size > self.limit {
-                return Err(BudgetExceeded {
-                    requested: size,
-                    available: self.limit.saturating_sub(current),
-                });
-            }
-            if self.used.compare_exchange_weak(
-                current,
-                current + size,
-                Ordering::SeqCst,
-                Ordering::Relaxed,
-            ).is_ok() {
-                return Ok(BudgetAllocation { size });
-            }
-        }
-    }
-}
-```
-
-A memory budget forces you to make decisions about what stays and what goes. When the document buffer subsystem hits its limit, you evict old undo history or release cached syntax trees. When the image cache hits its limit, you drop the least recently used images.
-
-Without budgets, every subsystem grows independently. The file watcher keeps more state, the autocomplete keeps more cache entries, the syntax highlighter keeps more parsed trees. Six months in, your app uses 3x the memory it did at launch and nobody knows why.
-
-With budgets, growth is intentional. You decide that syntax trees get 50MB, image cache gets 100MB, undo history gets 20MB. When something grows, something else shrinks. The total stays bounded.
-
-This also makes debugging easier. When a user reports high memory usage, you can log each subsystem's current usage against its budget and immediately see which one is the problem.
-
-## Leak prevention
-
-Rust does not have a garbage collector, so memory leaks are less common than in GC languages. But they happen. The borrow checker prevents unsafe access, not logical leaks.
-
-The leak patterns I see most often in Rust desktop apps:
-
-1. Cyclic references. `Rc<T>` and `Arc<T>` form cycles when two structs hold references to each other. The reference count never hits zero, so the memory is never freed. Use `Weak<T>` for back-references.
-
-```rust
 struct TreeNode {
-    value: String,
+    name: String,
     children: Vec<Rc<RefCell<TreeNode>>>,
-    parent: Weak<RefCell<TreeNode>>,  // Weak breaks the cycle
+    parent: Weak<RefCell<TreeNode>>,
 }
 ```
 
-2. Global registries that never get cleared. You register a handler in a static or global structure. The handler captures state. The registry grows forever. This is especially common in plugin systems and event buses.
+GPUI entities are reference-counted too, so the same rule applies: a parent holds `Entity<Child>`, and the child holds `WeakEntity<Parent>`.
+
+## Know what keeps a GPUI entity alive
+
+An entity is dropped when its last strong handle goes away. Closing a window drops the handles that window's views held, but not handles stored elsewhere. Look for these:
+
+- **A global or cache** that stores `Entity<T>`.
+- **A detached task** that captured a strong handle. The entity lives until the task ends, which is never for a loop.
+- **A closure stored on the entity itself**, such as a `Task` or `Subscription` field, that captured a strong handle to that same entity. That is a cycle.
+
+Use the weak handle that `cx.spawn` provides, and let the loop end when the entity is gone:
 
 ```rust
-// Problematic: handlers never removed
-static HANDLERS: Lazy<Mutex<Vec<Box<dyn Fn(&Event)>>>> = Lazy::new(Default::default);
+self.poll_task = Some(cx.spawn(async move |this, cx| {
+    loop {
+        cx.background_executor().timer(Duration::from_secs(30)).await;
+        if this.update(cx, |this, cx| this.refresh(cx)).is_err() {
+            break;
+        }
+    }
+}));
+```
 
-fn register(handler: Box<dyn Fn(&Event)>) {
-    HANDLERS.lock().unwrap().push(handler);
+Store subscriptions on the entity that uses them, so they are dropped with it. [GPUI entities explained](/blog/gpui-entity-system-explained/) covers the handle types.
+
+Views that are hidden are not necessarily dropped. In gpui-starter, `AppRoot` creates one view per page at startup and keeps them all, so a page that loads large data has to release it itself.
+
+## Give every collection a limit
+
+Anything that grows with use needs a maximum: caches, logs, undo history, message lists. For a list of recent items, a `VecDeque` is enough:
+
+```rust
+use std::collections::VecDeque;
+
+struct RecentMessages {
+    items: VecDeque<String>,
+    capacity: usize,
+    dropped: u64,
+}
+
+impl RecentMessages {
+    fn push(&mut self, message: String) {
+        if self.items.len() == self.capacity {
+            self.items.pop_front();
+            self.dropped += 1;
+        }
+        self.items.push_back(message);
+    }
 }
 ```
 
-The fix is to return a registration handle that removes the handler when dropped, similar to how GPUI subscriptions work.
+When entries vary in size, limit bytes instead of count:
 
-3. Thread-local storage in long-running threads. Thread-local data lives for the lifetime of the thread. If your app has a thread pool with workers that run for days, and each task adds data to thread-local storage without cleaning up, you have a slow leak.
+```rust
+struct ImageHistory {
+    entries: VecDeque<Vec<u8>>,
+    bytes: usize,
+    max_bytes: usize,
+}
 
-The rule I follow: if something can grow, it needs a bound. If it has no natural bound, I add an explicit one. Vecs get capacity limits, caches get eviction policies, and event listeners get lifetimes.
+impl ImageHistory {
+    fn push(&mut self, pixels: Vec<u8>) {
+        self.bytes += pixels.len();
+        self.entries.push_back(pixels);
+        while self.bytes > self.max_bytes && self.entries.len() > 1 {
+            if let Some(old) = self.entries.pop_front() {
+                self.bytes -= old.len();
+            }
+        }
+    }
+}
+```
 
-## Profiling before optimizing
+gpui-starter's image editor uses both limits for undo: 40 entries and 256 MiB of pixels (`src/features/pages/image_editor/history.rs`).
 
-Before implementing any of these patterns, profile your app. Use Instruments on macOS or `heaptrack` on Linux. Look at what is actually consuming memory. I have spent hours implementing buffer pools only to discover that 90% of the memory was going to cached images that I forgot to evict.
+For a cache with least-recently-used eviction, use a crate such as `lru`. A map that evicts in insertion order is first-in, first-out, and will drop an entry you use constantly.
 
-The workflow I recommend:
+## Keep large data on disk
 
-1. Profile the app at idle after launch. Note the baseline.
-2. Perform a typical user session: open files, navigate around, close things.
-3. Return to the same state as step 1.
-4. Profile again.
-5. The difference between step 4 and step 1 is your retained memory. That is what you need to investigate.
+A list needs titles, not full documents. Store the bodies in SQLite or files, load one when it is opened, and keep a short preview in memory. The [architecture docs](/docs/architecture/) call this cold state, and the [SQLite tutorial](/blog/sqlite-rust-desktop-tutorial/) covers storage.
 
-If the numbers match, you are in good shape. If step 4 shows significantly more memory than step 1, something is being retained that should not be. The heap profiler will tell you what.
+## Return a handle from every registration
 
-## Summary
+A global list of callbacks grows forever if nothing removes them. Return a value that unregisters on drop, as GPUI's `Subscription` does:
 
-Memory management in Rust desktop apps comes down to making lifetimes obvious and keeping growth bounded. The compiler handles safety. You handle the design decisions that keep the process lean over days of use.
+```rust
+type Handlers = Rc<RefCell<HashMap<u64, Box<dyn Fn(&Event)>>>>;
 
-Entity systems like GPUI's tie state to application context so cleanup happens automatically. Buffer pools cut allocator churn on hot paths. Memory budgets stop subsystems from quietly growing without limit. And knowing the common leak patterns helps you avoid the traps that make desktop apps feel heavy after a few hours.
+struct Registration {
+    id: u64,
+    handlers: Weak<RefCell<HashMap<u64, Box<dyn Fn(&Event)>>>>,
+}
 
-If you are building a desktop application with Rust and GPUI, check out [gpui-starter](/docs/getting-started/) for a production-ready boilerplate with these patterns built in. The project is [open source on GitHub](https://github.com/freeoxide/gpui-starter) and includes entity management, [persistence with SQLite](/blog/building-data-analysis-tool-rust/), and more.
+impl Drop for Registration {
+    fn drop(&mut self) {
+        if let Some(handlers) = self.handlers.upgrade() {
+            handlers.borrow_mut().remove(&self.id);
+        }
+    }
+}
+
+fn register(handlers: &Handlers, id: u64, handler: Box<dyn Fn(&Event)>) -> Registration {
+    handlers.borrow_mut().insert(id, handler);
+    Registration { id, handlers: Rc::downgrade(handlers) }
+}
+```
+
+## Reuse buffers only where it shows
+
+If a profile shows one hot loop allocating heavily, keep the buffer between iterations:
+
+```rust
+let mut buffer = Vec::with_capacity(64 * 1024);
+for path in paths {
+    buffer.clear();
+    std::fs::File::open(path)?.read_to_end(&mut buffer)?;
+    process(&buffer);
+}
+```
+
+`clear()` keeps the capacity. That is also the drawback: one unusually large file leaves the buffer large. Call `shrink_to(...)` afterwards if that can happen. A pool of buffers is only needed when several tasks work at once.
+
+## Find memory that should have been freed
+
+1. Launch the app, let it settle, and note its memory use.
+2. Do something and undo it: open a document and close it.
+3. Repeat step 2 twenty times.
+4. Compare. Growth on every round is a leak. Growth only on the first is usually a cache or the allocator keeping pages.
+5. Use a heap profiler to see which call stack allocated what remains.
+
+[How to profile a Rust desktop app](/blog/rust-desktop-performance-profiling/#profile-memory) covers Instruments, DHAT and LeakSanitizer.
+
+You can also test it. In a GPUI test, drop the owner, run pending tasks, and check the weak handle:
+
+```rust
+#[gpui::test]
+fn closing_the_editor_frees_it(cx: &mut TestAppContext) {
+    let editor = cx.new(Editor::new);
+    let weak = editor.downgrade();
+
+    drop(editor);
+    cx.run_until_parked();
+
+    assert!(weak.upgrade().is_none());
+}
+```

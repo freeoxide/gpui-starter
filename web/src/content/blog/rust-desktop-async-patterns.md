@@ -1,132 +1,195 @@
 ---
-title: "Async patterns for Rust desktop applications"
-description: "Handling async operations in Rust GUI apps: spawning tasks, updating state, backpressure, and cancellation."
+title: "Async patterns for Rust desktop apps with GPUI"
+description: "Async Rust in a GPUI desktop app: foreground and background tasks, cancellation by dropping a Task, timeouts, debouncing, batching, Tokio and clean shutdown."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [Rust, async, patterns]
 draft: false
 ---
 
-Async Rust is one of those things that clicks once you have used it in a real project. The runtime handles concurrency. The borrow checker keeps data races out. The type system forces you to think about error paths upfront. But when you bring async into a GUI application, the patterns change. You are no longer writing a server that processes requests and returns responses. You are writing a program that owns a main thread, renders 60 frames per second, and needs to show the user something useful while network requests are still in flight.
+In a GPUI app, run slow work with `cx.background_spawn`, await it inside a `cx.spawn` task on the main thread, and update your entity there. Keep the returned `Task` in a field: dropping it cancels the work. Most of the patterns below are variations on that.
 
-I have spent the last year building desktop apps with Rust and GPUI. These are the async patterns I keep coming back to, along with the mistakes that taught me why they matter.
+The code uses GPUI 0.3.0. Error types and functions such as `fetch_data` stand in for your own.
 
-## Spawning work off the main thread
+## Run slow work in the background
 
-The first rule of async in a GUI app: never block the render loop. GPUI renders on the main thread. If you run a network request or a database query synchronously in a render callback, the frame pipeline stalls. The user sees a frozen window. On macOS, the spinning beachball appears within seconds.
+GPUI renders and handles input on the main thread. A synchronous file read, database query or large parse there freezes the window until it returns.
 
-GPUI provides two layers of async execution. `cx.spawn()` creates a task that has access to the GPUI context, meaning you can update entities and trigger re-renders from inside it. `cx.background_executor().spawn()` creates a task on a background thread pool that has no access to GPUI state. The common pattern is nesting them:
+- `cx.spawn(...)` runs a future on the main thread, with access to entities.
+- `cx.background_spawn(...)` runs a `Send` future on a thread pool, without access to entities.
 
 ```rust
-cx.spawn(async move |cx| {
-    cx.background_executor()
-        .spawn(async move {
-            // Heavy I/O here: network, filesystem, database
-            fetch_data_from_server().await
+fn open(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    self.open_task = Some(cx.spawn(async move |this, cx| {
+        let result = cx
+            .background_spawn(async move { std::fs::read_to_string(&path) })
+            .await;
+
+        this.update(cx, |this, cx| {
+            match result {
+                Ok(text) => {
+                    this.text = text;
+                    this.error = None;
+                }
+                Err(error) => this.error = Some(error.to_string()),
+            }
+            cx.notify();
         })
-        .await
-})
-.detach();
+        .ok();
+    }));
+}
 ```
 
-The outer `cx.spawn()` gives you the GPUI async context. The inner `background_executor().spawn()` moves the actual work off the main thread. When the inner task completes, control returns to the outer task, which can then update UI state.
+`this` is a `WeakEntity<Self>`. `update` returns `Err` if the entity has been dropped, which is safe to ignore.
 
-The `.detach()` call means "I do not care about the return value, just run this to completion." If you need to cancel the task later, store the `Task` handle instead of detaching.
+Turning the result into state inside the task, as above, keeps the old text on screen when a reload fails and lets the view show the error next to it.
 
-## Updating UI state from async tasks
+## Cancel work by dropping the Task
 
-Once your background work finishes, you need to write the result into the UI. GPUI uses entities for mutable state. Updating an entity from an async context looks like this:
+A GPUI `Task` is cancelled when it is dropped. That covers three cases without extra code:
+
+- Assigning a new task to the field cancels the previous one.
+- Setting the field to `None` cancels on request.
+- Dropping the entity cancels everything it stores.
 
 ```rust
-cx.spawn(async move |cx| {
-    let data = cx.background_executor()
-        .spawn(async move { fetch_data().await })
-        .await;
+fn cancel(&mut self, cx: &mut Context<Self>) {
+    self.open_task = None;
+    cx.notify();
+}
+```
 
-    // Back on the GPUI context, update the entity
-    my_entity.update(cx, |entity, cx| {
-        entity.data = data;
+`.detach()` gives this up: the task runs to completion and cannot be cancelled. Use it for short work that should finish regardless.
+
+Cancellation takes effect at an `.await`. A background closure in the middle of a long synchronous loop keeps running until it yields, so check an `AtomicBool` inside such loops.
+
+## Ignore stale results
+
+Work that cannot be cancelled may finish out of order. Give each request a number and discard results that are not from the latest one:
+
+```rust
+self.generation += 1;
+let generation = self.generation;
+
+cx.spawn(async move |this, cx| {
+    let result = search(query).await;
+    this.update(cx, |this, cx| {
+        if this.generation != generation {
+            return;
+        }
+        this.results = result;
         cx.notify();
-    });
+    })
+    .ok();
 })
 .detach();
 ```
 
-`entity.update()` acquires mutable access to the entity and runs the closure. `cx.notify()` tells GPUI that this entity has changed and needs to re-render. GPUI batches notifications within a single frame, so if five entities call `notify()` in the same 16ms window, the render pass happens once, not five times.
+gpui-starter does this for its connectivity probe in `src/services/connectivity.rs`.
 
-One mistake I made early: calling `entity.update()` from inside the `background_executor` task. This does not compile because the background executor has no access to the GPUI context. The update has to happen in the outer `cx.spawn()` task, after the background work completes. This separation is intentional. It prevents you from mutating UI state from a random thread.
+## Use Tokio libraries from GPUI
 
-## Cancellation that actually works
-
-Cancellation in async Rust is cooperative. There is no thread preemption. A task stops only when it reaches an `.await` point and the runtime decides to cancel it. For short tasks this is fine. For long-running work, like a file download or a WebSocket connection loop, you need to check a cancellation signal yourself.
-
-The simplest approach is an `AtomicBool`:
+GPUI's executors are not a Tokio runtime. Futures from `reqwest`, `tokio::fs` or `tokio::time` need one, and awaiting them directly in `cx.spawn` fails at run time. Spawn them on a runtime you own, then await the handle:
 
 ```rust
-use std::sync::atomic::{AtomicBool, Ordering};
+let request = runtime.spawn(async move {
+    client.get(url).send().await?.error_for_status()?.text().await
+});
 
-static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
-
-// In your long-running task:
-loop {
-    if SHUTDOWN_REQUESTED.load(Ordering::SeqCst) {
-        // Clean up and exit
-        return;
-    }
-    // Do one unit of work
-    process_next_item().await;
-}
+self.fetch_task = Some(cx.spawn(async move |this, cx| {
+    let result = request.await;
+    this.update(cx, |this, cx| this.finish_fetch(result, cx)).ok();
+}));
 ```
 
-This works well for app-wide shutdown. When the user closes the window, set the flag, and every background task checks it on its next iteration. The flag is lock-free, so there is no contention overhead.
-
-For per-task cancellation, use GPUI's `Task` handle. When you store the task instead of detaching it, dropping the handle cancels the task:
+Dropping `fetch_task` stops the GPUI side only. Tokio [detaches a task when its `JoinHandle` is dropped](https://docs.rs/tokio/latest/tokio/task/struct.JoinHandle.html), so the request keeps running. Abort it explicitly if that matters:
 
 ```rust
-struct MyView {
-    active_fetch: Option<Task<()>>,
-}
+struct AbortOnDrop(tokio::task::AbortHandle);
 
-impl MyView {
-    fn start_fetch(&mut self, cx: &mut Context<Self>) {
-        self.active_fetch = Some(cx.spawn(async move |this, cx| {
-            let data = cx.background_executor()
-                .spawn(async move { fetch_data().await })
-                .await;
-            this.update(cx, |view, cx| {
-                view.data = Some(data);
-                cx.notify();
-            });
-        }));
-    }
-
-    fn cancel_fetch(&mut self) {
-        // Dropping the Task handle cancels it
-        self.active_fetch = None;
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 ```
 
-When the `MyView` entity is dropped (for example, the user navigates away from the page), the `active_fetch` field is dropped too, and the spawned task cancels at its next `.await` point. No dangling callbacks updating a dead entity.
+Create it with `AbortOnDrop(request.abort_handle())` and store it beside the task. gpui-starter keeps its shared runtime in `src/services/tokio_runtime.rs`.
 
-## Graceful shutdown on quit
+## Add a timeout
 
-Desktop apps need to shut down cleanly. If you kill the process while a database write is in progress, you can corrupt data. The shutdown sequence I use has two phases: cooperative drain, then forced cancellation.
+GPUI's `FutureExt` adds `with_timeout`, which uses GPUI's own timer:
+
+```rust
+use gpui::FutureExt as _;
+
+let fetch = cx.background_spawn(async move { load_index().await });
+let result = fetch
+    .with_timeout(Duration::from_secs(5), cx.background_executor())
+    .await;
+
+match result {
+    Ok(index) => { /* finished in time */ }
+    Err(_timeout) => { /* `fetch` was dropped, which cancels it */ }
+}
+```
+
+Because the timer belongs to GPUI, tests can advance it with a fake clock.
+
+## Batch fast streams
+
+Updating an entity for every message wastes work when messages arrive faster than frames. Wait for one, take whatever else is queued, and update once:
+
+```rust
+let (tx, rx) = flume::bounded::<Message>(1024);
+
+self.stream_task = Some(cx.spawn(async move |this, cx| {
+    while let Ok(first) = rx.recv_async().await {
+        let mut batch = vec![first];
+        batch.extend(rx.try_iter());
+        let updated = this.update(cx, |this, cx| {
+            this.messages.extend(batch);
+            cx.notify();
+        });
+        if updated.is_err() {
+            break;
+        }
+    }
+}));
+```
+
+The bounded channel is the backpressure. When it is full, `send_async` makes the producer wait. If you would rather lose data than slow the producer, use `try_send` and count what you drop.
+
+GPUI coalesces notifications, so many `cx.notify()` calls before a frame still cause one draw. Batching saves the repeated updates and wakeups, and any observers that run with them.
+
+## Debounce with a replaced Task
+
+To act only after events stop, store a task that starts with a timer. Each event replaces the task and so restarts the wait:
+
+```rust
+fn schedule_save(&mut self, cx: &mut Context<Self>) {
+    self.save_task = Some(cx.spawn(async move |this, cx| {
+        cx.background_executor()
+            .timer(Duration::from_millis(300))
+            .await;
+        this.update(cx, |this, cx| this.save(cx)).ok();
+    }));
+}
+```
+
+This suits search-as-you-type, autosave and validation. Flush pending work on quit, or the last change can be lost.
+
+## Shut down without losing work
+
+Give running tasks a bounded time to finish, then quit:
 
 ```rust
 fn drain_with_timeout(timeout: Duration, cx: &mut App) -> Task<()> {
-    request_shutdown(); // Sets the AtomicBool
+    SHUTDOWN_REQUESTED.store(true, Ordering::SeqCst);
 
     cx.spawn(async move |cx| {
-        let start = Instant::now();
-        loop {
-            let active = cx.update(|cx| active_task_count(cx));
-            if active == 0 {
-                return; // All tasks finished cooperatively
-            }
-            if start.elapsed() >= timeout {
-                cx.update(|cx| force_cancel_remaining(cx));
-                return;
-            }
+        let started = Instant::now();
+        while cx.update(|cx| active_count(cx)) > 0 && started.elapsed() < timeout {
             cx.background_executor()
                 .timer(Duration::from_millis(100))
                 .await;
@@ -135,122 +198,10 @@ fn drain_with_timeout(timeout: Duration, cx: &mut App) -> Task<()> {
 }
 ```
 
-First, set the shutdown flag so cooperative tasks start winding down. Then poll every 100ms to check if they finished. If the timeout expires (I use 3 seconds), force-cancel everything that is still running. This gives well-behaved tasks a chance to finish their current unit of work while guaranteeing the app eventually exits.
+Long-running tasks check `SHUTDOWN_REQUESTED` between units of work. Do this before calling `cx.quit()`: futures returned from `on_app_quit` get only 200 ms. gpui-starter waits up to 5 seconds (`src/services/tasks.rs`). [Lifecycle management](/blog/rust-desktop-lifecycle-management/) covers the rest of the sequence.
 
-## Backpressure and batching
+## Related pages
 
-A fast network connection can deliver data faster than the UI can render it. If you update an entity on every incoming message, you end up calling `cx.notify()` hundreds of times per second. Each notification triggers a render pass. The frame budget blows up.
-
-The fix is batching. Accumulate incoming data in a separate buffer and drain it once per frame:
-
-```rust
-struct MessageView {
-    messages: Vec<Message>,
-    pending: Vec<Message>, // Incoming messages waiting for next render
-}
-
-impl Render for MessageView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if !self.pending.is_empty() {
-            self.messages.extend(self.pending.drain(..));
-        }
-        // Render self.messages
-    }
-}
-```
-
-Incoming messages get pushed to `pending` via `entity.update()`. The `render()` method drains `pending` into `messages` once per frame. This caps rendering work at 60Hz regardless of the incoming message rate. The tradeoff is a small latency increase: messages appear one frame later than they would with immediate rendering. At 60fps that is 16ms, which users cannot perceive.
-
-For high-volume scenarios, you can also drop messages. If the `pending` buffer exceeds a threshold, discard the oldest entries. This sounds harsh, but a desktop app that stutters is worse than a desktop app that skips intermediate data points. The [state management patterns](/blog/gpui-entity-system-explained/) in GPUI entities make this simple since all mutation goes through `update()`.
-
-## Debouncing rapid events
-
-Window resize events fire dozens of times per second while the user drags a resize handle. If each resize triggers a config save to disk, you waste I/O and potentially conflict with yourself. The fix is debouncing: wait until the events stop, then act once.
-
-```rust
-struct RootView {
-    pending_bounds_flush: Option<Task<()>>,
-}
-
-// In the resize handler:
-this.pending_bounds_flush = Some(cx.spawn(async move |this, cx| {
-    cx.background_executor()
-        .timer(Duration::from_millis(500))
-        .await;
-
-    let _ = this.update(cx, |this, cx| {
-        if let Some(bounds) = this.pending_bounds.take() {
-            save_window_bounds(bounds, cx);
-        }
-    });
-}));
-```
-
-Each resize event replaces the previous `Task`, cancelling it. The timer starts fresh. Only after 500ms of no resize events does the save actually run. One disk write instead of fifty. This shows up everywhere: search-as-you-type, auto-save, live validation.
-
-## Error handling in async chains
-
-Async tasks fail. Network requests time out. Database writes get rejected. The user goes offline. You need to handle these errors without crashing the app or silently swallowing them.
-
-The pattern I prefer: handle errors inside the async task and update the entity with a result type, not an error propagation chain.
-
-```rust
-cx.spawn(async move |this, cx| {
-    let result = cx.background_executor()
-        .spawn(async move { fetch_user_profile().await })
-        .await;
-
-    this.update(cx, |view, cx| {
-        match result {
-            Ok(profile) => {
-                view.profile = Some(profile);
-                view.error = None;
-            }
-            Err(e) => {
-                view.error = Some(e.to_string());
-                // Keep the old profile data visible
-            }
-        }
-        cx.notify();
-    });
-})
-.detach();
-```
-
-The entity always gets updated, whether the task succeeded or failed. The UI can show the error inline next to the data instead of showing a blank screen or a modal alert. This matches what users expect from a desktop app: something useful is always visible, even when parts of it are stale or failed.
-
-## Selecting between async operations
-
-Sometimes you need to race two async operations against each other. For example, showing cached data immediately while fetching fresh data in the background. Or timing out a slow request. Tokio's `select!` macro handles this, but in GPUI the pattern looks a bit different because you work with the background executor:
-
-```rust
-cx.spawn(async move |this, cx| {
-    let fetch = cx.background_executor()
-        .spawn(async move { fetch_latest().await });
-
-    let timeout = cx.background_executor()
-        .timer(Duration::from_secs(5));
-
-    tokio::select! {
-        result = fetch => {
-            this.update(cx, |view, cx| {
-                view.handle_result(result);
-                cx.notify();
-            });
-        }
-        _ = timeout => {
-            this.update(cx, |view, cx| {
-                view.error = Some("Request timed out".into());
-                cx.notify();
-            });
-        }
-    }
-})
-.detach();
-```
-
-`select!` cancels the losing branch automatically. If the fetch completes in 2 seconds, the timeout timer gets dropped. If the timeout fires first, the fetch task gets cancelled. This is simpler than manually tracking elapsed time.
-
-## Getting started
-
-These patterns are drawn from real code in [gpui-starter](https://github.com/freeoxide/gpui-starter), a boilerplate for Rust desktop apps built on GPUI. It includes working examples of all the async patterns described here: task spawning with cancellation, graceful shutdown with cooperative drain, background HTTP requests with backpressure, and debounced config saves. The [getting started guide](/docs/getting-started/) walks through setting up your first project.
+- [GPUI entities explained](/blog/gpui-entity-system-explained/) for `WeakEntity` and nested updates
+- [Testing GPUI applications](/blog/testing-gpui-applications/) for timers and tasks in tests
+- [gpui-query](/docs/gpui-query/) for cached server data

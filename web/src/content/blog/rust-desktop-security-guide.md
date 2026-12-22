@@ -1,279 +1,153 @@
 ---
-title: "Security best practices for Rust desktop applications"
-description: "Securing Rust desktop apps: credential storage, update signing, input validation, and dependency auditing."
+title: "Rust desktop app security: a practical guide"
+description: "Secure a Rust desktop app: keychain storage, signed updates, untrusted input, dependency audits, crash report privacy and local IPC, with code examples."
 date: 2026-06-05
-tags: [Rust, security, guide]
+updated: 2026-12-22
+tags: [Rust, security, desktop]
 draft: false
 ---
 
-Desktop applications have a different threat model than web apps. Your code runs on someone else's machine. They can inspect binaries, modify local files, and intercept network traffic. Rust gives you memory safety for free, but that only covers one class of bugs. The rest is on you.
+Safe Rust prevents most memory errors, but a desktop app still has to protect credentials, verify its updates, check untrusted input and watch its dependencies. This guide covers each one, and says what [gpui-starter](https://github.com/freeoxide/gpui-starter) does and does not do for you.
 
-I have spent the last year building [gpui-starter](https://github.com/freeoxide/gpui-starter), a Rust desktop boilerplate using GPUI. Security came up repeatedly: how to store API keys, how to ship updates without getting supply-chain attacked, how to validate form input, and how to audit dependencies. Here is what I learned, with code.
+| Area | In gpui-starter |
+|---|---|
+| Credentials | OS store through `keyring`; no plaintext fallback |
+| Updates | Ed25519 check before a staged swap; opt-in, and nothing downloads updates yet |
+| SQL | Bound parameters with `rusqlite` |
+| Crash reports | Local by default, home directory removed |
+| Local IPC | Same-user check on Unix, size limits |
+| Dependency audit | Not set up; add it yourself |
+| Code signing | Needs your own certificates |
 
-## Store credentials in the OS keychain, not in files
+## Store credentials in the OS keychain
 
-The first mistake I see in Rust desktop apps is writing API tokens to a config file in plaintext. Sometimes it is a JSON file in `~/.config`. Sometimes it is a TOML file next to the binary. Either way, any process running as the same user can read it.
-
-macOS has Keychain. Windows has Credential Manager. Linux has Secret Service (via GNOME Keyring or KDE Wallet). Use them.
-
-The `keyring` crate provides a cross-platform wrapper:
+A token in a config file can be read by any process running as the user, and it ends up in backups. Use the macOS Keychain, Windows Credential Manager or a Linux keyring through the `keyring` crate.
 
 ```rust
-use keyring::Entry;
+let entry = keyring::Entry::new("com.example.myapp", "api-token")?;
+entry.set_password(&token)?;
+```
 
-fn store_api_token(service: &str, username: &str, token: &str) -> Result<(), keyring::Error> {
-    let entry = Entry::new(service, username)?;
-    entry.set_password(token)
-}
+Enable a platform feature for each target. Without one, `keyring` 3 uses a mock store that saves nothing.
 
-fn get_api_token(service: &str, username: &str) -> Result<String, keyring::Error> {
-    let entry = Entry::new(service, username)?;
-    entry.get_password()
+If the store is unavailable, report it and ask the user to sign in again. Do not encrypt a file with a key made from the hostname or user name: anyone who can read the file can work out the key. [Store credentials in the OS keychain](/blog/secure-credential-storage/) has the details.
+
+A secret compiled into a desktop app is not secret either, because users have the binary. For OAuth, use PKCE, as the `gpui-auth` crate in the starter does.
+
+## Verify updates before installing them
+
+HTTPS protects the download, but not against a compromised server. Sign each release with a key that is not on that server, and put the public key in the app.
+
+```rust
+use ed25519_dalek::{Signature, Verifier as _, VerifyingKey};
+
+fn verify(digest: &[u8], signature: &[u8; 64], public_key: &[u8; 32]) -> Result<(), String> {
+    let key = VerifyingKey::from_bytes(public_key).map_err(|e| e.to_string())?;
+    key.verify(digest, &Signature::from_bytes(signature))
+        .map_err(|e| e.to_string())
 }
 ```
 
-The tradeoff is that the keyring crate adds a native dependency on each platform. On Linux, you also need to handle the case where no secret service is running (headless servers, some WSL setups). I fall back to encrypting with a machine-specific key derived from system properties, then storing the ciphertext in a file. It is not as strong as the OS keychain, but it is better than plaintext.
+An updater should refuse to install when:
 
-For the encryption fallback, I use `aes-gcm` with a key derived from a machine fingerprint:
+- the signature is missing or wrong;
+- the version is not newer than the running one, which blocks a downgrade to a vulnerable release;
+- the file changed between verification and installation.
 
-```rust
-use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
-use aes_gcm::aead::Aead;
-use sha2::{Sha256, Digest};
+In the starter, `src/services/updater/apply.rs` checks the signature over the file's SHA-256 digest just before the swap, using the key in `src/services/updater_public_key.bin`. It refuses unsigned, badly signed and older versions. The manifest itself is not signed. The `updater` feature is opt-in, and no code downloads the update file yet. Replace the public key with your own before you ship. See the [auto-updater docs](/docs/auto-updater/).
 
-fn machine_key() -> [u8; 32] {
-    let mut hasher = Sha256::new();
-    // Combine hostname + username + platform as a machine fingerprint
-    hasher.update(hostname().unwrap_or_default().as_bytes());
-    hasher.update(whoami().unwrap_or_default().as_bytes());
-    let result = hasher.finalize();
-    let mut key = [0u8; 32];
-    key.copy_from_slice(&result);
-    key
-}
+Signing the update is separate from OS code signing. You also need an Apple Developer ID with notarization on macOS, and an Authenticode certificate on Windows, or users see warnings.
 
-fn encrypt_for_local(data: &[u8]) -> Result<Vec<u8>, aes_gcm::Error> {
-    let key = machine_key();
-    let cipher = Aes256Gcm::new_from_slice(&key)?;
-    let nonce = Nonce::from_slice(b"unique nonce"); // In production, use a random nonce
-    cipher.encrypt(nonce, data)
-}
-```
+## Treat files, links and IPC as untrusted
 
-The key point: never store secrets in a format that another app on the same machine can trivially read.
+A desktop app takes input from more places than its text fields: opened files, drag and drop, the clipboard, deep links, local sockets and servers.
 
-## Sign your updates
+**Deep links.** Any web page can open `myapp://...`. Parse the URL with the `url` crate, allow only known routes, and never let a link delete, send or run something without confirmation. The starter parses them in `src/shell/route.rs` and rejects path traversal.
 
-Auto-updating is a major attack surface. If an attacker can trick your app into downloading and running a malicious binary, game over. This is how many supply chain attacks work.
-
-You need cryptographic signatures on your update manifests. The app verifies the signature before it installs anything.
-
-I use Ed25519 for signing update manifests. The private key lives on the build server, never in the app. The public key is embedded in the binary at compile time:
+**SQL.** Bind values, even in a local database:
 
 ```rust
-/// Public key embedded in the binary for update verification.
-/// Corresponding private key is held by the CI pipeline.
-const UPDATE_PUBLIC_KEY: &[u8; 32] = include_bytes!("../update_pub.key");
-
-fn verify_update_signature(manifest: &[u8], signature: &[u8]) -> bool {
-    use ed25519_dalek::{VerifyingKey, Signature, Verifier};
-
-    let VerifyingKey::from_bytes(UPDATE_PUBLIC_KEY)
-        .ok()
-        .and_then(|pk| {
-            let sig = Signature::from_bytes(signature.try_into().ok()?);
-            pk.verify(manifest, &sig).ok()
-        })
-        .is_some()
-}
+conn.query_row(
+    "SELECT value FROM kv_store WHERE key = ?1",
+    [key],
+    |row| row.get::<_, String>(0),
+)?;
 ```
 
-The update manifest is a JSON file containing the version number, download URL, file hash (SHA-256), and the Ed25519 signature over the hash. The app checks:
+**Commands.** Pass arguments one by one with `std::process::Command::arg`. Do not build a string for `sh -c` or `cmd /C`.
 
-1. The signature validates against the embedded public key.
-2. The SHA-256 of the downloaded binary matches the hash in the manifest.
-3. The version in the manifest is newer than the current version.
+**Paths.** When you unpack an archive or join a name from outside, reject `..` and absolute paths. `Path::join` with an absolute path replaces the base completely.
 
-Skip any of these checks and you are shipping an exploitable auto-updater. The [Electron incident of 2024](https://www.electronjs.org/docs/latest/tutorial/security) was a reminder of what happens when update verification is incomplete.
+**Size.** Limit how much you read. The starter's IPC listener stops at 16 KiB per line.
 
-## Validate all input at the boundary
+Form checks help users correct mistakes, but the server must check again. The [form validation tutorial](/blog/form-validation-rust-tutorial/) covers the client side.
 
-Rust's type system catches a lot of bugs at compile time. But it does not stop a user from pasting a 10MB string into a text field, or submitting a form with HTML in a field that gets rendered later.
+## Audit dependencies in CI
 
-Input validation in desktop apps falls into two categories: preventing crashes (resource exhaustion), and preventing injection (XSS, SQL injection, command injection).
+Every crate, including its build script, runs with your permissions. The [xz backdoor](https://www.openwall.com/lists/oss-security/2024/03/29/4), found in March 2024, showed that a trusted project's release files can be the attack.
 
-For forms, I use `koruma` with `gpui-form` to define validation rules declaratively:
-
-```rust
-use koruma::Validate;
-
-#[derive(Validate)]
-struct LoginForm {
-    #[koruma(length(min = 3, max = 32))]
-    username: String,
-
-    #[koruma(length(min = 8, max = 128))]
-    password: String,
-}
-```
-
-The [form validation tutorial](/blog/form-validation-rust-tutorial/) covers this in more detail. The point is that validation happens at the boundary, right when user input enters the system, before it touches any business logic.
-
-For SQL queries, I use parameterized statements exclusively. Rust makes this straightforward with `rusqlite`:
-
-```rust
-// Correct: parameterized query
-let mut stmt = conn.prepare("SELECT * FROM users WHERE id = ?1")?;
-let rows = stmt.query_map(params![user_id], |row| {
-    Ok(User { id: row.get(0)?, name: row.get(1)? })
-})?;
-
-// Never do this:
-// let query = format!("SELECT * FROM users WHERE id = {}", user_id);
-```
-
-String formatting into SQL queries is the kind of thing that feels harmless in a desktop app ("the database is local, who would inject it?") until someone figures out they can corrupt the local store through a crafted input file or deep link.
-
-## Audit your dependency tree
-
-Rust's crate ecosystem is excellent, but every dependency you add is code you did not write running with the same privileges as your code. The `regex` crate had a supply chain attempt in 2024. The `xz` backdoor in 2025 affected Linux distributions. Supply chain attacks are real.
-
-Run `cargo audit` regularly. I have it in CI on every pull request:
+[`cargo-audit`](https://github.com/rustsec/rustsec/blob/main/cargo-audit/README.md) compares `Cargo.lock` with the RustSec advisory database:
 
 ```bash
-cargo install cargo-audit
+cargo install cargo-audit --locked
 cargo audit
 ```
 
-This checks every dependency against the RustSec advisory database. It catches known vulnerabilities in crate versions you are using.
-
-Go further with `cargo deny`:
+[`cargo-deny`](https://embarkstudios.github.io/cargo-deny/) checks advisories, licenses, duplicate versions and crate sources:
 
 ```toml
-# deny.toml
 [advisories]
-vulnerability = "deny"
-unmaintained = "warn"
+yanked = "deny"
+unmaintained = "workspace"
 
 [licenses]
-allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib"]
-unlicensed = "deny"
+allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
 
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
 ```
 
-`cargo deny` checks licenses (you do not want to accidentally ship GPL code in a proprietary app), catches duplicate versions of the same crate, and flags wildcard dependency specifications. Run it in CI alongside `cargo audit`.
+Older examples set `vulnerability = "deny"` or `unlicensed = "deny"`. Both keys have been removed and now cause an error. Vulnerabilities always fail the check.
 
-Keep your dependency count low. Every crate you add is a trust decision. Before adding a crate, check: when was the last commit? How many maintainers does it have? Does it have existing security advisories? A crate with one maintainer and no commits in two years is a liability.
+gpui-starter has neither tool in CI. It also depends on git forks, so `unknown-git = "deny"` needs an `allow-git` list there. Commit `Cargo.lock` and build releases with `--locked`.
 
-## Handle crashes without leaking sensitive data
+## Keep secrets out of crash reports and logs
 
-When your app panics, the default Rust backtrace can contain file paths, environment variable names, and fragments of local variables. On a desktop app, the crash report might get uploaded to your server or copied into a GitHub issue.
+Panic messages can include whatever was passed to `panic!`, `expect` or `unwrap`, and backtraces include file paths. Backtraces do not include variable values.
 
-Strip sensitive data from crash reports before they leave the machine:
+- Do not put tokens or user content in error messages.
+- Give secret types a `Debug` that prints `[redacted]`, as `SecretString` in `gpui-auth` does.
+- Replace the home directory with `~`, which removes the user's account name.
+- Keep reports local until the user agrees to send them.
 
-```rust
-use std::panic;
+The starter writes reports to disk and uploads them only if the build sets `GPUI_CRASH_REPORT_URL`. It does not ask the user first, so add a consent step if you set it. See [crash reporting in Rust desktop apps](/blog/rust-desktop-crash-reporting/).
 
-fn setup_crash_handler() {
-    panic::set_hook(Box::new(|info| {
-        let backtrace = std::backtrace::Backtrace::capture();
-        let sanitized = sanitize_backtrace(&backtrace.to_string());
+## Restrict local sockets
 
-        // Store locally for the user to review before sending
-        let report = CrashReport {
-            message: info.to_string(),
-            backtrace: sanitized,
-            timestamp: chrono::Utc::now(),
-            app_version: env!("CARGO_PKG_VERSION").to_string(),
-        };
+If your app listens on a local socket or named pipe, other programs can connect. Limit message size and time, and check that the peer runs as the same user. For HTTP on loopback, such as an OAuth redirect, bind to `127.0.0.1`, check the `state` value, and close the listener after use.
 
-        if let Err(e) = save_crash_report(&report) {
-            eprintln!("Failed to save crash report: {e}");
-        }
-    }));
-}
+A [single-instance lock](/blog/single-instance-rust-app/) prevents two copies from writing the same files. It is not a security boundary: a local attacker can take the lock first.
 
-fn sanitize_backtrace(bt: &str) -> String {
-    bt.lines()
-        .map(|line| {
-            // Redact home directory paths
-            let home = dirs::home_dir().unwrap_or_default();
-            let home_str = home.to_string_lossy();
-            line.replace(&*home_str, "$HOME")
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-```
+## Choose release settings for the right reason
 
-This approach stores crash data locally and lets the user review it before any upload happens. No silent telemetry. No sending stack traces that include `/Users/realname/projects/` in the path.
-
-The [architecture guide](/docs/architecture/) covers how gpui-starter structures crash reporting as a service that the user opts into during first-run setup.
-
-## Use single-instance to prevent local attacks
-
-Most desktop apps should run as a single instance. If your app stores data locally (SQLite, keychain entries, config files), running two copies simultaneously can cause data corruption or race conditions. It also opens the door to a local attack: someone launches a second copy of your app with modified environment variables or config file paths.
-
-Use a file lock or named pipe to enforce single-instance:
-
-```rust
-use fs4::FileExt;
-use std::fs::File;
-
-fn acquire_single_instance_lock(app_name: &str) -> Option<File> {
-    let lock_path = dirs::data_local_dir()?
-        .join(app_name)
-        .join("instance.lock");
-
-    let file = File::create(&lock_path).ok()?;
-
-    // Try to acquire an exclusive lock (non-blocking)
-    match file.try_lock_exclusive() {
-        Ok(()) => Some(file),
-        Err(_) => {
-            eprintln!("Another instance is already running.");
-            None
-        }
-    }
-}
-```
-
-The lock file is released automatically when the process exits, even on crash. If the lock acquisition fails, show a dialog and focus the existing window instead of launching a second copy.
-
-## Compile with hardening flags
-
-The Rust compiler produces reasonably secure binaries by default, but there are a few flags worth enabling for a desktop release build:
+Release builds turn off integer overflow checks. You can turn them back on:
 
 ```toml
-# Cargo.toml release profile
 [profile.release]
-opt-level = 3
-lto = true
-strip = true
-panic = "abort"
-codegen-units = 1
+overflow-checks = true
 ```
 
-`strip = true` removes debug symbols from the binary, making reverse engineering harder. `panic = "abort"` prevents unwinding, which eliminates an entire class of memory safety issues that could theoretically arise from panic handling in unsafe code. `lto = true` with `codegen-units = 1` produces a smaller, more optimized binary and enables better cross-crate optimization.
+`lto`, `strip` and `codegen-units` affect size and speed. Stripping symbols slows down a reverse engineer a little and makes your own backtraces worse. The starter keeps line tables and does not strip, so crash reports stay readable.
 
-On macOS, also set `MACOSX_DEPLOYMENT_TARGET` to a recent SDK version to ensure you get the latest security mitigations from the linker.
+## Before each release
 
-## The checklist
-
-Here is what I review before every release of a Rust desktop app:
-
-- Credentials stored in OS keychain (with encrypted fallback)
-- Update manifests signed with Ed25519, public key embedded in binary
-- All user input validated at the boundary with `koruma`
-- All SQL queries parameterized
-- `cargo audit` and `cargo deny` passing in CI
-- Crash reports sanitized before storage, no automatic upload
-- Single-instance lock enforced
-- Release profile hardened (strip, LTO, panic abort)
-
-Security is not a feature you bolt on at the end. It is a set of habits you build into the development cycle. Whenever you add a dependency, store user data, or download something from the network, ask: what would happen if this input were hostile?
-
-gpui-starter implements all of these patterns out of the box. If you are building a Rust desktop app with GPUI, the [getting started guide](/docs/getting-started/) walks through the security configuration. The full source is on [GitHub](https://github.com/freeoxide/gpui-starter).
+1. Run `cargo audit` and `cargo deny check`.
+2. Check that a modified or unsigned update is refused.
+3. Search logs and crash reports from a test run for tokens.
+4. Confirm the package is signed: `codesign --verify --deep --strict` on macOS, `signtool verify /pa` on Windows.
+5. Publish a way to report vulnerabilities. The starter has a `SECURITY.md`.

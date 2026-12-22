@@ -1,152 +1,136 @@
 ---
-title: "GPUI vs Slint: two approaches to Rust GUI development"
-description: "A practical comparison of GPUI and Slint for building Rust desktop apps: design philosophy, rendering architecture, and when each framework makes sense."
+title: "GPUI vs Slint: Rust code or UI markup?"
+description: "GPUI and Slint compared: Rust views or .slint markup, supported platforms, renderers, live preview, licensing for closed-source apps and embedded support."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [GPUI, Slint, comparison]
 draft: false
 ---
 
-If you're building a desktop application in Rust and want a GPU-accelerated UI, two names come up: GPUI and Slint. They both render through the GPU. They're both written in Rust. That's about where the similarities end. One is a code-first framework born from a production code editor. The other is a markup-first toolkit designed for cross-platform and embedded use. I've worked with both, and the choice between them depends heavily on what you're building and how you think about UI code.
+Use Slint if you target embedded devices, want a visual live preview or prefer UI markup that is separate from Rust. Use GPUI if you want a desktop interface written entirely in Rust with direct control over rendering. Both support macOS, Windows and Linux, and both can be used in closed-source desktop apps without a fee.
 
-## The fundamental split: code vs markup
+| | GPUI 0.3 | Slint 1.19 |
+|---|---|---|
+| UI definition | Rust | `.slint` markup |
+| Application code | Rust | Rust, C++, JavaScript, Python |
+| Platforms | Desktop, web; iOS experimental | Desktop, mobile, web, embedded |
+| Renderers | Metal, Direct3D 11, wgpu | FemtoVG, Skia, software, Qt |
+| Built-in widgets | Few; use a component crate | Yes |
+| Live preview | No | Yes |
+| License | Apache-2.0 | GPLv3, royalty-free or commercial |
+| API stability | Pre-1.0 | Stable 1.x |
 
-GPUI builds interfaces in Rust. You compose elements using a builder API, chain style methods, and nest closures. The UI is Rust all the way down. Here's what a simple component looks like:
+## Code or markup
+
+In GPUI, a view is a Rust struct with a `render` method:
 
 ```rust
-fn render(&mut self, _cx: &mut ViewContext<Self>) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_col()
-        .p_4()
-        .gap_2()
-        .child("Hello, GPUI")
-        .child(
-            Button::new("click-me", "Click me")
-                .on_click(|_event, cx| {
-                    println!("clicked");
-                })
-        )
+use gpui::{Context, IntoElement, Render, Window, div, prelude::*};
+
+struct Counter {
+    count: i32,
 }
-```
 
-Slint takes a different path. You write your UI in a separate `.slint` markup language, then compile it into Rust structs you interact with from your application code:
-
-```slint
-export component HelloWorld inherits Window {
-    callback clicked;
-    in-out property <string> name: "World";
-    VerticalLayout {
-        Text {
-            text: "Hello, " + root.name;
-            color: green;
-        }
-        Button {
-            text: "Click me";
-            clicked => { root.clicked(); }
-        }
+impl Render for Counter {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(format!("Count: {}", self.count))
+            .child(
+                div()
+                    .id("increment")
+                    .child("Increment")
+                    .on_click(cx.listener(|this, _event, _window, cx| {
+                        this.count += 1;
+                        cx.notify();
+                    })),
+            )
     }
 }
 ```
 
-```rust
-let app = HelloWorld::new()?;
-app.set_name("GPUI".into());
-app.on_clicked(|| println!("clicked"));
-app.run()?;
-```
-
-This isn't a small difference. It affects how you structure your project, how you debug, how you onboard new developers, and what your build pipeline looks like.
-
-## GPUI: Rust-native, opinionated, fast
-
-GPUI is the framework powering [Zed](https://zed.dev), the code editor. It's a retained mode framework that renders directly through the GPU using Metal on macOS. The framework handles layout, text shaping, input, and compositing on its own terms rather than layering abstractions over platform APIs.
-
-The performance is real and measurable. Zed opens large files and scrolls through them at 120fps because GPUI was built specifically for that kind of workload. Text rendering goes through a custom pipeline. Layout is computed in Rust and issued as GPU draw calls. There's no DOM, no virtual DOM, no intermediate representation slowing things down.
-
-### Where GPUI works well
-
-Complex, interactive desktop applications benefit most from GPUI. Code editors, IDEs, design tools, anything where you need tight control over rendering and responsive input handling. I built [gpui-starter](/docs/getting-started/) as a production boilerplate for exactly this use case, because GPUI's speed is hard to match when you're dealing with large text buffers or frequent redraws.
-
-The reactive model is another strength. GPUI uses a subscription-based reactivity system where views subscribe to the state they depend on. When state changes, only the affected views re-render. No diffing. No virtual DOM reconciliation. The framework knows exactly what changed because you told it what to watch.
-
-### The tradeoffs
-
-GPUI is macOS-only right now. Windows and Linux support is in progress but not shipping. If you need cross-platform support today, this is a hard blocker.
-
-The API is also still evolving. Zed Labs built GPUI for their own product, so the framework prioritizes Zed's needs. Documentation exists but is thinner than what you'd find for more established frameworks. You'll end up reading source code, which is fine if you're comfortable with that but adds friction if you're not.
-
-GPUI doesn't have a markup layer. Every piece of UI is Rust code. For small teams that iterate fast and want type safety across their entire stack, this is an advantage. For teams that want designers to tweak layouts without touching Rust, it's a limitation.
-
-## Slint: declarative, cross-platform, embedded-ready
-
-Slint is a UI toolkit from Slint.dev (the company). It uses a custom `.slint` markup language for interface definitions, compiles them at build time, and supports multiple rendering backends including wgpu, Qt, and a software renderer. It runs on macOS, Windows, Linux, and microcontrollers.
-
-The cross-platform story is Slint's clearest advantage. One `.slint` file renders on all supported platforms with native-feeling widgets via the standard library components. The company also provides commercial licensing and support, which matters if you're building a product and want a vendor behind the framework.
-
-### The .slint language and tooling
-
-Slint ships with a live preview tool. You edit a `.slint` file and see changes in real time without recompiling Rust. For teams with dedicated UI developers, this workflow is productive. The designer can iterate on layout and styling while the Rust developer handles business logic separately.
-
-The language itself is declarative with property bindings, callbacks, and conditional/loop constructs. It compiles down to efficient Rust code. Properties are reactive: changing a bound value automatically updates anything that depends on it.
+In Slint, the interface is a separate language compiled at build time:
 
 ```slint
+import { Button, VerticalBox } from "std-widgets.slint";
+
 export component Counter inherits Window {
     in-out property <int> count: 0;
-    callback increment;
-    VerticalLayout {
-        Text {
-            text: "Count: " + root.count;
-            font-size: 24px;
-        }
+
+    VerticalBox {
+        Text { text: "Count: " + root.count; }
         Button {
             text: "Increment";
-            clicked => { root.increment(); }
+            clicked => { root.count += 1; }
         }
     }
 }
 ```
 
-### Where Slint works well
+Rust code then creates the generated type:
 
-Embedded systems are Slint's home turf. It runs on microcontrollers with as little as 300KB RAM. If you're building an industrial interface, an automotive dashboard, or an IoT device display, Slint is one of very few Rust options that can target those constraints.
+```rust
+slint::include_modules!();
 
-Cross-platform desktop apps benefit too. Slint's wgpu backend gives you GPU acceleration everywhere, and the Qt backend gives you native platform integration where you need it. The [architecture overview](/docs/architecture/) in the gpui-starter docs covers some of these rendering tradeoffs from the GPUI side, and the same principles apply: GPU rendering matters for anything with frequent redraws.
+fn main() -> Result<(), slint::PlatformError> {
+    let app = Counter::new()?;
+    app.set_count(10);
+    app.run()
+}
+```
 
-### The tradeoffs
+`include_modules!` needs a `build.rs` that calls `slint_build::compile`. For small examples, the `slint::slint!` macro takes markup inline.
 
-The `.slint` language is another thing to learn. It's not Rust, it's not CSS, it's not QML. It's its own thing with its own semantics. The learning curve isn't steep, but it's there, and it means your UI code lives in a different mental model than your application code.
+## State and updates
 
-The abstraction layer between `.slint` markup and Rust logic introduces a boundary. Passing data between Slint properties and Rust state requires explicit glue code. For simple apps this is manageable. For complex applications with lots of shared state, the boundary becomes something you design around.
+Slint properties are reactive: when `count` changes, bindings that use it update. Data that lives in Rust has to cross into Slint through generated setters, callbacks and models.
 
-Slint's rendering performance is good, but it's not in the same category as GPUI for text-heavy applications. Slint renders through wgpu or Qt, which adds abstraction layers. For most applications this is fine. If you're building something like a code editor that needs to render and re-render thousands of glyphs at 120fps, GPUI's purpose-built text pipeline has an edge.
+GPUI has no such boundary. State is a Rust struct held in an `Entity`, and you call `cx.notify()` after changing it. This is more manual, but the view can read any Rust type directly.
 
-## Direct comparison
+## Rendering
 
-| Aspect | GPUI | Slint |
-|--------|------|-------|
-| **UI definition** | Rust code (builder API) | `.slint` markup language |
-| **Platforms** | macOS (Windows/Linux in progress) | macOS, Windows, Linux, embedded |
-| **Rendering** | Metal (custom GPU pipeline) | wgpu, Qt, software renderer |
-| **Text performance** | Custom shaping pipeline, very fast | Good, uses system text layout |
-| **Reactivity** | Subscription-based, fine-grained | Property bindings |
-| **Tooling** | Rust toolchain only | Live preview designer, LSP |
-| **License** | AGPL / commercial | GPL / commercial |
-| **Ideal for** | Text editors, IDEs, tools | Cross-platform apps, embedded UIs |
+GPUI [draws with Metal on macOS, Direct3D 11 on Windows and wgpu on Linux](https://docs.rs/crate/gpui/0.3.0). It has no CPU renderer of its own.
 
-## Licensing
+Slint lets you [choose a renderer](https://docs.slint.dev/latest/docs/slint/guide/backends-and-renderers/backends_and_renderers/). Its software renderer runs without a GPU, which is why it suits microcontrollers and older machines. We found no benchmark comparing the two on the same app.
 
-Both frameworks use a dual license model: open source (AGPL for GPUI, GPL for Slint) with commercial licenses available. If you're building proprietary software, you'll need a commercial license for either one. The pricing models differ, so check both. This isn't a differentiator in terms of which to pick, but it's a cost you should factor in early rather than late.
+## Tooling
 
-## Which one should you pick
+Slint's live preview updates as you edit markup, and its editor extensions include it. A designer can adjust a layout without building the Rust app.
 
-Use GPUI if you're building a macOS-first desktop application where performance matters. Code editors, text-heavy tools, developer utilities. The Rust-all-the-way approach means one language, one type system, one build step. It's productive if you're comfortable in Rust and don't need cross-platform support today.
+GPUI has no visual preview, and layout changes normally mean recompiling. The crate has a `hot-reload` Cargo feature, but GPUI Starter does not set it up. In exchange, you get one language, and refactoring tools work across UI and logic.
 
-Use Slint if you need to ship on multiple platforms or target embedded hardware. The markup separation between UI and logic is a real architectural advantage when you have designers on the team or when your UI changes more often than your business logic. The live preview workflow alone can save hours of compile-wait-test cycles.
+## Embedded support
 
-Use neither if you need web deployment. Iced has a web backend (I compared the three in an [earlier post](/blog/gpui-vs-egui-vs-iced/)). Slint has experimental wasm support but it's not mature. GPUI doesn't target the web at all.
+Slint supports embedded Linux and microcontrollers, with [tested boards](https://docs.slint.dev/latest/docs/slint/guide/platforms/embedded/) from Espressif, STMicroelectronics and Raspberry Pi. The project says its runtime [fits in less than 300 KiB of RAM](https://slint.dev/). GPUI does not target microcontrollers.
 
-## My choice
+## Licensing for proprietary apps
 
-I chose GPUI for gpui-starter because I was building a developer tool that needs to be fast on macOS. The Rust-native approach fit how I work. But I've used Slint for embedded projects, and for that domain it's clearly the better option. These frameworks aren't really competing with each other. They're solving different problems for different audiences, and Rust is better off having both.
+GPUI is Apache-2.0. Slint offers [three routes](https://slint.dev/pricing):
 
-If you want to try GPUI for yourself, check out the [getting started guide](/docs/getting-started/) or browse the [source on GitHub](https://github.com/freeoxide/gpui-starter). The boilerplate includes multi-page navigation, theme hot-reload, i18n, form validation, and everything else you'd need to skip the setup and start building.
+- GPLv3, for open source apps.
+- A royalty-free license for proprietary desktop, mobile and web apps. You must credit Slint, and embedded systems are excluded.
+- Commercial licenses, which cover proprietary embedded products. There is a free individual tier with a device limit.
+
+Read the current license text before you ship.
+
+## Which should you choose?
+
+Choose Slint for device interfaces, for teams that mix languages, or when a stable 1.x API matters. Choose GPUI for editors and data-heavy desktop tools where your team wants to stay in Rust and can follow a changing API.
+
+To compare more options, see the [Rust GUI frameworks comparison](/blog/rust-gui-frameworks-comparison-2026/).
+
+## Try GPUI
+
+Install the generator and create a project (GPUI Starter pins the toolchain `nightly-2026-10-31`):
+
+```sh
+rustup toolchain install nightly-2026-10-31
+cargo +nightly-2026-10-31 install --git https://github.com/freeoxide/gpui-starter create-gpui-starter --locked
+create-gpui-starter new my-app
+cd my-app
+cargo +nightly-2026-10-31 run
+```
+
+The default `standard` preset has 9 pages, 24 theme files, English and Simplified Chinese through rust-i18n, validated forms, a command launcher and SQLite storage. The tray (`platform-pack`, macOS and Windows) and the updater (`updater`) are opt-in modules. See [Getting started](/docs/getting-started/) and the [CLI reference](/docs/cli/).

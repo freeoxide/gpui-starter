@@ -1,250 +1,169 @@
 ---
-title: "Building a file manager in Rust with GPUI"
-description: "Architecture for a file manager built with Rust and GPUI: async file operations, tree views, and drag-and-drop."
+title: "Build a File Manager in Rust with GPUI"
+description: "Build a Rust file manager with GPUI: background directory scans, a lazy-loading tree, drag and drop, safe moves across filesystems, and live refresh."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [Rust, file-manager, GPUI]
 draft: false
 ---
 
-File managers look simple on the surface. A tree on the left, a file list on the right, a breadcrumb bar on top. Every OS ships one. But building one that feels fast and correct is surprisingly hard. You have to handle thousands of directory entries, async I/O that must not block the UI thread, file system watchers that fire events faster than you can process them, and drag-and-drop across nested scroll regions.
+A file manager in GPUI combines four pieces: directory scans on the background executor, gpui-component's `tree` for navigation, GPUI's drag-and-drop handlers, and the `notify` crate for live refresh. The UI is the smaller part of the work. Most bugs come from filesystem edge cases such as symlinks, permission errors and moves between disks.
 
-I built a file manager with Rust and GPUI. Here is what the architecture looks like, where the hard parts are, and what I would do differently next time.
+GPUI Starter does not include a file manager. It provides the tree and list components, file pickers in `src/services/desktop_actions.rs`, and a crate setup with `notify` already added.
 
-## Why GPUI for a file manager
+## Model an entry
 
-A file manager is fundamentally a rendering stress test. You might have 50,000 files in a directory. Each one has a name, an icon, a size, a modified date, and a selection state. The user expects scrolling to be instant, search to feel responsive, and drag selection to track the mouse at 60fps.
-
-GPUI renders straight to the GPU through Metal on macOS. No DOM, no CSS recalculation, no JavaScript event loop. Just a flexbox layout pass followed by batched draw calls. A good fit for UIs that need to render large lists without dropping frames.
-
-Rust's standard library helps too. `std::fs`, `walkdir`, `notify`, `tokio`. The data layer is solved. The challenge is wiring it all into a responsive UI.
-
-## The data model
-
-The file manager has three core data types:
+Keep only what a row shows. Read other metadata when the user selects an item.
 
 ```rust
-#[derive(Clone, Debug)]
-struct FileEntry {
-    id: FileId,
-    name: String,
-    path: PathBuf,
-    kind: FileKind,
-    size: u64,
-    modified: SystemTime,
-    is_hidden: bool,
-}
+use std::{path::PathBuf, time::SystemTime};
 
-#[derive(Clone, Copy, Debug)]
-enum FileKind {
-    File,
+#[derive(Clone, Debug)]
+pub enum EntryKind {
+    File { size: u64 },
     Directory,
     Symlink,
+    Other,
 }
 
-struct FileTree {
-    root: PathBuf,
-    entries: HashMap<PathBuf, Vec<FileEntry>>,
-    expanded: HashSet<PathBuf>,
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub name: String,
+    pub path: PathBuf,
+    pub kind: EntryKind,
+    pub modified: Option<SystemTime>,
 }
 ```
 
-`FileTree` is the source of truth. Directory contents keyed by absolute path. The `expanded` set tracks which directories are open in the sidebar. When a directory expands, we fetch its children and cache them in `entries`. When it collapses, we remove it from `expanded` but keep the cached entries so re-expanding is instant.
+`name` is for display only. File names are not always valid UTF-8, so do every operation on `path`.
 
-This is a warm state pattern, similar to what I described in the [state management guide](/blog/state-management-gpui-entities/). The catalog lives as plain values. We only create `Entity<FileList>` for the active directory view.
+## Scan directories in the background
 
-## Async directory scanning
-
-The first mistake I made was scanning directories synchronously. Calling `std::fs::read_dir` inside `entity.update()` blocks the render loop. On an NFS mount or a slow SSD, that freezes the entire app for seconds.
-
-The fix is to move I/O into async tasks spawned through `cx.spawn()`:
+Read one directory at a time, when the user opens it. A recursive scan of a home directory is slow and mostly wasted.
 
 ```rust
-fn scan_directory(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-    let weak = cx.entity().downgrade();
+fn read_dir(path: &std::path::Path) -> std::io::Result<Vec<Entry>> {
+    let mut entries = Vec::new();
+    for item in std::fs::read_dir(path)? {
+        let Ok(item) = item else { continue };
+        let Ok(metadata) = item.metadata() else { continue };
+        let file_type = metadata.file_type();
+        let kind = if file_type.is_symlink() {
+            EntryKind::Symlink
+        } else if file_type.is_dir() {
+            EntryKind::Directory
+        } else if file_type.is_file() {
+            EntryKind::File { size: metadata.len() }
+        } else {
+            EntryKind::Other
+        };
+        entries.push(Entry {
+            name: item.file_name().to_string_lossy().into_owned(),
+            path: item.path(),
+            kind,
+            modified: metadata.modified().ok(),
+        });
+    }
+    entries.sort_by_key(|entry| {
+        (!matches!(entry.kind, EntryKind::Directory), entry.name.to_lowercase())
+    });
+    Ok(entries)
+}
+```
 
-    cx.spawn(async move |mut cx| {
-        let entries = tokio::task::spawn_blocking(move || {
-            let mut results = Vec::new();
-            let mut dir = std::fs::read_dir(&path)?;
-            while let Some(entry) = dir.next().transpose()? {
-                let metadata = entry.metadata()?;
-                results.push(FileEntry {
-                    id: FileId::new(),
-                    name: entry.file_name().to_string_lossy().into(),
-                    path: entry.path(),
-                    kind: if metadata.is_dir() {
-                        FileKind::Directory
-                    } else if metadata.is_symlink() {
-                        FileKind::Symlink
-                    } else {
-                        FileKind::File
-                    },
-                    size: metadata.len(),
-                    modified: metadata.modified().unwrap_or UNIX_EPOCH,
-                    is_hidden: entry.file_name().to_string_lossy().starts_with('.'),
-                });
-            }
-            results.sort_by(|a, b| a.name.cmp(&b.name));
-            Ok(results)
-        })
-        .await??;
+[`DirEntry::metadata`](https://doc.rust-lang.org/std/fs/struct.DirEntry.html#method.metadata) does not follow symlinks, so a link to a directory shows up as a link. This avoids endless loops in recursive code.
 
-        weak.update(&mut cx, |this, cx| {
-            this.tree.entries.insert(path, entries);
+Call it from the view:
+
+```rust
+fn open_dir(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    self.scan = Some(cx.spawn(async move |this, cx| {
+        let target = path.clone();
+        let result = cx
+            .background_executor()
+            .spawn(async move { read_dir(&path) })
+            .await;
+        this.update(cx, |this, cx| {
+            this.apply_scan(target, result);
             cx.notify();
-        }).ok();
-    })
-    .detach();
-}
-```
-
-`tokio::spawn_blocking` moves the blocking `read_dir` call off the async runtime's thread pool. The result flows back through `weak.update()` on the main thread. `cx.notify()` triggers a re-render with the new data.
-
-I sort the entries on the blocking thread. Sorting 50,000 file names takes a few milliseconds, which is fine on a background thread but noticeable if you do it during `render()`. Keep the render path as cheap as possible.
-
-## Rendering the tree view
-
-The sidebar tree is a recursive component. Each expanded directory renders its children indented one level. Collapsed directories render a disclosure arrow and their name.
-
-```rust
-fn render_tree_node(
-    path: &Path,
-    depth: usize,
-    tree: &FileTree,
-    selected: &Option<PathBuf>,
-    cx: &mut Context<FileManager>,
-) -> impl IntoElement {
-    let name = path.file_name().unwrap().to_string_lossy();
-    let is_expanded = tree.expanded.contains(path);
-    let is_selected = selected.as_ref() == Some(path);
-    let children = tree.entries.get(path).cloned().unwrap_or_default();
-
-    div()
-        .pl(px(depth as f32 * 16.0))
-        .when(is_selected, |el| el.bg(cx.theme().selection))
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .gap(px(4.0))
-                .child(Icon::new(if is_expanded { ChevronDown } else { ChevronRight }))
-                .child(Label::new(name.to_string())),
-        )
-        .when(is_expanded, |el| {
-            el.children(
-                children
-                    .iter()
-                    .filter(|c| c.kind == FileKind::Directory)
-                    .map(|child| {
-                        Self::render_tree_node(
-                            &child.path,
-                            depth + 1,
-                            tree,
-                            selected,
-                            cx,
-                        )
-                    }),
-            )
         })
+        .ok();
+    }));
 }
 ```
 
-Recursion depth is bounded by the file system. Directory trees rarely exceed 15 levels in practice. Add a depth limit (say, 50) to prevent pathological cases from blowing the stack.
+Storing the task in `scan` means that opening another folder drops the previous scan's result. `std::fs` is fine here because it already runs off the main thread. `tokio::fs` would need a Tokio runtime, which GPUI's executor is not.
 
-The `children` vector is cloned for borrow-checker reasons. For a sidebar showing 200 visible nodes, the clone cost is negligible.
+## Show a tree
 
-## Drag and drop
-
-Drag and drop in a file manager means three things: dragging files between directories in the tree, dragging files onto the main list view, and dragging files out of the app entirely.
-
-GPUI provides `on_mouse_event` and hitbox testing for the in-app case. Here is the skeleton:
+gpui-component's `tree` handles expansion, selection, keyboard navigation and virtualization:
 
 ```rust
-// In the tree node element
-window.on_mouse_event({
-    let path = path.to_path_buf();
-    let hitbox = hitbox.clone();
-    move |event: &MouseDownEvent, phase, window, cx| {
-        if hitbox.is_hovered(window) && phase.bubble() {
-            cx.stop_propagation();
-            // Start drag: store the dragged path in a DragState global
-            cx.global_mut::<DragState>().dragging = Some(path.clone());
-        }
-    }
+use gpui_kit::component::{
+    list::ListItem,
+    tree::{TreeItem, TreeState, tree},
+};
+
+let state = cx.new(|cx| {
+    TreeState::new(cx).items(vec![
+        TreeItem::new("/home/me/src", "src")
+            .expanded(true)
+            .child(TreeItem::new("/home/me/src/main.rs", "main.rs")),
+        TreeItem::new("/home/me/Cargo.toml", "Cargo.toml"),
+    ])
 });
 
-// In the directory drop target
-window.on_mouse_event({
-    let target_dir = target_dir.clone();
-    let hitbox = hitbox.clone();
-    move |event: &MouseUpEvent, phase, window, cx| {
-        if hitbox.is_hovered(window) && phase.bubble() {
-            let drag = &mut cx.global_mut::<DragState>();
-            if let Some(source) = drag.dragging.take() {
-                cx.spawn(async move |mut cx| {
-                    tokio::fs::rename(&source, target_dir.join(source.file_name().unwrap())).await.ok();
-                    weak.update(&mut cx, |this, cx| {
-                        this.refresh(&source.parent().unwrap(), cx);
-                        cx.notify();
-                    }).ok();
-                }).detach();
-            }
-        }
-    }
-});
+tree(&state, |index, entry, _selected, _window, _cx| {
+    ListItem::new(index)
+        .pl(px(16. * entry.depth() as f32 + 12.))
+        .child(entry.item().label.clone())
+})
 ```
 
-I use a `DragState` global to track what is being dragged. Simpler than threading state through component props. The drag starts on `MouseDown` in the source, ends on `MouseUp` in the target. File moves happen asynchronously through `tokio::fs::rename`, and both directories get refreshed on completion.
+Use the path as the item id. To load children on demand, scan a folder when it is first expanded, then call `set_items` with the new tree. That call clears the selection, so restore it afterwards.
 
-For drag-out to Finder or other apps, you need platform-specific interop. macOS requires `NSPasteboard` writes through the `objc` crate. I have not implemented that yet.
+For the main pane, use `DataTable` for columns with sorting, or `uniform_list` for a plain list. Both draw only visible rows.
 
-## File system watching
+## Handle drag and drop
 
-The sidebar tree needs to stay current when files change on disk. The `notify` crate provides cross-platform `inotify`/FSEvents/ReadDirectoryChangesW wrappers:
+GPUI's drag handlers are typed. The value passed to `on_drag` reaches the `on_drop` handler for the same type:
 
 ```rust
-fn start_watcher(&mut self, cx: &mut Context<Self>) {
-    let weak = cx.entity().downgrade();
-    let root = self.tree.root.clone();
+#[derive(Clone)]
+struct DraggedPath(PathBuf);
 
-    cx.spawn(async move |mut cx| {
-        let (tx, mut rx) = tokio::sync::mpsc::channel(256);
-        let mut watcher = notify::recommended_watcher(move |res| {
-            if let Ok(event) = res {
-                let _ = tx.try_send(event);
-            }
-        })?;
-        watcher.watch(&root, RecursiveMode::Recursive)?;
-
-        while let Some(event) = rx.recv().await {
-            if let Some(affected_dir) = event.paths.first().and_then(|p| p.parent()) {
-                weak.update(&mut cx, |this, cx| {
-                    this.scan_directory(affected_dir.to_path_buf(), cx);
-                }).ok();
-            }
-        }
-        Ok(())
-    })
-    .detach();
-}
+div()
+    .id("target-folder")
+    .on_drop(cx.listener(|this, dragged: &DraggedPath, _, cx| {
+        this.move_into_folder(vec![dragged.0.clone()], cx);
+    }))
+    .on_drop(cx.listener(|this, files: &ExternalPaths, _, cx| {
+        this.copy_into_folder(files.paths().to_vec(), cx);
+    }))
 ```
 
-The channel has a bounded capacity of 256 events. When file system events arrive faster than we process them, the channel applies backpressure instead of growing unbounded. Each event triggers a rescan of its parent directory. This is coarse but reliable. A smarter approach would batch events within a short window (say, 100ms) and deduplicate affected directories before rescanning.
+`ExternalPaths` is what GPUI delivers when files are dropped from Finder, Explorer or another app. On the row being dragged, `on_drag` takes the value and a closure that builds the preview view.
 
-I learned this the hard way. Running `cargo build` in a watched directory generates thousands of file events in seconds. Without batching, the app spent more time scanning directories than rendering frames.
+Dragging files out of the window to another app is separate. In GPUI 0.3.0 only the macOS platform crate implements it.
 
-## What I would do differently
+## Move and delete safely
 
-Three things I would change on a rewrite.
+- **Moves:** [`std::fs::rename`](https://doc.rust-lang.org/std/fs/fn.rename.html) fails when source and destination are on different filesystems. Fall back to copy, verify, then delete the source.
+- **Overwrites:** `rename` can replace an existing file. Check for a conflict and ask first. Another process can still create the file between the check and the rename.
+- **Moving into itself:** reject a drop where the target is inside the dragged folder.
+- **Deletes:** use the system trash, for example through the [`trash`](https://docs.rs/trash) crate. `std::fs::remove_dir_all` is permanent.
+- **Progress:** report copied bytes through a channel, and check a cancel flag between chunks.
 
-First, I would virtualize the file list from the start. Rendering 10,000 `div()` elements because the directory has 10,000 files works, but it allocates more than necessary. A virtualized list renders only the visible rows plus a small overscan buffer. GPUI does not ship a virtualized list component, so you have to build one yourself. Track scroll offset, compute visible range, render only those indices.
+## Refresh when the disk changes
 
-Second, I would store file metadata in a slab allocator instead of a `HashMap<PathBuf, Vec<FileEntry>>`. Path strings are heavy. A `Vec<FileEntry>` with path-based lookup through an integer index is more cache-friendly and uses less memory. The [architecture docs](/docs/architecture/) describe this pattern in more detail.
+Watch only the open folder, without recursion. When an event arrives, wait briefly for others, then scan the folder again. A new scan is simpler and more reliable than patching the list from individual events. [Watching files with notify](/blog/integrating-notify-rust-file-watching/) has the code and the platform limits.
 
-Third, I would add cancellation tokens to directory scans. Right now, collapsing a directory does not cancel its in-flight scan. If you rapidly expand and collapse a large directory, you burn CPU on scans whose results get thrown away. Passing a `CancellationToken` from the `tokio-util` crate into the scan future and checking it before the final `weak.update()` would fix this.
+## Open and reveal files
 
-## Getting started
+`desktop_actions::open_path` opens a file in its default app. `cx.reveal_path(&path)` shows it in the system file manager. `pick_file`, `pick_folder` and `save_file` open native dialogs.
 
-Building a file manager taught me a lot about where GPUI excels and where it needs more library support. The rendering performance is excellent. The async story is solid. What is missing is off-the-shelf components for things like virtualized lists and drag-and-drop.
+## Related pages
 
-If you want to experiment with GPUI yourself, [gpui-starter](/docs/getting-started/) gives you a working project with sidebar navigation, theme hot-reload, and i18n out of the box. The source is on [GitHub](https://github.com/freeoxide/gpui-starter). Clone it, run `cargo run`, and start building.
+- [Getting started](/docs/getting-started/)
+- [Undo and redo](/docs/undo-redo/)
+- [Async patterns](/blog/rust-desktop-async-patterns/)

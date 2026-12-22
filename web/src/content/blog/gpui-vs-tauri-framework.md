@@ -1,118 +1,40 @@
 ---
-title: "GPUI vs Tauri: which Rust framework for your desktop app?"
-description: "Comparing GPUI and Tauri for Rust desktop development: architecture, performance, ecosystem, and when to pick each framework."
+title: "GPUI vs Tauri: which Rust desktop framework to use"
+description: "GPUI draws the interface in Rust; Tauri pairs a web frontend with a Rust backend. Compare platforms, webviews, app size, code and when to choose each one."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [GPUI, Tauri, comparison]
 draft: false
 ---
 
-If you are building a desktop application in Rust, two names come up a lot: GPUI and Tauri. They both use Rust on the backend, and they both compile to native binaries. That is where the similarities end. One is a GPU-first UI framework that renders everything itself. The other wraps a webview and lets you write your UI in JavaScript. The choice between them is not about which is better. It is about what kind of app you are building and what you are willing to learn.
+Choose Tauri if you want a web frontend, a Rust backend and support for iOS or Android. Choose GPUI if you want to write a desktop interface in Rust without a webview. Both run on macOS, Windows and Linux.
 
-I have shipped projects with both. Here is how I think about the decision.
+## Architecture: system webview or native drawing
 
-## The architecture split
+[Tauri](https://v2.tauri.app/start/) shows an HTML, CSS and JavaScript frontend in the operating system's webview. Rust code runs behind it, and the frontend calls that code through commands.
 
-GPUI is a retained mode, GPU-accelerated UI framework. It draws pixels directly through a custom rendering pipeline built on Metal (macOS) and Vulkan (Linux). There is no browser, no DOM, no HTML. You describe your interface in Rust, and GPUI renders it frame by frame on the GPU. The framework powers Zed, so you can see what it is capable of by opening that editor.
+GPUI is the Apache-2.0 Rust UI framework behind the Zed editor and Delta. Version [0.3.0](https://crates.io/crates/gpui) reached crates.io on December 9, 2026. The [README](https://github.com/zed-industries/gpui/blob/main/README.md) lists macOS, Windows, Linux and WebAssembly, with experimental iOS support, and warns that pre-1.0 releases can include breaking API changes. It draws through Metal on macOS, DirectX 11 on Windows, and wgpu on Linux and the web.
 
-```rust
-fn render(&mut self, _cx: &mut ViewContext<Self>) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_col()
-        .p_4()
-        .gap_2()
-        .child("Hello, GPUI")
-        .child(
-            Button::new("click-me", "Click me")
-                .on_click(cx.listener(|this, _event, cx| {
-                    this.count += 1;
-                    cx.notify();
-                }))
-        )
-}
-```
+GPUI has no webview, DOM or JavaScript runtime. Your Rust code describes the elements and GPUI draws them.
 
-Tauri takes a different path. Your frontend is HTML, CSS, and JavaScript running in the system webview. Your backend is Rust, exposed through an IPC command system. The two sides communicate through serialized messages. You can use React, Vue, Svelte, or plain DOM. Tauri gives you the shell and the Rust integration. The UI is whatever web stack you already know.
+## GPUI and Tauri compared
 
-```rust
-#[tauri::command]
-async fn save_file(path: String, contents: String) -> Result<String, String> {
-    std::fs::write(&path, &contents)
-        .map(|_| "saved".into())
-        .map_err(|e| e.to_string())
-}
-```
+| | GPUI 0.3.0 | Tauri 2 |
+|---|---|---|
+| Interface | Rust | HTML, CSS and JavaScript |
+| Application logic | Rust | Rust, called from the frontend |
+| Rendering | GPUI's own renderer | WebView2, WKWebView or WebKitGTK |
+| macOS, Windows, Linux | Yes | Yes |
+| iOS and Android | iOS experimental | Yes |
+| Browser | Yes, through WebAssembly | Reuse the frontend as a website |
+| Components | gpui-kit or your own | Any web component library |
+| Stability | Pre-1.0 | Stable 2.x; [version 3 is in alpha](https://github.com/tauri-apps/tauri/releases) |
 
-```javascript
-// frontend
-const result = await invoke("save_file", {
-    path: "/tmp/data.txt",
-    contents: "hello"
-});
-```
+## Calling Rust from the interface
 
-These are fundamentally different approaches. GPUI is one language, one rendering pipeline, one mental model. Tauri is two languages, two runtimes, and an IPC bridge between them. Neither approach is wrong. They optimize for different things.
-
-## Performance and resource usage
-
-GPUI renders through the GPU natively. Layout, text shaping, painting, and compositing all happen on the graphics card. The CPU does very little rendering work. A GPUI app typically uses 30-80 MB of RAM at idle. The binary size for a basic app lands somewhere between 5 and 15 MB. Startup is fast because there is no webview to initialize.
-
-Tauri uses the operating system's built-in webview (WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux). This means memory usage depends heavily on what your frontend does. A simple Tauri app might sit at 50-100 MB. A React app with heavy state management can easily climb to 200+ MB. The binary itself is small, often under 10 MB, but the runtime cost is the webview. Tauri's advantage over Electron is that it does not bundle Chromium. It reuses what the OS already has.
-
-For raw rendering throughput, GPUI wins. The GPU pipeline is purpose-built for UI rendering. Text scrolls at 120fps without thinking about it. The [GPUI performance model](/docs/performance/) is designed around maintaining consistent frame times even under heavy workload. Tauri is fast enough for most applications, but you are subject to webview rendering performance, which varies by platform and frontend complexity.
-
-## Cross-platform reach
-
-This is where Tauri pulls ahead by a wide margin. Tauri supports Windows, macOS, and Linux out of the box. Tauri 2.0 adds iOS and Android as mobile targets. You write your frontend once, write your Rust commands once, and the framework handles platform differences. The plugin ecosystem covers file system access, notifications, clipboard, biometrics, and dozens of other platform APIs.
-
-GPUI currently runs on macOS and Linux. Windows support is in progress but not stable. There is no mobile target. If you need to ship on Windows or mobile today, GPUI is not ready for you. This is the single biggest practical difference between the two frameworks.
-
-## Developer experience and learning curve
-
-Tauri has the gentler onboarding. If you already know React or Vue, you already know how to build a Tauri frontend. The Rust side is mostly writing `#[tauri::command]` functions with normal Rust types. The [Tauri documentation](https://v2.tauri.app) is thorough. The plugin system is mature. You can get a working app in an afternoon.
-
-GPUI demands more upfront investment. You need to learn the framework's concepts: entities, views, contexts, the reactive system, the element model. The documentation is improving but still sparse compared to Tauri. Many APIs are best understood by reading Zed's source code. Error messages can be cryptic. The learning curve is real, and I would not pretend otherwise.
-
-But once you are over that curve, something interesting happens. You are writing everything in Rust. No context switching between TypeScript and Rust. No IPC serialization overhead. No debugging across two separate runtimes. The mental model is one language, one type system, one build tool. For complex applications, that unity pays dividends over time.
-
-## Ecosystem and maturity
-
-Tauri's ecosystem is larger. npm gives you access to any frontend library. The Tauri plugin registry has official plugins for common platform features. The community is active, with regular releases and a governance structure. Companies ship production Tauri apps. The framework has been stable since 1.0.
-
-GPUI's ecosystem is smaller but growing. The framework is extracted from Zed, which means it is battle-tested for editor-scale applications. Third-party components exist but are fewer. The community is concentrated around the Zed GitHub organization. The API is still evolving, and breaking changes happen. If you read my [comparison of Rust GUI frameworks](/blog/gpui-vs-egui-vs-iced/), you will notice GPUI's ecosystem is the weakest of the major options in terms of breadth.
-
-## When to pick Tauri
-
-Pick Tauri when:
-
-- You need Windows or mobile support.
-- Your team already knows web technologies.
-- You want access to the npm ecosystem for UI components.
-- You are building a tool, dashboard, or form-heavy application where native rendering performance is not critical.
-- You want to ship something fast with a shallow learning curve.
-
-Tauri is pragmatic. It meets you where you are. If you have a web developer on your team, they can be productive in Tauri on day one.
-
-## When to pick GPUI
-
-Pick GPUI when:
-
-- You are building a performance-sensitive desktop application (editor, creative tool, real-time monitoring).
-- You want everything in Rust and are willing to invest in learning the framework.
-- Your target platform is macOS or Linux.
-- You need fine-grained control over rendering and layout.
-- You are building something where 60-120fps consistency matters.
-
-GPUI is opinionated and demanding. It asks more of you upfront. In return, you get a single-language app with a rendering pipeline that does not compromise.
-
-## A practical example
-
-To make the difference concrete, here is how you handle a button click in each framework.
-
-**Tauri** (Rust backend + JavaScript frontend):
+In Tauri, a command is a Rust function that JavaScript can call:
 
 ```rust
-// src-tauri/src/main.rs
 #[tauri::command]
 fn process_data(input: String) -> String {
     format!("Processed: {}", input.to_uppercase())
@@ -120,33 +42,75 @@ fn process_data(input: String) -> String {
 ```
 
 ```javascript
-// src/App.jsx
-async function handleClick() {
-    const result = await invoke("process_data", { input: "hello" });
-    console.log(result); // "Processed: HELLO"
-}
+import { invoke } from "@tauri-apps/api/core";
+
+const result = await invoke("process_data", { input: "hello" });
 ```
 
-**GPUI** (Rust everywhere):
+Register the command with `tauri::generate_handler!` in the app builder. Arguments and ordinary return values are [serialized as JSON](https://v2.tauri.app/develop/calling-rust/). Tauri has a separate response type for large binary data.
+
+In GPUI, the click handler changes Rust state directly:
 
 ```rust
-fn render(&mut self, cx: &mut ViewContext<Self>) -> impl IntoElement {
-    div()
-        .child(
-            Button::new("process", "Process")
-                .on_click(cx.listener(|this, _event, cx| {
-                    this.output = format!("Processed: {}", this.input.to_uppercase());
-                    cx.notify();
-                }))
-        )
-        .child(&self.output)
+use gpui_kit::component::button::*;
+use gpui_kit::*;
+
+struct Processor {
+    input: String,
+    output: String,
+}
+
+impl Render for Processor {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                Button::new("process")
+                    .label("Process")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.output = format!("Processed: {}", this.input.to_uppercase());
+                        cx.notify();
+                    })),
+            )
+            .child(self.output.clone())
+    }
 }
 ```
 
-Same result. Different ergonomics. The Tauri version requires thinking in two languages and managing the IPC boundary. The GPUI version keeps everything in one place but demands familiarity with the framework's reactive patterns.
+There is no process or language boundary between the view and its state. Slow work still belongs on a background task so that it does not block the interface.
 
-## The bottom line
+## Rendering consistency
 
-Tauri and GPUI are not really competing. They are solving different problems for different teams. Tauri is the right call if you want cross-platform reach, web technology familiarity, and fast time to market. GPUI is the right call if you are building a desktop application where rendering performance, single-language codebase, and GPU-native rendering are priorities.
+Tauri's rendering engine depends on the platform. Its [webview documentation](https://v2.tauri.app/reference/webview-versions/) explains that WebView2 on Windows is based on Chromium and updates itself, while macOS updates WebKit with the operating system. Test CSS and browser APIs on each platform you support.
 
-If you want to explore GPUI, the [getting started guide](/docs/getting-started/) walks through setting up a project from scratch. For a deeper look at how GPUI apps are structured, the [architecture overview](/docs/architecture/) covers the core concepts. The [gpui-starter repository](https://github.com/freeoxide/gpui-starter) provides a production-ready boilerplate with navigation, theming, i18n, SQLite persistence, and auto-updating, so you can skip the scaffolding and start building.
+GPUI uses the same elements and layout on every desktop. Text rendering still uses platform text systems on macOS and Windows, so glyphs can differ.
+
+## App size and performance
+
+Tauri does not bundle a browser. Its documentation says a [minimal app can be under 600 KB](https://v2.tauri.app/start/). Your frontend, assets and Rust crates add to that.
+
+GPUI includes its renderer in the executable. A stripped GPUI 0.2.2 counter was 3.7 MB in [MyGo's benchmark](https://mygo.run/benchmarks). A minimal Tauri app can therefore be smaller than a minimal GPUI app.
+
+For interaction speed and memory, [gui-bench](https://github.com/zortax/gui-bench) contains the same dashboard for gpui-kit and Tauri. Run it on your target hardware. A webview's memory use also depends on the frontend, so small sample apps can mislead.
+
+## When to choose Tauri
+
+- You already have a web frontend or a web team.
+- You need iOS or Android.
+- You want npm component libraries.
+- You need a stable major version and [official plugins](https://v2.tauri.app/plugin/).
+
+## When to choose GPUI
+
+- You want one language for the interface and the logic.
+- The app needs custom drawing, large lists or editor-like text.
+- You want to avoid differences between system webviews.
+- You can handle breaking changes before version 1.0.
+
+## Start a project
+
+For Tauri, follow its [project creation guide](https://v2.tauri.app/start/create-project/).
+
+For GPUI, [gpui-starter](https://github.com/freeoxide/gpui-starter) is a template with navigation, themes, translations, forms and SQLite. See [getting started](/docs/getting-started/), then the [architecture](/docs/architecture/). If you are comparing native Rust options, read [GPUI vs egui vs iced](/blog/gpui-vs-egui-vs-iced/).

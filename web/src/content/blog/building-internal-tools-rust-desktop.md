@@ -1,211 +1,99 @@
 ---
-title: "Building internal tools as Rust desktop apps"
-description: "Why Rust desktop apps are a good fit for internal company tools: performance, security, single-binary distribution, and lower long-term maintenance costs."
+title: "Internal Tools in Rust: When a Desktop App Fits"
+description: "When to build an internal company tool as a Rust desktop app instead of a web app, with an example, deployment options, security limits and tradeoffs."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [Rust, internal-tools, desktop]
 draft: false
 ---
 
-Internal tools are the software that companies build for themselves. Inventory lookups, employee onboarding dashboards, deployment approval pipelines, compliance report generators. They are not flashy. They are not public-facing. But they keep the business running, and there are usually dozens of them inside any mid-size company.
+Build an internal tool as a desktop app when it needs local files, hardware, offline use or a global shortcut. For a form over a database that people use from any device, a web app is easier to deploy and update. Rust with GPUI suits the first group: one native app, no browser runtime to bundle, and builds for macOS, Windows and Linux.
 
-Most internal tools end up as web apps. That makes sense: everyone has a browser, deployment is a single server, and you can hire React developers easily. But after maintaining internal tools for a few years, I keep hitting the same problems. Offline requirements that fight the browser. Security policies that require VPN plus SSO plus device attestation. Deployment pipelines that feel excessive for a tool that five people use.
+## Choose desktop or web
 
-Rust desktop apps solve several of these problems at once. Not all of them, and not without tradeoffs. But for the right kind of internal tool, a native binary is simpler to build, distribute, and maintain than a web app with all its supporting infrastructure.
+| Need | Better fit |
+|---|---|
+| Read or write local files, folders or devices | Desktop |
+| Work without a network connection | Desktop |
+| Run in the background, open with a shortcut | Desktop |
+| Large tables that must scroll and filter locally | Desktop |
+| Access from phones or unmanaged devices | Web |
+| Several releases a day, no install step | Web |
+| A team that only knows web development | Web |
 
-## The case for desktop internal tools
+Typical desktop cases are log and packet viewers, warehouse stations with scanners or label printers, file import and cleanup tools, and support tools that query several systems.
 
-The strongest argument for a desktop internal tool is distribution simplicity. A single binary file, copied to a machine, runs. No server to maintain. No database to patch. No container orchestration. For a tool used by 20 people in one office, a self-updating binary beats a Kubernetes deployment every time.
+## Example: an inventory lookup
 
-Security is the second argument. Internal tools handle sensitive data: employee records, financial figures, customer PII. A desktop app can store credentials in the OS keyring, encrypt local data with platform APIs, and operate entirely offline. The attack surface is the local machine, not a publicly accessible web endpoint.
+An inventory tool has a search field, a table, and a local copy of the catalog so it works when the network is down.
 
-Performance is the third. Some internal tools process real data. A warehouse tool might need to parse a 2 GB CSV export from a legacy system. A financial tool might run Monte Carlo simulations. These workloads are painful in a browser and natural in a native application.
+1. **Startup:** open the local SQLite database and show its contents at once.
+2. **Sync:** fetch changes since the last sync on the Tokio runtime, and write them in one transaction.
+3. **Search:** query SQLite on the background executor, and replace the previous search task on each change.
+4. **Display:** show rows in gpui-component's `DataTable`, with the time of the last sync visible.
 
-The counter-argument is always development speed. Web tools are faster to build because the ecosystem is larger. That is true for the first version. It becomes less true as the server infrastructure accumulates and security requirements push you toward VPN gateways and SAML integrations that take weeks to set up.
-
-## Why Rust specifically
-
-You could build desktop internal tools in C++, C#, or Go. Rust has specific properties that fit this class of software.
-
-A Rust binary statically links everything it needs. No .NET runtime, no JVM, no Python interpreter. This matters because internal tool machines are often locked down by IT policies that prevent installing runtimes.
-
-Internal tools sometimes run for days: a dashboard on a monitoring screen, a data collection tool overnight. GC pauses during a screen share with a VP erode trust. Rust has no GC pauses.
-
-Building for a different target is a `rustup target add` and a `cargo build --target` away. Finance team on Windows, engineering on macOS: two binaries from the same source.
-
-Adding a dependency is one line in `Cargo.toml`. Building for release is `cargo build --release`. No `node_modules` bloating to 500 MB, no virtualenv juggling.
-
-## What kinds of internal tools make sense
-
-Not every internal tool should be a desktop app. A ticket tracker, a wiki, a shared calendar: these are collaborative tools that need a central server and concurrent access. Desktop apps are the wrong shape for them.
-
-Where desktop internal tools shine:
-
-Data transformation tools. CSV cleaners, report generators, data migration utilities. Single-user, run-once tools that do not need a server.
-
-Monitoring dashboards. Real-time displays of system health or build status. A desktop app maintains persistent connections to data sources and renders updates at 60fps without a browser's overhead.
-
-Offline-first tools. Field tools for warehouses, factories, or remote sites where network connectivity is unreliable. A desktop app with a local SQLite database works whether the network is up or not.
-
-Security-sensitive tools. Credential managers, audit log viewers, compliance checkers where data should never leave the machine.
-
-## A practical example: an inventory lookup tool
-
-Let me sketch a real internal tool. Your warehouse team needs to look up inventory levels, locations, and reorder status. The data lives in PostgreSQL behind the corporate firewall. Today they use a web app that requires VPN, loads slowly over spotty Wi-Fi, and times out during peak hours.
-
-A desktop alternative:
+The search step looks like this:
 
 ```rust
-struct InventoryApp {
-    db: Connection,
-    search_query: String,
-    results: Vec<InventoryItem>,
-    last_sync: Instant,
-}
-
-struct InventoryItem {
-    sku: String,
-    name: String,
-    quantity: i32,
-    location: String,
-    reorder_threshold: i32,
-}
-
-impl InventoryApp {
-    fn init(cx: &mut AppContext) {
-        // Open local SQLite cache
-        let db = Connection::open("inventory_cache.db").unwrap();
-        db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS items (
-                sku TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                quantity INTEGER,
-                location TEXT,
-                reorder_threshold INTEGER
-            )"
-        ).unwrap();
-
-        // Sync from server on startup (if network available)
-        cx.spawn(async move |this, cx| {
-            if let Ok(server_data) = fetch_from_server().await {
-                this.update(cx, |app, cx| {
-                    app.sync_from_server(&server_data);
-                    app.last_sync = Instant::now();
-                    cx.notify();
-                }).ok();
-            }
-        }).detach();
-    }
+fn search(&mut self, query: String, cx: &mut Context<Self>) {
+    let store = self.store.clone();
+    self.search_task = Some(cx.spawn(async move |this, cx| {
+        cx.background_executor()
+            .timer(Duration::from_millis(150))
+            .await;
+        let rows = cx
+            .background_executor()
+            .spawn(async move { store.search(&query) })
+            .await;
+        this.update(cx, |this, cx| {
+            this.set_rows(rows);
+            cx.notify();
+        })
+        .ok();
+    }));
 }
 ```
 
-The app opens a local SQLite database on disk. On startup, it tries to sync from the server. If the network is down, it falls back to cached data. The warehouse team gets sub-millisecond lookups because everything is local.
+`store` is your own type around a SQLite connection. Assigning `search_task` drops the earlier task, which cancels its timer, so only the last keystroke in a burst runs a query.
 
-The search rendering:
+Keep writes on the server's side of the boundary. If two people can edit the same record offline, you need a conflict rule before you need a UI.
 
-```rust
-impl Render for InventoryApp {
-    fn render(&mut self, _cx: &mut ViewContext<Self>) -> impl IntoElement {
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(
-                div()
-                    .p_4()
-                    .child(
-                        TextInput::new("search", &self.search_query)
-                            .placeholder("Search SKU or name...")
-                            .on_input(cx.listener(|this, text: &String, cx| {
-                                this.search_query = text.clone();
-                                this.results = this.search_local();
-                                cx.notify();
-                            }))
-                    )
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .overflow_y_scroll()
-                    .children(self.results.iter().map(|item| {
-                        div()
-                            .px_4()
-                            .py_2()
-                            .border_b_1()
-                            .border_color(Color::Border)
-                            .child(format!(
-                                "{} {} qty:{} loc:{}",
-                                item.sku, item.name, item.quantity, item.location
-                            ))
-                    }))
-            )
-    }
-}
-```
+## What GPUI Starter gives you
 
-This is a complete working tool. No server to deploy. No VPN required after the initial sync. No browser tab someone accidentally closes. The binary is roughly 8 MB and starts in under a second.
+The default build includes themes, settings, a [command launcher](/docs/command-launcher/), [forms](/docs/forms/), sign-in, [notifications](/docs/notifications/), a [diagnostics page](/docs/diagnostics/), SQLite and OS keyring storage. The tray (macOS and Windows) and the updater are opt-in features, `platform-pack` and `updater`.
 
-## Distribution and updates
+The `create-gpui-starter` generator makes a smaller project with only the modules you choose. See the [CLI reference](/docs/cli/).
 
-The biggest practical concern with desktop tools is keeping them updated. In a web app, you deploy once and everyone gets the new version. With a desktop binary, you need an update mechanism.
+## Get it onto company machines
 
-This is solvable. A self-updating binary checks a URL on startup, downloads a new version if available, and replaces itself. The update payload can be signed with Ed25519 so the binary rejects tampered downloads. GPUI's async runtime handles the download without blocking the UI.
+You can build once per platform and hand the file to your device management system. The packaging scripts in `scripts/` produce a DMG, `.deb`, `.rpm`, AppImage, Flatpak, a Windows zip and an Inno Setup installer.
 
-```rust
-fn check_for_updates(cx: &mut AppContext) {
-    cx.spawn(async move |_this, cx| {
-        let latest = fetch_latest_version().await;
-        if latest.version > CURRENT_VERSION {
-            let binary = download_update(&latest.url).await;
-            if verify_signature(&binary, &latest.signature) {
-                apply_update(&binary);
-            }
-        }
-    }).detach();
-}
-```
+- **macOS:** sign with a Developer ID certificate and notarize, or users see a Gatekeeper block on a downloaded app.
+- **Windows:** the template's builds are unsigned. Sign them with your organization's certificate.
+- **Linux:** the release build targets glibc 2.39, the version in Ubuntu 24.04. Build on an older system if your machines run one.
 
-For internal tools, the update URL points to your own infrastructure: an S3 bucket, a file share, or a static server. You control the rollout. No app store review process.
+[Distributing a Rust desktop app](/blog/rust-desktop-app-distribution/) covers each step.
 
-## Security considerations
+Plan updates before the first release. The template's updater checks a manifest and tells the user that a version exists. It does not download it. For managed machines, the management system is usually the better update channel. See [auto-updater](/docs/auto-updater/).
 
-Internal tools often handle data that should not leak. A desktop app has natural advantages here:
+## Security limits
 
-No browser DevTools. Users cannot open the network tab and inspect API calls. This is not real security (the binary can still be reverse-engineered), but it raises the bar for casual data exposure.
+An installed app runs on a machine you do not fully control, so the server must check every request.
 
-OS keyring integration. Credentials go into the system keychain instead of browser localStorage or a cookie.
+- **Do not put shared secrets in the binary.** Anyone with the file can extract them. Use per-user sign-in, and keep the token in the OS keyring. See [secure storage](/docs/secure-storage/).
+- **Do not connect to a production database from the client.** Put an API in between, so you can authorize and log each action.
+- **SQLite files are not encrypted.** The template uses `rusqlite` with the `bundled` feature, which is plain SQLite. Rely on disk encryption, or switch to a SQLCipher build if the data needs it.
+- **Rust's memory safety covers one class of bug.** It does nothing about missing authorization, logged tokens or an old dependency. Run `cargo audit` in CI.
 
-Local encryption. SQLite supports SQLCipher for encrypting the database file at rest. Even if someone copies the file off the machine, they cannot read it without the key.
+## Costs to expect
 
-No CORS, no XSS, no CSRF. These web-specific attack classes do not apply to desktop apps. You still validate inputs and handle errors, but the attack surface shrinks.
+- Release builds and CI for three platforms take longer than a web deploy.
+- Old versions stay in use, so the API has to support them for a while.
+- Rust and GPUI have a learning curve for a team that has used neither.
+- The template has known [accessibility gaps](/blog/rust-desktop-accessibility-guide/), which matters if your organization has accessibility requirements.
 
-This does not make desktop apps automatically secure. A poorly written Rust app can still leak data through log files or crash dumps. But the attack surface is smaller and more auditable than a web application with a server, a database, an API layer, and a frontend.
+## Related pages
 
-## Tradeoffs to be honest about
-
-I do not want to pretend this approach has no downsides.
-
-Platform support. GPUI currently supports macOS and Linux (via Vulkan). Windows support is in progress but not production-ready. Tauri is the safer cross-platform choice if Windows is a hard requirement.
-
-UI development speed. Building a polished UI in GPUI takes longer than throwing together a React component. There is no npm registry of pre-built widgets. You build tables, forms, and navigation yourself. For a simple tool this adds days to the schedule. For a complex tool with custom layouts, the time difference shrinks because you are not fighting CSS and browser quirks.
-
-Team skills. If your team knows JavaScript and nothing else, Rust's learning curve is real. It takes weeks to become productive. This is the strongest argument against Rust for a team that needs to ship next week.
-
-Debugging. Rust's compile errors are excellent, but runtime UI debugging is harder than in a browser. There is no equivalent of Chrome DevTools for inspecting layout. You rely on logging and custom debug views.
-
-## When to choose this path
-
-Build your internal tool as a Rust desktop app when:
-
-- The tool runs on controlled machines (company laptops, warehouse terminals).
-- Offline access matters.
-- The tool handles sensitive data that should stay local.
-- The user base is small (under a few hundred).
-- You want to avoid maintaining server infrastructure.
-
-Stick with a web app when the tool is collaborative and needs real-time multi-user editing, the user base is large or includes external contractors, your team has no Rust experience and a tight deadline, or the tool is simple enough that a CRUD web app covers it.
-
-For teams already writing Rust, or teams frustrated by the maintenance overhead of internal web applications, a desktop binary is worth considering. The [getting started guide](/docs/getting-started/) walks through setting up a GPUI project in under five minutes. I also wrote about [Electron alternatives](/blog/electron-alternatives-2026/) if you want to see how the options compare.
-
-## Getting started with gpui-starter
-
-[gpui-starter](https://github.com/freeoxide/gpui-starter) is a boilerplate I built to skip the infrastructure work when starting a GPUI project. It ships with multi-page navigation, 24 themes, i18n, form validation, a command palette, macOS tray integration, OS keyring credential storage, SQLite persistence, auto-updating with Ed25519 signature verification, and crash reporting. Clone it and have a working desktop app with all of that wired up in minutes. Setup instructions at [getting started](/docs/getting-started/).
+- [Getting started](/docs/getting-started/)
+- [Rust desktop security guide](/blog/rust-desktop-security-guide/)
+- [Architecture](/docs/architecture/)

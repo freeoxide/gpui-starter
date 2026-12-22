@@ -1,156 +1,155 @@
 ---
-title: "How GPUI renders: inside the GPU-accelerated pipeline"
-description: "A technical deep dive into GPUI's rendering pipeline: Metal shaders, primitive batching, texture atlas, subpixel text, and GPU optimization techniques."
+title: "How GPUI renders: layout, scene, batches and GPU"
+description: "GPUI 0.3.0 rendering explained from source: the layout, prepaint and paint phases, the Scene, primitive batching, the glyph atlas, and Metal, wgpu and D3D11."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [GPUI, rendering, deep-dive]
 draft: false
 ---
 
-Most Rust UI frameworks do their rendering on the CPU. GPUI takes a different route, handing nearly everything to the GPU through Metal on macOS (and Vulkan via wgpu on Linux). I spent time reading through the Zed source to understand how a frame actually gets from your Rust code to pixels on screen. Here is what happens inside GPUI's rendering pipeline.
+GPUI draws a frame in two stages. On the CPU, elements go through layout, prepaint and paint, which fills a `Scene` with simple primitives such as quads, shadows and glyph sprites. A platform renderer then groups those primitives into batches and draws them on the GPU: Metal on macOS, wgpu on Linux and the web, and Direct3D 11 on Windows.
 
-## The frame lifecycle: three phases
+This post follows that path through the GPUI 0.3.0 source. File names refer to the published `gpui`, `gpui_platform_apple`, `gpui_renderer_wgpu` and `gpui_renderer_d3d11` crates.
 
-Every frame in GPUI goes through three distinct phases before anything reaches the GPU. When you implement the `Element` trait, you see these phases directly:
+## The three element phases
+
+The `Element` trait has one method per phase. This element fills its bounds with red:
 
 ```rust
-impl Element for MyElement {
+impl Element for RedBox {
     type RequestLayoutState = ();
     type PrepaintState = ();
 
-    fn request_layout(&mut self, _, window: &mut Window, cx: &mut App)
-        -> (LayoutId, Self::RequestLayoutState) { /* ... */ }
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
 
-    fn prepaint(&mut self, _, bounds: Bounds<Pixels>, _, window: &mut Window, cx: &mut App)
-        -> Self::PrepaintState { /* ... */ }
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
 
-    fn paint(&mut self, _, bounds: Bounds<Pixels>, _, _, window: &mut Window, cx: &mut App) {
-        window.paint_quad(PaintQuad::filled(bounds, Background::Color(rgb(0xFF0000))));
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let mut style = Style::default();
+        style.size.width = px(100.).into();
+        style.size.height = px(40.).into();
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        _request_layout: &mut (),
+        _window: &mut Window,
+        _cx: &mut App,
+    ) {
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _request_layout: &mut (),
+        _prepaint: &mut (),
+        window: &mut Window,
+        _cx: &mut App,
+    ) {
+        window.paint_quad(fill(bounds, rgb(0xff0000)));
     }
 }
 ```
 
-Layout runs first. GPUI uses Taffy (a Flexbox implementation) to compute sizes and positions for every element. This produces a `LayoutId` that tracks the element's computed bounds. Each element reports what size it wants, and the layout engine resolves the final coordinates.
+**Request layout** describes the element's style and children. GPUI passes them to [Taffy](https://github.com/DioxusLabs/taffy), which computes flexbox, grid and block layout. The returned `LayoutId` identifies the node.
 
-Prepaint comes next. Here, elements commit their bounds to the current frame for hit-testing. This is also where you do any work that needs to know the final position but should happen before drawing, like text shaping (which I will get to shortly).
+**Prepaint** runs once bounds are known. Elements register hitboxes here and do work that depends on their final position.
 
-Paint is where actual primitives get emitted. Your element calls methods like `paint_quad`, `paint_path`, or `paint_glyph` to push visual data into a `Scene` object. The GPU has not been touched yet. At this point, GPUI is just building a list of things to draw.
+**Paint** adds primitives to the window's `Scene`. Nothing has been sent to the GPU yet.
 
-## The Scene: GPUI's retained primitive buffer
+Most apps never implement `Element`. A `Render` view that returns `div()` goes through the same phases.
 
-The `Scene` struct is the central data structure that collects everything your UI wants to draw in a frame. Looking at the source, it holds sorted vectors of typed primitives:
+## What the Scene holds
 
-```rust
-pub struct Scene {
-    pub shadows: Vec<Shadow>,
-    pub quads: Vec<Quad>,
-    pub paths: Vec<Path<ScaledPixels>>,
-    pub underlines: Vec<Underline>,
-    pub monochrome_sprites: Vec<MonochromeSprite>,
-    pub subpixel_sprites: Vec<SubpixelSprite>,
-    pub polychrome_sprites: Vec<PolychromeSprite>,
-    pub surfaces: Vec<PaintSurface>,
-}
-```
+`Scene` in `gpui/src/scene.rs` keeps one vector per primitive kind:
 
-Each primitive carries a `DrawOrder` (a `u32`) that determines its z-position. When you call `push_layer` and `pop_layer`, GPUI tracks a stack of draw orders. Every primitive inserted into the scene gets tagged with the current layer's order, or a fresh one from the `BoundsTree` if no layer is active.
+| Kind | Used for |
+|---|---|
+| Shadows | Box shadows |
+| Quads | Backgrounds, borders, rounded corners |
+| Paths | Arbitrary filled shapes |
+| Underlines | Text underlines and strikethrough |
+| Monochrome sprites | Glyphs and single-colour icons |
+| Subpixel sprites | Glyphs with subpixel antialiasing, where the platform supports it |
+| Polychrome sprites | Emoji and images |
+| Surfaces | Platform video or pixel buffers |
+| Native views | Platform views embedded in the window |
 
-When painting finishes, `Scene::finish()` sorts each primitive vector by draw order. That sorting step is what makes batching work.
+Each primitive carries a `DrawOrder`, a `u32`. GPUI assigns it from a `BoundsTree`. Overlapping primitives are guaranteed to draw in paint order, but a primitive only needs a new, higher order when sorting by kind would draw it before something it covers. Everything else can share an order, which keeps batches large.
 
-## Batch formation and draw call minimization
+## How batching works
 
-After sorting, GPUI walks all primitive vectors simultaneously using a `BatchIterator`. It peeks at the front of each vector, picks whichever has the lowest draw order, and groups consecutive primitives of the same type into a single batch. The result is a `PrimitiveBatch` enum:
+`Scene::finish()` sorts each vector by draw order. `BatchIterator` then walks all of them together, takes the lowest order, and groups consecutive primitives of the same kind into a `PrimitiveBatch`. The renderer draws the quads in a batch as instances of one shape.
 
-```rust
-pub enum PrimitiveBatch {
-    Shadows(Range<usize>),
-    Quads(Range<usize>),
-    Paths(Range<usize>),
-    Underlines(Range<usize>),
-    MonochromeSprites { texture_id: AtlasTextureId, range: Range<usize> },
-    SubpixelSprites { texture_id: AtlasTextureId, range: Range<usize> },
-    PolychromeSprites { texture_id: AtlasTextureId, range: Range<usize> },
-    Surfaces(Range<usize>),
-}
-```
+Sprite batches also split by `texture_id`, because sprites in different atlas textures cannot share a draw.
 
-Notice that sprite batches also group by `texture_id`. This is a standard GPU optimization: switching textures between draw calls is expensive. Keeping all sprites that reference the same atlas texture in one batch means fewer state changes on the GPU.
+Colour does not break a batch. It is part of each quad's instance data, so a list with alternating row colours still batches. A batch ends when a different kind of primitive has to be drawn in between, or when sprites switch to another texture.
 
-The Metal renderer then takes each batch and issues a single draw call per batch using instanced rendering. Instead of drawing one quad at a time, it packs all quads into an instance buffer and renders them with one `drawPrimitives` call. This is how GPUI renders an entire editor view with a small number of draw calls.
+## What layers do
 
-## The Metal renderer: one pipeline per primitive type
+`window.paint_layer(...)` gives every primitive painted inside it the same draw order. They are then drawn by kind, shadows first, then quads, paths and so on. This helps batching when the contents do not depend on overlap within the layer. A layer is an ordering tool: it does not create a separate render pass or an offscreen texture.
 
-On macOS, `MetalRenderer` creates a separate `RenderPipelineState` for each primitive kind. Looking at the struct fields:
+## The platform renderers
 
-```rust
-pub(crate) struct MetalRenderer {
-    paths_rasterization_pipeline_state: metal::RenderPipelineState,
-    path_sprites_pipeline_state: metal::RenderPipelineState,
-    shadows_pipeline_state: metal::RenderPipelineState,
-    quads_pipeline_state: metal::RenderPipelineState,
-    underlines_pipeline_state: metal::RenderPipelineState,
-    monochrome_sprites_pipeline_state: metal::RenderPipelineState,
-    polychrome_sprites_pipeline_state: metal::RenderPipelineState,
-    surfaces_pipeline_state: metal::RenderPipelineState,
-    // ...
-}
-```
+| Platform | Renderer | Crate |
+|---|---|---|
+| macOS | Metal | `gpui_platform_apple` |
+| Linux | wgpu, using Vulkan or OpenGL | `gpui_renderer_wgpu` |
+| Web | wgpu, using WebGPU or WebGL2 | `gpui_renderer_wgpu` |
+| Windows | Direct3D 11 | `gpui_renderer_d3d11` |
 
-Each pipeline has its own Metal shader. Quads get a simple vertex/fragment pair that handles rounded corners and background colors. Shadows use a blur radius parameter with the element's corner radii. Paths use 4x MSAA (multisample anti-aliasing) rasterized into an intermediate texture before being composited into the main framebuffer.
+The Metal renderer in `metal_renderer.rs` builds a pipeline state for each primitive kind. Instance data is written into buffers taken from `InstanceBufferPool` and returned once the GPU finishes the frame. With unified memory the buffers are shared and write-combined, since the CPU only writes them.
 
-The renderer also uses an instance buffer pool. Instead of allocating fresh GPU buffers every frame, it recycles buffers from a pool. On Apple Silicon (unified memory), buffers use `StorageModeShared` with write-combined CPU caching, which is the right choice for data written once by the CPU and consumed once by the GPU.
+Paths are not turned into triangles. As `path_winding.rs` describes, GPUI splits a path into tiles on the CPU, and the shader computes coverage per pixel from the curves in each tile.
 
-## The texture atlas: where glyphs and images live
+## The glyph and image atlas
 
-GPUI uses a texture atlas to avoid creating individual GPU textures for every glyph and image. The `MetalAtlas` maintains separate atlas lists for monochrome (A8Unorm) and polychrome (BGRA8Unorm) textures. Bin-packing is handled by `etagere`, a bucketed atlas allocator.
+Glyphs and images are packed into shared textures. On macOS, `metal_atlas.rs` uses the `etagere` allocator, with `A8Unorm` textures for monochrome glyphs and `BGRA8Unorm` for colour. Textures start at 1024 by 1024 and can be as large as 16384 by 16384.
 
-When a glyph needs to be rasterized, GPUI checks if it already exists in the atlas by looking up an `AtlasKey`. If it misses, the platform text system rasterizes the glyph, the atlas allocates space (potentially growing the texture up to 16384x16384), and uploads the bytes to the Metal texture. Future frames referencing the same glyph at the same subpixel position hit the cache and skip rasterization entirely.
+The first time a glyph appears at a given font, size, scale and subpixel offset, the platform text system rasterizes it and GPUI uploads the result. Later frames reuse the tile.
 
-This approach is common in GPU-accelerated text rendering. Chrome, Firefox, and macOS's Core Animation all use similar atlas strategies. The tradeoff is memory: the atlas consumes GPU memory proportional to the number of unique glyphs in use. For a text editor like Zed, this stays reasonable because you tend to use a limited set of characters repeatedly.
+## How text is drawn
 
-## Text rendering: shaping, subpixel, and caching
+1. **Shaping** turns a string and its `TextRun` list into positioned glyphs. `shape_line` handles one line, and `shape_text` handles line breaks and wrapping.
+2. **Caching** keeps the result. `LineLayoutCache` holds layouts from the previous and current frames, so text that did not change is not shaped again.
+3. **Rasterization** fills the atlas. GPUI uses four horizontal subpixel variants per glyph (`SUBPIXEL_VARIANTS_X = 4`) and one vertical, so a glyph can be drawn close to its fractional x position.
 
-GPUI's text pipeline has three stages. First, font resolution maps a `Font` struct (family name, weight, style) to a `FontId` through the platform text system, falling back through a default stack if the requested font is unavailable.
-
-Second, text shaping converts characters into positioned glyphs. The `WindowTextSystem::shape_line` method takes a `SharedString`, a font size, and an array of `TextRun` objects (each specifying a font, color, and underline/strikethrough style for a byte range). It produces a `ShapedLine` containing the glyph positions and decoration runs. Multi-line text goes through `shape_text`, which splits on newlines and optionally wraps at a given width using `LineWrapper`.
-
-Third, rasterization renders each glyph into the texture atlas. GPUI supports subpixel rendering on macOS with 4 subpixel variants along the X axis (captured as `SUBPIXEL_VARIANTS_X = 4`). The `RenderGlyphParams` struct includes a `subpixel_variant: Point<DevicePixels>` that shifts the glyph by a fraction of a pixel before rasterization, producing different bitmaps for different subpixel positions. This gives noticeably sharper text at the cost of 4x the glyph cache entries.
-
-The layout cache is also worth noting. `LineLayoutCache` retains layouts from the previous frame and reuses them when text has not changed. For an editor where most of the screen stays the same between keystrokes, this cache eliminates a huge amount of redundant shaping work.
-
-Here is what text rendering looks like from the element side:
+To draw text from a custom element's `paint`:
 
 ```rust
-fn paint(&mut self, _: &mut Self::RequestLayoutState, _: &mut Self::PrepaintState,
-         window: &mut Window, cx: &mut App) {
-    let shaped_line = window.text_system().shape_line(
-        "Hello, GPUI".into(),
-        px(16.0),
-        &[TextRun {
-            len: 12,
-            font: Font { family: ".SystemUIFont".into(), ..Default::default() },
-            color: Hsla { h: 0.0, s: 0.0, l: 1.0, a: 1.0 },
-            ..Default::default()
-        }],
-        None,
-    );
-    shaped_line.paint(Origin::zero(), bounds, &[], window, cx);
-}
+let text: SharedString = "Hello, GPUI".into();
+let run = TextRun {
+    len: text.len(),
+    font: window.text_style().font(),
+    color: rgb(0xffffff).into(),
+    ..Default::default()
+};
+let line = window.text_system().shape_line(text, px(16.), &[run], None);
+line.paint(bounds.origin, px(20.), TextAlign::Left, None, window, cx).ok();
 ```
 
-## Layers and compositing
+`len` counts UTF-8 bytes, not characters.
 
-GPUI supports explicit layers through `Scene::push_layer` and `pop_layer`. Layers create isolated rendering groups with their own draw order range. When the `BatchIterator` encounters a layer boundary, it acts as a compositing boundary: all primitives within a layer are rendered before any primitive from the next layer.
+## When GPUI skips work
 
-This matters for things like modals, popovers, and overlays. A dropdown menu renders into its own layer so it always appears above the content beneath it, regardless of the specific draw orders involved. The Metal renderer handles this by issuing separate render passes for each layer when needed, or by ensuring draw order through the sorting mechanism.
+A window redraws when an entity it read during its last draw calls `cx.notify()`, or when the window is refreshed. By default that runs all three phases for the whole view tree.
 
-## Performance characteristics
+A child view embedded with `.cached(style)` is the exception. If it is not dirty and its bounds and inherited text style are unchanged, GPUI replays the primitives it painted last time. For a complex view that rarely changes, this avoids render, layout and paint together.
 
-A few numbers from running Zed and my own [GPUI applications](/docs/getting-started/). A typical editor frame with syntax highlighting, a file tree, and a terminal panel produces around 15 to 30 draw calls. The texture atlas for a monospace font at 14px with common ASCII characters sits around 512KB of GPU memory. Frame times on an M1 MacBook Air hover around 2 to 4ms for a full re-render of a 4K display.
-
-The main bottleneck is usually text shaping, not GPU rendering. GPUI mitigates this with its layout cache and by using `SharedString` (an Arc-based string type that avoids heap allocations when the text has not changed between frames). If you profile a GPUI app, you will see most CPU time in the layout and prepaint phases, not in the paint phase or GPU submission.
-
-## Building on GPUI
-
-If you want to try building something with this pipeline, [gpui-starter](/docs/getting-started/) is a production-ready boilerplate that sets up Metal rendering, window management, theming, and persistence out of the box. You can find the full source and examples on [GitHub](https://github.com/freeoxide/gpui-starter).
-
-For more background on how GPUI's component model works, see the [getting started guide](/blog/getting-started-with-gpui/). If you are curious about how the theme system feeds colors into the rendering pipeline, the [theme system deep dive](/blog/theme-system-deep-dive/) covers that connection.
+To find out which phase is slow in your own app, measure it: [profiling a Rust desktop app](/blog/rust-desktop-performance-profiling/) covers the tools, and the [performance docs](/docs/performance/) cover the fixes.

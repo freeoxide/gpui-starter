@@ -1,228 +1,151 @@
 ---
-title: "Building a desktop chat application with Rust and GPUI"
-description: "Architecture for a desktop chat app in Rust: WebSocket connections, message persistence with SQLite, and real-time UI updates using GPUI entities and context."
+title: "Build a Desktop Chat App in Rust with GPUI"
+description: "Structure a Rust desktop chat app: a reconnecting WebSocket task on Tokio, an SQLite outbox for offline messages, and a virtualized GPUI message list."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [Rust, chat, desktop]
 draft: false
 ---
 
-Building a chat application sounds straightforward until you start counting the moving parts. You need persistent WebSocket connections that survive network changes. A local database that stores thousands of messages without dragging down the UI. Real-time rendering that scrolls smoothly while new messages arrive. And all of this on a desktop where users expect native performance, not the sluggishness of an Electron wrapper.
+A desktop chat app in Rust needs three parts: a WebSocket task on a Tokio runtime, a SQLite store that holds messages and unsent drafts, and a GPUI view that renders a virtualized message list. Channels connect them, so a dropped connection or a slow query never blocks rendering.
 
-I recently went through this exercise using Rust and GPUI. Here is what the architecture looks like, with the tradeoffs I hit along the way.
+GPUI Starter does not include a chat client or a general WebSocket client. It gives you the Tokio runtime, SQLite and the UI components. The one realtime feature, `collab-canvas`, uses Socket.IO through `rust_socketio`; [the WebSocket page](/docs/websocket/) describes it. The connection code below is a pattern to add yourself, with `tokio-tungstenite`, `futures-util` and `flume` as dependencies.
 
-## The three layers
+## Keep the layers separate
 
-A chat app splits into three distinct concerns: the network layer (WebSocket connections, reconnection, message serialization), the persistence layer (storing messages, threading, search), and the UI layer (rendering message lists, input handling, real-time updates). Each layer has different performance characteristics and different failure modes. The trick is keeping them independent enough that a WebSocket disconnect does not freeze the UI, and a slow database query does not block rendering.
+| Layer | Runs on | Owns |
+|---|---|---|
+| Network | Tokio runtime | Socket, reconnect timer, frame parsing |
+| Storage | Background thread | SQLite connection, outbox |
+| UI | GPUI main thread | Loaded messages, scroll state, composer |
 
-The [architecture docs](/docs/architecture/) describe a similar split for any GPUI application: hot state in entities, warm state in normalized stores, cold state on disk. A chat app follows this pattern naturally.
+The UI layer never touches the socket. It writes an outgoing message to the store, and it receives parsed events from a channel.
 
-## WebSocket connections with reconnection
+## A WebSocket task that reconnects
 
-The network layer needs to handle three things: connecting, reconnecting when the connection drops, and buffering outbound messages while disconnected. Tokio-tungstenite handles the WebSocket protocol. The reconnection logic sits on top.
+This task runs until the UI drops its end of either channel. The delay doubles after each failed attempt, up to a minute, and resets after a successful connection.
 
 ```rust
-pub struct ReconnectPolicy {
-    pub max_retries: u8,
-    pub base_delay_ms: u64,
-    pub max_delay_ms: Option<u64>,
-}
+use std::time::Duration;
 
-impl ReconnectPolicy {
-    pub fn delay_for_attempt(&self, attempt: u8) -> Duration {
-        let exp = 1u64.checked_shl(attempt as u32).unwrap_or(u64::MAX);
-        let raw = self.base_delay_ms.saturating_mul(exp);
-        let capped = self.max_delay_ms.map_or(raw, |cap| raw.min(cap));
-        Duration::from_millis(capped)
+use futures_util::{SinkExt as _, StreamExt as _};
+use tokio_tungstenite::{connect_async, tungstenite::Message};
+
+async fn run_connection(
+    url: String,
+    outgoing: flume::Receiver<String>,
+    incoming: flume::Sender<String>,
+) {
+    let mut delay = Duration::from_secs(1);
+    loop {
+        if let Ok((socket, _response)) = connect_async(url.as_str()).await {
+            delay = Duration::from_secs(1);
+            let (mut write, mut read) = socket.split();
+            loop {
+                tokio::select! {
+                    next = outgoing.recv_async() => {
+                        let Ok(text) = next else { return };
+                        if write.send(Message::text(text)).await.is_err() {
+                            break;
+                        }
+                    }
+                    frame = read.next() => match frame {
+                        Some(Ok(Message::Text(text))) => {
+                            if incoming.send_async(text.to_string()).await.is_err() {
+                                return;
+                            }
+                        }
+                        Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
+                        Some(Ok(_)) => {}
+                    }
+                }
+            }
+        }
+        tokio::time::sleep(delay).await;
+        delay = (delay * 2).min(Duration::from_secs(60));
     }
 }
 ```
 
-The default policy starts at 500ms and doubles each attempt, capped at 30 seconds. After 5 failed attempts, the client stops trying and surfaces an error to the user. This matters because infinite reconnection loops drain battery on laptops and confuse users who think the app is working when it is not.
+Add random jitter to the delay if many clients share one server. Without it, they all reconnect at the same moment after an outage.
 
-The client itself uses a split stream pattern. The WebSocket stream gets divided into a write half (stored behind `Arc<Mutex<Option<WriteHalf>>>`) and a read half that gets consumed in a loop:
+Use a bounded channel for `incoming`. When the UI falls behind, `send_async` waits, which slows the socket reader and lets TCP push back on the server.
 
-```rust
-pub struct WebSocketClient {
-    pub url: String,
-    pub state: ConnectionState,
-    pub reconnect: ReconnectPolicy,
-    pub on_message: Option<MessageHandler>,
-    inner: Arc<Mutex<Option<WriteHalf>>>,
-    pending: Arc<Mutex<Vec<String>>>,
-}
-```
+## Connect the task to a GPUI view
 
-Messages sent while disconnected go into a bounded pending buffer (64 messages max). When the connection comes back, the buffer drains into the write half before the read loop starts. This means short network blips are invisible to the user. The tradeoff is that long disconnections drop messages once the buffer fills. For a chat app, that is the right call. You cannot buffer forever without running out of memory.
-
-### Wiring into GPUI context
-
-GPUI runs async work through `cx.spawn()`, which gives you a handle to the GPUI async context. The WebSocket module ships no built-in spawner, so run the connect loop as a background task yourself:
+GPUI's executor is not a Tokio runtime, so the socket task must be spawned on Tokio. In GPUI Starter, `runtime_and_client(cx)` in `src/services/tokio_runtime.rs` returns the shared runtime. A second task on GPUI's executor reads the channel and updates the view.
 
 ```rust
-let mut client = WebSocketClient::new(url);
-cx.spawn(async move |cx| {
-    cx.background_executor()
-        .spawn(async move {
-            if let Err(e) = client.connect_loop().await {
-                tracing::error!(error = %e, "websocket terminated");
-            }
-        })
-        .await
-})
-.detach();
+let Some((runtime, _client)) = runtime_and_client(cx) else { return };
+let (incoming_tx, incoming_rx) = flume::bounded(1024);
+runtime.spawn(run_connection(url, outgoing_rx, incoming_tx));
+
+self.reader = Some(cx.spawn(async move |this, cx| {
+    while let Ok(first) = incoming_rx.recv_async().await {
+        let batch: Vec<String> = std::iter::once(first)
+            .chain(incoming_rx.try_iter())
+            .collect();
+        if this.update(cx, |this, cx| this.receive(batch, cx)).is_err() {
+            break;
+        }
+    }
+}));
 ```
 
-The important part here is `cx.background_executor().spawn(...)`. The heavy I/O work (WebSocket reads and writes) runs on a background executor, not on the main GPUI thread. The outer `cx.spawn()` gives you access to the GPUI context for posting results back to the UI.
+Draining the channel into a batch means a burst of messages causes one update. Dropping the `reader` task cancels it, so the connection closes with the view. `src/services/streaming.rs` has the same shape for token streams: `spawn_token_stream` pumps a stream on Tokio, and `spawn_token_poller` applies items to an entity.
 
-## Message persistence with SQLite
+## Store messages and unsent drafts in SQLite
 
-Every chat message needs to survive app restarts. SQLite is the obvious choice for a desktop app: single-file database, no server process, reads in microseconds because there is no network hop. The [SQLite tutorial](/blog/sqlite-rust-desktop-tutorial/) covers the setup in detail, but here is the schema I ended up with:
+Give each message an id generated on the client. The server can then ignore a repeated send, and the client can match an acknowledgement to a row.
 
 ```sql
-CREATE TABLE IF NOT EXISTS messages (
-    id          TEXT PRIMARY KEY,
-    channel_id  TEXT NOT NULL,
-    sender_id   TEXT NOT NULL,
-    body        TEXT NOT NULL,
-    timestamp   INTEGER NOT NULL,
-    edited_at   INTEGER,
-    FOREIGN KEY (channel_id) REFERENCES channels(id)
+CREATE TABLE messages (
+    client_id       TEXT PRIMARY KEY,
+    server_id       TEXT UNIQUE,
+    conversation_id TEXT NOT NULL,
+    sender_id       TEXT NOT NULL,
+    body            TEXT NOT NULL,
+    created_at      INTEGER NOT NULL,
+    state           TEXT NOT NULL DEFAULT 'pending'
 );
-
-CREATE INDEX IF NOT EXISTS idx_messages_channel_time
-    ON messages(channel_id, timestamp);
+CREATE INDEX messages_by_conversation
+    ON messages (conversation_id, created_at DESC);
 ```
 
-The composite index on `(channel_id, timestamp)` matters a lot. Chat apps query messages by channel, ordered by time, almost exclusively. Without this index, loading a channel with 10,000 messages triggers a full table scan. With it, the query completes in under a millisecond.
+To send, insert the row as `pending`, then pass it to the socket task. Mark it `sent` only when the server acknowledges it. A successful `write.send` is not proof of delivery, because the connection can drop before the server reads the frame. After each reconnect, send every `pending` row again and ask the server for messages newer than the last `server_id` you hold.
 
-The storage wrapper uses `Arc<Mutex<Connection>>` because `rusqlite::Connection` is `Send` but not `Sync`. Multiple async tasks can acquire the mutex, but only one writes at a time:
+[WAL mode](https://www.sqlite.org/wal.html) lets readers continue while one writer commits. GPUI Starter sets `journal_mode = WAL` and a 5-second busy timeout in `src/services/storage/runtime.rs`. Run queries on `cx.background_executor()`, not in `render`. The [SQLite tutorial](/blog/sqlite-rust-desktop-tutorial/) covers migrations.
+
+## Render the message list
+
+gpui-component has a `MessageScroller` for this job. It virtualizes rows of different heights, follows new messages while the reader is at the bottom, and keeps the scroll position when older messages are added at the top.
 
 ```rust
-pub struct MessageStore {
-    conn: Arc<Mutex<Connection>>,
-}
+use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerState};
 
-impl MessageStore {
-    pub fn load_messages(
-        &self,
-        channel_id: &str,
-        limit: usize,
-        before: Option<i64>,
-    ) -> Result<Vec<Message>, rusqlite::Error> {
-        let conn = self.conn.lock().unwrap();
-        // Query messages with cursor-based pagination
-        // ...
-    }
+let scroller = cx.new(|cx| MessageScrollerState::new(messages.len(), cx));
 
-    pub fn insert(&self, msg: &Message) -> Result<(), rusqlite::Error> {
-        let conn = self.conn.lock().unwrap();
-        conn.execute(
-            "INSERT INTO messages (id, channel_id, sender_id, body, timestamp)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![&msg.id, &msg.channel_id, &msg.sender_id, &msg.body, &msg.timestamp],
-        )?;
-        Ok(())
-    }
-}
+scroller.update(cx, |state, cx| state.append(new_messages.len(), cx));
+scroller.update(cx, |state, cx| state.prepend(older_messages.len(), cx));
 ```
 
-One thing I got wrong initially: I was holding the mutex lock while parsing query results into structs. The lock should be released as soon as the raw rows are collected. Parsing is CPU work that does not need the database connection held hostage. In practice this matters when you load a channel with thousands of messages on a slow machine.
+Update your message vector and the scroller state together, since the scroller only knows the row count. In `render`, `MessageScroller::new(id, state, |index, window, cx| ...)` draws one row. Working examples for streaming, history loading and empty states are in `src/gallery/sections/messaging/scroller.rs`. Run them with:
 
-### WAL mode
-
-Enable WAL mode on startup. Without it, SQLite uses rollback journaling, which blocks readers during writes. WAL mode allows concurrent reads and writes, which is exactly what a chat app needs: the UI thread reads messages to render while incoming WebSocket messages get written in the background.
-
-```rust
-conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")?;
+```sh
+cargo run --features gallery
 ```
 
-`synchronous=NORMAL` is safe with WAL mode and avoids the fsync on every write that `FULL` mode imposes. The difference is noticeable: message inserts drop from ~2ms to ~0.1ms on a typical SSD.
+## Decide what the server must guarantee
 
-## Real-time UI updates
+The client cannot fix ordering or duplicates alone. Agree on these before writing UI code:
 
-The UI layer is where things get interesting. A chat window has three dynamic regions: the message list, the input area, and a status indicator showing connection state. All three update independently at different rates.
+- Order comes from a server sequence number, not client clocks.
+- Sends are idempotent on `client_id`.
+- History can be fetched from a cursor, so a client that was offline can catch up.
+- Authentication tokens can be refreshed on reconnect. Keep them in the OS keyring, as described in [secure storage](/docs/secure-storage/).
 
-In GPUI, state lives in entities. A `ChatView` entity holds the current channel's messages, the scroll position, and the connection state:
+## Related pages
 
-```rust
-struct ChatView {
-    messages: Vec<ChatMessage>,
-    channel_id: String,
-    input_text: String,
-    connection_state: ConnectionState,
-    auto_scroll: bool,
-}
-```
-
-When a new message arrives from the WebSocket, the message gets persisted to SQLite first, then the entity updates:
-
-```rust
-// Inside a cx.spawn block:
-let msg = parse_message(&text)?;
-message_store.insert(&msg)?;
-
-chat_view.update(cx, |view, cx| {
-    view.messages.push(msg);
-    if view.auto_scroll {
-        // Scroll to bottom
-    }
-    cx.notify();
-});
-```
-
-`cx.notify()` tells GPUI that this entity has changed and needs to re-render. GPUI batches these notifications within a single frame, so if 5 messages arrive in the same 16ms window, the render only happens once.
-
-### Avoiding the scroll jump
-
-The single most annoying bug in chat UIs is the scroll jumping to the bottom when you are reading older messages. The fix is simple: only auto-scroll when the user is already at the bottom. Detect "at bottom" by checking if the scroll offset is within a threshold of the maximum:
-
-```rust
-fn is_near_bottom(scroll_offset: f32, content_height: f32, viewport_height: f32) -> bool {
-    let distance_from_bottom = content_height - viewport_height - scroll_offset;
-    distance_from_bottom < 40.0 // 40px threshold
-}
-```
-
-When a message arrives and `is_near_bottom` is false, the message still gets added to the Vec, but the scroll position stays put. A subtle badge or "new messages" indicator tells the user something arrived. Without this check, users get pulled away from whatever they were reading every time someone sends a message.
-
-## Handling backpressure
-
-A busy channel can receive hundreds of messages per second. Rendering each one individually kills frame rate. The solution is to batch incoming messages and render at most once per frame:
-
-```rust
-struct ChatView {
-    messages: Vec<ChatMessage>,
-    pending: Vec<ChatMessage>, // New messages waiting for next render
-}
-
-impl Render for ChatView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if !self.pending.is_empty() {
-            self.messages.extend(self.pending.drain(..));
-        }
-        // Render self.messages
-    }
-}
-```
-
-Incoming WebSocket messages get pushed to `pending` via `entity.update()`. The render method drains `pending` into `messages` once per frame. This caps rendering work to once per 16ms regardless of message frequency.
-
-For very large channels (10,000+ messages), you need virtualization: only render the messages visible in the viewport plus a small overscan buffer. GPUI handles this naturally if you structure your data correctly, but the implementation depends on your specific layout. The [state management guide](/blog/state-management-gpui-entities/) covers the entity patterns that make this work at scale.
-
-## The offline problem
-
-Desktop apps go offline. Laptops sleep and wake in different network environments. Users close lids on trains. The chat app needs to handle this gracefully.
-
-My approach: treat offline as a first-class state. The `ConnectionState` enum includes `Reconnecting { attempt: u8 }` which the UI renders as a banner with the current retry count. When the connection comes back, the client sends a "catch-up" request to the server with the timestamp of the last received message. The server responds with all messages since that timestamp.
-
-This means the local SQLite database is the source of truth for what the user sees. The server is the source of truth for what actually happened. The client reconciles on reconnect. Messages sent while offline get queued in the pending buffer and flushed when the connection resumes.
-
-## What I would do differently
-
-Two things. First, I would have started with cursor-based pagination instead of offset-based. Offset pagination degrades on large tables because SQLite has to scan past all preceding rows. Cursor-based (using the last message timestamp as a cursor) is constant-time regardless of position.
-
-Second, I would have decoupled the WebSocket message handler from the entity update sooner. Early on, I had the message handler directly calling `entity.update()`. When parsing or database writes were slow, the WebSocket read loop blocked. Moving to a channel-based queue (the handler sends parsed messages through a `tokio::sync::mpsc`, a separate task drains the queue and updates the entity) eliminated that bottleneck entirely.
-
-## Getting started
-
-If you want to build something like this, the [getting started guide](/docs/getting-started/) walks through setting up a GPUI project from scratch. The [gpui-starter repo](https://github.com/freeoxide/gpui-starter) includes a working WebSocket scaffold with reconnection, SQLite persistence with migrations and WAL mode, and the entity patterns for real-time updates described in this post. Clone it, run `cargo run`, and start building.
+- [Getting started](/docs/getting-started/) sets up the project.
+- [Notifications](/docs/notifications/) covers desktop alerts for new messages.
+- [Async patterns](/blog/rust-desktop-async-patterns/) covers tasks, cancellation and stale results.

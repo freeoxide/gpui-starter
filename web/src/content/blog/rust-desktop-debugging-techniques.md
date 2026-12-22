@@ -1,24 +1,48 @@
 ---
-title: "Debugging techniques for Rust desktop applications"
-description: "Practical debugging strategies for Rust desktop apps: logging with tracing, panic hooks, remote diagnostics, frame-time profiling, and the tools that actually help."
+title: "Debugging Rust desktop apps: logs, panics, diagnostics"
+description: "How to debug a Rust desktop app on machines you cannot access: rolling log files with tracing, a panic hook that saves reports, and copyable diagnostics."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [Rust, debugging, techniques]
 draft: false
 ---
 
-A Rust desktop app crashes on a user's machine. You get a vague email: "it just closed." No stack trace, no reproduction steps, no error message. This is the fundamental debugging problem for desktop software. You are not running the code. The user is, on hardware you have never seen, with an OS version you did not test.
+When a desktop app fails on a user's machine, all you have is what the app wrote down. Set up three things before you ship: log files that outlive the process, a panic hook that saves a report, and a way for the user to send you both. The code here uses `tracing` and the standard library, and works with any Rust GUI framework.
 
-This post covers the debugging techniques I use in Rust desktop applications, from the basics (logging and panic hooks) to the less obvious ones (frame-time profiling, diagnostics bundles, and remote log collection). These are not theoretical recommendations. I have used all of them in production GPUI apps and they have shipped fixes I would not have found otherwise.
+## Write logs to a file
 
-## Start with structured logging
+Users who start an app from the Dock or Start menu never see stdout. Use `tracing` with `tracing-appender` to write a daily file:
 
-If your app prints to stdout during development and ships with no log output, stop. Go install `tracing` now. I wrote about [structured logging with tracing](/blog/integrating-tracing-rust-logging/) in a previous post, but the short version: set up dual output to stdout and rolling files, attach structured fields to every event, and make sure the file appender's `WorkerGuard` stays alive for the entire lifetime of the process.
+```rust
+use tracing_appender::non_blocking::WorkerGuard;
+use tracing_subscriber::{EnvFilter, prelude::*};
 
-The point is that desktop app logs need to survive the app. When the user reports a bug, you ask them to find the log file and email it. That log file has to contain enough context to tell you what happened. Structured fields make this queryable:
+fn init_logging(log_dir: &std::path::Path) -> WorkerGuard {
+    let appender = tracing_appender::rolling::daily(log_dir, "myapp.log");
+    let (writer, guard) = tracing_appender::non_blocking(appender);
+
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("info,myapp::render=warn,myapp::db=debug"));
+
+    tracing_subscriber::registry()
+        .with(filter)
+        .with(tracing_subscriber::fmt::layer())
+        .with(tracing_subscriber::fmt::layer().with_ansi(false).with_writer(writer))
+        .init();
+
+    guard
+}
+```
+
+Keep the [`WorkerGuard`](https://docs.rs/tracing-appender/latest/tracing_appender/non_blocking/struct.WorkerGuard.html) alive until the app exits. Dropping it flushes the buffer, so a guard dropped at the end of setup loses later messages, and `std::process::exit` can lose the last ones.
+
+The filter falls back to per-module levels, and `RUST_LOG` overrides them.
+
+Use fields instead of building strings, so you can search for a value later:
 
 ```rust
 tracing::error!(
-    target: "app::database",
+    target: "myapp::db",
     path = %db_path.display(),
     error = %err,
     elapsed_ms = elapsed.as_millis() as u64,
@@ -26,206 +50,106 @@ tracing::error!(
 );
 ```
 
-With this in the log file, you can grep for `migration failed` or filter on the `path` field without parsing freeform strings.
+[Structured logging with tracing](/blog/integrating-tracing-rust-logging/) covers setup in more depth. Do not log tokens, file contents or personal data: these files will be sent to you.
 
-### Per-module filtering
+## Save a report when the app panics
 
-Not every module needs the same log level. Your database layer should log at `debug` by default. Your render loop should probably be `warn` unless you are actively chasing a rendering bug. `tracing-subscriber` lets you set per-module filters:
-
-```rust
-use tracing_subscriber::EnvFilter;
-
-let filter = EnvFilter::try_from_default_env()
-    .unwrap_or_else(|_| {
-        EnvFilter::new("app=info,app::render=warn,app::db=debug")
-    });
-```
-
-This keeps log files manageable in production while still giving you depth where you need it.
-
-## Catch panics before they vanish
-
-Rust's default panic handler prints to stderr and unwinds the thread. In a desktop app, stderr is invisible to the user. The window disappears and they have no idea what happened.
-
-Install a custom panic hook early in `main()`:
+The default panic message goes to stderr, which the user does not see. A hook can save it:
 
 ```rust
-pub fn install_panic_hook(log_dir: &Path) {
-    let log_dir = log_dir.to_owned();
+use std::{backtrace::Backtrace, fs, path::PathBuf};
+
+pub fn install_panic_hook(report_dir: PathBuf) {
     let previous = std::panic::take_hook();
 
     std::panic::set_hook(Box::new(move |info| {
-        let summary = info.to_string();
-        let timestamp = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S");
-
-        // Write crash report to disk
-        let crash_file = log_dir.join(format!("crash_{timestamp}.log"));
-        if let Ok(mut f) = std::fs::File::create(&crash_file) {
-            use std::io::Write;
-            let _ = writeln!(f, "PANIC at {}", timestamp);
-            let _ = writeln!(f, "{summary}");
-            let _ = writeln!(f, "\nBacktrace:");
-            let _ = writeln!(f, "{}", std::backtrace::Backtrace::capture());
-        }
-
-        // Chain to previous handler
+        let time = chrono::Utc::now().format("%Y%m%dT%H%M%S%.3f");
+        let report = format!(
+            "version: {}\nos: {} {}\n{info}\n\n{}",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            Backtrace::force_capture(),
+        );
+        let _ = fs::create_dir_all(&report_dir);
+        let _ = fs::write(report_dir.join(format!("crash-{time}.txt")), report);
         previous(info);
     }));
 }
 ```
 
-Call this before anything else in `main()`. With `panic = "unwind"` (the default), a panic in a spawned thread kills that thread but the rest of the process keeps running. This means you can catch the panic, show an error boundary in the UI, and let the user save their work instead of losing everything. If you use `panic = "abort"`, the hook still fires but you get no chance at recovery after it returns.
+- **Use `force_capture`.** `Backtrace::capture()` [does nothing](https://doc.rust-lang.org/std/backtrace/struct.Backtrace.html) unless `RUST_BACKTRACE` or `RUST_LIB_BACKTRACE` is set, and on a user's machine neither is.
+- **Keep symbols.** Cargo's release profile has `debug = false` by default. `debug = "line-tables-only"` adds file and line numbers.
+- **The hook does not catch the panic.** It runs [before the panic runtime](https://doc.rust-lang.org/std/panic/fn.set_hook.html), with both `unwind` and `abort`. Unwinding then continues.
+- **Avoid locks and your logger inside the hook.** The code that panicked may be holding them.
 
-For a deeper treatment of crash handling, see [crash reporting for Rust desktop apps](/blog/rust-desktop-crash-reporting/).
+[Crash reporting for Rust desktop apps](/blog/rust-desktop-crash-reporting/) covers uploading reports.
 
-## Frame-time profiling for UI performance
+## Detect crashes that never panic
 
-Desktop UI apps have a different performance profile than web or CLI tools. The user perceives jank when a frame takes longer than 16ms (for 60fps). The problem is usually not total CPU usage but specific frames that spike.
+A segfault, a stack overflow or a kill by the OS skips the hook. Write a marker file at startup and delete it as the last step of a clean quit. If it is there on the next launch, the previous run ended abnormally. [Lifecycle management](/blog/rust-desktop-lifecycle-management/) shows the code.
 
-GPUI gives you frame timing data. You can wrap individual render steps with timing instrumentation:
+## Give users one button for diagnostics
+
+Asking for logs, OS version and app version separately takes several messages. Collect them in the app:
 
 ```rust
-#[instrument(skip(cx), fields(step = %step_name))]
-fn measure_render_step(step_name: &str, cx: &mut App) {
-    let start = std::time::Instant::now();
-    // ... render work ...
-    let elapsed = start.elapsed().as_micros() as u64;
-    if elapsed > 8000 {
-        tracing::warn!(
-            target: "app::perf",
-            step = %step_name,
-            elapsed_us = elapsed,
-            "slow render step detected"
-        );
-    }
+pub fn diagnostics_text(log_path: &std::path::Path) -> String {
+    let log = std::fs::read_to_string(log_path).unwrap_or_default();
+    let lines: Vec<&str> = log.lines().collect();
+    let recent = lines[lines.len().saturating_sub(200)..].join("\n");
+
+    format!(
+        "version: {}\nos: {} {}\n\nrecent log:\n{recent}",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+    )
 }
 ```
 
-This logs a warning whenever a single step takes more than 8ms (half the frame budget at 60fps). Over time you build a picture of which operations are consistently slow and which only spike under specific conditions.
+Copy it to the clipboard or save it to a file, and let the user read it before sending. Replace the home directory with `~`, since paths often contain a real name.
 
-You can also track this per-frame in a circular buffer and expose it as an in-app diagnostics view:
+## Upload only with consent
+
+Automatic crash uploads tell you about failures nobody reports. Ask first, show what is sent, and keep a setting to turn it off. Send on the next launch and not from the panic hook, where the process may be in a bad state. See [telemetry and privacy](/blog/rust-desktop-telemetry-privacy/).
+
+## Find slow frames
+
+To catch occasional stutter, time the suspect operation and log only when it is slow:
 
 ```rust
-struct FrameTimes {
-    samples: Vec<u64>,  // microseconds
-    index: usize,
-}
-
-impl FrameTimes {
-    fn record(&mut self, frame_us: u64) {
-        if self.samples.len() < self.samples.capacity() {
-            self.samples.push(frame_us);
-        } else {
-            self.samples[self.index] = frame_us;
-            self.index = (self.index + 1) % self.samples.capacity();
-        }
-    }
-
-    fn p95(&self) -> u64 {
-        let mut sorted = self.samples.clone();
-        sorted.sort_unstable();
-        sorted[(sorted.len() as f64 * 0.95) as usize]
-    }
+let started = std::time::Instant::now();
+let rows = self.filter_rows(&query);
+let elapsed = started.elapsed();
+if elapsed > std::time::Duration::from_millis(4) {
+    tracing::warn!(elapsed_us = elapsed.as_micros() as u64, rows = rows.len(), "slow filter");
 }
 ```
 
-A 120-sample ring buffer gives you the last two seconds of frame data. The p95 value tells you more about perceived performance than the average ever will.
+For anything beyond that, use a profiler: [how to profile a Rust desktop app](/blog/rust-desktop-performance-profiling/).
 
-## Build a diagnostics bundle
+## Keep debug tools out of release builds
 
-When a user files a bug report, asking them to find log files, check their OS version, and describe their hardware is a losing game. Instead, build a diagnostics bundle your app can export on demand.
-
-```rust
-pub fn generate_diagnostics_bundle() -> Result<String, Box<dyn std::error::Error>> {
-    let mut bundle = String::new();
-
-    bundle.push_str("=== System Info ===\n");
-    bundle.push_str(&format!("OS: {}\n", std::env::consts::OS));
-    bundle.push_str(&format!("Arch: {}\n", std::env::consts::ARCH));
-    bundle.push_str(&format!("App version: {}\n", env!("CARGO_PKG_VERSION")));
-
-    bundle.push_str("\n=== Recent Logs ===\n");
-    // Read last N lines from the current log file
-    if let Ok(logs) = std::fs::read_to_string(recent_log_path()?) {
-        let lines: Vec<&str> = logs.lines().rev().take(200).collect();
-        for line in lines.into_iter().rev() {
-            bundle.push_str(line);
-            bundle.push('\n');
-        }
-    }
-
-    bundle.push_str("\n=== Crash Reports ===\n");
-    if let Ok(entries) = std::fs::read_dir(crash_dir()?) {
-        for entry in entries.flatten().take(5) {
-            bundle.push_str(&format!("{}\n", entry.path().display()));
-        }
-    }
-
-    Ok(bundle)
-}
-```
-
-Wire this to a menu item or keyboard shortcut. When the user clicks "Export Diagnostics," they get a single text file they can attach to a bug report. One file, one step. The alternative is three emails back and forth asking for different pieces of information.
-
-## Remote log collection (with consent)
-
-For apps with telemetry, you can ship crash reports and error-level logs back to your server. This requires user consent. Do not skip that part.
-
-The implementation is straightforward: on the next launch after a crash, check for crash report files and prompt the user.
-
-```rust
-fn check_for_unsent_crash_reports(dir: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return vec![];
-    };
-    entries
-        .flatten()
-        .filter(|e| {
-            e.path()
-                .extension()
-                .is_some_and(|ext| ext == "log")
-                && e.file_name()
-                    .to_str()
-                    .is_some_and(|n| n.starts_with("crash_"))
-        })
-        .map(|e| e.path())
-        .collect()
-}
-```
-
-Collect the unsent reports, show the user what will be sent (redact any paths containing usernames), and POST them to an endpoint. This closed-loop system means you hear about crashes without waiting for users to manually report them.
-
-For the privacy side of this, I covered [telemetry with consent gating](/blog/rust-desktop-telemetry-privacy/) in a separate post.
-
-## Conditional compilation for debug tools
-
-Some debugging code has no business shipping in release builds. Frame-time histograms, verbose tracing, in-app log viewers: these are development tools. Use Cargo feature flags or `cfg` attributes to gate them.
+Use `#[cfg(debug_assertions)]` for tools only developers need, and a Cargo feature for tools that some release builds include:
 
 ```rust
 #[cfg(debug_assertions)]
-fn show_debug_panel(cx: &mut App) {
-    // Only compiled in debug builds
+fn trigger_test_panic() {
+    panic!("test panic");
 }
 
 #[cfg(feature = "diagnostics")]
-fn export_diagnostics(cx: &mut App) {
-    // Only compiled when the diagnostics feature is enabled
-}
+pub mod diagnostics;
 ```
 
-This keeps your release binary smaller and avoids shipping debug UI that confuses non-technical users. You can also enable `diagnostics` in release builds behind a menu item, giving power users access without bloating the default experience.
+A test panic is worth having, because it proves the reporting path works before a real crash does.
 
-## What actually works
+## What gpui-starter includes
 
-I have tried most of the debugging approaches available for Rust desktop apps. Here is what I reach for every time, in order:
+- `src/services/logging.rs`: console output and a daily `gpui-starter.log` in the app's data directory
+- `src/services/lifecycle.rs`: the panic hook and crash marker
+- `src/services/crash_report.rs`: JSON reports with recent errors, and upload only when built with `GPUI_CRASH_REPORT_URL`
+- `src/features/pages/diagnostics/`: a page that copies diagnostics to the clipboard and opens the log folder
 
-1. **Structured logging to rolling files.** This solves 70% of field bugs. If you do one thing from this post, do this.
-2. **Custom panic hooks with disk persistence.** You need crash reports. stderr is not a crash report.
-3. **Frame-time instrumentation.** UI performance bugs are invisible without measurement.
-4. **Diagnostics bundles.** Make it easy for users to give you useful information.
-
-The tools that do not help as much as people think: debug builds sent to users (too slow, behaves differently), print-statement debugging in production (logs rotate away before you see them), and trying to reproduce every bug locally (some bugs are hardware or OS specific and you will never reproduce them without field data).
-
-## Debugging in gpui-starter
-
-If you want to see these techniques wired up in a working application, [gpui-starter](https://github.com/freeoxide/gpui-starter) includes structured logging, panic hooks with crash report files, frame-time profiling, and a diagnostics export system out of the box. The [getting started guide](/docs/getting-started/) walks through the setup so you can adapt the patterns to your own project.
+Its hook uses `Backtrace::capture()`, so set `RUST_BACKTRACE=1` to get a backtrace in its reports. See the [diagnostics](/docs/diagnostics/) and [crash reporting](/docs/crash-reporting/) docs.

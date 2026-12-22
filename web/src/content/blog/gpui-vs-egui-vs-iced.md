@@ -1,116 +1,147 @@
 ---
 title: "GPUI vs egui vs iced: Rust GUI frameworks compared"
-description: "A practical comparison of egui, iced, and GPUI for Rust desktop apps. Covers rendering, performance, learning curve, and when each framework is the right pick."
+description: "GPUI, egui and iced compared by state model, layout, redraw behavior, platforms and widgets, with current code examples and advice on choosing one."
 date: 2026-05-29
-tags: [Rust, GPUI, comparison]
+updated: 2026-12-22
+tags: [Rust, GPUI, egui, iced, comparison]
 draft: false
 ---
 
-If you want to build a desktop app in Rust, you have a real choice to make. egui, iced, and GPUI are the three frameworks people actually ship with, and they take different approaches. I've used all three. Here's what each one does well, where each one falls short, and why I ended up picking GPUI for [gpui-starter](/docs/getting-started/) despite its rough edges.
+Use egui for tools and debug panels, iced when you want all state changes in one update function, and GPUI for a larger desktop app with custom layout and long-lived state. All three are Rust-native, draw their own widgets and are still pre-1.0.
 
-## egui: the pragmatic choice
+| | egui 0.38 | iced 0.14 | GPUI 0.3 |
+|---|---|---|---|
+| UI model | Immediate mode | Elm architecture | Entities and views |
+| State | Your own structs | One state type, changed by messages | `Entity<T>` handles |
+| Layout | Rows, columns, grids | Rows, columns, containers | Flexbox and CSS grid (Taffy) |
+| Renderer | wgpu or glow | wgpu or tiny-skia | Metal, Direct3D 11, wgpu |
+| Platforms | Desktop, web, Android | Desktop, web | Desktop, web; iOS experimental |
+| Built-in widgets | Yes | Yes | Few; add a component crate |
+| License | MIT or Apache-2.0 | MIT | Apache-2.0 |
 
-egui is an immediate mode GUI framework. Every frame, you describe what the interface should look like right now, and egui handles the rest. No state management scaffolding, no message passing, no architecture to learn. You just write UI code.
+## egui: immediate mode
+
+egui runs your UI code on every repaint. Widgets return a response, and you mutate your own data directly:
 
 ```rust
-ui.horizontal(|ui| {
-    ui.label("Your name:");
-    let response = ui.text_edit_singleline(&mut name);
-    if ui.button("Click").clicked() {
-        // handle the click
+impl eframe::App for Settings {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        egui::CentralPanel::default().show(ui, |ui| {
+            ui.heading("Settings");
+            ui.horizontal(|ui| {
+                ui.label("Name:");
+                ui.text_edit_singleline(&mut self.name);
+            });
+            ui.add(egui::Slider::new(&mut self.volume, 0.0..=100.0).text("Volume"));
+            if ui.button("Save").clicked() {
+                self.save();
+            }
+        });
     }
-});
+}
 ```
 
-That simplicity is egui's biggest strength. If you've written ImGui code in C++, you'll feel at home. The API is discoverable. The docs are solid. You can prototype something usable in an afternoon.
+This is the [current eframe signature](https://docs.rs/eframe/latest/eframe/trait.App.html). Older tutorials use an `update` method that receives a `Context`.
 
-The downside is that immediate mode comes with real limitations. Layout is basic. Complex layouts, custom styling, and animations all fight the grain of the library. egui renders through a backend (usually wgpu), and it works fine, but it's not trying to compete on rendering performance.
+Two limits follow from the design, both described in [egui's README](https://github.com/emilk/egui). A container's size is not known until its contents have been laid out, which makes some layouts awkward. Everything is laid out again on each repaint, so very large scroll areas can be slow. The README puts typical cost at 1 to 2 ms per frame. The [`egui_taffy`](https://docs.rs/egui_taffy/latest/egui_taffy/) crate adds flexbox and grid.
 
-egui is the right call for tools, debug overlays, game editors, and internal utilities. If you need a GUI on some Rust logic quickly and don't care how it looks, egui gets you there fast.
+## iced: the Elm architecture
 
-## iced: the principled option
-
-iced uses the Elm architecture. Your app is divided into state, update logic, and view. Messages flow from the view through the update function, producing new state, which produces a new view. If you've used Elm or Redux, you know this pattern.
+Widgets emit messages, `update` applies them to the state, and `view` describes the result:
 
 ```rust
-fn update(&mut self, message: Message) -> Command<Message> {
-    match message {
-        Message::Increment => self.value += 1,
-        Message::Decrement => self.value -= 1,
-    }
-    Command::none()
+use iced::widget::{button, column, text};
+
+#[derive(Debug, Clone)]
+enum Message {
+    Increment,
+    Decrement,
 }
 
-fn view(&self) -> Element<Message> {
+fn update(value: &mut i64, message: Message) {
+    match message {
+        Message::Increment => *value += 1,
+        Message::Decrement => *value -= 1,
+    }
+}
+
+fn view(value: &i64) -> iced::Element<'_, Message> {
     column![
         button("Increment").on_press(Message::Increment),
-        text(self.value).size(50),
+        text(value.to_string()).size(50),
         button("Decrement").on_press(Message::Decrement),
-    ].into()
+    ]
+    .into()
 }
 ```
 
-The architecture is clean and testable. State mutations are explicit. iced also has a web backend, useful if you want to share code between native and web. The documentation is probably the best of the three frameworks.
+You can test `update` without a window. [Version 0.14](https://docs.rs/crate/iced/latest/source/CHANGELOG.md) added reactive rendering, a time-travel debugger and headless testing. The cost is a message variant for each interaction, which adds up in form-heavy apps. The project still describes itself as experimental.
 
-The problem with iced is development velocity. The project moves slowly. Major features take a long time to land. The native renderer isn't fast enough for complex interfaces, and even the wgpu backend doesn't feel as snappy as a proper GPU-first renderer. Custom widgets require understanding the internals, and the learning curve is steeper than egui even though the architecture looks cleaner on paper.
+## GPUI: entities and views
 
-iced is a good fit if you value architectural correctness and don't mind waiting for features. It's the best option if you need a web-compatible GUI layer in Rust.
-
-### GPUI: the production engine
-
-GPUI is the framework that powers Zed, the code editor. It's a retained mode, GPU-accelerated UI framework written entirely in Rust. GPUI renders directly through the GPU using a custom rendering pipeline. This isn't a CPU renderer with a GPU backend bolted on. The rendering is GPU-native from the start.
+GPUI keeps state in entities and rebuilds the element tree from it. After changing state, you call `cx.notify()`:
 
 ```rust
-fn render(&mut self, _cx: &mut ViewContext<Self>) -> impl IntoElement {
-    div()
-        .flex()
-        .p_4()
-        .gap_2()
-        .child("Hello, GPUI")
-        .child(
-            Button::new("click-me", "Click me")
-                .on_click(|_event, cx| {
-                    println!("clicked");
-                })
-        )
+use gpui::{Context, IntoElement, Render, Window, div, prelude::*};
+
+struct Counter {
+    count: usize,
+}
+
+impl Render for Counter {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .p_4()
+            .child(format!("Count: {}", self.count))
+            .child(
+                div()
+                    .id("increment")
+                    .cursor_pointer()
+                    .child("Increment")
+                    .on_click(cx.listener(|this, _event, _window, cx| {
+                        this.count += 1;
+                        cx.notify();
+                    })),
+            )
+    }
 }
 ```
 
-The performance is real. Zed is fast partly because GPUI is fast. Text rendering, layout, scrolling, and compositing all happen on the GPU. The framework handles async through its own reactive system. You don't need to bolt on tokio or worry about threading for most UI work.
+GPUI powers the [Zed](https://zed.dev) editor. Styling uses chained methods that resemble Tailwind classes. Core GPUI has no button or text field, so most apps add a library such as [gpui-component](https://docs.rs/crate/gpui-component/1.0.0). Its [README](https://docs.rs/crate/gpui/0.3.0) warns that releases can include breaking changes.
 
-But GPUI is not easy to learn. The documentation is sparse. The API surface is large and sometimes inconsistent. There are concepts like `Model`, `View`, `Entity`, and `Context` that take time to understand. I wrote about the [entity system in detail](/blog/gpui-entity-system-explained/) because the existing docs didn't cover it well enough. The framework is opinionated about how you structure your app, and fighting those opinions is painful.
+## Is GPUI retained mode?
 
-GPUI is also less mature as a standalone framework. It was built for Zed first and extracted second. Some APIs feel like they were designed for an editor rather than general-purpose GUI work. The ecosystem is smaller, with fewer examples and third-party components.
+Only partly. State persists in entities, but [the element tree is dropped and rebuilt for each frame that GPUI draws](https://docs.rs/gpui/0.3.0/gpui/trait.Element.html). There is no virtual DOM diff.
 
-For a production desktop application where rendering performance and responsiveness matter, GPUI is the best option in Rust right now. You can see what it's capable of by looking at the [rendering pipeline breakdown](/blog/gpui-rendering-pipeline-deep-dive/) or the [full framework comparison for 2026](/blog/rust-gui-frameworks-comparison-2026/).
+Two things limit the work. GPUI draws again when something calls for it, such as `cx.notify()`. A view embedded with `.cached(style)` also reuses its previous output until its entity is notified. Caching is opt-in, and the view needs a size that does not depend on its contents.
 
-## how they compare
+egui also sleeps between repaints when nothing is happening. The practical difference is what happens during a repaint: egui runs all your visible UI code, while GPUI can skip cached views.
 
-| | egui | iced | GPUI |
-|---|---|---|---|
-| rendering | immediate mode | retained (Elm) | retained (reactive) |
-| GPU acceleration | optional (wgpu backend) | optional (wgpu backend) | always on |
-| maturity | high | medium | medium |
-| ecosystem | large | medium | small |
-| learning curve | low | medium | high |
-| best for | tools, debug UIs | web+native apps | production desktop apps |
-| styling | limited | decent | flexible (CSS-like) |
-| async support | manual | built-in | built-in |
+## Performance
 
-## when to pick what
+We found no controlled benchmark of the same app in all three, so treat general speed rankings with suspicion. All three can render on the GPU. Test your own worst case, and use list virtualization for long lists: `ScrollArea::show_rows` in egui and `uniform_list` in GPUI.
 
-Pick egui when you need something fast and don't care about polish. Game tools, debug visualizations, internal dashboards, one-off utilities. The API is simple enough that you can ship a usable tool in a day.
+## Which one should you pick?
 
-Pick iced when architecture matters more than raw performance. If testability, state management, and code organization are primary concerns, the Elm architecture pays off. iced is also the only option here with a web target.
+- **egui:** game tools, debug overlays, scientific utilities, or a tool you need this week.
+- **iced:** apps where predictable state changes and unit tests matter most. [GPUI vs iced](/blog/gpui-vs-iced-elm-architecture/) goes deeper on state.
+- **GPUI:** editors, multi-page desktop apps and interfaces with custom styling, if you can accept a pre-1.0 API.
 
-Pick GPUI when you're building a real desktop application that needs to feel fast and native. Text editors, IDEs, creative tools, anything with complex layout and high frame rate requirements. You'll pay for it in learning time, but the result is a faster app.
+GPUI Starter uses GPUI because it is a multi-page desktop app with long-lived state and themes. For Tauri, Slint, Dioxus and others, see the [Rust GUI frameworks comparison](/blog/rust-gui-frameworks-comparison-2026/).
 
-## why GPUI for gpui-starter
+## Try GPUI
 
-I picked GPUI because gpui-starter is meant for people building desktop applications. Not tools, not web apps, not prototypes. Real applications where users expect responsive interfaces and native-feeling interactions.
+Install the generator and create a project (GPUI Starter pins the toolchain `nightly-2026-10-31`):
 
-The other frameworks could work for some of those cases. But GPUI gives you the right foundation for a desktop app that needs complex layout, smooth scrolling, text rendering, and real-time updates without dropping frames. The fact that Zed exists as proof of concept matters. You can look at Zed and see what GPUI is capable of.
+```sh
+rustup toolchain install nightly-2026-10-31
+cargo +nightly-2026-10-31 install --git https://github.com/freeoxide/gpui-starter create-gpui-starter --locked
+create-gpui-starter new my-app
+cd my-app
+cargo +nightly-2026-10-31 run
+```
 
-The tradeoff is real. GPUI's documentation needs work. The learning curve is steep. The framework is still evolving. If you want a gentle introduction to Rust GUI development, start with egui instead. But if you want to build something that feels like a proper desktop application and you're willing to invest the time, GPUI is worth it.
-
-If you want to try it yourself, the [getting started guide](/docs/getting-started/) walks through setting up a GPUI project from scratch. For a deeper look at how the framework is structured, the [architecture page](/docs/architecture/) covers the core concepts. And if you're weighing GPUI against other options, I also wrote a separate comparison of [GPUI vs Tauri](/blog/gpui-vs-tauri-framework/) and [Electron alternatives for 2026](/blog/electron-alternatives-2026/) that might help you decide.
+The default `standard` preset has 9 pages, 24 theme files, English and Simplified Chinese through rust-i18n, validated forms, a command launcher and SQLite storage. The tray (`platform-pack`, macOS and Windows) and the updater (`updater`) are opt-in modules. See [Getting started](/docs/getting-started/) and the [CLI reference](/docs/cli/).

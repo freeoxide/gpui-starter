@@ -1,157 +1,146 @@
 ---
-title: "Single-instance apps in Rust: preventing duplicate windows"
-description: "Prevent duplicate Rust desktop app instances with file locks and IPC forwarding. Covers cross-platform deep link handling and queue file fallbacks."
+title: "Single-instance apps in Rust: lock and forward links"
+description: "Stop a Rust desktop app from opening twice: take an instance lock, forward deep links to the running process over a local socket, and raise its window."
 date: 2026-05-23
+updated: 2026-12-22
 tags: [Rust, desktop, architecture]
 draft: false
 ---
 
-Double-click an app icon. Nothing happens. Click again. Still nothing. Minimize all windows and discover two copies running side by side, each with its own state, its own open files, its own idea of what "saved" means.
+To make a Rust desktop app single-instance, take a named lock before you create a window. If another process holds it, send that process your deep link, ask it to come to the front, and exit. The `single-instance` crate handles the lock and `interprocess` handles the message.
 
-This is the single-instance problem. It shows up the moment your desktop app handles persistent state. Config files, local databases, background processes. If two copies touch the same resource concurrently, you get corrupted data. I ran into this the first week of shipping [gpui-starter](/docs/getting-started/), and it took down a user's preferences file within hours.
+This post explains how [gpui-starter](https://github.com/freeoxide/gpui-starter) does it in `src/platform/process/single_instance.rs`. For the short reference, see the [single instance docs](/docs/single-instance/).
 
-## Why single-instance matters
-
-Resource contention is the obvious problem. Two processes writing to the same SQLite database, the same preferences file, or the same log output will step on each other. The dangerous part is timing. It works fine in testing, then fails in production at the worst moment.
-
-User confusion is harder to measure but just as real. If someone opens a file from Finder and your app is already running, they expect the file to open in the existing window. Launching a second copy, even briefly, feels broken. The window flashes and disappears, and the user wonders whether anything happened.
-
-The fix is to detect that an instance is already running, forward any arguments or deep links to it, and exit the second process immediately.
-
-## The file-lock approach
-
-On macOS and Linux, the standard technique is a file lock. You pick a well-known path (usually in a runtime or cache directory) and try to acquire an exclusive lock on it. If the lock succeeds, you are the first instance. If it fails, someone else got there first.
-
-The `single_instance` crate wraps this into a straightforward API:
+## Take the lock first
 
 ```rust
 use single_instance::SingleInstance;
 
-const INSTANCE_NAME: &str = "com.myapp.instance";
-
-let instance = SingleInstance::new(INSTANCE_NAME)?;
-
-if instance.is_single() {
-    // We are the first instance. Start the app normally.
-} else {
-    // Another instance is already running. Forward arguments and exit.
+let instance = SingleInstance::new("com.example.myapp.instance")?;
+if !instance.is_single() {
+    return Ok(());
 }
 ```
 
-The crate uses `flock` on Unix and a named mutex on Windows, giving cross-platform behavior without platform-specific code. The lock is held for the lifetime of the `SingleInstance` struct. When the process exits, the OS releases the lock automatically.
+Keep `instance` alive until the app quits. The operating system releases the lock when the process ends, including after a crash.
 
-## Forwarding arguments to the running instance
+The crate, version 0.3.3, uses a different mechanism on each platform:
 
-Detecting a duplicate is half the problem. The other half is communicating with the instance that is already running. When a user clicks a `myapp://settings` link in a browser, the OS launches your app (or focuses it if running). If the app is already running, the second launch needs to send that URL to the first instance before exiting.
+| Platform | Lock | Meaning of the name |
+|---|---|---|
+| Windows | Named mutex | Mutex name |
+| Linux | Abstract Unix socket | Socket name |
+| macOS | `flock` on a file | File path |
 
-There are two common approaches: IPC through local sockets, and a filesystem-based queue file as a fallback.
+On macOS, a plain name like the one above creates a lock file in the current directory. Pass an absolute path instead. The starter uses the `runtime` folder in the app's cache directory.
 
-gpui-starter uses both. The IPC path is primary because it is fast and reliable. The queue file exists for environments where local sockets are unavailable or restricted (certain sandboxed macOS setups, some Linux container configurations).
+On Linux, abstract socket names are shared by all users in the same network namespace. On a machine with several logged-in users, include the user id in the name. The starter does not do this today.
 
-Here is the core of the IPC forwarder, simplified from the actual implementation:
+## Decide what happens when locking fails
+
+There are three outcomes: you got the lock, someone else has it, or the lock itself failed. Keep them apart. gpui-starter starts normally when the lock fails, because a second window is a smaller problem than an app that will not open.
+
+An app that restarts itself needs one more rule, since the old process may still hold the lock. The starter sets `GPUI_STARTER_RESTART_HANDOFF` for the new process, which then retries up to 50 times, 100 ms apart.
+
+## Forward a deep link to the running instance
+
+When a user opens `gpui-starter://settings`, the OS can start your binary with the URL as an argument. The second process passes it on through a local socket:
 
 ```rust
-use interprocess::local_socket::{
-    GenericFilePath, GenericNamespaced, ListenerOptions, Stream, prelude::*,
-};
-use std::io::{BufRead, BufReader, Write};
+use interprocess::local_socket::{GenericNamespaced, Stream, prelude::*};
+use std::io::Write;
 
-fn send_forwarded_link(ipc_name: &str, link: &str) -> Result<(), String> {
-    let name = resolve_ipc_name(ipc_name).map_err(|e| e.to_string())?;
-    let mut stream = Stream::connect(name).map_err(|e| e.to_string())?;
-    writeln!(stream, "{link}").map_err(|e| e.to_string())
-}
-
-fn resolve_ipc_name(name: &str) -> std::io::Result<Name<'_>> {
-    if GenericNamespaced::is_supported() {
-        name.to_ns_name::<GenericNamespaced>()
-    } else {
-        name.to_fs_name::<GenericFilePath>()
-    }
+fn forward(link: &str) -> std::io::Result<()> {
+    let name = "com.example.myapp.forwarder".to_ns_name::<GenericNamespaced>()?;
+    let mut stream = Stream::connect(name)?;
+    writeln!(stream, "{link}")
 }
 ```
 
-The `GenericNamespaced` check handles the platform split. On Windows and macOS, named pipes work natively. On Linux, the fallback is a Unix domain socket file. The `interprocess` crate abstracts this so the calling code does not need to branch on its own.
+`GenericNamespaced` means a named pipe on Windows and an abstract socket on Linux. On macOS it is a socket file in a temporary directory that the crate picks. The starter uses `GenericNamespaced` on every platform. To keep the file in your own directory on macOS, use `GenericFilePath` with an absolute path, and keep it short, because Unix limits the length of socket paths.
 
-### The listener on the primary instance
-
-The primary instance sets up a listener thread that accepts connections, reads one line per connection, and dispatches the payload as an application event:
+## Listen in the first instance
 
 ```rust
-fn start_ipc_listener(ipc_name: String, cx: &mut App) {
-    let name = resolve_ipc_name(&ipc_name).expect("resolve ipc name");
-    let listener = ListenerOptions::new().name(name).create_sync().unwrap();
+use interprocess::local_socket::{GenericNamespaced, ListenerOptions, prelude::*};
+use std::io::{BufRead, BufReader, Read};
 
+const MAX_LINE_BYTES: u64 = 16 * 1024;
+
+fn listen(on_link: impl Fn(String) + Send + 'static) -> std::io::Result<()> {
+    let name = "com.example.myapp.forwarder".to_ns_name::<GenericNamespaced>()?;
+    let listener = ListenerOptions::new().name(name).create_sync()?;
     std::thread::spawn(move || {
-        for conn in listener.incoming() {
-            let Ok(conn) = conn else { continue };
-            let mut reader = BufReader::new(conn);
+        for stream in listener.incoming().flatten() {
             let mut line = String::new();
-            if reader.read_line(&mut line).is_ok() {
-                let link = line.trim().to_string();
-                if link.starts_with("myapp://") {
-                    // Send `link` to the main thread via a channel
-                }
+            let mut reader = BufReader::new(stream.take(MAX_LINE_BYTES));
+            if reader.read_line(&mut line).is_ok() && line.starts_with("myapp://") {
+                on_link(line.trim().to_string());
             }
         }
     });
+    Ok(())
 }
 ```
 
-One connection, one line, one payload. This keeps the protocol simple and avoids framing issues.
+Any local process may connect, so treat the input as untrusted. This sketch limits the line length. The starter also:
 
-## Deep link handling in practice
+- checks on Unix that the sender runs as the same user;
+- stops reading after three seconds, except on Windows, where named pipes have no read deadline;
+- holds at most 64 waiting messages;
+- validates the link when it parses the route in `src/shell/route.rs`.
 
-Deep links are the most common reason a second instance gets launched. The OS registers a URL scheme (like `gpui-starter://settings`), and when the user clicks a link with that scheme, the OS invokes your binary with the URL as a command-line argument.
+On macOS, a crash can leave the socket file on disk, and the next bind then fails with `AddrInUse`. Try to connect first, and delete the file only if nobody answers. The starter recovers this way only when the name is an absolute path. With its default name it marks forwarding as degraded and uses the queue file below.
 
-The flow looks like this:
+## Raise the existing window
 
-1. The OS launches your binary with `myapp://open/file.txt` as an argument.
-2. Your `main` function runs the single-instance check.
-3. If another instance is running, the URL gets forwarded via IPC and the second process exits.
-4. The running instance receives the URL and opens the file or navigates to the right view.
+Users who click the icon twice expect to see the window. After forwarding any link, the starter's second process sends a `ShowWindow` request, and the first process activates its window. Without this step, the second launch looks like it did nothing.
 
-In gpui-starter, this is wired through the event system. The forwarded link arrives as an `AppEventKind::DeepLinkReceived` event, and any part of the app can subscribe to handle it:
+## Fall back to a queue file
+
+If the socket cannot be reached, the starter appends the link to `forwarded-deep-links.queue` in its cache directory. The first instance reads the file every 450 ms. On Unix the file has mode 0600. When the listener cannot start, the app marks the `second_instance_forwarding` capability as degraded, and Diagnostics shows it.
+
+## Wire it into startup
+
+The check runs before GPUI starts, in `bootstrap()` in `src/web.rs` (that file is used by native builds too):
 
 ```rust
-// In main.rs
-let preflight = single_instance::preflight();
+let preflight = crate::single_instance::preflight();
 if !preflight.should_start {
     return;
 }
-
-app.run(move |cx| {
-    if let Some(runtime) = preflight.runtime {
-        single_instance::install(runtime, cx);
-    }
-    if let Some(link) = preflight.initial_deep_link {
-        events::emit(events::AppEventKind::DeepLinkReceived(link), cx);
-    }
-});
+let startup_runtime = preflight.runtime;
+let startup_deep_link = preflight.initial_deep_link;
 ```
 
-The `preflight` function does all the work: checks for a running instance, forwards any deep link if one exists, and returns a struct that tells `main` whether to proceed or exit. This keeps `main.rs` small. The decision logic lives in one place.
+Then, inside the app's run callback:
 
-## The queue file fallback
+```rust
+if let Some(runtime) = startup_runtime {
+    crate::single_instance::install(runtime, cx);
+}
+if let Some(link) = startup_deep_link {
+    crate::events::emit(crate::events::AppEventKind::DeepLinkReceived(link), cx);
+}
+```
 
-When IPC is unavailable, gpui-starter falls back to a queue file in the system cache directory. The second instance appends the deep link to the file and exits. The primary instance polls this file every 450ms, drains any new lines, and dispatches them as events.
+`install` stores the lock as a GPUI global, so it lives as long as the app. Links from the first launch and from later ones arrive as the same event.
 
-Slower and less elegant than IPC, but it works everywhere, including environments where socket creation is restricted. The implementation marks the IPC capability as "degraded" in the capabilities system, so the app can report this state to the user or to telemetry.
+## Register the URL scheme
 
-## What to watch for
+Forwarding works only if the OS knows your scheme:
 
-File locks are per-machine, not per-user. If your app supports multiple user accounts running simultaneously, include the user ID in the instance name. Otherwise the second user's launch will silently fail.
+- **Linux:** a `.desktop` file with `MimeType=x-scheme-handler/myapp;`. The starter's is `resources/com.gpui-starter.app.desktop`.
+- **Windows:** registry keys under `HKEY_CURRENT_USER\Software\Classes`. The starter writes them when built with `platform-pack`.
+- **macOS:** `CFBundleURLTypes` in `Info.plist`. macOS delivers the URL to the app as an event, not as an argument. GPUI exposes this as `on_open_urls`, which the starter does not register.
 
-On macOS, the system tries to help by sending an `application:openURL:` delegate message to the running instance instead of launching a new process. This is the ideal path, and it means your IPC forwarding code will rarely run on macOS. But it is not guaranteed (terminal launches bypass this), so you need both paths.
+## Test it
 
-On Linux, make sure your socket path is under `$XDG_RUNTIME_DIR` or `/tmp`. Paths longer than 108 characters (the Unix socket path limit) will silently fail on some kernels.
+Run the app, then run it again with a link:
 
-## Closing notes
+```bash
+cargo run
+cargo run -- "gpui-starter://settings"
+```
 
-Single-instance enforcement seems optional until you ship without it. The implementation in gpui-starter is about 300 lines of Rust, handles three platforms, includes a queue file fallback, and wires through the event system so any component can react to forwarded deep links.
-
-If you are building a desktop app in Rust, add single-instance support early. It is much harder to retrofit after you have already shipped state management that assumes exclusive access.
-
-The [architecture guide](/docs/architecture/) covers how single-instance fits into the broader app lifecycle. For more on the event system that dispatches forwarded links, see the [crash reporting post](/blog/rust-desktop-crash-reporting/), which uses the same event bus pattern.
-
-The [getting started guide](/docs/getting-started/) shows the full setup.
+Use two terminals. The second command should exit, and the first window should come forward on the Settings page. The unit tests in `src/platform/process/single_instance.test.rs` cover oversized messages, stale sockets and the queue file.

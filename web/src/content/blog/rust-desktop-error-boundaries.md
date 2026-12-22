@@ -1,255 +1,140 @@
 ---
-title: "Error handling and boundaries in Rust GUI apps"
-description: "Designing error boundaries for Rust GUI applications: crash recovery, user-facing messages, and graceful degradation patterns that keep your app alive."
+title: "Error handling and error boundaries in Rust GUI apps"
+description: "Handle errors in a Rust GUI app: keep failures in view state, show useful messages, degrade missing features, and know why GPUI cannot catch a render panic."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [Rust, errors, patterns]
 draft: false
 ---
 
-I once watched a user spend forty minutes filling out a form in a desktop app, only to have it vanish because a network call failed and the whole window closed. No autosave. No error message. Just gone. That moment shaped how I think about errors in GUI software.
+In a Rust GUI app, handle expected failures as `Result` values that end up in view state, so the screen can show the problem and a way forward. Do not count on catching panics. In GPUI, a panic during rendering ends the process, so there is no direct equivalent of a React error boundary.
 
-Rust's `Result` type gives you compile-time guarantees that errors won't go silently unhandled. But in a GUI app, "handling" an error means something different than in a CLI tool or a library. You can't just print to stderr and exit. There is a window on screen. There is a user staring at it. The real problem is keeping the app usable when things go wrong.
+The examples use GPUI and [gpui-starter](https://github.com/freeoxide/gpui-starter). The starter's own pieces are listed in the [error boundaries docs](/docs/error-boundaries/).
 
-## Where errors come from in GUI apps
+## Put the failure in the view state
 
-GUI errors cluster into four buckets.
-
-IO and filesystem errors happen when reading config files, writing to SQLite, or accessing the keychain. Permissions change, disks fill up, files get deleted between reads. These hit at arbitrary times, not just at startup.
-
-Network errors come from API calls, update checks, telemetry pings. Timeouts, DNS failures, TLS handshakes that go wrong. Network errors are the most common class in any app that talks to a server, and they're also the most recoverable.
-
-State errors crop up when a required entity was already released, or an async task completed after the user navigated away, or a subscription fired with a payload that doesn't match the current schema. These are logic bugs that Rust's type system catches at compile time most of the time, but not always.
-
-Render errors are the scariest. The GPU context was lost. A font couldn't be loaded. A layout constraint produced an impossible geometry. Any of these can make the entire window go blank.
-
-A good error boundary strategy treats each bucket differently.
-
-## Building error boundaries
-
-React popularized the pattern: a component that catches errors in its subtree and shows a fallback UI instead of crashing. You can do the same thing in Rust, and the ownership model actually makes it easier to reason about.
-
-### The boundary trait
-
-An error boundary is any component that can catch a failure in its children and render something else. In GPUI, this looks like a wrapper entity that holds either a child or an error state:
+A view that loads data has at least three states. Give each one a variant, and the compiler makes you draw the error:
 
 ```rust
-pub enum BoundaryState<T> {
-    Active(T),
-    Failed(ErrorInfo),
+enum LoadState<T> {
+    Loading,
+    Ready(T),
+    Failed(SharedString),
 }
 
-pub struct ErrorInfo {
-    pub message: String,
-    pub recoverable: bool,
-    pub source: ErrorSource,
-    pub occurred_at: Instant,
+struct ProjectList {
+    state: LoadState<Vec<String>>,
 }
 
-pub struct ErrorBoundary<T: Render> {
-    state: BoundaryState<T>,
-    retry_count: usize,
-    max_retries: usize,
-}
-```
-
-The boundary wraps a child component. If the child signals a failure (more on how below), the boundary swaps to the `Failed` variant and renders a fallback. The user sees a message and a retry button instead of a crash.
-
-### Triggering the boundary
-
-How the child tells the boundary something went wrong is the hard part. You have two options.
-
-The first is an explicit action. The child emits a typed action that the boundary listens for:
-
-```rust
-#[derive(Clone)]
-pub struct RecoverableError {
-    pub context: String,
-    pub source: ErrorSource,
-}
-
-impl<T: Render> ErrorBoundary<T> {
-    fn handle_error(&mut self, action: &RecoverableError, cx: &mut Context<Self>) {
-        self.retry_count += 1;
-        if self.retry_count <= self.max_retries {
-            // Attempt automatic retry with backoff
-            let delay = Duration::from_millis(500 * 2u64.pow(self.retry_count as u32));
-            cx.spawn(|this, mut cx| async move {
-                cx.background_executor().timer(delay).await;
-                this.update(&mut cx, |this, cx| this.retry(cx));
-            }).detach();
-        } else {
-            self.state = BoundaryState::Failed(ErrorInfo {
-                message: action.context.clone(),
-                recoverable: true,
-                source: action.source.clone(),
-                occurred_at: Instant::now(),
-            });
-        }
+impl ProjectList {
+    fn load(&mut self, cx: &mut Context<Self>) {
+        self.state = LoadState::Loading;
+        cx.notify();
+        let task = cx.background_executor().spawn(async { read_projects() });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |this, cx| {
+                this.state = match result {
+                    Ok(projects) => LoadState::Ready(projects),
+                    Err(err) => LoadState::Failed(err.to_string().into()),
+                };
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 }
 ```
 
-The second option is a panic hook. For errors that you didn't anticipate (index out of bounds, unwrap on None), you set a custom panic hook that catches the panic and routes it to a boundary instead of aborting:
+`read_projects` is your own function. If the user closes the view before the task ends, `this.update` returns an error. That is normal, and `.ok()` ignores it.
+
+## Render the error with an action
 
 ```rust
-fn setup_panic_hook(app: &mut Application) {
-    let previous_hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        let msg = info.to_string();
-        // Write to crash report file
-        if let Ok(dir) = crash_report_dir() {
-            let _ = std::fs::write(dir.join("last_crash.txt"), &msg);
-        }
-        // Don't abort; let the GPUI render loop continue
-        // The boundary will pick up the stale state on next render
-    }));
-}
-```
-
-I prefer the action-based approach for expected errors and the panic hook as a last resort. The panic hook keeps the process alive but the app is in an undefined state, so you should offer the user a restart button rather than pretending everything is fine.
-
-## What to show the user
-
-Error messages in GUI apps are terrible more often than not. "An error occurred." "Something went wrong." "Error code 0x80070005." None of these help.
-
-A good error message tells the user what happened, what data was affected, and what they can do about it:
-
-```rust
-// Bad
-"Failed to save document."
-
-// Better
-"Could not save 'meeting-notes.md' because the disk is full. \
- Try deleting unused files or choose a different save location."
-```
-
-For the boundary fallback UI, put a clear description of what failed on screen, along with an indication of whether the user's data is safe, and an action button (retry, restart, or dismiss).
-
-```rust
-impl<T: Render> Render for ErrorBoundary<T> {
-    fn render(&mut self, _cx: &mut ViewContext<Self>) -> impl IntoElement {
+impl Render for ProjectList {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         match &self.state {
-            BoundaryState::Active(child) => div().child(child.clone()),
-            BoundaryState::Failed(info) => div()
+            LoadState::Loading => div().child("Loading projects"),
+            LoadState::Ready(projects) => div().children(projects.iter().cloned()),
+            LoadState::Failed(message) => div()
                 .flex()
                 .flex_col()
                 .gap_2()
-                .p_4()
+                .child("Could not load your projects.")
+                .child(message.clone())
                 .child(
-                    div()
-                        .text_sm()
-                        .text_color(Color::Error.color())
-                        .child(info.message.clone())
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(Color::Muted.color())
-                        .child("Your work has been saved. You can retry or restart the app.")
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(Button::new("retry", "Retry").on_click(cx.listener(|this, _, cx| {
-                            this.retry(cx);
-                        })))
-                        .child(Button::new("restart", "Restart App").on_click(|_event, _cx| {
-                            std::process::exit(0); // Or use your app's restart mechanism
-                        }))
+                    Button::new("retry")
+                        .label("Try again")
+                        .on_click(cx.listener(|this, _, _, cx| this.load(cx))),
                 ),
         }
     }
 }
 ```
 
-## Crash reporting
+This is the useful part of an error boundary: one section fails, and the rest of the window keeps working. Do it for each section that can fail alone.
 
-Some errors you can't catch. A segfault in a C dependency. An out-of-memory condition. A panic in a thread you don't control. For these, you need crash reporting that happens before the process exits.
+## Why you cannot catch a render panic
 
-The approach in [gpui-starter](/docs/getting-started/) is to set up a panic hook on startup that writes a crash report to a known directory:
+A panic hook runs when a panic starts. It can write a report, but it does not stop the panic. After the hook, the thread unwinds, and GPUI does not recover from that on its main thread.
+
+So prevent panics in `render`:
+
+- Use `get(i)` instead of indexing.
+- Do not `unwrap` data from files, the network or the user.
+- Do fallible work before rendering and store the result.
+
+gpui-starter marks the code that renders the active page with `enter_render_path()`, so a [crash report](/blog/rust-desktop-crash-reporting/) can say that the panic came from there. It also has a `RenderErrorPage` with a reload button. That page appears when code sends the `TriggerRenderError` action, as the Error Playground page does. After a real render panic, the process normally ends before another frame could show it.
+
+## Send app-wide errors to one place
+
+Some errors belong to no single view: a failed settings save, a lost database, a failed background job. The starter collects them in `src/services/error_surface.rs`. Each report has a message, a severity, a category and suggested actions:
+
+- **Severity:** `Warning` or `Error`
+- **Category:** `Network`, `Storage`, `Rendering`, `Config` or `System`
+- **Actions:** `Retry`, `OpenSettings` or `Dismiss`
+
+It keeps the latest 200 in memory, and with the `storage-sqlite` feature it writes them to the database as well. The most recent ones are attached to crash reports.
+
+## Write messages people can act on
+
+Say what failed, what happened to the user's data, and what to do next.
+
+| Unhelpful | Useful |
+|---|---|
+| An error occurred. | Could not save "notes.md". The disk is full. Free some space and try again. |
+| Request failed: 401 | Your session ended. Sign in again. |
+| Error code 0x80070005 | Cannot write to this folder. Choose another location. |
+
+Tell the user their work is safe only if your code has confirmed it. Put technical detail in the log, or behind a "Details" button.
+
+## Turn off what does not work
+
+If an optional service is missing, disable that feature and explain why, instead of refusing to start. The starter keeps a status for each one in `src/runtime/capabilities.rs`:
 
 ```rust
-pub fn setup_crash_reporting() {
-    std::panic::set_hook(Box::new(|info| {
-        let timestamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-        let report = format!(
-            "=== Crash Report ===\n\
-             Time: {}\n\
-             Location: {}\n\
-             Message: {}\n\
-             Thread: {:?}\n\
-             Backtrace:\n{}",
-            timestamp,
-            info.location()
-                .map(|l| format!("{}:{}", l.file(), l.line()))
-                .unwrap_or_default(),
-            info.payload()
-                .downcast_ref::<&str>()
-                .unwrap_or(&"unknown"),
-            std::thread::current().name(),
-            std::backtrace::Backtrace::capture(),
-        );
-
-        if let Some(dir) = dirs::data_local_dir() {
-            let crash_dir = dir.join("gpui-starter").join("crashes");
-            let _ = std::fs::create_dir_all(&crash_dir);
-            let _ = std::fs::write(
-                crash_dir.join(format!("crash-{}.txt", timestamp)),
-                &report,
-            );
-        }
-    }));
+pub struct CapabilityStatus {
+    pub supported: bool,
+    pub enabled: bool,
+    pub degraded: bool,
+    pub reason: Option<SharedString>,
+    pub last_error: Option<SharedString>,
 }
 ```
 
-On the next launch, the app checks for crash reports and offers to send them or display them. This is also where you'd integrate with a service like Sentry if you want remote crash reporting. The important part is getting consent before sending anything off the user's machine. Read more about this in the [telemetry and diagnostics guide](/docs/diagnostics/).
+For example, if the SQLite database cannot be opened, storage is marked as degraded with a reason, and the Diagnostics page shows it. `supported` and `degraded` differ for a reason: "not available on this platform" needs a different message from "broken right now".
 
-## Graceful degradation
+## Retry only what is safe to repeat
 
-Error boundaries handle individual component failures. Graceful degradation handles systemic ones. The idea is the same: keep the app running with reduced functionality rather than showing nothing.
+- **Reads:** retry a few times with a growing delay and some randomness.
+- **Creates and payments:** a timeout does not mean the request failed. Send an idempotency key, or ask the user.
+- **401 or 403:** refresh the session once, then ask the user to sign in.
+- **File writes:** write to a temporary file in the same directory, then rename it. The original survives a failed attempt.
+- **Validation errors:** do not retry. The result will be the same.
 
-A practical pattern is the capability check. At startup and periodically during runtime, you probe each subsystem and record whether it's available:
+Always stop after a fixed number of attempts and show the failed state.
 
-```rust
-pub struct AppCapabilities {
-    pub network: bool,
-    pub filesystem: bool,
-    pub notifications: bool,
-    pub keychain: bool,
-    pub gpu_acceleration: bool,
-}
+## Test the failure paths
 
-impl AppCapabilities {
-    pub fn probe() -> Self {
-        Self {
-            network: probe_network(),
-            filesystem: probe_fs_access(),
-            notifications: probe_notification_permission(),
-            keychain: probe_keyring_access(),
-            gpu_acceleration: probe_gpu(),
-        }
-    }
-}
-```
-
-Any feature that depends on a disabled capability shows a muted state or a "connect to continue" prompt instead of a broken UI. The sidebar navigation still works. The settings page still loads. The user can still read cached data. You just disable the actions that require the missing capability.
-
-This matters most on first launch. If the network is unreachable and you block the entire UI waiting for a config fetch, the user sees a blank screen and assumes the app is broken. If you show the cached config (or sensible defaults) with a small banner saying "Working offline," the user understands the situation and can still get work done.
-
-## The retry problem
-
-Retrying failed operations seems straightforward until you think about side effects. A save request that times out might have succeeded on the server. Retrying it creates a duplicate. An authentication request that fails might leave the token in a partially valid state.
-
-The rules I follow:
-
-- GET requests are safe to retry automatically with exponential backoff.
-- POST/PUT requests require user confirmation before retry.
-- File writes should be atomic (write to temp, then rename). If the temp write fails, retry is safe because the original file is untouched.
-- Auth flows should reset state completely before retry.
-
-## Error handling is UX
-
-The thread connecting all of these patterns: treat error handling as a UX problem, not a systems problem. The `Result` type is a systems tool. It tells you what went wrong and where. The error boundary is a UX tool. It decides what the user sees and what they can do next.
-
-If you're building a Rust desktop app and want to see these patterns in a working codebase, [gpui-starter](https://github.com/freeoxide/gpui-starter) implements error boundaries, crash reporting, capability probing, and graceful degradation out of the box. The [getting started guide](/docs/getting-started/) walks through the setup. You can also read about [state management patterns](/blog/state-management-gpui-entities/) and [testing strategies](/blog/testing-gpui-applications/) for related architectural decisions.
+Failure screens rarely appear during development, so force them. Pass a fake that returns an error and assert that the view reaches `Failed`. In the starter, open the Error Playground page to trigger a failed request, a file error, a background panic and the render error page. [Testing GPUI applications](/blog/testing-gpui-applications/) shows the test setup.

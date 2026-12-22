@@ -1,264 +1,130 @@
 ---
-title: "Crash reporting for Rust desktop applications"
-description: "Setting up crash report generation in Rust desktop apps: panic hooks, minidumps, error reporting, and diagnostics for post-mortem debugging."
+title: "Crash reporting for Rust desktop apps"
+description: "Capture Rust panics in a desktop app with a panic hook, write a report to disk, detect the crash on next launch, upload it, and know when to use minidumps."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [Rust, crash, debugging]
 draft: false
 ---
 
-Your app crashed. The user saw a window vanish. No dialog, no "report problem" prompt, nothing. You have no idea why. If you are building a desktop application in Rust, this scenario is going to happen, and you need a plan for it before it does.
+To report crashes from a Rust desktop app, install a panic hook that writes a small JSON file, then read and upload that file on the next launch. This covers Rust panics. Segfaults, stack overflows and aborts in C code never reach the hook and need minidumps.
 
-Crash reporting in Rust desktop apps differs from web or server environments. There is no cloud error aggregator automatically collecting your stack traces. You are running on someone else's machine, inside their OS, with their particular hardware and driver combination. The crash data has to be collected locally, stored safely, and sent back to you when possible.
+[gpui-starter](https://github.com/freeoxide/gpui-starter) implements the panic part in `src/services/lifecycle.rs` and `src/services/crash_report.rs`. The [crash reporting docs](/docs/crash-reporting/) describe how to configure it.
 
-This post covers the practical pieces: intercepting panics, capturing useful diagnostic data, writing it to disk, and getting it off the user's machine.
-
-## Why panics are not enough
-
-Rust's panic handler prints a message to stderr and unwinds the thread (or aborts, depending on your panic strategy). That is fine during development. In production, stderr goes nowhere visible. The user never sees it. You never see it.
-
-You need to intercept the panic before the default handler runs, capture the context that matters, and persist it somewhere your app can find on the next launch.
-
-## Installing a custom panic hook
-
-The standard library gives you `std::panic::take_hook()` and `std::panic::set_hook()`. The pattern is straightforward: save the previous hook, install your own, and chain to the previous one at the end.
+## Install a panic hook
 
 ```rust
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
-
-static LAST_PANIC_SUMMARY: OnceLock<Mutex<Option<String>>> = OnceLock::new();
-
 pub fn install_panic_hook() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let summary = info.to_string();
-
-        // Store the summary for the app to read on the next frame.
-        let slot = LAST_PANIC_SUMMARY.get_or_init(|| Mutex::new(None));
-        if let Ok(mut value) = slot.lock() {
-            *value = Some(summary.clone());
-        }
-
-        // Write a crash report to disk (covered below).
-        write_crash_report_from_panic(&summary);
-
-        // Chain to the default handler so you still get stderr output.
+        handle_panic(&info.to_string(), in_render_path());
         previous(info);
     }));
 }
 ```
 
-Call this early in `main()`, before any other code runs. If your app uses `panic = "abort"` in Cargo.toml, the panic hook still fires, but `set_hook` cannot prevent the process from terminating after it returns. The hook is your one chance to write something to disk.
+Calling `previous` keeps the normal message on stderr. Install the hook as early as you can, because it misses anything before it. The starter does so at the beginning of `app::init`, so a failure while the platform starts is not captured.
 
-### A note on panic vs. abort
+The hook observes a panic. It cannot stop one:
 
-With `panic = "unwind"` (the default), a panic in a spawned thread kills that thread but leaves the rest of the process alive. You can recover from this in a UI app by catching the thread join and showing an error view. With `panic = "abort"`, the entire process dies. The panic hook still runs, but you have no opportunity for in-process recovery.
+- With `panic = "unwind"`, the thread then unwinds. A panic on a spawned thread ends that thread. A panic while GPUI renders ends the process.
+- With `panic = "abort"`, the process ends when the hook returns.
 
-For desktop UI apps, I prefer `panic = "unwind"` specifically because it lets the app survive a render thread panic and show an error boundary instead of vanishing.
+## Do little inside the hook
 
-## Capturing useful crash data
+The app is broken when the hook runs. Another thread, or the panicking one, may hold any lock.
 
-A panic message alone is rarely enough to diagnose a bug. You want the backtrace, the app version, the OS and architecture, and ideally some recent error context.
+- Use blocking `std::fs`, not async code.
+- Find the data directory at startup and keep it in a `OnceLock`.
+- Do not log through `tracing`; the subscriber may be what panicked. Use `eprintln!`.
+- Guard against a panic inside the hook.
 
 ```rust
-use serde::{Deserialize, Serialize};
+static HANDLING_PANIC: AtomicBool = AtomicBool::new(false);
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct CrashReport {
-    pub id: String,
-    pub panic_message: String,
-    pub backtrace: String,
-    pub app_version: String,
-    pub os: String,
-    pub arch: String,
-    pub timestamp: String,
-    pub recent_errors: Vec<String>,
-}
-
-impl CrashReport {
-    pub fn new(panic_message: String, recent_errors: Vec<String>) -> Self {
-        let backtrace = std::backtrace::Backtrace::capture();
-        let bt_string = match backtrace.status() {
-            std::backtrace::BacktraceStatus::Captured => backtrace.to_string(),
-            _ => String::new(),
-        };
-
-        Self {
-            id: uuid::Uuid::new_v4().to_string(),
-            panic_message,
-            backtrace: bt_string,
-            app_version: env!("CARGO_PKG_VERSION").to_string(),
-            os: std::env::consts::OS.to_string(),
-            arch: std::env::consts::ARCH.to_string(),
-            timestamp: chrono::Utc::now().to_rfc3339(),
-            recent_errors,
-        }
-    }
+if HANDLING_PANIC.swap(true, Ordering::SeqCst) {
+    return;
 }
 ```
 
-The `std::backtrace::Backtrace::capture()` call works without any external crates, but it requires `RUST_BACKTRACE=1` to be set at runtime. You can set this programmatically in main:
+## Choose what to record
+
+The starter's report has these fields:
+
+| Field | Content |
+|---|---|
+| `id` | Built from the time, process id and a counter |
+| `panic_message` | Message and location, up to 2048 bytes |
+| `backtrace` | Up to 8192 bytes, empty if not captured |
+| `app_version`, `os`, `arch`, `timestamp` | Build and platform |
+| `render_path` | Whether the panic happened while rendering a page |
+| `recent_errors` | The last 20 errors the app reported, up to 512 bytes each |
+
+Recent errors are often the most useful field, because they show what failed before the panic. Size limits stop one bad message from filling the disk.
+
+Each report is saved as `crash_reports/<id>.json` in the data directory.
+
+## Get a backtrace
+
+`Backtrace::capture()` returns an empty trace unless `RUST_BACKTRACE` or `RUST_LIB_BACKTRACE` is set, and users will not set them. The starter uses `capture()`, so its reports normally have no backtrace. In your app, use:
 
 ```rust
-fn main() {
-    if std::env::var("RUST_BACKTRACE").is_err() {
-        std::env::set_var("RUST_BACKTRACE", "1");
-    }
-    // ...
-}
+let backtrace = std::backtrace::Backtrace::force_capture();
 ```
 
-### Tracking recent errors before a crash
+Avoid setting the variable from `main`. `std::env::set_var` is [unsafe in the 2024 edition](https://doc.rust-lang.org/edition-guide/rust-2024/newly-unsafe-functions.html), because other threads may be reading the environment.
 
-A panic does not happen in isolation. There are usually warning signs: failed network requests, storage errors, configuration issues. If you track these in a ring buffer, you can attach them to the crash report.
+A readable trace also needs symbols. The starter's release profile keeps line tables with `debug = "line-tables-only"` and `strip = "none"`. If you strip the binary, archive the symbols for every release.
+
+## Detect a crash on the next launch
+
+A report file proves there was a panic. A marker file also catches crashes that wrote no report. Create it at startup and delete it on a clean exit. If it exists at the next startup, the last session did not end normally.
 
 ```rust
-static RECENT_ERRORS: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
-
-pub fn track_recent_error(msg: String) {
-    let slot = RECENT_ERRORS.get_or_init(|| Mutex::new(Vec::new()));
-    if let Ok(mut guard) = slot.lock() {
-        guard.push(msg);
-        if guard.len() > 20 {
-            guard.remove(0);
-        }
-    }
-}
+let _ = std::fs::remove_file(&path);
+let mut file = std::fs::File::options()
+    .write(true)
+    .create_new(true)
+    .open(&path)?;
+write!(file, "pid={pid}\nstarted_at={timestamp}\n")?;
 ```
 
-Call `track_recent_error` from your error surface or error boundary every time a non-fatal error occurs. When the panic handler fires, it reads the buffer and includes it in the crash report. This gives you the chain of events leading up to the crash, not just the final panic message.
+Put the marker in the app's data directory. In a shared temporary directory, another user could plant a symlink with that name and make your app overwrite a file.
 
-## Writing crash reports to disk
+A marker does not prove a crash. A power cut, a forced shutdown and `kill -9` leave one too.
 
-The panic hook runs in a constrained environment. You cannot use async I/O. You should not allocate heavily. `std::fs` is your only real option.
+## Import and upload reports
 
-```rust
-use std::path::Path;
+On the next launch, the starter reads the JSON files into SQLite and deletes each file after its row is saved. Broken files are skipped.
 
-pub fn write_crash_report(report: &CrashReport, data_dir: &Path) -> std::io::Result<()> {
-    let reports_dir = data_dir.join("crash_reports");
-    std::fs::create_dir_all(&reports_dir)?;
+Upload is off unless you set an address at build time:
 
-    let file_path = reports_dir.join(format!("{}.json", report.id));
-    let json = serde_json::to_string_pretty(report)?;
-    std::fs::write(&file_path, json)?;
-    Ok(())
-}
+```bash
+GPUI_CRASH_REPORT_URL="https://crashes.example.com/reports" cargo build --release
 ```
 
-The `data_dir` path should be resolved once during startup and stored in a static so the panic hook can access it without GPUI context. Use `OnceLock<PathBuf>` for this.
+With it, the app sends up to 50 of the newest reports after a crash, when the user presses retry in Diagnostics, and at quit with a five-second limit. A report is marked as uploaded only when the server accepts it. Your server may get the same report twice, so use `id` to remove duplicates.
 
-Why JSON and not a binary format? Because you will need to read these reports in multiple contexts: on the next app launch to show "you experienced a crash" UI, in your upload endpoint, and potentially during manual debugging. JSON is the lowest common denominator.
+## Ask before you send
 
-## Detecting crashes on next launch
+A panic message can contain anything the code formatted into it, and paths include the user's account name. The starter replaces the home directory with `~`, but it cannot recognize other personal data.
 
-After a crash, the app process is gone. On the next launch, you need to know a crash happened. Two common approaches: scan the crash report directory for files, or use a crash marker file.
+The starter also does not ask before uploading or tell the user about the previous crash; it only writes a warning to the log. If you set an upload address, add a dialog that shows the report and asks. The [telemetry post](/blog/rust-desktop-telemetry-privacy/) covers consent.
 
-A crash marker is a file you write at startup and delete on clean shutdown. If the file exists on the next launch, the previous run crashed.
+## When you need minidumps
 
-```rust
-fn crash_marker_path() -> PathBuf {
-    std::env::temp_dir().join("my-app.crash-marker")
-}
+Use minidumps if your app calls C or C++ code, uses GPU drivers heavily, or disappears without a report. A minidump records thread stacks and registers at the moment of the crash.
 
-pub fn write_crash_marker() {
-    let path = crash_marker_path();
-    let pid = std::process::id();
-    let timestamp = chrono::Utc::now().to_rfc3339();
-    let _ = std::fs::write(&path, format!("pid={pid}\nstarted_at={timestamp}\n"));
-}
+- [`crash-handler`](https://github.com/EmbarkStudios/crash-handling) catches the native crash and calls your code.
+- [`minidumper`](https://docs.rs/minidumper/latest/minidumper/) lets a separate process write the dump, since the crashed one cannot be trusted.
+- [`minidump-writer`](https://github.com/rust-minidump/minidump-writer) writes the file.
 
-pub fn check_previous_crash() -> Option<String> {
-    let path = crash_marker_path();
-    if path.exists() {
-        std::fs::read_to_string(&path).ok()
-    } else {
-        None
-    }
-}
+You also have to ship the helper process, keep symbols for every build and process dumps on a server. Dumps contain raw stack memory, so treat them as sensitive. The starter does not include any of this.
 
-pub fn remove_crash_marker() {
-    let path = crash_marker_path();
-    let _ = std::fs::remove_file(&path);
-}
-```
+## Test the pipeline
 
-The sequence is: `write_crash_marker()` early in main, `remove_crash_marker()` during clean shutdown. On next launch, `check_previous_crash()` tells you whether the previous session ended abnormally.
+Unit tests can check that a report survives a write and a read, that broken JSON is skipped and that long fields are cut. The starter's are in `src/services/crash_report.test.rs`.
 
-This approach has one limitation: if the machine loses power, the marker file might still be present from a clean run. The PID and timestamp help you distinguish stale markers from real crashes.
+Then test a packaged release build by hand: add a hidden command that panics, run it, check the file, start the app again, and confirm the report was imported and sent.
 
-## Uploading crash reports
-
-Once you have crash report files on disk, you need to get them to your servers. This should happen asynchronously on the next app launch, not during the panic handler.
-
-```rust
-pub fn upload_pending_reports(cx: &mut App, endpoint: &str) {
-    let reports = detect_pending_reports(&data_dir);
-    if reports.is_empty() {
-        return;
-    }
-
-    cx.spawn(async move |cx| {
-        for report in &reports {
-            let body = serde_json::to_string(report)?;
-            let resp = http_client
-                .post(endpoint)
-                .header("Content-Type", "application/json")
-                .body(body)
-                .send()
-                .await;
-
-            if let Ok(resp) = resp && resp.status().is_success() {
-                // Mark report as uploaded so you don't re-send it.
-                mark_uploaded(&report.id);
-            }
-        }
-    }).detach();
-}
-```
-
-Rate-limit uploads and batch them. Do not upload 50 crash reports at once. A reasonable strategy is to upload the 5 most recent reports per launch and leave the rest for subsequent launches.
-
-### Privacy and crash reports
-
-Crash reports contain file paths, thread names, and sometimes user data in panic messages. Before uploading anything, consider:
-
-- Redacting absolute file paths (replace `/Users/alice/...` with `$HOME/...`)
-- Stripping environment variables from backtraces
-- Giving users an opt-out setting
-- Publishing a privacy policy explaining what you collect
-
-For apps distributed through app stores, you may also need to disclose crash data collection in your privacy manifest.
-
-## When to use minidumps instead
-
-Everything above handles Rust panics. But what about segfaults, stack overflows, and other signals that bypass the panic handler? For those, you need a minidump.
-
-The `minidump` and `crash-handler` crates from the rust-minidump project give you out-of-process crash handling. This is what Firefox and Chrome use. The overhead is significant: you need a separate crash reporter process, symbol files for every build, and a minidump stackwalker to make the dumps readable.
-
-For most desktop applications, panic-only reporting covers 95% of crashes. Add minidump support if you are doing FFI with C libraries, interfacing with system APIs directly, or seeing unexplained process exits with no panic output.
-
-## Testing your crash pipeline
-
-You cannot fully test crash reporting in unit tests. The panic hook is process-global, and real crashes interact with the OS in ways that are hard to mock. But you can test the individual pieces:
-
-- Write a crash report, read it back, verify all fields round-trip
-- Confirm that malformed JSON files are skipped during detection
-- Verify the crash marker lifecycle (write, check, remove)
-- Test that `track_recent_error` caps the buffer at the expected size
-
-I cover more testing strategies in [testing GPUI applications](/blog/testing-gpui-applications/) if you want to go deeper.
-
-## Putting it together
-
-The full pipeline in a Rust desktop app looks like this:
-
-1. Install a custom panic hook at the very start of `main()`
-2. Track non-fatal errors in a ring buffer throughout the app's lifetime
-3. When a panic occurs, capture the backtrace, attach recent errors, and write a JSON report to disk
-4. Write a crash marker file at startup, delete it on clean exit
-5. On next launch, check for the crash marker and scan for pending reports
-6. Upload pending reports to your server, marking each as uploaded on success
-7. Show the user a "previous session crashed" notification with a link to details
-
-This is the approach used in [gpui-starter](https://github.com/freeoxide/gpui-starter), which includes the complete crash reporting pipeline described here plus an error boundary that catches render panics and shows a recovery UI instead of killing the window. Check out the [getting started guide](/docs/getting-started/) if you want to see the full implementation.
+For errors that should not crash the app, see [error handling in Rust GUI apps](/blog/rust-desktop-error-boundaries/).

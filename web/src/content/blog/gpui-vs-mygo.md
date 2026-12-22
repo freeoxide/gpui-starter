@@ -1,119 +1,125 @@
 ---
-title: "GPUI vs MyGo: Go's answer to a Rust GPU UI framework"
-description: "MyGo brings a GPUI-style native GPU UI to Go, with a webview mode in the same binary. The author's benchmarks show where it wins, where GPUI wins, and why the comparison is closer than the language war suggests."
+title: "GPUI vs MyGo: Rust and Go GPU UI frameworks"
+description: "Compare GPUI and MyGo on rendering, platforms, widgets and maturity, with the author’s published figures for startup, memory, binary size and CPU."
 date: 2026-12-07T23:00:00Z
+updated: 2026-12-22
 tags: [Go, GPUI, comparison, MyGo]
 draft: false
 ---
 
-MyGo is the closest thing Go has to GPUI. It is a desktop app framework by egoist that draws native UI on the GPU, ships one Go binary, and can mix in system-webview windows when you need HTML. It requires Go 1.27 or newer. The 1.0 line is in beta, and the engine was rewritten days ago: pre-1.0 MyGo rebuilt the view every frame; 1.0 runs the view once and binds properties to signals so only what changed is laid out and painted.
+MyGo suits Go teams that want native GPU windows and system webviews in one binary. GPUI suits Rust teams and has the longer production record. In the MyGo author's own benchmark, MyGo used less CPU per frame, while GPUI had a smaller binary, faster startup and lower peak memory.
 
-MyGo's author publishes a detailed benchmark against GPUI on one Mac, which makes the rewrite measurable. Results split by scene, reflecting two different bets about how a UI should update.
+Project details are current as of December 22, 2026.
 
 ## What MyGo is
 
-MyGo is MIT-licensed and written almost entirely in Go. Each window is either:
+[MyGo](https://github.com/egoist/mygo) is an MIT-licensed framework for desktop apps in Go. Each window shows one of two interfaces, and an app can mix them:
 
-- a native UI drawn by MyGo's `ui` package on Metal, Direct3D 11, Vulkan, OpenGL, or WebGL 2, or
-- a web page in the operating system's own webview (WKWebView, WebKitGTK, WebView2), with a typed Go-to-TypeScript bridge.
+- **Native UI**, written in Go with the `ui` package and drawn by MyGo.
+- **A web page**, shown in WKWebView, WebKitGTK or WebView2, with a generated TypeScript client for calling Go.
 
-Both kinds can live in one app and share menus, dialogs, tray, documents, and updates. Desktop builds need no cgo: native calls go through purego and syscall, so `CGO_ENABLED=0` cross-compilation works. iOS and Android builds are the exception; they use the platform toolchains.
+The repository was created on September 26, 2026. The latest release is [1.0.0-beta.14](https://github.com/egoist/mygo/releases) from December 17. Desktop builds need Go 1.27 or later and no cgo. The same app can also target [iOS and Android](https://mygo.run/docs/mobile), which need the platform toolchains.
 
-The native UI path is the GPUI analogue. Layout is flexbox plus grid tracks. Styling is function-style attributes. The widget kit is built in: buttons, tables, trees, virtualized lists, a command palette, text editing with IME, overlays, animations, and RTL. Accessibility trees are built on demand and exposed to VoiceOver, Orca, Narrator, and NVDA.
+[MyGo's renderer](https://github.com/egoist/mygo/blob/main/docs/ui/rendering.md) uses Metal on macOS and iOS, Direct3D 11 on Windows, Vulkan on Linux, OpenGL on Android and WebGL 2 in browsers. It has a CPU fallback.
 
-The benchmark below uses 1.0.0-beta.4, released December 7, 2026. Later betas are outside this post. The repository was created on September 26, 2026, so this is a ten-week-old project with a near-daily release cadence.
+## What GPUI is
 
-## Latest features
+GPUI is the Apache-2.0 Rust UI framework behind the Zed editor and Delta. Version [0.3.0](https://crates.io/crates/gpui) reached crates.io on December 9, 2026. The [README](https://github.com/zed-industries/gpui/blob/main/README.md) lists macOS, Windows, Linux and WebAssembly, with experimental iOS support, and warns that pre-1.0 releases can include breaking API changes. It draws through Metal on macOS, DirectX 11 on Windows, and wgpu on Linux and the web.
 
-Benchmarked build: 1.0.0-beta.4, released December 7, 2026.
+GPUI's core supplies elements, layout, text and input. Buttons, tables and dialogs come from libraries such as [gpui-kit](https://github.com/longbridge/gpui-kit).
 
-- 1.0 retained signals: views run once, and property bindings re-run only when a signal they read changes.
-- Native GPU windows and system-webview windows ship in one Go binary, sharing menus, dialogs, tray, documents, and updates.
-- Native rendering targets Metal, D3D11, Vulkan, OpenGL, and WebGL2.
-- Built-in widget kit covers buttons, tables, trees, virtualized lists, a command palette, text editing with IME, overlays, animations, and RTL.
-- `ui.Tester` runs windowless tests with a virtual clock and work budgets.
-- The `mygo` CLI covers packaging, signing, and signed delta updates.
+## How each framework updates the UI
 
-## How the 1.0 engine works
-
-A MyGo 1.0 view is a Go function that runs once and constructs retained elements:
+A MyGo 1.0 view runs once. Properties bind to signals, and each frame [copies clean subtrees from the previous scene](https://github.com/egoist/mygo/blob/main/docs/ui/rendering.md#partial-updates-and-idle-windows) and redraws only damaged regions. This counter is from the MyGo README:
 
 ```go
-func counter() {
-    n := ui.NewSignal(0)
-    ui.Column().Style(page).Children(func() {
-        ui.Textf("%d", n).Style(big)
-        ui.PrimaryButton("Increment").OnClick(func() {
-            n.Update(func(v int) int { return v + 1 })
-        })
-    })
+func view() {
+	n := ui.NewSignal(0)
+	ui.Column().Style(page).Children(func() {
+		ui.Textf("%d", n).Style(s.FontSize(40), s.FontWeight(s.Bold))
+		ui.PrimaryButton("Increment").OnClick(func() { n.Update(func(v int) int { return v + 1 }) })
+	})
 }
 ```
 
-Properties bind to a value, a signal, or a closure and re-run only when a signal they read changes. Structural changes use `ui.Show`, `ui.For` (keyed), and `ui.Dynamic`. The hot tree is a pointer-free flat slice with 32-bit indices, so the garbage collector does not scan it. Hierarchical dirty bits let layout and paint skip clean subtrees. Unchanged subtrees are copied at the scene level, and whole-pixel moves are translated without repainting.
+A GPUI view builds an element tree from Rust state each time it renders. Calling `cx.notify()` requests another render. Views embedded with `.cached(style)` can reuse their previous frame until they are notified.
 
-GPUI takes a different route. Views rebuild their element trees when state changes and `cx.notify()` runs. There is no virtual DOM diff, but the framework still walks the tree and repaints. GPUI Fast, Longbridge's fork, adds retained rendering and reuse on top of GPUI's API. Plain GPUI and MyGo 1.0 are therefore on opposite sides of the retention question, which is exactly what the benchmark tries to measure.
+```rust
+use gpui_kit::component::button::*;
+use gpui_kit::*;
 
-## The benchmark numbers
+struct Counter {
+    count: usize,
+}
 
-The current MyGo benchmark was run on December 7, 2026 on an Apple M5 with 32 GB of RAM, macOS 27.0, a 60 Hz display. It compares MyGo 1.0.0-beta.4 with GPUI 0.2.2, plus NSH, zgui, and Rune. The method is unusually well documented: same small apps, same text generator, same window sizes, five runs of 600 frames per scene, frameworks taking turns, measured from outside the process. CPU per frame excludes GPU work. Peak memory is the highest physical footprint.
+impl Render for Counter {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_3()
+            .child(format!("Count: {}", self.count))
+            .child(
+                Button::new("increment")
+                    .primary()
+                    .label("Increment")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.count += 1;
+                        cx.notify();
+                    })),
+            )
+    }
+}
+```
 
-The results:
+[GPUI Fast](https://github.com/longbridge/gpui-fast), a Longbridge fork, adds more reuse between frames. gpui-kit 1.0 exposes it through the `gpui-fast` feature.
 
-| Metric (median) | MyGo beta.4 | GPUI 0.2.2 |
+## Benchmark results
+
+The [MyGo benchmark page](https://mygo.run/benchmarks) compares small equivalent apps in five frameworks. It was measured on December 7, 2026 on an Apple M5 with 32 GB of memory, macOS 27.0 and a 60 Hz limit, using MyGo 1.0.0-beta.4 and GPUI 0.2.2. Neither is the current version.
+
+| Median result | MyGo | GPUI |
 |---|---|---|
-| Counter binary, stripped | 9.8 MB | 3.7 MB |
-| Startup, counter | 175.8 ms | 147.7 ms |
-| Idle memory, counter | 34.8 MB | 33.9 MB |
-| Idle CPU, counter | 0.02% of a core | 0.33% of a core |
-| List, 100k rows, CPU/frame | 1.86 ms | 2.34 ms |
-| Grid, 600 live cells, CPU/frame | 4.80 ms | 13.72 ms |
-| Document, re-wrap, CPU/frame | 2.33 ms | 2.97 ms |
-| List peak memory | 112.6 MB | 101.4 MB |
-| Grid peak memory | 126.4 MB | 107.1 MB |
-| Document peak memory | 121.0 MB | 104.3 MB |
+| Stripped counter binary | 9.8 MB | 3.7 MB |
+| Counter startup | 176 ms | 148 ms |
+| Counter memory at rest | 34.8 MB | 33.9 MB |
+| Counter CPU at rest, share of a core | 0.02% | 0.33% |
+| 100,000-row list, CPU per frame | 1.86 ms | 2.34 ms |
+| 600 changing cells, CPU per frame | 4.80 ms | 13.7 ms |
+| Document re-wrap, CPU per frame | 2.33 ms | 2.97 ms |
+| List peak memory | 113 MB | 101 MB |
+| Changing cells peak memory | 126 MB | 107 MB |
+| Document peak memory | 121 MB | 104 MB |
 
-MyGo wins CPU per frame in these scenes and idle CPU by a wide margin. GPUI wins binary size, startup, and peak memory in all three scenes. Both hold 60 fps with p99 frame times around 17 to 19 ms.
+Both reached 60 fps in all three animated scenes.
 
-The grid scene is the clearest demonstration of the engine difference: 600 cells with one text value changing every frame. MyGo's change-scoped repaint does 4.80 ms of CPU per frame; GPUI 0.2.2 does 13.72 ms. If you are mostly mutating a few leaves in a large retained tree, that is the case for MyGo 1.0.
+A second, [larger dashboard test](https://github.com/egoist/mygo/blob/main/benchmarks/README.md) builds 3,000 table rows without virtualization. A pre-beta MyGo commit started in 178 ms and used 89 MB at rest. The gpui-kit 0.11.0 app started in 631 ms and used 252 MB. GPUI was faster at sorting a separate 1,000,000-row virtual list, at 23 ms against 147 ms.
 
-The list scene is closer: 1.86 ms versus 2.34 ms. Both frameworks virtualize. The document scene is 2.33 ms versus 2.97 ms, again a modest win.
+### Limits of these results
 
-The dashboard port paints a more dramatic picture, but it needs a caveat. At 3,000 table rows and 33,228 elements, MyGo started in 177.7 ms and used 88.8 MB idle, while the GPUI side (gui-bench's gpui-kit app on gpui-pre 0.3.14) started in 631.4 ms and used 251.6 MB. The MyGo side is a pre-beta development commit (5360eea), not a tagged release. MyGo held 55 to 60 fps scrolling where the gpui-kit app dropped to 6.9 to 22.2 fps. But MyGo loses the 1,000,000-row sort probe: 147.4 ms versus 22.6 ms. The dashboard measures a specific app architecture, not GPUI's ceiling. GPUI Fast exists to address the whole-tree rebuild cost.
+- MyGo's author ran the tests on one Mac that was in ordinary use.
+- CPU per frame moved by up to a third between full runs, so the page advises reading small gaps as ties.
+- CPU time excludes GPU work.
+- The dashboard avoids virtualization on purpose. GPUI apps normally use `uniform_list` or a virtualized table for thousands of rows.
 
-## What the benchmark does not prove
+## GPUI and MyGo compared
 
-All of these numbers are author-run on one Mac, with no independent replication. The author states the caveats himself: the machine was in ordinary use, CPU per frame has moved by as much as a third between full runs of the same build, GPU time is excluded, frame times are taken at frame start rather than on screen, and the frameworks do not all use the same list item height. GPUI's core ships without widgets, so its buttons are styled elements and its list has no scrollbar. The GPUI baseline is 0.2.2, not a newer release.
-
-Read small gaps as ties. Read the grid and dashboard gaps as evidence about change-scoped repainting versus whole-tree rebuilds. Do not read them as "Go is faster than Rust" or "MyGo beats GPUI everywhere."
-
-## Go versus Rust
-
-Go teams keep their existing program, toolchain, and libraries, and can cross-compile desktop builds without a C toolchain. MyGo arrives as a library rather than a rewrite of the app.
-
-GPUI takes the opposite position: Rust all the way down, direct access to Rust crates, and an ownership model that makes large UI state explicit. It has been shipping inside Zed and Delta for years. Its binary is less than half the size of MyGo's in the counter benchmark, and it starts faster. Its core has no widget kit, so you assemble components from gpui-kit or your own code, but you get the platform text systems in core and a production reference. The editor-grade text stack is separate Zed crates you adopt explicitly.
-
-MyGo's 1.0 engine is ten weeks old. The API broke from 0.x days ago. The project ships multiple betas per day and skipped a beta.3. Maintenance also rests largely with one person at this age, a procurement risk worth pricing in. Pin versions and expect churn. GPUI is also pre-1.0 and changes often, but its risk is managed breaking releases rather than a brand-new runtime.
-
-## Which one should you pick?
-
-| Dimension | MyGo | GPUI |
+| | MyGo 1.0 beta | GPUI 0.3.0 |
 |---|---|---|
-| Language | Go, plus TypeScript for web windows | Rust |
+| Language | Go; TypeScript for web pages | Rust |
 | License | MIT | Apache-2.0 |
-| Platforms | Desktop (macOS/Windows/Linux), iOS/Android beta, Wasm | macOS, Windows, Linux, web, experimental iOS |
-| Rendering | Metal, D3D11, Vulkan, OpenGL, WebGL 2, CPU fallback | Metal, DirectX 11, wgpu, Wasm |
-| Second UI mode | System webview with typed TS bridge | None in core |
-| State model | Retained elements, signals, change-scoped repaint | Rebuild on `cx.notify()`; retention via GPUI Fast |
-| Widgets | Large built-in kit | Core is widgetless; gpui-kit/community |
-| Binary size | 9.8 MB in the counter bench | 3.7 MB |
-| Startup | 175.8 ms | 147.7 ms |
-| Idle CPU | 0.02% of a core | 0.33% of a core |
-| Testing | `ui.Tester` windowless tests with a virtual clock and work budgets | test-support contexts; no agent CLI |
-| Maturity | Ten weeks old, 1.0 beta | Years in Zed/Delta, pre-1.0 |
+| Desktop | macOS, Windows, Linux | macOS, Windows, Linux |
+| Other targets | iOS, Android, browsers | Web; experimental iOS |
+| Webview windows | Built in | Not in core |
+| Widgets | Built in | From gpui-kit or your own code |
+| Accessibility | [VoiceOver, Orca, Narrator, NVDA](https://github.com/egoist/mygo/blob/main/docs/ui/accessibility.md) | [AccessKit](https://github.com/zed-industries/gpui/blob/main/docs/src/app/accessibility.md), with roles set per element |
+| UI tests | `ui.NewTester` | `test-support` feature |
+| Packaging and updates | Built into the `mygo` CLI | Separate tools |
+| Maturity | Repository about three months old | Used by Zed and Delta |
 
-Pick MyGo if your team is already in Go, if the app is a tool or dashboard with large mostly-static trees and small mutations, if near-zero idle CPU matters, or if you want native and webview windows in one binary. Pick GPUI if you are in Rust, if binary size and startup are binding constraints, or if you want the production history of Zed and the GPUI component ecosystem.
+## Which one to choose
 
-Greenfield teams with no Go code still default to GPUI, where maturity carries weight. Go teams shipping a desktop tool face a different cost calculation: rewriting into Rust outweighs accepting a young framework.
+Choose MyGo if your code is already in Go, you want webview and native windows together, or large screens change only a few values at a time. Pin the version, because the project is still in beta and releases often.
 
-For the primary sources, see the [MyGo documentation](https://mygo.egoist.dev/docs), the [benchmark page](https://mygo.egoist.dev/benchmarks), and the [GPUI repository](https://github.com/zed-industries/gpui). The [gpui-starter docs](/docs/getting-started/) cover the Rust side of this comparison.
+Choose GPUI if your code is in Rust or you want a framework already proven in a large editor. [gpui-starter](/docs/getting-started/) gives a GPUI project navigation, themes, forms and SQLite. The [performance guide](/docs/performance/) covers list virtualization and render loops.

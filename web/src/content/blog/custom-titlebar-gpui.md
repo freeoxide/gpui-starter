@@ -1,165 +1,126 @@
 ---
-title: "Building a custom title bar in GPUI"
-description: "Replace the native macOS, Windows, or Linux title bar with a custom one in GPUI. Covers drag regions, traffic light buttons, and platform quirks."
+title: "Custom title bar in GPUI for macOS, Windows and Linux"
+description: "Replace the native title bar in a GPUI app: window options, drag regions, macOS traffic lights, Windows and Linux controls, and clickable content."
 date: 2026-05-13
+updated: 2026-12-22
 tags: [GPUI, Rust, design]
 draft: false
 ---
 
-The native title bar on macOS, Windows, and Linux does its job. But when your app has its own theme system with specific colors and spacing, that strip of system chrome at the top of the window looks wrong. A custom title bar lets you control the background, the layout, and what goes in that space: navigation breadcrumbs, a search field, action buttons, or anything else.
+To use a custom title bar in GPUI, make the native one transparent in `WindowOptions`, draw your own bar at the top of the root view, and restore what the native bar did: dragging, double-click and window buttons. `gpui-kit` has a `TitleBar` component that handles this on macOS, Windows and Linux. This post shows how to use it and what it does internally, based on `gpui-kit` 1.0.0 and [gpui-starter](https://github.com/freeoxide/gpui-starter).
 
-gpui-starter ships a working custom title bar. Here is how it works and what I learned building it.
+## Set the window options
 
-## Why replace the native title bar
-
-The simplest reason is visual consistency. Your app picks colors and borders from a theme. The native title bar ignores all of that. It draws its own background, its own separator line, its own text style. On a dark-themed app, the native title bar sits there looking like it was pasted in from Finder.
-
-The other reason is space. The title bar is the widest horizontal strip in your window, and the native version wastes most of it on centered text you cannot interact with. In Zed, the title bar holds the file path and git branch. In Figma, it holds zoom controls and sharing buttons. In gpui-starter, it holds the app menu, a settings dropdown, a search button, and a notifications button. Five things that would otherwise need their own toolbar row.
-
-If you spend hours in an app, the chrome around the content matters more than you think. The title bar is the first thing your eyes land on.
-
-## Making the native title bar transparent
-
-You tell GPUI to hide the native title bar in your window options:
+Start from the component's defaults:
 
 ```rust
+use gpui_kit::component::TitleBar;
+use gpui_kit::*;
+
 let options = WindowOptions {
-    window_bounds: Some(WindowBounds::Windowed(window_bounds)),
-    titlebar: Some(TitleBar::title_bar_options()),
-    window_min_size: Some(gpui::Size {
-        width: px(480.),
-        height: px(320.),
-    }),
-    kind: WindowKind::Normal,
-    ..Default::default()
+    #[cfg(target_os = "linux")]
+    window_decorations: Some(WindowDecorations::Client),
+    ..TitleBar::window_options()
 };
 ```
 
-The `title_bar_options()` function returns configuration that tells GPUI to render the title bar as transparent and positions the macOS traffic light buttons:
+`TitleBar::window_options()` sets two things:
+
+- `titlebar` becomes transparent, has no title, and puts the macOS traffic lights at (9, 9).
+- `app_owns_titlebar_drag: true` tells macOS that the app moves the window itself. Without it, AppKit also handles title bar double-clicks and can delay clicks.
+
+A transparent title bar applies to macOS and Windows. On Linux, ask for client-side decorations instead. The compositor can refuse, and `TitleBar` then hides its own buttons so that they do not appear twice.
+
+gpui-starter sets its options in `src/app/window.rs`. It uses `TitleBar::title_bar_options()`, which covers the first item only.
+
+## Render the bar
+
+Put `TitleBar` first in the root column:
 
 ```rust
-pub fn title_bar_options() -> TitlebarOptions {
-    TitlebarOptions {
-        title: None,
-        appears_transparent: true,
-        traffic_light_position: Some(gpui::point(px(9.0), px(9.0))),
-    }
-}
+use gpui_kit::component::{TitleBar, v_flex};
+
+v_flex()
+    .size_full()
+    .child(TitleBar::new().child("My App"))
+    .child(content)
 ```
 
-On macOS, `appears_transparent: true` hides the native title text and background but keeps the close, minimize, and zoom buttons visible. On Linux, you also need `window_decorations: Some(gpui::WindowDecorations::Client)` to switch to client-side decorations. The [getting started guide](/docs/getting-started/) covers the full window setup if you need more context there.
+The bar is 34 pixels high. Its left padding is 80 pixels on macOS, to clear the traffic lights, and 12 pixels elsewhere. Its colors come from the `title_bar.background` and `title_bar.border` [theme tokens](/docs/themes/).
 
-## Recreating the drag region
+## How dragging works
 
-Once you remove the native title bar, users have nothing to grab to move the window. You have to rebuild that yourself.
-
-The GPUI title bar component handles this with mouse event tracking and `window.start_window_move()`:
+If you write your own bar, this is the main part to copy. A press sets a flag, and the first movement passes the drag to the OS. Simplified from the component:
 
 ```rust
-div()
-    .id("title-bar")
-    .h(TITLE_BAR_HEIGHT)
-    .on_mouse_down(MouseButton::Left, window.listener_for(&state, |state, _, _, _| {
-        state.should_move = true;
-    }))
-    .on_mouse_up(MouseButton::Left, window.listener_for(&state, |state, _, _, _| {
+.on_mouse_down(
+    MouseButton::Left,
+    window.listener_for(&state, |state, _, window, _| {
+        state.should_move = !window.default_prevented();
+    }),
+)
+.on_mouse_up(
+    MouseButton::Left,
+    window.listener_for(&state, |state, _, _, _| {
         state.should_move = false;
-    }))
-    .on_mouse_move(window.listener_for(&state, |state, _, window, _| {
+    }),
+)
+.on_mouse_move(window.listener_for(
+    &state,
+    |state, event: &MouseMoveEvent, window, _| {
+        if event.pressed_button != Some(MouseButton::Left) {
+            state.should_move = false;
+            return;
+        }
         if state.should_move {
             state.should_move = false;
             window.start_window_move();
         }
-    }))
+    },
+))
 ```
 
-This works in three steps. First, mouse down sets a `should_move` flag. On the first mouse move while the flag is set, the code calls `start_window_move()` and clears the flag immediately. This hands control to the operating system's built-in window move behavior, so the drag feels native. Clearing the flag right away means the move only starts once per drag gesture.
+Waiting for movement keeps a plain click from starting a drag. The OS then moves the window. The component also marks the bar with `WindowControlArea::Drag`.
 
-Interactive elements inside the title bar (buttons, menus, dropdowns) must call `cx.stop_propagation()` on their mouse down events. Without this, clicking your search button would also trigger a window drag. I have lost more time to missing `stop_propagation()` calls than I want to admit.
+## Keep buttons clickable
 
-## Handling each platform
-
-The title bar is 34 pixels tall on all platforms. The left padding differs: 80 pixels on macOS to leave room for the traffic lights, 12 pixels on Linux and Windows.
-
-### macOS
-
-The traffic light buttons are rendered by the system. GPUI positions them with `traffic_light_position` and they work without extra code. Double-clicking the title bar calls `window.titlebar_double_click()`, which triggers the macOS system behavior (minimize or zoom, depending on what the user configured in System Settings).
-
-### Windows
-
-The component renders its own control buttons: minimize, maximize, close. Each button is wired to the correct window action through GPUI's `WindowControlArea` API.
-
-### Linux
-
-Linux needs the most manual work. The component renders control buttons and handles click events directly:
+A press on a control must not move the window. The component ignores a press if the control under it prevented the default action, as the kit's `Button` does. For your own controls, stop the event:
 
 ```rust
-.when(is_linux, |this| {
-    this.on_mouse_down(MouseButton::Left, move |_, window, cx| {
-        window.prevent_default();
-        cx.stop_propagation();
-    })
-    .on_click(move |_, window, cx| {
-        cx.stop_propagation();
-        match icon {
-            Self::Minimize => window.minimize_window(),
-            Self::Restore | Self::Maximize => window.zoom_window(),
-            Self::Close { .. } => window.remove_window(),
-        }
-    })
-})
+div()
+    .flex()
+    .items_center()
+    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+    .child(search_button)
+    .child(settings_button)
 ```
 
-Right-clicking the title bar on Linux also shows the window menu via `window.show_window_menu()`.
+gpui-starter wraps its whole right-hand group this way, so the gaps between buttons do not drag either.
 
-If you want to understand how the title bar fits into the full view hierarchy, the [architecture doc](/docs/architecture/) has a diagram of the component tree.
+## Platform differences
 
-## How gpui-starter puts it together
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| Window buttons | Drawn by the system | Drawn by `TitleBar`, clicks handled through `WindowControlArea` | Drawn by `TitleBar`, with its own click handlers |
+| Double-click | Follows the system setting through `titlebar_double_click()` | Not handled by the component | `zoom_window()` |
+| Right-click | No component handler | No component handler | Opens the window menu |
 
-The `AppTitleBar` struct wraps the generic `TitleBar` component and adds app-specific content: the menu bar on the left, settings and action buttons on the right.
+On Linux, the component also follows the desktop's button layout, so buttons can be on the left. It leaves out minimize or maximize if the window manager does not support them.
+
+## What gpui-starter puts in the bar
+
+`AppTitleBar` in `src/shell/title_bar.rs` has the app menu bar on the left. On the right are the theme name, an appearance menu for font size and corner radius, search, notifications and the account menu. The theme name is hidden when the window is narrower than 640 pixels:
 
 ```rust
-pub struct AppTitleBar {
-    app_menu_bar: Entity<AppMenuBar>,
-    settings: Entity<SettingsDropdown>,
-    child: TitleBarChild,
-}
+let show_theme_label = window.viewport_size().width >= px(640.);
 ```
 
-The render method puts the menu bar in one flex child and the right-side controls in another. The right section has a fixed `on_mouse_down` handler that stops propagation, so clicking anywhere in that area does not start a window drag. This is the pattern I recommend: partition the title bar into a drag zone and an interactive zone. Keep it simple.
+Icon-only buttons have no visible text, so each has an `accessibility_label`. `AppRoot` stores the bar as an `Entity<AppTitleBar>` and renders it above the [sidebar and content](/blog/sidebar-navigation-gpui/).
 
-The `child` field is a closure that returns an `AnyElement`. Different pages inject custom content into the title bar without the title bar knowing about them. It is a lightweight form of dependency injection that keeps the component flexible.
+## Test before shipping
 
-The `SettingsDropdown` is a focus-tracked div that uses the dropdown menu system to let users change font size and border radius at runtime. Changes go through `Theme::update(cx, ...)`, which refreshes every open window. For more on how theme tokens like `title_bar` and `title_bar_border` work, see the [themes guide](/docs/themes/).
-
-## Wiring it into the root layout
-
-In `root.rs`, the `AppRoot` creates the title bar during initialization:
-
-```rust
-let title_bar = cx.new(|cx| AppTitleBar::new(title, window, cx));
-```
-
-The render method places it at the top of the vertical flex layout, above the sidebar and content area:
-
-```rust
-v_flex()
-    .size_full()
-    .child(self.title_bar.clone())
-    .child(/* sidebar + content */)
-    .child(/* status bar */)
-```
-
-The title bar is an entity, not a function call that returns an element. It manages its own state and re-renders independently when its focus handle or dropdown state changes. The rest of the layout does not care about title bar updates. If you are new to GPUI entities, the [GPUI entity system explained](/blog/gpui-entity-system-explained/) post breaks down how they work.
-
-## Gotchas
-
-The biggest one is the `stop_propagation()` calls. If you add a new interactive element to the title bar and forget to stop propagation on its mouse down, clicking it will start a window drag instead of doing what you intended. Test every button, every dropdown, every clickable thing you add to the title bar.
-
-The title bar height is a constant at 34 pixels. If you change it, you also need to update the `traffic_light_position` on macOS so the buttons stay vertically centered. These two values are coupled and there is no way around that.
-
-On Linux, client-side decorations mean your app is responsible for drawing and handling its own window controls. If you skip this, your users get a borderless window with no way to minimize or close it except the keyboard.
-
-## Next steps
-
-If you are building a GPUI app from scratch, [gpui-starter](/docs/getting-started/) has the custom title bar, drag regions, platform-specific handling, and theme integration all wired up. You can also read about how the [sidebar navigation](/blog/sidebar-navigation-gpui/) and [theme system](/blog/theme-system-deep-dive/) work in gpui-starter to see how the title bar ties into the rest of the UI.
+- Drag from empty space, then from each button.
+- Double-click empty space.
+- Maximize, restore and enter full screen.
+- On Linux, try both Wayland and X11, and a desktop that draws its own decorations.
+- If you change the bar's height, set a new `traffic_light_position` so the macOS buttons stay centered.

@@ -1,140 +1,72 @@
 ---
-title: "Why Rust + GPUI for desktop apps"
-description: "Why Rust and GPUI beat Electron for desktop apps: lower memory, faster rendering, compile-time safety, and no bundled browser. A practical comparison."
+title: "Why use Rust and GPUI for desktop apps?"
+description: "What Rust and GPUI offer desktop apps, how they differ from Electron and Tauri, what the rendering model looks like, and when another stack is a better fit."
 date: 2026-05-05
+updated: 2026-12-22
 tags: [Rust, desktop, architecture]
 draft: false
 ---
 
-Electron owns the desktop app space right now. Huge ecosystem, ships everywhere, and most developers already know the stack. But you pay for that convenience in binary bloat, memory hunger, and a constant tug-of-war with performance. That tradeoff gets worse as your app grows.
+Rust and GPUI fit desktop apps that need a custom, responsive interface and can be written entirely in Rust. The app draws its own UI on the GPU, with no browser engine or JavaScript runtime. In exchange you take on a pre-1.0 framework, a smaller ecosystem and Rust's learning curve.
 
-I think Rust + GPUI is a better foundation for the kinds of desktop apps people actually rely on every day.
+## How GPUI differs from Electron and Tauri
 
-## The problem with Electron
+| | Electron | Tauri | GPUI |
+|---|---|---|---|
+| UI language | HTML, CSS, JavaScript | HTML, CSS, JavaScript | Rust |
+| Browser engine | [Embeds Chromium and Node.js](https://www.electronjs.org/docs/latest/) | [System webview](https://v2.tauri.app/reference/webview-versions/) | None |
+| Application code | JavaScript in main and renderer processes | Rust backend, web frontend | One Rust program |
 
-Every Electron app bundles a full Chromium instance. Hello World weighs in at 150MB+. Slack eats 1GB of RAM with a few workspaces open. VS Code, probably the best Electron app ever built, still chokes on large files and gets sluggish when you install enough extensions.
+Electron gives you the same Chromium version on every platform. The cost is shipping it with each app, and [each window runs in its own renderer process](https://www.electronjs.org/docs/latest/tutorial/process-model).
 
-These are not edge cases. They are what happens when you run a web browser as your UI framework.
+Tauri uses WebView2 on Windows, WKWebView on macOS and WebKitGTK on Linux. That avoids bundling an engine, but your frontend has to work in more than one.
 
-The numbers are hard to ignore. A minimal Electron app starts around 130MB on disk and sits at 80 to 120MB of RAM at idle. A native app doing the same thing? 5 to 15MB. Discord routinely hits 500MB. Notion hovers around 400MB for a single workspace. Figma's desktop client does real GPU rendering through WebGL, but it still carries an entire Chromium process underneath.
+GPUI has neither cost, and it cannot reuse a web frontend or npm UI packages. Measure memory, startup and binary size with your own app, because they depend on its content. For more detail, read [GPUI vs Electron](/blog/gpui-vs-electron-rust-desktop/) and [GPUI vs Tauri](/blog/gpui-vs-tauri-framework/).
 
-The root cause is redundancy. Every Electron window runs its own renderer process: V8 engine, DOM implementation, CSS parser, layout engine, compositor, networking stack. You are running a copy of Chrome for every window. On a machine with 8GB of RAM, three Electron apps can eat a quarter of available memory before the user does anything.
+## How GPUI renders
 
-## Why not Tauri?
+GPUI draws with [Metal, Direct3D 11 or wgpu](https://github.com/zed-industries/gpui), depending on the platform. A view is a Rust struct whose `render` method returns a tree of elements built from its current state. Each element goes through three phases, which are methods on GPUI's `Element` trait:
 
-Tauri fixes the worst parts of Electron by using the system webview instead of Chromium. Binary size drops from hundreds of megabytes to single digits. Idle memory falls to 30 or 40MB. Real improvements.
+1. **`request_layout`** asks the Taffy layout engine for a size and position, using rules such as flexbox.
+2. **`prepaint`** receives the final bounds and registers hitboxes for input.
+3. **`paint`** adds quads, text and other primitives to the scene and attaches event handlers.
 
-But you are still writing HTML, CSS, and JavaScript. The same web stack that makes Electron apps feel slow on native interactions. WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux. Each one has its own rendering quirks, its own JavaScript performance characteristics, its own bugs you get to work around. Cross-platform consistency becomes an exercise in wrangling three different browsers.
+When state changes, you call `cx.notify()` and GPUI renders again. There is no virtual DOM to diff. State lives in entities that persist between frames, while elements are temporary descriptions. A view can also opt into caching with `Entity::cached`, which reuses its subtree until the entity is notified.
 
-Tauri works well for simple apps. Tools that are basically forms with a native frame around them. Once you need complex layouts, real-time rendering, or heavy UI interactions, you hit the same webview performance ceiling. The DOM was not built for 60fps rendering of thousands of elements. CSS layout is fine for web pages but introduces unpredictable latency when you need tight frame budgets. JavaScript's single-threaded model means your UI logic and business logic fight for the same execution time.
+Most apps use `div()` and ready-made components and never implement `Element`. It is there for a code editor, a canvas or a chart that needs its own layout and painting. The [rendering pipeline post](/blog/gpui-rendering-pipeline-deep-dive/) covers it in depth.
 
-I covered this comparison in more detail in my [Rust desktop frameworks overview](/blog/rust-gui-frameworks-comparison-2026/).
+## What Rust adds
 
-## GPUI's rendering model
+**Compile-time checks.** Safe Rust has no null references, and it rules out use-after-free and [data races](https://doc.rust-lang.org/nomicon/races.html). It does not rule out deadlocks, panics, logic errors or [memory leaks](https://doc.rust-lang.org/book/ch15-06-reference-cycles.html), and dependencies can contain `unsafe` code.
 
-GPUI renders straight to the GPU. No webview, no native widget toolkit. Metal on macOS, Vulkan elsewhere, through a thin abstraction layer. There is no DOM, no CSS engine, no JavaScript runtime between your code and the pixels on screen.
-
-The pipeline has three phases. Layout: GPUI computes sizes and positions with a flexbox-based system, similar to the web but without the legacy baggage. Prepaint: hitboxes get created, text runs get shaped, and the framework prepares spatial data for interaction. Paint: quads, text, and decorations get batched into GPU draw calls.
-
-```rust
-impl Element for CounterButton {
-    type RequestLayoutState = ();
-    type PrepaintState = Hitbox;
-
-    fn request_layout(
-        &mut self, _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window, cx: &mut App,
-    ) -> (LayoutId, ()) {
-        let layout_id = window.request_layout(
-            Style {
-                size: size(px(120.), px(36.)),
-                ..default()
-            },
-            vec![],
-            cx,
-        );
-        (layout_id, ())
-    }
-
-    fn prepaint(
-        &mut self, _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>, _: &mut (),
-        window: &mut Window, _: &mut App,
-    ) -> Hitbox {
-        window.insert_hitbox(bounds, HitboxBehavior::Normal)
-    }
-
-    fn paint(
-        &mut self, _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>, _: &mut (),
-        hitbox: &mut Hitbox,
-        window: &mut Window, cx: &mut App,
-    ) {
-        window.paint_quad(paint_quad(
-            bounds, Corners::all(px(6.)),
-            cx.theme().background,
-        ));
-        window.on_mouse_event({
-            let hitbox = hitbox.clone();
-            move |event: &MouseDownEvent, phase, window, cx| {
-                if hitbox.is_hovered(window) && phase.bubble() {
-                    cx.stop_propagation();
-                }
-            }
-        });
-    }
-}
-```
-
-This direct pipeline gives you single-digit millisecond render times for complex UIs. No garbage collector pauses. No JIT warmup. No layout thrashing from a DOM designed for documents. Text rendering goes through proper font shaping pipelines. Memory usage stays predictable because there are no hidden allocation spikes from a browser engine deciding to cache something.
-
-### What this feels like in practice
-
-The first time I opened Zed after months in VS Code, the difference was immediate. File tree navigation felt instant. Search results rendered as fast as I could type. No micro-stutters, no delayed repaints. That is what direct GPU rendering buys you.
-
-## The Rust advantage
-
-Performance is the obvious sell for Rust. Correctness matters more, though, especially for software people rely on every day.
-
-The type system eliminates entire classes of bugs at compile time. Null pointer exceptions, which account for a large share of production crashes in C++ and Java apps, cannot happen in Rust. The `Option<T>` type forces you to handle the absence of a value explicitly. The compiler will not let you forget.
+**Explicit failure.** A function that can fail returns a `Result`, so the caller has to deal with it:
 
 ```rust
 fn load_config(path: &Path) -> Result<Config, AppError> {
-    let raw = fs::read_to_string(path)
-        .map_err(AppError::Io)?;
-    let config: Config = toml::from_str(&raw)
-        .map_err(AppError::Parse)?;
-    // No null checks needed. No defensive coding.
-    // If this function returns, the config is valid.
-    Ok(config)
+    let raw = fs::read_to_string(path).map_err(AppError::Io)?;
+    toml::from_str(&raw).map_err(AppError::Parse)
 }
 ```
 
-Data races, the source of some of the hardest bugs to reproduce and fix in concurrent code, are ruled out by the borrow checker. If your code compiles, it is data-race free. Not "probably." Not "if you followed the conventions." Guaranteed by the type system.
+**No garbage collector.** There are no collector pauses during a drag or a keystroke. Slow work on the main thread still blocks the UI.
 
-This matters for desktop apps. A crash in a background thread that corrupts user data is not an annoyance. It is a trust violation. Users do not care whether the bug was in your code or a third-party library. They just know your app ate their work. Rust's safety guarantees extend across your entire dependency tree because the same rules apply to every crate you pull in.
+**Exhaustive matching.** When routes or commands are enums, adding a variant produces a compile error in every `match` that lacks it. gpui-starter uses this for [page routing](/docs/routing/).
 
-There is also the practical benefit of safe refactoring. In large codebases, the fear of breaking something undocumented drags on velocity. Rust turns that fear into a compile error. Change a function signature, and the compiler shows you every call site that needs updating. Reorder a struct field, and every pattern match that destructures it flags immediately. The feedback loop is tight and deterministic.
+## When to choose something else
 
-### No garbage collector
+- **You have a web app to ship on the desktop.** Tauri or Electron can reuse it.
+- **You need a stable framework API.** GPUI is pre-1.0, and its [releases can include breaking changes](https://github.com/zed-industries/gpui).
+- **You need a large choice of UI libraries.** The web ecosystem is far bigger.
+- **You need native platform controls.** GPUI draws its own.
+- **You want the shortest path to a debug tool.** Try [egui](/blog/gpui-vs-egui-vs-iced/).
 
-No runtime pause. No stop-the-world event. No unpredictable latency spike right when the user is dragging a slider or typing in a search box. Rust's ownership model means memory gets freed at deterministic, predictable points. For UI work this matters. Frame budgets are measured in single-digit milliseconds. A 10ms GC pause is the difference between smooth and stuttering.
+GPUI's main production evidence is [Zed](https://zed.dev), a code editor built on it. That shows it can handle a demanding text interface. It does not show that it suits every app.
 
-## The honest tradeoffs
+## What gpui-starter provides
 
-GPUI is newer and less mature than Electron or Qt. The ecosystem is smaller. The learning curve is steeper if you are not familiar with Rust, and steeper still if you are not used to building UI without a DOM.
+GPUI is a UI framework, so it leaves settings, storage and app structure to you. [gpui-starter](/docs/getting-started/) supplies them:
 
-Documentation is still growing. You will occasionally need to read source code to understand how something works. The community is active but small compared to the web development world, so Stack Overflow will not have answers for every question. If you are evaluating the full tradeoff matrix, the [architecture guide](/docs/architecture/) covers what gpui-starter handles out of the box versus what you would need to build yourself.
+- **Default build:** nine pages, 24 theme files, English and Simplified Chinese, forms, a command palette, notifications, SQLite storage, OS keyring access, undo and redo, crash reports and single-instance handling.
+- **Opt-in features:** `platform-pack` for a macOS and Windows tray icon, `updater` for signed update checks, and modules such as canvas, audio and wgpu.
 
-The fundamentals are solid, though. GPUI powers Zed, a production code editor used by thousands of developers daily. Code editors are among the most demanding desktop applications: large files, real-time syntax highlighting, multi-cursor editing, project-wide search, extension systems, terminal emulators, all running simultaneously without dropping frames. If GPUI handles that workload, it can handle most things you would throw at it.
-
-## Getting started
-
-If you want to try it, [gpui-starter](/docs/getting-started/) gives you a working desktop app in under five minutes. No configuration, no boilerplate. Just `cargo run`.
-
-The starter includes multi-page navigation, 24 themes with hot-reload, i18n, form validation, a command palette, macOS tray integration, SQLite persistence, undo/redo, single-instance enforcement, notifications, auto-update with Ed25519 signing, and crash reporting. Enough to see how a real GPUI app hangs together without writing everything from scratch.
-
-Check out the [setup guide](/docs/getting-started/) to get running, or read the [architecture overview](/docs/architecture/) if you want to understand the structure first. Questions? Open an issue on [GitHub](https://github.com/freeoxide/gpui-starter).
+To try it, follow the [getting started guide](/docs/getting-started/), or [write a GPUI Hello World](/blog/getting-started-with-gpui/) first.

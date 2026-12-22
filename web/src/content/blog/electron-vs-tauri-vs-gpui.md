@@ -1,33 +1,36 @@
 ---
-title: "Electron vs Tauri vs GPUI: which to pick for your desktop app"
-description: "Electron, Tauri, and GPUI compared head to head for desktop app development. Architecture, performance, resource usage, and when to pick each one."
+title: "Electron vs Tauri vs GPUI: architecture and tradeoffs"
+description: "How Electron, Tauri and GPUI differ in rendering, process model, security defaults, platforms and tooling, with advice on when to choose each one."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [Electron, Tauri, GPUI]
 draft: false
 ---
 
-Picking a desktop framework is a decision you live with for years. You can rewrite your backend, swap your database, even change your deployment model. But the UI framework touches every line of your frontend code, every build pipeline, every hiring decision. Getting it wrong is expensive.
+Choose Electron for one browser engine on every platform and the full Node.js ecosystem. Choose Tauri to keep a web UI without shipping a browser. Choose GPUI for a desktop interface written entirely in Rust, with no HTML, CSS or JavaScript.
 
-I've shipped production apps with all three of these frameworks. This is what I learned from real projects rather than benchmarks.
+| | Electron | Tauri 2 | GPUI 0.3 |
+|---|---|---|---|
+| UI code | HTML, CSS, JavaScript | HTML, CSS, JavaScript | Rust |
+| Backend | Node.js | Rust | Rust, same process |
+| Renderer | Bundled Chromium | System webview | Metal, Direct3D 11, wgpu |
+| Desktop platforms | Windows, macOS, Linux | Windows, macOS, Linux | Windows, macOS, Linux |
+| Mobile | No | iOS, Android | iOS experimental |
+| API stability | Stable, frequent majors | Stable 2.x | Pre-1.0 |
 
-## The three architectures in plain terms
+## Three architectures
 
-**Electron** bundles Chromium and Node.js into every app. Your UI is a web page running inside that bundled browser. Your backend logic runs in a Node.js process. They talk over IPC. You already know the stack: HTML, CSS, JavaScript, and whatever frontend framework you prefer.
+**Electron** has a [main process running Node.js and a renderer process for each window](https://www.electronjs.org/docs/latest/tutorial/process-model). They communicate over IPC.
 
-**Tauri** uses the operating system's built-in webview instead of shipping Chromium. Your UI is still a web page, but it renders through WebView2 on Windows, WebKit on macOS, or WebKitGTK on Linux. The backend is Rust, not Node.js. IPC connects them through async message passing with a permission-based security model.
+**Tauri** has a [Rust core process and webview processes](https://v2.tauri.app/concept/process-model/). The webview is WebView2 on Windows, WKWebView on macOS and WebKitGTK on Linux.
 
-**GPUI** is something different entirely. There is no browser, no webview, no HTML, no CSS, no JavaScript. You write Rust that describes UI elements, and GPUI renders directly to the GPU through Metal on macOS and Vulkan on other platforms. It was built by the [Zed](https://zed.dev) team for their editor.
+**GPUI** has no webview. Your views and application logic are Rust in one process, so there is no IPC bridge between them.
 
-## Electron: the safe default
+## Electron: one engine and the npm ecosystem
 
-Electron's biggest advantage is that every web developer already knows how to use it. Your team can start building on day one with React, Vue, Svelte, or plain DOM manipulation. The ecosystem is enormous. Need OAuth? There is a library. Need to parse Excel files? There is a library. Need to talk to a serial port? There is a library.
-
-VS Code proved that you can build a good application in Electron. Slack, Discord, Notion, and Figma all ship with it. The npm ecosystem means you are never more than `npm install` away from a solution.
-
-The cost shows up in resources. A minimal Electron hello world is 130MB on disk. Idle RAM starts at 80 to 120MB. Slack with a few workspaces hits 1GB. Discord sits around 500MB. These are not bugs. They are the consequence of bundling an entire browser into every app.
+Every user gets the Chromium version you tested. [VS Code, Slack, Discord, Notion and Figma](https://www.electronjs.org/) are built with it.
 
 ```javascript
-// Electron: your main process
 const { app, BrowserWindow } = require('electron');
 
 app.whenReady().then(() => {
@@ -36,45 +39,40 @@ app.whenReady().then(() => {
 });
 ```
 
-That snippet works. It ships. The DX is hard to beat.
+The cost is bundle size: each app carries its own browser. Current versions have safer defaults than older guides suggest. [Context isolation has been on since Electron 12 and renderer sandboxing since Electron 20](https://www.electronjs.org/docs/latest/tutorial/security).
 
-Where Electron hurts: startup time, memory pressure on machines with 8GB RAM, and the constant feeling that your app is a web page pretending to be native. Scroll physics feel wrong. Text rendering does not match the OS. Window chrome looks off unless you spend real effort on custom titlebars.
+**Pick Electron when** your team knows web technology, you depend on npm or Node native modules, or rendering must match on every platform.
 
-**Pick Electron when:** your team only knows web technologies, you need to ship fast, and resource usage is not a dealbreaker. For internal tools and B2B apps where the user is already running Chrome anyway, Electron is fine.
+## Tauri: web UI with a Rust backend
 
-## Tauri: the leaner web approach
-
-Tauri's core insight is that every major OS already ships a webview. Why bundle Chromium when the user has one installed? That single decision drops binary size from 130MB to around 3 to 8MB. Idle RAM drops to 30 or 40MB.
-
-The backend is Rust instead of Node.js. If your team is comfortable with Rust, this is a genuine upgrade. You get memory safety, predictable performance, and a real type system. The IPC layer uses async message passing with a permission model that is stricter than Electron's. By default, the frontend can access nothing. You explicitly grant access to specific capabilities.
+The frontend calls Rust functions through IPC:
 
 ```rust
-// Tauri: a Rust command exposed to the frontend
 #[tauri::command]
-fn read_config(path: String) -> Result<String, String> {
-    std::fs::read_to_string(&path)
-        .map_err(|e| e.to_string())
+fn app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
 }
 ```
 
 ```javascript
-// Frontend calls it through IPC
-const config = await invoke('read_config', { path: '/etc/app.conf' });
+import { invoke } from '@tauri-apps/api/core';
+
+const version = await invoke('app_version');
 ```
 
-The tradeoff is the webview itself. WebView2, WebKit, and WebKitGTK are three different rendering engines with three different sets of bugs and quirks. Cross-platform testing becomes testing against three browsers. You will hit rendering differences. Text will look slightly different on each platform. Animation timing will vary. It is better than Electron's resource usage, but you still carry the fundamental overhead of a DOM, a CSS engine, and a JavaScript runtime.
+[Capabilities](https://v2.tauri.app/security/capabilities/) control which windows can use core and plugin APIs. Commands you register yourself are callable from every window by default; restrict them with `AppManifest::commands` in `build.rs`.
 
-Tauri 2 also added mobile support (iOS and Android), which Electron does not have. If sharing code between desktop and mobile matters to you, that is a real point in Tauri's favor.
+You will test against several browser engines. Published tests show a much smaller bundle than Electron, while memory and startup differences vary. The figures are in [Tauri vs Electron performance](/blog/tauri-vs-electron-performance/).
 
-**Pick Tauri when:** you want web-tech DX with better resource usage and security, your backend logic benefits from Rust, or you need mobile support from the same codebase.
+**Pick Tauri when** you want to keep a web frontend, ship a smaller bundle or share code with mobile.
 
-## GPUI: native GPU rendering
+## GPUI: an all-Rust interface
 
-GPUI takes the most radical approach. No web technologies at all. You write Rust, describe UI as a tree of elements, and GPUI renders directly to the GPU. No DOM to diff, no CSS to parse, no JavaScript engine to warm up.
-
-The rendering pipeline has three phases: layout (flexbox-based sizing and positioning), prepaint (hitboxes, text shaping, spatial data), and paint (batched GPU draw calls for quads, text, and decorations). Because there is no browser layer, the path from "your code changed" to "pixels updated" is short and predictable.
+A view is a Rust struct that implements `Render`. This is a complete counter component for GPUI 0.3:
 
 ```rust
+use gpui::{Context, IntoElement, Render, Window, div, prelude::*};
+
 struct Counter {
     count: usize,
 }
@@ -84,59 +82,48 @@ impl Render for Counter {
         div()
             .flex()
             .gap_2()
+            .child(format!("Count: {}", self.count))
             .child(
                 div()
-                    .text_lg()
-                    .child(format!("Count: {}", self.count))
-            )
-            .child(
-                div()
-                    .px_4()
-                    .py_2()
-                    .bg(gpui::blue())
-                    .text_color(gpui::white())
+                    .id("increment")
                     .cursor_pointer()
                     .child("Increment")
-                    .on_click(cx.listener(|this, _, _cx| {
+                    .on_click(cx.listener(|this, _event, _window, cx| {
                         this.count += 1;
-                    }))
+                        cx.notify();
+                    })),
             )
     }
 }
 ```
 
-That is a working interactive component. No JSX, no virtual DOM, no state management library. The `on_click` closure captures a listener that mutates state and triggers a re-render.
+`.id()` is required before `.on_click()`, and `cx.notify()` requests the redraw. GPUI lays elements out with Taffy (flexbox and grid) and paints them on the GPU.
 
-The Zed editor opens instantly, scrolls through multi-gigabyte files, and handles syntax highlighting at 120fps. It does this because there is nothing between the rendering code and the GPU. No DOM diffing, no style recalculation cascade, no JavaScript garbage collection pauses.
+[GPUI's README](https://docs.rs/crate/gpui/0.3.0) lists macOS, Windows, Linux and the browser as supported, with experimental iOS support. [Zed for Windows](https://zed.dev/blog/zed-for-windows-is-here) uses the Direct3D 11 renderer. The API is pre-1.0, so expect breaking changes, and expect to build some components yourself.
 
-The downside is maturity. GPUI is younger than Electron and Tauri by years. The ecosystem is smaller. There are fewer tutorials, fewer third-party components, and fewer people on Stack Overflow who can answer your questions. The API is still evolving. You will read source code. You will file issues. You will occasionally hit the edges of what the framework supports.
+We know of no controlled benchmark that runs the same app in all three frameworks, so this page gives no GPUI size or memory figures. Measure a prototype.
 
-It also only supports macOS and Linux right now. Windows support is in progress but not production-ready. If you need to ship on Windows tomorrow, GPUI is not your choice today.
+**Pick GPUI when** your team writes Rust and the app needs custom rendering, such as an editor or a data-heavy tool.
 
-If you want a deeper comparison with other Rust GUI frameworks specifically, I wrote about that in [GPUI vs egui vs iced](/blog/gpui-vs-egui-vs-iced/).
+## Which should you choose?
 
-**Pick GPUI when:** you need maximum rendering performance, you are comfortable with Rust, macOS and Linux cover your target users, and you are willing to deal with a younger ecosystem.
+- **An existing web app or a web team:** Tauri, or Electron if you need Chromium everywhere.
+- **Desktop and mobile:** Tauri.
+- **An all-Rust desktop tool with custom rendering:** GPUI.
+- **A long list of ready-made UI widgets:** Electron or Tauri.
 
-## The decision matrix
+If none of these fits, see the wider list of [Electron alternatives](/blog/electron-alternatives-2026/). For a plan to leave Electron, read [migrating from Electron to Rust](/blog/migrating-electron-to-rust/).
 
-| Factor | Electron | Tauri | GPUI |
-|---|---|---|---|
-| Binary size | 130MB+ | 3 to 8MB | 5 to 15MB |
-| Idle RAM | 80 to 120MB | 30 to 40MB | 10 to 20MB |
-| Startup time | 2 to 5s | 0.5 to 1.5s | under 0.5s |
-| Language | JS/TS + any | JS/TS + Rust | Rust only |
-| Platforms | Win, Mac, Linux | Win, Mac, Linux, mobile | Mac, Linux (Win in progress) |
-| Learning curve | Low if you know web | Medium | High |
-| Ecosystem | Massive | Growing | Small but active |
+## Start a GPUI project
 
-These numbers come from building comparable apps in each framework and profiling them on the same hardware. Your mileage will vary with app complexity, but the relative ordering holds.
+[GPUI Starter](https://github.com/freeoxide/gpui-starter) is a template for GPUI desktop apps. Install the generator and create a project (GPUI Starter pins the toolchain `nightly-2026-10-31`):
 
-## What I actually recommend
+```sh
+rustup toolchain install nightly-2026-10-31
+cargo +nightly-2026-10-31 install --git https://github.com/freeoxide/gpui-starter create-gpui-starter --locked
+create-gpui-starter new my-app
+cd my-app
+cargo +nightly-2026-10-31 run
+```
 
-For a startup shipping an MVP to non-technical users, Electron is hard to argue against. Your team can move fast. The resource cost annoys power users, but most people do not notice or care.
-
-For a tool where resource usage and security matter, Tauri is the sweet spot. You keep the web frontend your designers know, but you get Rust on the backend and a much lighter footprint.
-
-For a performance-sensitive application, like an editor, a creative tool, or anything doing real-time rendering, GPUI is worth the investment. The upfront cost of learning the framework pays off every time your app renders a frame without jank.
-
-I ended up building [gpui-starter](/docs/getting-started/) on GPUI because I wanted the rendering performance and I was willing to accept the smaller ecosystem. The project includes multi-page navigation, 24 themes, i18n, form validation, a command palette, and a bunch of other things that you would otherwise have to build from scratch. If you are considering GPUI for a real project, it is a reasonable starting point. The full source is on [GitHub](https://github.com/freeoxide/gpui-starter).
+The default `standard` preset has 9 pages, 24 theme files, English and Simplified Chinese through rust-i18n, validated forms, a command launcher and SQLite storage. The tray (`platform-pack`, macOS and Windows) and the updater (`updater`) are opt-in modules. See [Getting started](/docs/getting-started/) and the [CLI reference](/docs/cli/).

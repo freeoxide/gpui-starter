@@ -1,36 +1,45 @@
 ---
-title: "Testing GPUI applications"
-description: "Practical strategies for testing Rust desktop apps built with GPUI, from plain unit tests and the gpui test harness to hand-written fakes and VisualTestContext."
+title: "How to test GPUI apps: unit, entity and window tests"
+description: "Test a Rust GPUI app without a display: plain unit tests, gpui::test with TestAppContext, fake timers, window tests, hand-written fakes and insta snapshots."
 date: 2026-05-11
+updated: 2026-12-22
 tags: [Rust, GPUI, testing]
 draft: false
 ---
 
-"If it compiles, it probably works" is a fun Rust saying. It is not a testing strategy. GPUI apps have a testing problem that web developers never face: there is no DOM. You cannot call `querySelector`, assert on CSS classes, or fire synthetic click events at an HTML element. The UI lives on the GPU. So how do you test it?
+Test a GPUI app at three levels: plain `#[test]` for logic, `#[gpui::test]` with `TestAppContext` for entities and async work, and `VisualTestContext` for behaviour that needs a window. GPUI's test platform is headless, so none of them need a GPU or a display server.
 
-You test what matters and skip what doesn't. GPUI's architecture makes this more practical than you might expect. This post covers the testing approach I settled on while building gpui-starter, from plain `#[test]` functions through the GPUI test harness to integration tests with real rendering.
+The examples use GPUI 0.3.0, and several come from [gpui-starter](https://github.com/freeoxide/gpui-starter). For its test commands and layout, see the [testing docs](/docs/testing/).
 
-## What you can test without rendering
+## Set up
 
-Most of the logic in a well-structured GPUI app lives outside `render()`. State, routing, config migrations, undo history, event queues. None of these need a window or a GPU context. They are plain Rust structs and functions, and you test them with plain `#[test]`.
+Enable GPUI's `test-support` feature for tests only:
 
-The routing module in gpui-starter parses deep links like `gpui-starter://settings/notifications` into an `AppRoute` enum. The test for this is a regular Rust test with no GPUI machinery (see the [routing docs](/docs/routing/) for how the route system works):
+```toml
+[dependencies]
+gpui = "0.3.0"
+
+[dev-dependencies]
+gpui = { version = "0.3.0", features = ["test-support"] }
+insta = { version = "1", features = ["yaml"] }
+tempfile = "3"
+```
+
+Then run `cargo test`. If your app uses the `gpui-kit` facade, as gpui-starter does, the attribute is `#[gpui_kit::test]`.
+
+## Test logic without GPUI
+
+Parsing, validation, migrations and undo history do not need a context. Keep them out of `render` and test them as ordinary Rust. This is from `src/shell/route.test.rs`:
 
 ```rust
 #[test]
-fn parses_supported_deep_links() {
-    let home = AppRoute::parse_deep_link("gpui-starter://home").unwrap();
-    assert_eq!(home, AppRoute::Page(Page::Home));
-
-    assert_eq!(
-        AppRoute::parse_deep_link("gpui-starter://settings/notifications").unwrap(),
-        AppRoute::SettingsNotifications
-    );
+fn rejects_unknown_deep_links() {
     assert!(AppRoute::parse_deep_link("https://example.com").is_err());
+    assert!(AppRoute::parse_deep_link("gpui-starter://missing").is_err());
 }
 ```
 
-Same story for config migrations, undo stack logic, and event ordering. The `undo_stack` module has an internal `UndoModel` struct that handles push, pop, and rejection. Its tests exercise state transitions directly:
+And this is from `src/services/undo_stack.test.rs`:
 
 ```rust
 #[test]
@@ -45,131 +54,178 @@ fn record_clears_redo_history() {
 }
 ```
 
-These tests run fast, compose well, and catch real bugs. The config migration tests in gpui-starter caught a regression where a legacy config with `version: 0` would fail to enable the global shortcut flag. That is a behavioral bug, not a rendering bug, and you do not need a GPU to find it.
+Most of your tests should look like these.
 
-## When you need the GPUI test harness
-
-Some code depends on GPUI's context system: entities, globals, subscriptions, async tasks. For that, GPUI provides `#[gpui::test]` and `TestAppContext`.
-
-`TestAppContext` is a single-threaded, deterministic executor. You get entity creation, global state, and async task scheduling without opening a window. If your test needs a window (for focus handling, action dispatch, or actual rendering), you promote to `VisualTestContext`.
+## Test entities with TestAppContext
 
 ```rust
-#[gpui::test]
-fn test_entity_round_trip(cx: &mut TestAppContext) {
-    let counter = cx.new(|_cx| Counter { count: 0 });
+use gpui::{AppContext as _, TestAppContext};
 
-    counter.update(cx, |this, cx| {
-        this.count += 1;
+struct Counter {
+    count: usize,
+}
+
+#[gpui::test]
+fn increments(cx: &mut TestAppContext) {
+    let counter = cx.new(|_| Counter { count: 0 });
+
+    counter.update(cx, |counter, cx| {
+        counter.count += 1;
         cx.notify();
     });
 
-    let value = counter.read_with(cx, |this, _| this.count);
-    assert_eq!(value, 1);
+    assert_eq!(counter.read_with(cx, |counter, _| counter.count), 1);
 }
 ```
 
-For async operations, the test executor gives you `cx.run_until_parked()`, which advances all pending tasks to completion. Timer-based code, background fetches, detached tasks all complete deterministically. No flaky `sleep(100)` calls.
+Each test gets its own app, so globals do not carry over. Set the ones your code reads with `cx.set_global(...)` or `cx.update(...)`.
 
-To enable GPUI tests in your project, add a feature flag:
+To catch a missing `cx.notify()`, observe the entity and count the calls:
 
-```toml
-[features]
-test-support = ["gpui/test-support"]
+```rust
+let notified = Rc::new(Cell::new(0));
+cx.update(|cx| {
+    let notified = notified.clone();
+    cx.observe(&counter, move |_, _| notified.set(notified.get() + 1)).detach();
+});
+
+counter.update(cx, |counter, cx| counter.increment(cx));
+assert_eq!(notified.get(), 1);
 ```
 
-Then run with `cargo test --features test-support`.
+## Test async code and timers
 
-## Hand-written fakes over mocking libraries
+`cx.run_until_parked()` runs every task that is ready. It does not move time forward. For a debounce or a timeout, advance the fake clock:
 
-gpui-starter includes a `src/testing.rs` module with fake implementations of external services: telemetry, connectivity, notifications, and secure storage. These are not mocks in the mocking-framework sense. They are hand-written fakes with real state and real behavior.
+```rust
+#[gpui::test]
+fn saves_after_the_debounce(cx: &mut TestAppContext) {
+    let editor = cx.new(Editor::new);
+    editor.update(cx, |editor, cx| editor.set_text("hello", cx));
+
+    cx.run_until_parked();
+    assert_eq!(editor.read_with(cx, |editor, _| editor.save_count), 0);
+
+    cx.executor().advance_clock(Duration::from_millis(300));
+    cx.run_until_parked();
+    assert_eq!(editor.read_with(cx, |editor, _| editor.save_count), 1);
+}
+```
+
+This works only with GPUI timers, such as `cx.background_executor().timer(...)`. A `tokio::time::sleep` or a real network call runs outside the test scheduler.
+
+## Test a window without a display
+
+`add_window_view` opens a test window and returns the view with a `VisualTestContext`:
+
+```rust
+#[gpui::test]
+fn enter_submits_the_form(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.bind_keys([KeyBinding::new("enter", Submit, None)]));
+    let (form, cx) = cx.add_window_view(|window, cx| Form::new(window, cx));
+
+    cx.simulate_keystrokes("enter");
+
+    assert!(form.read_with(cx, |form, _| form.submitted));
+}
+```
+
+`Form::new` has to focus the form, because actions go to the focused element. Other useful methods are `simulate_input`, `simulate_click`, `simulate_resize`, `dispatch_action` and `debug_bounds`.
+
+These tests run real layout and event dispatch but produce no pixels. Use them for focus, key bindings, clicks and layout bounds.
+
+## Test error paths and real files
+
+Use a temporary directory and the real library instead of mocking the filesystem or SQLite. This test from `src/services/storage.test.rs` makes the database impossible to open:
+
+```rust
+#[test]
+fn init_db_degrades_on_an_unopenable_database() {
+    let dir = tempdir().expect("tempdir");
+    let db_path = dir.path().join("app.db");
+    std::fs::create_dir(&db_path).expect("make db path a directory");
+    assert!(init_db(&db_path).is_err());
+}
+```
+
+Cover the failures users actually hit: a corrupt settings file, a missing directory, an old file version, a database written by a newer build. For migrations, keep the text of an old file in the test. This is shortened from `src/state/migrations.test.rs`:
+
+```rust
+#[test]
+fn minimal_v0_state_file_loads_and_migrates() {
+    let legacy_v0 = r#"{
+        "version": 0,
+        "theme": "Gruvbox Dark",
+        "active_route": { "Page": "Settings" },
+        "sidebar_collapsed": true,
+        "native_notifications_enabled": true,
+        "first_run_completed": true,
+        "notification_inbox": []
+    }"#;
+    let config: AppConfig = serde_json::from_str(legacy_v0).unwrap();
+    let migrated = migrate(config);
+    assert_eq!(migrated.version, APP_STATE_VERSION);
+    assert_eq!(migrated.theme, "Gruvbox Dark");
+}
+```
+
+## Use fakes for external services
+
+Put the keyring, notifications and network behind a trait, and write a small working version for tests:
 
 ```rust
 #[derive(Default)]
-pub struct FakeNotificationBackend {
-    pub sent: VecDeque<String>,
-    pub fail_send: bool,
+struct FakeKeyring {
+    entries: HashMap<String, String>,
+    fail: bool,
 }
 
-impl FakeNotificationBackend {
-    pub fn send(&mut self, title: &str) -> Result<(), &'static str> {
-        if self.fail_send {
-            return Err("send failed");
-        }
-        self.sent.push_back(title.to_string());
+impl Keyring for FakeKeyring {
+    fn set(&mut self, key: &str, value: &str) -> anyhow::Result<()> {
+        anyhow::ensure!(!self.fail, "keyring unavailable");
+        self.entries.insert(key.into(), value.into());
         Ok(())
+    }
+
+    fn get(&self, key: &str) -> anyhow::Result<Option<String>> {
+        anyhow::ensure!(!self.fail, "keyring unavailable");
+        Ok(self.entries.get(key).cloned())
     }
 }
 ```
 
-This fake tracks every notification sent, and you can flip `fail_send` to test error paths. The tests for it verify both success and failure in the same test:
+A fake lets you assert on the result instead of on which methods were called, and `fail` covers the error path. In gpui-starter, `MockProvider` in `crates/gpui-auth/src/mock.rs` plays this role for sign-in.
+
+## Snapshot structured output
+
+For large serialized values, [`insta`](https://insta.rs) compares output with a stored copy:
 
 ```rust
 #[test]
-fn fake_notification_backend_success_and_failure() {
-    let mut backend = FakeNotificationBackend::default();
-    backend.send("hello").expect("send");
-    assert_eq!(backend.sent.len(), 1);
-
-    backend.fail_send = true;
-    assert!(backend.send("world").is_err());
-    assert_eq!(backend.sent.len(), 1); // no new entry on failure
+fn default_config_is_stable() {
+    insta::assert_yaml_snapshot!(AppConfig::default());
 }
 ```
 
-Why hand-written fakes instead of a mocking library? Rust's type system makes fakes cheap to write, and they compose better. A `FakeSecureStorage` that round-trips values through `set`/`get`/`delete` is more useful than a mock that verifies `set` was called with the right argument. You test behavior, not call counts.
+Review changes with `cargo insta review`. A changed default then shows up in the diff. `tests/snapshot_tests.rs` does this for the settings file, with inline snapshots. Avoid snapshots of values that contain times or random IDs.
 
-## Testing globals and state transitions
+## Run the tests in CI
 
-GPUI globals are test-friendly by design. You call `set_global`, `update` it, then `read_with` to assert. Since `set_global` replaces the previous value, tests can reset state between runs without cleanup hooks.
+GPUI tests do not need `Xvfb` on Linux, but the build needs the system libraries GPUI links against. gpui-starter installs them with `scripts/install-linux-deps.sh`:
 
-The event queue in gpui-starter uses a `Global` to accumulate events, then drains them. Testing this with `TestAppContext` means you create the global, emit events, and assert the queue contents. No window required.
-
-For state machines like `TaskStatus` (Queued, Running, Succeeded, Failed, Cancelled), test each transition explicitly. The `tasks` module has a `mutate_task` helper that finds a task by ID, applies a mutation, and re-emits the global. Testing that `succeed` sets progress to 100% and clears the error field is a few lines of setup with a `TestAppContext`.
-
-## Form validation, command handling, and actions
-
-Form validation in GPUI is logic. A field validator is a function that takes a string and returns `Result<(), ValidationError>`. Test it like any other pure function. The [forms docs](/docs/forms/) show how validators compose.
-
-Command handling maps to GPUI actions. You register action handlers with `on_action`, and in tests you can dispatch actions programmatically through `VisualTestContext`. For the command launcher (Cmd+K), test the fuzzy matching and ranking logic separately from the UI that renders the results. I wrote about this in more detail in the [building a command launcher](/blog/building-command-launcher-gpui/) post.
-
-The `AppRoute::parse_deep_link` tests show the pattern: parse input, assert output, assert errors on bad input. Your command handler tests should do the same.
-
-## Why integration tests matter more for UI
-
-Unit tests cover pure logic. But the bugs that hurt are the ones where logic meets rendering: a state transition that should trigger a re-render but does not, a subscription that fires for the wrong entity, a theme change that breaks layout.
-
-GPUI's `VisualTestContext` lets you open a real window, render a component, dispatch actions, and read the resulting state. These tests are slower than plain `#[test]` because they go through the rendering pipeline. They are also the only tests that catch the "I forgot to call `cx.notify()`" class of bugs.
-
-My rule of thumb: if a function signature includes `&mut Context<Self>`, it probably deserves an integration test. If it only takes `&self` or owned values, a unit test suffices.
-
-## What the test suite looks like in practice
-
-The project has around 20 tests across modules like `app_state`, `routes`, `undo_stack`, `events`, `storage`, `config_migrations`, and `testing`. Most are plain `#[test]` functions. A few use `tempfile::tempdir()` for filesystem operations. None require a GPU context because the architecture separates state from rendering.
-
-The storage tests initialize a real SQLite database in a temp directory, run migrations, and verify the schema. This catches "did the migration actually create the table" bugs without any UI involved:
-
-```rust
-#[test]
-fn initializes_schema_and_migration_table() {
-    let dir = tempdir().expect("tempdir");
-    let db_path = dir.path().join("app.db");
-    let version = init_db(&db_path).expect("init db");
-    assert_eq!(version, 1);
-
-    let conn = rusqlite::Connection::open(&db_path).expect("open db");
-    let count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM schema_migrations WHERE version = 1",
-            [],
-            |row| row.get(0),
-        )
-        .expect("read migrations");
-    assert_eq!(count, 1);
-}
+```yaml
+- name: Install Linux build dependencies
+  run: ./scripts/install-linux-deps.sh
+- name: Run tests
+  run: cargo test --locked
 ```
 
-## The testing strategy in short
+Its CI runs the full suite on Linux and the library tests on macOS and Windows. See the [CI/CD guide](/blog/rust-desktop-ci-cd-guide/).
 
-Test pure logic with plain `#[test]`. Test entity state and async behavior with `#[gpui::test]` and `TestAppContext`. Test rendering and action dispatch with `VisualTestContext` when you need to. Write hand-written fakes for external services. Do not test pixels.
+## What to skip
 
-For a deeper look at how gpui-starter structures state and context, see the [architecture guide](/docs/architecture/). If you are new to the framework, the [getting started with GPUI](/blog/getting-started-with-gpui/) post covers project setup and first components.
+- Colours, spacing and font sizes, which change often and are easier to check by eye
+- The behaviour of third-party crates, though your wrapper around one is worth testing
+- Plain getters and setters
+
+Automated tests do not replace running the app with a keyboard and a screen reader on each platform before a release.

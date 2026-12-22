@@ -1,173 +1,174 @@
 ---
-title: "Building accessible Rust desktop applications"
-description: "A practical guide to accessibility in Rust desktop apps: keyboard navigation, screen reader support, color contrast, and ARIA roles with AccessKit."
+title: "Rust Desktop Accessibility: GPUI and AccessKit"
+description: "Make a Rust desktop app work with screen readers and keyboards: GPUI roles and labels, AccessKit trees and actions, focus order, contrast, and testing."
 date: 2026-06-05
+updated: 2026-12-22
 tags: [Rust, accessibility, guide]
 draft: false
 ---
 
-Accessibility in desktop apps is one of those things most developers know they should care about but rarely prioritize until someone files a bug titled "app completely unusable with keyboard only." I get it. Deadlines are tight, features ship, and accessibility feels like something you bolt on later. Except later never comes.
+GPUI 0.3 builds a screen reader tree from your elements through [AccessKit](https://accesskit.dev/). An element joins the tree when it has both an `.id(...)` and a `.role(...)`. Add a label, make the control focusable, and test it with a real screen reader. You do not need to build AccessKit nodes by hand unless you write a custom widget or your own UI framework.
 
-The reality is that building accessible software from the start is cheaper than retrofitting it. This post covers keyboard navigation, screen reader support, color contrast, and semantic roles. I will use Rust examples throughout, specifically with [GPUI](https://zed.dev) and [AccessKit](https://accesskit.dev), but the principles apply regardless of framework.
+About 1.3 billion people, or 16% of the world's population, live with a significant disability, according to the [WHO](https://www.who.int/news-room/fact-sheets/detail/disability-and-health). Some software also has legal requirements. In the EU, [Directive 2019/882](https://eur-lex.europa.eu/eli/dir/2019/882/oj) applies to listed products and consumer services from 28 June 2025. Check whether yours is covered.
 
-## Why accessibility matters for desktop apps
+## How the tree reaches a screen reader
 
-Roughly 15% of the global population lives with some form of disability. That includes visual impairments, motor limitations, cognitive differences, and hearing loss. If your app requires a mouse and perfect vision to operate, you have excluded a significant chunk of potential users.
+AccessKit is a Rust library that sits between a UI toolkit and the system accessibility API:
 
-There is also a legal angle. Section 508 in the US, the European Accessibility Act, and similar regulations worldwide increasingly mandate that software sold to governments or large organizations must meet accessibility standards. The Web Content Accessibility Guidelines (WCAG) 2.1 at the AA level have become the de facto baseline, even for non-web applications.
+| Platform | System API | Screen reader to test with |
+|---|---|---|
+| macOS | NSAccessibility | VoiceOver |
+| Windows | UI Automation | Narrator, NVDA |
+| Linux | AT-SPI | Orca |
 
-On the technical side, accessible apps tend to be better architected. When you build proper keyboard navigation, you are forced to think about focus flow and component structure. When you add semantic roles to your UI elements, you make the codebase more readable too. Good accessibility and good engineering reinforce each other.
+The toolkit sends a tree of nodes. Each has a role, a name, and state such as a value or a checked flag. The screen reader sends actions back, such as click, focus or increment.
 
-## Keyboard navigation
+GPUI turns the bridge on per window, when assistive technology connects. The browser build has no bridge.
 
-Every interactive element in your app must be reachable and operable with a keyboard alone. Tab moves focus between controls, Shift+Tab moves backward, Enter and Space activate buttons, and arrow keys move through lists and menus.
-
-In GPUI, focus management starts with `FocusHandle`. Every interactive component should own one:
+## Give an element a role and a label
 
 ```rust
-use gpui::{FocusHandle, Focusable};
+use gpui_kit::Role;
 
-struct MyButton {
-    focus_handle: FocusHandle,
-    label: String,
-    on_click: Box<dyn Fn(&mut Window, &mut App)>,
-}
+div()
+    .id("save")
+    .role(Role::Button)
+    .aria_label("Save document")
+    .focusable()
+    .tab_stop(true)
+    .on_click(cx.listener(|this, _, _, cx| this.save(cx)))
+    .child(save_icon())
+```
 
-impl Focusable for MyButton {
-    fn focus_handle(&self, _cx: &App) -> FocusHandle {
-        self.focus_handle.clone()
+`on_click` covers mouse clicks, keyboard activation on the focused element, and the click action from a screen reader. gpui-component's `Button` already does this work, so prefer it over a custom `div`.
+
+Plain text children do not create nodes. Wrap text that must be read in the `text!` macro, or give the container a label.
+
+State has its own methods. Set the ones that apply:
+
+| Method | Use |
+|---|---|
+| `aria_toggled` | Checkbox or switch state |
+| `aria_selected` | Selected tab, row or option |
+| `aria_expanded` | Open or closed section |
+| `aria_numeric_value`, `aria_min_numeric_value`, `aria_max_numeric_value` | Slider, progress, spin button |
+| `aria_level` | Heading level |
+| `aria_position_in_set`, `aria_size_of_set` | "3 of 40" in a virtualized list |
+
+The last row matters for `uniform_list`, where off-screen rows are never created, so a screen reader cannot count them.
+
+### Handle other actions
+
+A slider or stepper should respond to increment and decrement requests:
+
+```rust
+.on_a11y_action(AccessibleAction::Increment, {
+    let this = cx.entity().downgrade();
+    move |_, _, cx| {
+        this.update(cx, |this, cx| {
+            this.count += 1;
+            cx.notify();
+        })
+        .ok();
+    }
+})
+```
+
+GPUI's own `examples/a11y.rs` shows buttons, a switch, a spin button and a list. The [GPUI accessibility guide](https://gpui.rs/docs/app/accessibility/) covers the full API.
+
+## Use the helpers in GPUI Starter
+
+`src/services/accessibility.rs` adds a trait with two shortcuts:
+
+```rust
+use gpui_kit::{Role, accesskit::Live};
+
+use crate::services::accessibility::A11yExt as _;
+
+div().id("inbox").a11y(Role::List, "Notifications");
+div()
+    .id("form-result")
+    .a11y(Role::Status, message)
+    .a11y_live(Live::Polite);
+```
+
+`a11y` sets the role and label together. `a11y_live` marks a live region, which is announced when it changes without moving focus. Use `Polite` for results and counts. Do not put a clock, a progress percentage or streaming text in a live region, or it will talk without pause.
+
+The template imports AccessKit as `gpui_kit::accesskit`. Do not add `accesskit` to `Cargo.toml` separately, because types from a different version do not match GPUI's.
+
+The [diagnostics page](/docs/diagnostics/) shows whether the bridge is ready or active.
+
+### Known gaps
+
+- Title bar window buttons and panel resize handles have no roles.
+- Tab does not reach sidebar items. Screen reader activation works on them.
+- Form labels are not linked to inputs. Inputs carry their own `aria_label`.
+- Menu items with a checkmark do not report the checked state.
+- Canvas and shader content is invisible to screen readers.
+
+The current list is in `docs/accessibility-checklist.md` in the repository.
+
+## Make everything work from the keyboard
+
+- **Reach:** Tab and Shift+Tab visit each control in reading order. Use `.tab_stop(true)`, and `.tab_index(n)` only when the visual order needs it.
+- **Composite widgets:** a list, tree or tab bar is one tab stop. Arrow keys move inside it.
+- **Focus ring:** style `.focus_visible(...)` so focus is clear for keyboard users. Never hide it without a replacement.
+- **Dialogs:** move focus in on open, keep it inside, close on Escape, and return focus to the control that opened the dialog.
+- **Removed elements:** if the focused row is deleted, focus a neighbour.
+
+Move focus in code with `window.focus(&handle, cx)`, `window.focus_next(cx)` and `window.focus_prev(cx)`.
+
+## Check color and text size
+
+[WCAG 2.1](https://www.w3.org/TR/WCAG21/#contrast-minimum) level AA asks for a contrast ratio of 4.5:1 for normal text, and 3:1 for large text, which means 18 point, or 14 point bold. Interface parts such as input borders and focus rings need [3:1](https://www.w3.org/TR/WCAG21/#non-text-contrast). WCAG is written for the web, but the ratios work for any screen.
+
+Check every theme you ship, including muted and disabled text. GPUI Starter has 24 [themes](/docs/themes/), and changing one color token can break another theme.
+
+Do not use color as the only signal. Add text or an icon to a red error border.
+
+## Test it
+
+You can check roles in unit tests. `src/services/accessibility.test.rs` builds an element and asserts on its role and label. A test cannot tell you whether the result makes sense when spoken, so do this by hand on each platform:
+
+1. Put the mouse away and finish the main task with the keyboard.
+2. Turn on the screen reader and do the task again. On macOS, Cmd+F5 toggles VoiceOver. On Windows, Win+Ctrl+Enter toggles Narrator.
+3. Check that each control says its name, role and state, and that errors are announced.
+4. Try the largest text size you support, and look for clipped labels.
+
+## Work with AccessKit directly
+
+You need the raw API for a toolkit without AccessKit support, or for a custom-painted widget with parts that are not elements. In accesskit 0.24, a node is created from a role and then changed with setters:
+
+```rust
+use accesskit::{Action, Node, NodeId, Role, Tree, TreeId, TreeUpdate};
+
+const WINDOW: NodeId = NodeId(0);
+const SAVE: NodeId = NodeId(1);
+
+fn initial_tree() -> TreeUpdate {
+    let mut window = Node::new(Role::Window);
+    window.set_children(vec![SAVE]);
+
+    let mut save = Node::new(Role::Button);
+    save.set_label("Save document");
+    save.add_action(Action::Click);
+    save.add_action(Action::Focus);
+
+    TreeUpdate {
+        nodes: vec![(WINDOW, window), (SAVE, save)],
+        tree: Some(Tree::new(WINDOW)),
+        tree_id: TreeId::ROOT,
+        focus: SAVE,
     }
 }
 ```
 
-When you render the button, you tell GPUI to track focus on that handle. The framework handles the rest: drawing focus rings, forwarding keyboard events, and integrating with the platform's accessibility bridge.
+Later updates contain only the nodes that changed, but each of those must be complete. Every update also states which node has focus. Keep ids stable between updates, because a screen reader treats a new id as a new object. Actions arrive as an `ActionRequest` with the target node, and your code must apply them and send an update.
 
-A few rules I follow for keyboard navigation:
+In GPUI, `a11y_synthetic_children` is the equivalent for a custom-painted element: it lets one element add extra nodes to the tree.
 
-Tab order should match visual order. If your layout has a sidebar, main content area, and footer, keyboard users should encounter those regions in the same sequence as sighted users. Avoid using CSS or absolute positioning to visually reorder elements without also adjusting the focus order.
+## Related pages
 
-Provide visible focus indicators. The default 2px blue outline is fine. What is not fine is `outline: none` with nothing replacing it. GPUI draws focus rings automatically, but if you customize them, make sure the ring has at least 3:1 contrast against the background.
-
-Support Escape to dismiss. Modals, dropdowns, and popovers should close when the user presses Escape. This is expected behavior and its absence is immediately noticeable to keyboard users.
-
-## Screen reader support with AccessKit
-
-Screen readers interpret your UI through an accessibility tree, which is a parallel representation of your visual layout. Each node in this tree has a role (button, heading, text field), a name (the label), and sometimes a value or state. If the tree is missing or incomplete, the screen reader has nothing to work with.
-
-AccessKit is a Rust library that bridges your UI framework and the platform's native accessibility API. On macOS it talks to NSAccessibility, on Windows it uses UI Automation, and on Linux it connects to ATK. You write your accessibility tree once and AccessKit handles the platform-specific translation.
-
-Here is what setting up a basic accessibility node looks like:
-
-```rust
-use accesskit::{Node, Role, StringEncoding};
-
-fn build_accessibility_node(label: &str, role: Role) -> Node {
-    let mut node = Node::new(role);
-    node.set_name(StringEncoding::PlainText, label.to_string());
-    node
-}
-
-// Usage in a button component
-let button_node = build_accessibility_node("Submit form", Role::Button);
-```
-
-The roles you will use most often:
-
-| Role | Use for |
-|------|---------|
-| `Role::Button` | Clickable actions |
-| `Role::TextInput` | Text fields |
-| `Role::CheckBox` | Toggle options |
-| `Role::Slider` | Numeric ranges |
-| `Role::Tab` | Tab bar items |
-| `Role::Heading` | Section titles |
-| `Role::List` | Collections of items |
-| `Role::Dialog` | Modal overlays |
-
-Do not skip naming your nodes. A button with no accessible label is announced as "button" by screen readers, which tells the user nothing. If your button displays an icon instead of text, provide a label through the accessibility node even though there is no visible text.
-
-In the gpui-starter project, accessibility initialization lives in a service module:
-
-```rust
-pub fn initialize(cx: &mut App) {
-    let _role = accesskit::Role::Window;
-    let snapshot = AccessibilitySnapshot::default();
-    cx.set_global(snapshot);
-}
-```
-
-This registers the top-level window role and sets up a global snapshot that tracks whether the accessibility bridge is active. You can extend this pattern to build out the full tree as your UI renders.
-
-## Color contrast and visual design
-
-WCAG 2.1 AA requires a minimum contrast ratio of 4.5:1 for normal text and 3:1 for large text (18px bold or 24px regular). These numbers are not arbitrary. They represent the threshold where text becomes legible for users with moderate low vision or color deficiencies.
-
-I check contrast ratios with [WebAIM's contrast checker](https://webaim.org/resources/contrastchecker/). Yes, it is a web tool, but the math is the same for desktop.
-
-A few practical guidelines:
-
-Never rely on color alone to convey information. If a form field turns red on validation error, also show an icon or text label. Red-green color blindness affects about 8% of men, and a red border with no text is invisible to them.
-
-Test with high contrast mode. On Windows, users can enable High Contrast mode, which overrides your app's colors. Make sure your layouts still work when the OS enforces its own palette. GPUI's theme system helps here because you can define high-contrast variants alongside your regular themes.
-
-Dark mode is not optional. Users with light sensitivity or certain visual conditions depend on dark themes. If you ship only a light theme, you are excluding them. The [theming guide](/docs/themes/) covers how to set up multiple themes with hot-reload.
-
-## Semantic structure and ARIA roles
-
-Web developers have ARIA attributes to add semantics to HTML. Desktop apps have AccessKit roles, which serve the same purpose. The idea is identical: give the accessibility tree enough information to describe what each element is and how it behaves.
-
-Landmark roles help screen reader users jump between sections of your app. Think of them as chapter headings:
-
-```rust
-use accesskit::Role;
-
-// Navigation sidebar
-let nav_node = Node::new(Role::Navigation);
-nav_node.set_name(StringEncoding::PlainText, "Main navigation".to_string());
-
-// Main content area
-let main_node = Node::new(Role::MainContent);
-main_node.set_name(StringEncoding::PlainText, "Content".to_string());
-```
-
-When a screen reader encounters `Role::Navigation`, it can announce "navigation region" and let the user jump directly to it with a shortcut key. Without that role, the sidebar is just a generic group of buttons with no semantic meaning.
-
-Live regions are another tool worth knowing about. If your app shows notifications or status updates, you want those announced automatically without requiring the user to move focus. AccessKit supports `aria-live` equivalents through its live region API. A toast notification with a live region role will be read aloud the moment it appears.
-
-## Testing accessibility
-
-Automated testing catches maybe 30% of accessibility issues. The rest requires manual testing with actual assistive technology. Here is my testing checklist:
-
-1. Unplug your mouse. Try using the entire app with only the keyboard. Can you reach every control? Can you activate every button? Does focus ever disappear into a black hole?
-2. Turn on VoiceOver (macOS) or NVDA (Windows). Close your eyes and try to complete a core task. Listen to what the screen reader announces. Is it enough to understand what is on screen?
-3. Run a contrast audit. Check every text/background combination. Fix anything below 4.5:1.
-4. Test at 200% zoom. Does your layout still work when the user scales text up? Overflow and clipped content are common failures here.
-
-For automated checks in Rust, you can write tests that verify your accessibility tree structure:
-
-```rust
-#[test]
-fn test_button_has_accessible_name() {
-    let node = build_accessibility_node("Save changes", Role::Button);
-    assert_eq!(node.name(), Some("Save changes"));
-    assert_eq!(node.role(), Role::Button);
-}
-```
-
-This does not replace manual testing, but it catches regressions where someone forgets to set a label after a refactor. The [testing guide](/docs/testing/) has more on writing these kinds of assertions.
-
-## Common mistakes I have seen
-
-Custom widgets with no role. You built a fancy toggle switch out of a styled div. It looks great. Screen readers see nothing. Always set the appropriate role (`Role::CheckBox` or `Role::Switch`) on custom components.
-
-Missing focus trap in modals. When a dialog opens, focus should move into it. When it closes, focus should return to the element that triggered it. Without this, keyboard users tab into the void behind the overlay.
-
-Dynamic content with no announcement. A loading spinner finishes and new content appears, but the screen reader says nothing. Use live regions to announce state changes.
-
-Inconsistent shortcuts. Cmd+W closes a tab in one view and does nothing in another. Pick a consistent key binding scheme and stick with it across the entire app. Read the [command launcher docs](/docs/command-launcher/) for one approach to managing keyboard shortcuts centrally.
-
-## Summary
-
-Building accessible Rust desktop apps comes down to four things: every interactive element gets a keyboard path, every visual element gets a semantic role, every text element meets contrast requirements, and every state change gets announced when it matters. None of this is rocket science, but it does require intentional effort.
-
-If you are building a GPUI application and want a starting point that already has AccessKit integration, keyboard navigation, focus management, and theme support built in, check out [gpui-starter](/docs/getting-started/). It is a production-ready boilerplate that handles these accessibility basics so you can focus on your app's actual features. The source code is on [GitHub](https://github.com/freeoxide/gpui-starter).
+- [Forms](/docs/forms/)
+- [Themes](/docs/themes/)
+- [Testing](/docs/testing/)
