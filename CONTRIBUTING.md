@@ -75,7 +75,7 @@ Run the gates for each package you touched:
 | Demo wrappers | `cargo check -p gpui-starter-full`, then `cargo check -p gpui-starter-simple` in a separate invocation (CI `Check (demo)`) |
 
 `just fmt` is write-mode formatting, not a check. CI jobs are defined in
-`.github/workflows/ci.yml` (10 standing jobs plus `Check (minimal)` and `Check (demo)`)
+`.github/workflows/ci.yml` (9 standing jobs plus `Check (minimal)` and `Check (demo)`)
 and `.github/workflows/generated.yml`. Release builds are described in
 [docs/releasing.md](docs/releasing.md).
 
