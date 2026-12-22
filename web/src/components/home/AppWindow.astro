@@ -1,0 +1,141 @@
+---
+import { Bell, CircleUserRound, File, Inbox, Info, PanelLeftClose, Play, Search, Settings2, Star, TriangleAlert, UserRound } from "@lucide/astro";
+import { cn } from "#brand/brand-utils.ts";
+import { appChrome, type AppLocale, type AppPage } from "../../lib/app-window";
+import { appPages } from "../../lib/home";
+import type { AppTheme } from "../../lib/themes";
+import AppScreen from "./AppScreen.astro";
+
+interface Props {
+  page: AppPage;
+  locale?: AppLocale;
+  theme?: AppTheme;
+  errors?: boolean;
+  still?: boolean;
+  class?: string;
+}
+
+const { page, locale = "en", theme, errors = false, still = false, class: className } = Astro.props;
+const t = appChrome[locale];
+const icons = {
+  home: Inbox,
+  form: File,
+  settings: Settings2,
+  notifications: Bell,
+  diagnostics: Info,
+  query: Play,
+  error: TriangleAlert,
+  about: Info,
+  "sign-in": UserRound,
+};
+const pages = still ? appPages.filter(({ value }) => value === page) : appPages;
+---
+
+<div
+  data-app-window
+  role="group"
+  aria-label="gpui-starter app preview"
+  lang={locale === "zh" ? "zh-CN" : undefined}
+  inert={still}
+  style={theme?.style}
+  class={cn("@container flex flex-col overflow-hidden rounded-card-inner border bg-background text-start text-foreground", theme?.mode, className)}
+>
+  <div class="flex h-10 shrink-0 items-center gap-4 border-b bg-(--app-bar) px-4 text-sm">
+    <span aria-hidden="true" class="flex gap-2">
+      <i class="size-3 rounded-full bg-red"></i>
+      <i class="size-3 rounded-full bg-yellow-fill"></i>
+      <i class="size-3 rounded-full bg-green"></i>
+    </span>
+    <span class="whitespace-nowrap">My App</span>
+    {t.menus.map((menu) => <span class="hidden @xl:inline">{menu}</span>)}
+    <span class="ms-auto hidden gap-1 whitespace-nowrap @md:flex">
+      {t.theme}
+      <span data-app-theme class="text-muted-foreground">
+        {theme ? theme.name : <><span class="dark:hidden">Default Light</span><span class="hidden dark:inline">Default Dark</span></>}
+      </span>
+    </span>
+    <span aria-hidden="true" class="ms-auto flex gap-4 @md:ms-0">
+      <Settings2 class="size-4" />
+      <Search class="size-4" />
+      <Bell class="size-4" />
+      <CircleUserRound class="size-4" />
+    </span>
+  </div>
+  <div class="flex min-h-0 flex-1 flex-col @xl:flex-row">
+    <div class="shrink-0 border-b p-3 @xl:w-48 @xl:border-e @xl:border-b-0 @4xl:w-64">
+      <div aria-hidden="true" class="hidden items-center justify-between px-2 pt-2 pb-4 @xl:flex">
+        <span class="grid size-8 place-items-center rounded-button bg-primary text-primary-foreground"><Star class="size-4" /></span>
+        <PanelLeftClose class="size-4" />
+      </div>
+      <p class="hidden px-2 pb-2 text-xs text-muted-foreground @xl:block">{t.navigation}</p>
+      <nav aria-label="App pages" class="flex gap-1 overflow-x-auto @xl:flex-col">
+        {
+          appPages.map(({ value }) => {
+            const Icon = icons[value];
+            return (
+              <button
+                type="button"
+                data-app-page={value}
+                aria-current={value === page ? "page" : undefined}
+                class="flex items-center gap-2 rounded-control px-2 py-1 text-start text-sm whitespace-nowrap outline-none hover:bg-foreground/5 focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-foreground/15"
+              >
+                <Icon aria-hidden="true" class="size-4 shrink-0" />
+                {t.pages[value]}
+              </button>
+            );
+          })
+        }
+      </nav>
+    </div>
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+      <p data-app-title aria-live="polite" class="shrink-0 border-b px-4 py-3 text-lg font-semibold">{t.pages[page]}</p>
+      <div class={cn("min-h-0 flex-1", still ? "overflow-hidden" : "overflow-y-auto")}>
+        {
+          pages.map(({ value }) => (
+            <div data-app-screen={value} hidden={value !== page} inert class="h-full p-4 @2xl:p-6">
+              <AppScreen page={value} locale={locale} errors={errors} />
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+  <p class="flex h-8 shrink-0 items-center gap-2 overflow-hidden border-t bg-(--app-bar) px-4 text-xs whitespace-nowrap">
+    <span>{t.route} <span data-app-route>{t.pages[page]}</span></span>
+    {t.status.map((segment) => <><span aria-hidden="true">·</span><span>{segment}</span></>)}
+  </p>
+</div>
+
+<style>
+  [data-app-window] {
+    --primary: var(--foreground);
+    --primary-foreground: var(--background);
+    --app-bar: color-mix(in oklab, var(--foreground) 5%, var(--background));
+  }
+</style>
+
+<script>
+  import { mountEach } from "@hmziqrs/brand-core/page";
+
+  mountEach<HTMLElement>("[data-app-window]", (root) => {
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>("[data-app-page]")];
+    const screens = [...root.querySelectorAll<HTMLElement>("[data-app-screen]")];
+    const labels = [...root.querySelectorAll<HTMLElement>("[data-app-title], [data-app-route]")];
+    const open = (event: Event) => {
+      const chosen = event.currentTarget as HTMLButtonElement;
+      for (const button of buttons) {
+        if (button === chosen) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
+      }
+      for (const screen of screens) {
+        screen.hidden = screen.dataset.appScreen !== chosen.dataset.appPage;
+        if (!screen.hidden) screen.parentElement?.scrollTo({ top: 0 });
+      }
+      for (const label of labels) label.textContent = chosen.textContent?.trim() ?? "";
+    };
+    for (const button of buttons) button.addEventListener("click", open);
+    return () => {
+      for (const button of buttons) button.removeEventListener("click", open);
+    };
+  });
+</script>

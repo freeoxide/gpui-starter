@@ -8,7 +8,8 @@ or `npx`.
 - `src/content/docs/`: the public user guide. Check each claim against `../src`.
 - `src/content/blog/` and `src/content/faq/`.
 - `messages/`: interface text for each language.
-- `src/assets/app/`: captures of the real app window and real generator output.
+- `src/assets/app/`: real generator output. The app previews are HTML in
+  `src/components/home/AppWindow.astro` and take their colors from `themes/`.
   Replace them with new captures, never with mock-ups.
 - `../src`, `../locales`, `../themes` and `../modules.toml`: `src/lib/` reads
   excerpts, theme colors and the module list from them at build time.

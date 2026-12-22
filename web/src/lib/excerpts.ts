@@ -44,7 +44,7 @@ export const codeTabs: CodeTab[] = [
     value: "themes",
     label: "Themes",
     link: { label: "Theme guide", href: "/docs/themes/" },
-    files: [{ label: "themes/tokyonight.json", lang: "json", code: excerpt(tokyoNight, "{", '"foreground":') }],
+    files: [{ label: "themes/tokyonight.json", lang: "json", code: tokyoNight.trimEnd() }],
   },
   {
     value: "i18n",

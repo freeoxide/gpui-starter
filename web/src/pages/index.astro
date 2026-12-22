@@ -12,14 +12,13 @@ import { site } from "#brand/site.ts";
 import { Button } from "#brand/starwind/button/index.ts";
 import ApiExplorer from "../components/home/ApiExplorer.astro";
 import AppExplorer from "../components/home/AppExplorer.astro";
+import AppWindow from "../components/home/AppWindow.astro";
 import ModulePicker from "../components/home/ModulePicker.astro";
 import Parts from "../components/home/Parts.astro";
 import Site from "../layouts/Site.astro";
-import { Image } from "astro:assets";
 import { comparison, structuredData } from "../lib/home";
 import { postItems } from "../lib/posts";
 import { latestVersion } from "../lib/release";
-import { shot } from "../lib/shots";
 import { installCli, repo } from "../site";
 
 const posts = (await postItems()).slice(0, 2);
@@ -50,15 +49,7 @@ const posts = (await postItems()).slice(0, 2);
       <HeroNote><a href="/changelog/" class="underline underline-offset-4">v{latestVersion}</a></HeroNote>
     </div>
     <Glass slot="aside" class="min-w-0 rounded-card p-2 shadow-overlay">
-      <Image
-        src={shot("hero")}
-        alt="GPUI Starter on its first run"
-        loading="eager"
-        fetchpriority="high"
-        widths={[640, 1000, 1400, 2000]}
-        sizes="(min-width: 1280px) 700px, 100vw"
-        class="h-auto w-full rounded-card-inner"
-      />
+      <AppWindow page="home" class="h-[30rem]" />
     </Glass>
     <Glass slot="below" class="w-fit max-w-full rounded-card p-2 shadow-none">
       <CopyRow value={installCli} class="rounded-card-inner border-0" />

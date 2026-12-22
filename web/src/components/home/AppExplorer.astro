@@ -1,23 +1,5 @@
 ---
-import TabStrip from "#brand/components/tab-strip.astro";
-import ThemedImage from "#brand/components/themed-image.astro";
-import { appPages } from "../../lib/home";
-import { shot } from "../../lib/shots";
+import AppWindow from "./AppWindow.astro";
 ---
 
-<TabStrip driver="panel" variant="line" label="App pages" items={appPages} value="diagnostics">
-  {
-    appPages.map(({ value, label }) => (
-      <Fragment slot={`panel-${value}`}>
-        <div class="overflow-hidden rounded-card ring-1 ring-foreground/10">
-          <ThemedImage
-            image={{ src: shot(`pages/${value}-light`), alt: `The ${label} page of the default build` }}
-            dark={shot(`pages/${value}-dark`)}
-            sizes="(min-width: 1280px) 1216px, 100vw"
-            class="h-auto w-[44rem] max-w-none md:w-full"
-          />
-        </div>
-      </Fragment>
-    ))
-  }
-</TabStrip>
+<AppWindow page="diagnostics" class="h-[42rem] rounded-card" />

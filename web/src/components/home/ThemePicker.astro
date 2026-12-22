@@ -1,45 +1,33 @@
 ---
-import { Image } from "astro:assets";
 import Glass from "#brand/components/glass.astro";
 import ShaderMaterial from "#brand/components/shader-material.astro";
 import { themes } from "../../lib/themes";
+import AppWindow from "./AppWindow.astro";
 
-const start = themes.find(({ id }) => id === "tokyonight") ?? themes[0];
+const start = themes.find(({ name }) => name === "Tokyo Night") ?? themes[0];
 ---
 
 <div data-theme-picker class="relative isolate overflow-hidden rounded-card p-2">
   <ShaderMaterial preset="copper-sweep" rendering="image" controls={false} sizes="(min-width: 1280px) 1216px, 100vw" class="absolute inset-0 -z-10" />
   <div class="mx-auto max-w-[60rem] px-2 py-6 sm:px-8 sm:py-12">
-    {
-      themes.map(({ id, name, image }) => (
-        <Image
-          src={image}
-          alt={`The Settings page in ${name}`}
-          loading="lazy"
-          widths={[640, 1280, 2000]}
-          sizes="(min-width: 1024px) 896px, 100vw"
-          hidden={id !== start?.id}
-          data-theme-view={id}
-          class="h-auto w-full rounded-card-inner shadow-overlay"
-        />
-      ))
-    }
+    <AppWindow page="settings" theme={start} class="h-[36rem] shadow-overlay" />
   </div>
   <Glass class="dark flex flex-col gap-4 rounded-card-inner p-4 text-foreground shadow-none xl:flex-row xl:items-center xl:justify-between">
     <p data-theme-name aria-live="polite" class="text-lg font-medium">{start?.name}</p>
     <div role="group" aria-label="Theme" class="grid grid-cols-8 gap-2 sm:grid-cols-12 xl:grid-cols-24">
       {
-        themes.map(({ id, name, swatch, dot }) => (
+        themes.map(({ name, mode, style }) => (
           <button
             type="button"
             title={name}
             aria-label={name}
-            aria-pressed={id === start?.id ? "true" : "false"}
-            data-theme-option={id}
-            style={swatch}
-            class="grid size-8 place-items-center rounded-control border outline-none focus-visible:ring-3 focus-visible:ring-ring aria-pressed:ring-2 aria-pressed:ring-foreground"
+            aria-pressed={name === start?.name ? "true" : "false"}
+            data-theme-option={mode}
+            class="rounded-control outline-none focus-visible:ring-3 focus-visible:ring-ring aria-pressed:ring-2 aria-pressed:ring-foreground"
           >
-            <span style={dot} class="size-3 rounded-full" />
+            <span data-theme-swatch style={style} class="grid size-8 place-items-center rounded-control border bg-background">
+              <span class="size-3 rounded-full bg-primary" />
+            </span>
           </button>
         ))
       }
@@ -51,15 +39,18 @@ const start = themes.find(({ id }) => id === "tokyonight") ?? themes[0];
   import { mountEach } from "@hmziqrs/brand-core/page";
 
   mountEach<HTMLElement>("[data-theme-picker]", (root) => {
-    const name = root.querySelector<HTMLElement>("[data-theme-name]");
+    const view = root.querySelector<HTMLElement>("[data-app-window]");
+    const names = [...root.querySelectorAll<HTMLElement>("[data-theme-name], [data-app-theme]")];
     const options = [...root.querySelectorAll<HTMLButtonElement>("[data-theme-option]")];
-    const views = [...root.querySelectorAll<HTMLElement>("[data-theme-view]")];
-    if (!name) return;
+    if (!view) return;
     const pick = (event: Event) => {
       const chosen = event.currentTarget as HTMLButtonElement;
-      name.textContent = chosen.title;
+      const mode = chosen.dataset.themeOption;
+      view.style.cssText = chosen.querySelector<HTMLElement>("[data-theme-swatch]")?.style.cssText ?? "";
+      view.classList.toggle("dark", mode === "dark");
+      view.classList.toggle("light", mode === "light");
+      for (const name of names) name.textContent = chosen.title;
       for (const option of options) option.setAttribute("aria-pressed", String(option === chosen));
-      for (const view of views) view.hidden = view.dataset.themeView !== chosen.dataset.themeOption;
     };
     for (const option of options) option.addEventListener("click", pick);
     return () => {

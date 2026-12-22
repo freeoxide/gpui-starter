@@ -9,7 +9,7 @@ import { codeTabs } from "../../lib/excerpts";
   {
     codeTabs.map(({ value, link, files }) => (
       <Fragment slot={`panel-${value}`}>
-        <CodeBlock {...(files.length > 1 ? { files } : files[0])} />
+        <CodeBlock {...(files.length > 1 ? { files } : files[0])} class="[&_pre]:max-h-[32rem] [&_pre]:overflow-y-auto" />
         <Button href={link.href} variant="link" class="mt-4 ps-0">
           {link.label}
         </Button>
