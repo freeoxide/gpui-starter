@@ -15,6 +15,7 @@ import AppExplorer from "../components/home/AppExplorer.astro";
 import AppWindow from "../components/home/AppWindow.astro";
 import ModulePicker from "../components/home/ModulePicker.astro";
 import Parts from "../components/home/Parts.astro";
+import PromoPopup from "../components/PromoPopup.astro";
 import Site from "../layouts/Site.astro";
 import { comparison, structuredData } from "../lib/home";
 import { postItems } from "../lib/posts";
@@ -95,4 +96,5 @@ const posts = (await postItems()).slice(0, 2);
       <Button href={repo} target="_blank" rel="noopener" variant="outline" size="lg">Clone on GitHub</Button>
     </div>
   </Section>
+  <PromoPopup />
 </Site>

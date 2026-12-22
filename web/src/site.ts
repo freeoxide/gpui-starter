@@ -1,4 +1,4 @@
-import { hmziq } from "@hmziqrs/brand-core/presets/hmziq";
+import { hmziq, hmziqSites } from "@hmziqrs/brand-core/presets/hmziq";
 import { defineSite } from "@hmziqrs/brand-core/site";
 
 export const repo = "https://github.com/freeoxide/gpui-starter";
@@ -7,6 +7,20 @@ export const installCli = "cargo install gpui-starter --locked";
 export default defineSite({
   id: "gpui-starter",
   preset: hmziq,
+  family: {
+    title: "More from hmziq",
+    sites: [
+      ...hmziqSites.filter(({ id }) => id !== "gpui-form"),
+      {
+        id: "nutter-tools",
+        name: "Nutter Tools",
+        symbol: "Nt",
+        href: "https://nutter.tools",
+        note: "Browser tools",
+        material: null,
+      },
+    ],
+  },
   url: "https://gpui-starter.freeoxide.com",
   trailingSlash: "always",
   lang: "en",

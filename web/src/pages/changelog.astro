@@ -2,6 +2,7 @@
 import { changelogPage } from "@hmziqrs/brand-core/changelog";
 import ReleaseTimelinePage from "#brand/blocks/content/release-timeline-page.astro";
 import SitePage from "#brand/blocks/site/site-page.astro";
+import PromoPopup from "../components/PromoPopup.astro";
 import Site from "../layouts/Site.astro";
 import { headTitle } from "../lib/pages";
 import { changelog } from "../lib/release";
@@ -16,4 +17,5 @@ import { changelog } from "../lib/release";
   <SitePage title="Changelog">
     <ReleaseTimelinePage {...changelogPage(changelog)} bare anchors />
   </SitePage>
+  <PromoPopup />
 </Site>

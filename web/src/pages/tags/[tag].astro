@@ -1,6 +1,7 @@
 ---
 import PostList from "#brand/blocks/content/post-list.astro";
 import SitePage from "#brand/blocks/site/site-page.astro";
+import Promo from "../../components/Promo.astro";
 import Site from "../../layouts/Site.astro";
 import { countBy, postItems } from "../../lib/posts";
 import { slugOf } from "../../lib/topics";
@@ -23,5 +24,6 @@ const posts = (await postItems()).filter((post) => post.tags?.includes(label));
 >
   <SitePage title={label}>
     <PostList posts={posts} />
+    <Promo class="mt-16" />
   </SitePage>
 </Site>

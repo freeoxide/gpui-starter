@@ -13,6 +13,7 @@ ignorePatterns = [
   "**/project.inlang/cache/**",
   "src/paraglide/**",
   "src/content/**",
+  "public/promo/**",
 ]
 
 [lint]

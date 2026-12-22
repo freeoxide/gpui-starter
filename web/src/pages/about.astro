@@ -3,6 +3,7 @@ import Container from "#brand/blocks/site/container.astro";
 import AboutPage from "#brand/blocks/content/about-page.astro";
 import PersonCard from "#brand/components/person-card.astro";
 import { siGithub } from "@hmziqrs/brand-core/brand-icons";
+import PromoPopup from "../components/PromoPopup.astro";
 import Site from "../layouts/Site.astro";
 import { about } from "../lib/about";
 ---
@@ -23,4 +24,5 @@ import { about } from "../lib/about";
       />
     </Container>
   </AboutPage>
+  <PromoPopup />
 </Site>

@@ -5,6 +5,7 @@ import { breadcrumbList } from "@hmziqrs/brand-core/structured-data";
 import { docsForLocale, docsTocFromMarkdown } from "@hmziqrs/brand-core/docs-reference";
 import { OG_SIZE, ogPathFor } from "@hmziqrs/brand-core/og";
 import DocsLayout from "#brand/blocks/content/docs-layout.astro";
+import Promo from "../../components/Promo.astro";
 import { docsEntries, docsSite } from "../../lib/docs-site";
 import { headTitle } from "../../lib/pages";
 import { footer } from "../../lib/release";
@@ -62,4 +63,5 @@ const structuredData = [
   }}
 >
   <Content />
+  <Promo slot="related" class="mt-16" />
 </DocsLayout>

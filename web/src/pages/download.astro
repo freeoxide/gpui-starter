@@ -7,6 +7,7 @@ import CopyRow from "#brand/components/copy-row.astro";
 import AssetList from "../components/download/AssetList.astro";
 import BuildStatus from "../components/BuildStatus.astro";
 import DownloadCta from "../components/DownloadCta.astro";
+import PromoPopup from "../components/PromoPopup.astro";
 import Site from "../layouts/Site.astro";
 import { assets, downloadLinks } from "../lib/downloads";
 import { latestVersion } from "../lib/release";
@@ -112,6 +113,7 @@ const stableTag = "v" + downloadLinks.stable.version;
       </p>
     </div>
   </Section>
+  <PromoPopup />
 </Site>
 
 <script>

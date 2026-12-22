@@ -1,0 +1,309 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-10T06:04:30.475Z",
+  "items": [
+    {
+      "id": "nutter-tools",
+      "active": true,
+      "weight": 10,
+      "slots": [
+        "sidebar",
+        "banner",
+        "inline",
+        "slider",
+        "strip",
+        "popup"
+      ],
+      "domains": [
+        "nutter.tools"
+      ],
+      "tags": [
+        "tools",
+        "web",
+        "wasm",
+        "media",
+        "image",
+        "video",
+        "audio",
+        "pdf",
+        "json",
+        "dev",
+        "typescript",
+        "astro",
+        "cloudflare"
+      ],
+      "tone": "red",
+      "eyebrow": "1,043 free tools · zero uploads",
+      "title": "Nutter Tools",
+      "headline": {
+        "lead": "A tool for ",
+        "highlight": "every job",
+        "tail": "."
+      },
+      "description": "Shrink a photo, merge PDFs, format JSON, make a QR code. Everything runs locally in your browser via WebAssembly — your files never leave your device.",
+      "cta": "Open Nutter Tools",
+      "url": "https://nutter.tools",
+      "icon": "/promo/nutter.svg",
+      "image": "https://nutter.tools/og/home.jpg",
+      "highlights": [
+        "HEIC to JPG",
+        "Compress image",
+        "Merge PDFs",
+        "QR code",
+        "JSON"
+      ],
+      "brand": {
+        "name": "Nutter Tools",
+        "wordmark": {
+          "parts": [
+            {
+              "text": "Nutter"
+            },
+            {
+              "text": "Tools",
+              "tone": "accent"
+            }
+          ]
+        },
+        "logo": "/promo/nutter.svg",
+        "light": {
+          "accent": "#E7363B",
+          "accentForeground": "#FFFFFF",
+          "surface": "#FAF8F5",
+          "surfaceAlt": "#FFFFFF",
+          "ink": "#1F1D1A",
+          "muted": "#655E57",
+          "border": "#E6E0D8"
+        },
+        "dark": {
+          "accent": "#E7363B",
+          "accentForeground": "#FFFFFF",
+          "surface": "#191413",
+          "surfaceAlt": "#241C1A",
+          "ink": "#FAF7F4",
+          "muted": "#B8ADA6",
+          "border": "#352927"
+        }
+      },
+      "custom": {
+        "toolCount": 1043,
+        "pricing": "Free forever",
+        "privacy": "100% in-browser WebAssembly",
+        "category": "Utilities",
+        "quickLinks": [
+          {
+            "label": "HEIC to JPG",
+            "href": "https://nutter.tools/images"
+          },
+          {
+            "label": "Merge PDFs",
+            "href": "https://nutter.tools/pdf"
+          },
+          {
+            "label": "Developer tools",
+            "href": "https://nutter.tools/developer"
+          }
+        ]
+      },
+      "slotCopy": {
+        "sidebar": {
+          "description": "Shrink photos, merge PDFs, format JSON, generate QR codes. Runs locally in your browser — zero uploads.",
+          "highlights": [
+            "HEIC to JPG",
+            "Merge PDFs",
+            "JSON"
+          ]
+        },
+        "strip": {
+          "description": "1,043 free browser tools for images, PDFs, video & JSON — zero uploads."
+        }
+      }
+    },
+    {
+      "id": "free-oxide",
+      "active": true,
+      "weight": 4,
+      "slots": [
+        "sidebar",
+        "banner",
+        "inline",
+        "slider",
+        "strip",
+        "popup"
+      ],
+      "domains": [
+        "freeoxide.com"
+      ],
+      "tags": [
+        "rust",
+        "gpui",
+        "desktop",
+        "systems",
+        "open-source",
+        "crates"
+      ],
+      "tone": "orange",
+      "eyebrow": "Open-source Rust & GPUI",
+      "title": "Free Oxide",
+      "headline": {
+        "lead": "Rust crates ",
+        "highlight": "built to last",
+        "tail": "."
+      },
+      "description": "Production-tested open-source Rust libraries for native GPUI desktop apps — window management, SQLite starters, and async query caching.",
+      "cta": "Explore Free Oxide",
+      "url": "https://freeoxide.com",
+      "icon": "/promo/freeoxide.svg",
+      "image": null,
+      "highlights": [
+        "gpui-starter",
+        "gpui-query",
+        "MIT licensed"
+      ],
+      "brand": {
+        "name": "Free Oxide",
+        "wordmark": {
+          "parts": [
+            {
+              "text": "Free Oxide"
+            }
+          ],
+          "weight": 600
+        },
+        "logo": "/promo/freeoxide.svg",
+        "light": {
+          "accent": "#F26419",
+          "accentForeground": "#15100C",
+          "surface": "#FBF7F2",
+          "surfaceAlt": "#FFFFFF",
+          "ink": "#15100C",
+          "muted": "#6B5E50",
+          "border": "#E8DED2"
+        },
+        "dark": {
+          "accent": "#F26419",
+          "accentForeground": "#15100C",
+          "surface": "#15100C",
+          "surfaceAlt": "#1D1610",
+          "ink": "#ECE2D6",
+          "muted": "#9A8C7B",
+          "border": "#322A20"
+        }
+      },
+      "custom": {
+        "language": "Rust",
+        "license": "MIT",
+        "crates": [
+          "gpui-starter",
+          "gpui-query"
+        ],
+        "category": "Open Source"
+      },
+      "slotCopy": {
+        "sidebar": {
+          "description": "Open-source Rust & GPUI desktop starters and async query crates built for real apps.",
+          "highlights": [
+            "gpui-starter",
+            "gpui-query"
+          ]
+        },
+        "strip": {
+          "description": "Open-source Rust & GPUI desktop starters and query crates."
+        }
+      }
+    },
+    {
+      "id": "claude-multi",
+      "active": true,
+      "weight": 4,
+      "slots": [
+        "sidebar",
+        "banner",
+        "inline",
+        "slider",
+        "strip",
+        "popup"
+      ],
+      "domains": [
+        "claude-multi.hmziq.xyz"
+      ],
+      "tags": [
+        "ai",
+        "cli",
+        "claude",
+        "dev",
+        "llm",
+        "agents"
+      ],
+      "tone": "orange",
+      "eyebrow": "Multi-provider CLI wrapper",
+      "title": "claude-multi",
+      "headline": {
+        "lead": "Claude Code, ",
+        "highlight": "any provider",
+        "tail": "."
+      },
+      "description": "Switch models and API providers seamlessly without breaking your Claude Code workflow. One lightweight CLI, zero vendor lock-in.",
+      "cta": "View claude-multi",
+      "url": "https://claude-multi.hmziq.xyz",
+      "icon": "/promo/claude-multi.svg",
+      "image": null,
+      "highlights": [
+        "Multi-provider",
+        "Fast switching",
+        "Open source"
+      ],
+      "brand": {
+        "name": "claude-multi",
+        "wordmark": {
+          "parts": [
+            {
+              "text": "claude-"
+            },
+            {
+              "text": "multi",
+              "tone": "accent"
+            }
+          ],
+          "font": "mono"
+        },
+        "logo": "/promo/claude-multi.svg",
+        "light": {
+          "accent": "#D97757",
+          "accentForeground": "#0C0C0F",
+          "surface": "#FAF7F5",
+          "surfaceAlt": "#FFFFFF",
+          "ink": "#0B0C0E",
+          "muted": "#5B6170",
+          "border": "#E8E2DE"
+        },
+        "dark": {
+          "accent": "#D97757",
+          "accentForeground": "#0C0C0F",
+          "surface": "#0B0C0E",
+          "surfaceAlt": "#101216",
+          "ink": "#F2F3F5",
+          "muted": "#A3A8B3",
+          "border": "#23262D"
+        }
+      },
+      "custom": {
+        "category": "Developer CLI",
+        "install": "bunx claude-multi",
+        "pricing": "Open source"
+      },
+      "slotCopy": {
+        "sidebar": {
+          "description": "Run Claude Code against any provider with fast profile switching.",
+          "highlights": [
+            "Multi-provider",
+            "CLI"
+          ]
+        },
+        "strip": {
+          "description": "Run Claude Code on any provider with instant switching."
+        }
+      }
+    }
+  ]
+}

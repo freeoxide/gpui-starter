@@ -1,6 +1,7 @@
 ---
 import SitePage from "#brand/blocks/site/site-page.astro";
 import Chip from "#brand/components/chip.astro";
+import Promo from "../../components/Promo.astro";
 import Site from "../../layouts/Site.astro";
 import { countBy, postItems } from "../../lib/posts";
 import { tagPath } from "../../lib/topics";
@@ -13,5 +14,6 @@ const items = countBy(await postItems(), (post) => post.tags ?? []).map(([label,
     <ul class="flex flex-wrap gap-2">
       {items.map(({ label, count, href }) => <li><Chip href={href} count={count}>{label}</Chip></li>)}
     </ul>
+    <Promo class="mt-16" />
   </SitePage>
 </Site>

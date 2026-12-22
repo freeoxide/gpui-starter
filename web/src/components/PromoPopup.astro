@@ -1,0 +1,55 @@
+<script>
+  import { popupDelayMs, popupDismissedKey, promo, showsPopup } from "../lib/promo";
+
+  function promoElement(variant: "popup" | "strip") {
+    const element = document.createElement("hmziq-promo");
+    element.hidden = true;
+    element.setAttribute("variant", variant);
+    element.setAttribute("feed", promo.feed);
+    element.setAttribute("exclude", promo.exclude);
+    return element;
+  }
+
+  function dismiss(element: HTMLElement) {
+    sessionStorage.setItem(popupDismissedKey, "1");
+    element.remove();
+  }
+
+  function popupCard() {
+    const popup = promoElement("popup");
+    popup.className = "fixed end-0 bottom-0 z-40 size-1";
+    popup.addEventListener("hmziq-promo:dismiss", () => dismiss(popup));
+    return popup;
+  }
+
+  function mobileStrip() {
+    const bar = document.createElement("aside");
+    bar.setAttribute("aria-label", promo.label);
+    bar.className =
+      "fixed inset-x-3 bottom-3 z-40 flex items-center rounded-card bg-background shadow-overlay ring-1 ring-foreground/10 has-[hmziq-promo[hidden]]:hidden";
+    const strip = promoElement("strip");
+    strip.className =
+      "min-w-0 flex-1 [--promo-bg:transparent] [--promo-border:transparent] [--promo-ink:var(--foreground)] [--promo-muted:var(--muted-foreground)] [--promo-ring-hover:transparent]";
+    strip.addEventListener("hmziq-promo:ready", () => {
+      strip.shadowRoot?.querySelector("a")?.style.setProperty("height", "2.75rem");
+    });
+    const close = document.createElement("button");
+    close.type = "button";
+    close.setAttribute("aria-label", "Dismiss");
+    close.className =
+      "size-11 shrink-0 rounded-control text-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
+    close.textContent = "×";
+    close.addEventListener("click", () => dismiss(bar));
+    bar.append(strip, close);
+    return bar;
+  }
+
+  function openPopup() {
+    const script = document.createElement("script");
+    script.type = "module";
+    script.src = promo.script;
+    document.body.append(matchMedia("(width <= 40rem)").matches ? mobileStrip() : popupCard(), script);
+  }
+
+  if (showsPopup(Math.random(), sessionStorage.getItem(popupDismissedKey) !== null)) setTimeout(openPopup, popupDelayMs);
+</script>
