@@ -12,6 +12,7 @@ const topics = countBy(posts, (post) => (post.topic ? [post.topic] : [])).map(([
     title: "Blog · Rust desktop apps, GPUI tutorials and framework comparisons",
     description: `${posts.length} articles on building desktop apps with Rust and GPUI: tutorials, framework comparisons (GPUI vs Tauri vs Electron), and production patterns.`,
   }}
+  rhythm="flush"
 >
   <BlogIndex
     posts={posts}

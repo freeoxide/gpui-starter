@@ -1,7 +1,7 @@
 import type { LegalDocument } from "@hmziqrs/brand-core/legal-page";
+import { repo } from "../site";
 
-const repo = "https://github.com/freeoxide/gpui-starter";
-const history = "https://github.com/freeoxide/gpui-starter/commits/master/web/src/lib/legal.ts";
+const history = `${repo}/commits/master/web/src/lib/legal.ts`;
 
 export const privacy: LegalDocument = {
   title: "Privacy Policy.",

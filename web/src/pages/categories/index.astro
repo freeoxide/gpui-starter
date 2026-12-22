@@ -1,7 +1,6 @@
 ---
-import PageIntro from "#brand/blocks/site/page-intro.astro";
-import Section from "#brand/blocks/site/section.astro";
-import CountList from "../../components/CountList.astro";
+import SitePage from "#brand/blocks/site/site-page.astro";
+import Chip from "#brand/components/chip.astro";
 import Site from "../../layouts/Site.astro";
 import { countBy, postItems } from "../../lib/posts";
 import { topicPath } from "../../lib/topics";
@@ -10,8 +9,9 @@ const items = countBy(await postItems(), (post) => (post.topic ? [post.topic] : 
 ---
 
 <Site head={{ title: "Categories · gpui-starter", description: "Every category on the gpui-starter blog, with the number of articles in each." }}>
-  <Section class="pt-16 pb-32 md:pt-24">
-    <PageIntro title="Categories" />
-    <CountList items={items} />
-  </Section>
+  <SitePage title="Categories">
+    <ul class="flex flex-wrap gap-2">
+      {items.map(({ label, count, href }) => <li><Chip href={href} count={count}>{label}</Chip></li>)}
+    </ul>
+  </SitePage>
 </Site>

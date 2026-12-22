@@ -1,5 +1,6 @@
 import { getCollection, type CollectionEntry } from "astro:content";
 import { parseMarkdown } from "@hmziqrs/brand-core/markdown/extract";
+import { artFor } from "@hmziqrs/brand-core/motion/line-art";
 import type { PostItem } from "@hmziqrs/brand-core/vocabulary";
 import { topicOf } from "./topics";
 
@@ -23,6 +24,7 @@ async function toItem(entry: BlogEntry): Promise<PostItem> {
     tags: entry.data.tags,
     href: postPath(entry.id),
     minutes,
+    art: artFor(entry.id),
   };
 }
 

@@ -1,104 +1,26 @@
 ---
-import CtaPanel from "#brand/blocks/content/cta-panel.astro";
-import NumberedHeading from "#brand/components/numbered-heading.astro";
+import Container from "#brand/blocks/site/container.astro";
+import AboutPage from "#brand/blocks/content/about-page.astro";
 import PersonCard from "#brand/components/person-card.astro";
-import StatTile from "#brand/components/stat-tile.astro";
-import SitePage from "#brand/blocks/site/site-page.astro";
-import Section from "#brand/blocks/site/section.astro";
-import Button from "#brand/starwind/button/Button.astro";
 import { siGithub } from "@hmziqrs/brand-core/brand-icons";
 import Site from "../layouts/Site.astro";
-import { facts, mechanics, principles } from "../lib/about";
+import { about } from "../lib/about";
 ---
 
 <Site
   head={{
     title: "About gpui-starter",
     description: "Why gpui-starter exists, the rules its code follows, how navigation, themes, queries and updates work, and who maintains it.",
-  }}
-  rhythm="landing"
->
-  <SitePage
-    size="headline"
-    title="Copy it. Ship it. Make it yours."
-    accent="Make it yours."
-    lede="gpui-starter is a working multi-page desktop app. Clone all of it, or generate a project with only the modules you want."
-  />
-
-  <Section layout="stack" title="Why it exists.">
-    <div class="flex max-w-prose flex-col gap-4 text-muted-foreground">
-      <p>
-        GPUI is Zed's GPU-accelerated UI framework for Rust. It draws the interface, and leaves
-        navigation, settings, storage and packaging to each app.
-      </p>
-      <p>
-        gpui-starter started as a personal reference: a working desktop application with navigation, themes, i18n,
-        forms, and system integration wired up end to end. Other people found it useful, so I cleaned it up and
-        released it.
-      </p>
-    </div>
-  </Section>
-
-  <Section layout="stack" title="Four rules the repo keeps.">
-    <div class="grid gap-x-12 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
-      {
-        principles.map((p) => (
-          <article class="flex flex-col gap-2 border-t pt-6">
-            <h3 class="font-semibold">{p.title}</h3>
-            <p class="text-sm text-muted-foreground">{p.sub}</p>
-            <p class="text-sm text-foreground/85">{p.body}</p>
-          </article>
-        ))
-      }
-    </div>
-  </Section>
-
-  <Section layout="stack" title="How it works.">
-    <ol class="flex flex-col">
-      {
-        mechanics.map((m, i) => (
-          <li class="flex items-start gap-4 border-t py-6">
-            <NumberedHeading number={i + 1} class="pt-1 text-brand-ink" />
-            <div class="flex flex-col gap-2">
-              <h3 class="font-semibold">{m.title}</h3>
-              <p class="max-w-prose text-sm text-muted-foreground">{m.body}</p>
-            </div>
-          </li>
-        ))
-      }
-    </ol>
-  </Section>
-
-  <Section layout="stack" title="At a glance">
-    <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
-      {facts.map((f, i) => <StatTile value={f.value} label={f.label} tone={i === 0 ? "oxide" : "outline"} rings={i === 0 ? "version" : undefined} />)}
-    </div>
-  </Section>
-
-  <Section>
-    <div class="flex max-w-prose flex-col gap-4">
+  }}>
+  <AboutPage data={about}>
+    <Container size="wide" slot="after" class="mt-12">
       <PersonCard
+        class="max-w-[46rem]"
         name="hmziqrs"
         role="Rust developer"
         bio="I build desktop tools and maintain a few open source projects when the compiler lets me."
         links={[{ label: "GitHub", href: "https://github.com/hmziqrs", icon: siGithub }]}
       />
-      <p class="text-sm">
-        <a href="https://hmziq.rs" target="_blank" rel="noopener" class="text-brand-ink underline underline-offset-4">
-          hmziq.rs
-        </a>
-      </p>
-    </div>
-  </Section>
-
-  <Section>
-    <CtaPanel title="Clone it and start deleting.">
-      <Fragment slot="actions">
-        <Button href="/docs/getting-started/" size="lg">Get started</Button>
-        <Button href="https://github.com/freeoxide/gpui-starter" target="_blank" rel="noopener" variant="outline" size="lg">
-          View on GitHub
-        </Button>
-      </Fragment>
-    </CtaPanel>
-  </Section>
+    </Container>
+  </AboutPage>
 </Site>

@@ -1,11 +1,13 @@
 ---
+import "../../styles/global.css";
 import { render } from "astro:content";
 import { breadcrumbList } from "@hmziqrs/brand-core/structured-data";
-import { docsForLocale, docsNeighboursV2, docsTocFromMarkdown, docsTrail } from "@hmziqrs/brand-core/docs-reference";
-import Docs from "../../layouts/Docs.astro";
+import { docsForLocale, docsTocFromMarkdown } from "@hmziqrs/brand-core/docs-reference";
+import { OG_SIZE, ogPathFor } from "@hmziqrs/brand-core/og";
+import DocsLayout from "#brand/blocks/content/docs-layout.astro";
 import { docsEntries, docsSite } from "../../lib/docs-site";
-import { ogPath } from "../../lib/site-index";
-import { pageTitle } from "../../lib/page-title";
+import { headTitle } from "../../lib/pages";
+import { footer } from "../../lib/release";
 import siteConfig from "../../site";
 
 export async function getStaticPaths() {
@@ -19,10 +21,9 @@ const page = data.pages[entry.id === "index" ? "" : entry.id];
 if (!page) throw new Error(`No docs page for ${entry.id}`);
 
 const { Content } = await render(entry);
-const { prev, next } = docsNeighboursV2(data, page);
 const path = entry.id === "index" ? "/docs/" : `/docs/${entry.id}/`;
 const url = new URL(path, siteConfig.url).href;
-const image = { src: ogPath(path), width: 1200, height: 630, alt: entry.data.title };
+const image = { src: ogPathFor(path), ...OG_SIZE, alt: entry.data.title };
 const twin = path.replace(/\/$/, "");
 const docsRoot = { name: "Docs", url: `${siteConfig.url}/docs/` };
 const structuredData = [
@@ -45,20 +46,18 @@ const structuredData = [
 ];
 ---
 
-<Docs
+<DocsLayout
   site={data}
   page={page}
-  locale="en"
-  toc={docsTocFromMarkdown(entry.body ?? "", "en")}
-  trail={docsTrail(data, page)}
-  prev={prev}
-  next={next}
+  toc={docsTocFromMarkdown(entry.body ?? "")}
+  path={path}
+  footer={footer}
   meta={{
-    title: pageTitle(entry.data.title),
+    title: headTitle(entry.data.title),
     image,
     twins: { md: `${twin}.md`, txt: `${twin}.txt` },
     structuredData,
   }}
 >
   <Content />
-</Docs>
+</DocsLayout>

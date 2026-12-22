@@ -1,5 +1,11 @@
 import { getCollection } from "astro:content";
-import { docsSiteFromEntries, type DocsSiteData } from "@hmziqrs/brand-core/docs-reference";
+import {
+  docsForLocale,
+  docsSearchItems,
+  docsSiteFromEntries,
+  type DocsSearchItem,
+  type DocsSiteData,
+} from "@hmziqrs/brand-core/docs-reference";
 import site from "../site";
 
 const groups: Readonly<Record<string, readonly string[]>> = {
@@ -49,6 +55,7 @@ async function build(): Promise<DocsSiteData> {
     branch: "master",
     contentDir: "web/src/content/docs",
     locales: ["en"],
+    trailingSlash: site.trailingSlash,
   });
 }
 
@@ -57,4 +64,10 @@ let cached: Promise<DocsSiteData> | undefined;
 export function docsSite(): Promise<DocsSiteData> {
   cached ??= build();
   return cached;
+}
+
+export async function searchItems(): Promise<DocsSearchItem[]> {
+  const { order, pages } = docsForLocale(await docsSite(), "en");
+  const ordered = order.flatMap((slug) => pages[slug] ?? []);
+  return docsSearchItems(ordered, "en", ({ slug }) => (slug ? `/docs/${slug}/` : "/docs/"));
 }

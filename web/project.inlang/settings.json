@@ -12,7 +12,6 @@
       "./node_modules/@hmziqrs/brand-core/messages/command/{locale}.json",
       "./node_modules/@hmziqrs/brand-core/messages/questionnaire/{locale}.json",
       "./node_modules/@hmziqrs/brand-core/messages/donate/{locale}.json",
-      "./node_modules/@hmziqrs/brand-core/messages/live/{locale}.json",
       "./node_modules/@hmziqrs/brand-core/messages/cv/{locale}.json",
       "./node_modules/@hmziqrs/brand-core/messages/pages/{locale}.json",
       "./messages/{locale}.json"

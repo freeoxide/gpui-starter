@@ -103,7 +103,3 @@ export function siteIndex(): Promise<SiteEntry[]> {
   cached ??= build();
   return cached;
 }
-
-export const ogPath = (path: string): string => (path === "/" ? "/og.png" : `/og${path.replace(/\/$/, "")}.png`);
-
-export const ogImage = (path: string, alt: string) => ({ src: ogPath(path), width: 1200, height: 630, alt });

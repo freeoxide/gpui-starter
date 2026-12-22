@@ -1,7 +1,8 @@
 import { hmziq } from "@hmziqrs/brand-core/presets/hmziq";
 import { defineSite } from "@hmziqrs/brand-core/site";
 
-const repo = "https://github.com/freeoxide/gpui-starter";
+export const repo = "https://github.com/freeoxide/gpui-starter";
+export const installCli = `cargo install --git ${repo} create-gpui-starter --locked`;
 
 export default defineSite({
   id: "gpui-starter",
@@ -11,16 +12,14 @@ export default defineSite({
   lang: "en",
   name: "gpui-starter",
   wordmark: "gpui-starter",
-  maker: "by freeoxide",
-  credit: false,
-  signature: false,
   copyright: { holder: "freeoxide", href: "https://freeoxide.com" },
   tagline:
     "A GPUI desktop app template. Routing, themes, i18n, SQLite and keyring storage are wired up. The tray and update checks are opt-in. MIT licensed.",
   description:
     "A Rust desktop app template for GPUI: 24 themes, i18n, forms, a command launcher, SQLite and OS keyring storage. Pick the modules you need. MIT licensed.",
   nav: [
-    { label: "Docs", href: "/docs/getting-started/" },
+    { label: "Docs", href: "/docs/" },
+    { label: "CLI", href: "/docs/cli/" },
     { label: "Blog", href: "/blog/" },
     { label: "FAQ", href: "/faq/" },
     { label: "Changelog", href: "/changelog/" },
@@ -29,7 +28,7 @@ export default defineSite({
   cta: { label: "Download", href: "/download/" },
   github: repo,
   footer: {
-    variant: "calm",
+    command: installCli,
     columns: [
       {
         title: "Documentation",

@@ -1,18 +1,17 @@
 ---
-import { standardNotFoundPage } from "@hmziqrs/brand-core/pages";
 import NotFoundPage from "#brand/blocks/content/not-found-page.astro";
-import { pagesMessages } from "#brand/pages.ts";
 import Site from "../layouts/Site.astro";
-import siteConfig from "../site";
-
-const input = { siteName: siteConfig.name, siteUrl: siteConfig.url, updated: "2026-12-21", githubUrl: siteConfig.github };
-const pages = siteConfig.nav.flatMap((item) =>
-  "href" in item && item.href ? [{ title: item.label, dek: "", meta: "", href: item.href }] : [],
-);
-const standard = standardNotFoundPage(input, pagesMessages, { pages });
-const page = { ...standard, docs: standard.docs && { ...standard.docs, href: "/docs/" } };
+import { headTitle, notFoundPage } from "../lib/pages";
+import site from "../site";
 ---
 
-<Site head={{ title: `${page.title} · ${siteConfig.name}`, description: "This page does not exist on gpui-starter.", canonical: false, noindex: true }}>
-  <NotFoundPage data={page} class="py-16 md:py-24" />
+<Site
+  head={{
+    title: headTitle(notFoundPage.title),
+    description: "This page does not exist on gpui-starter.",
+    canonical: false,
+    noindex: true,
+    image: site.og.image,
+  }}>
+  <NotFoundPage data={notFoundPage} />
 </Site>

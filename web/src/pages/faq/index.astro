@@ -1,29 +1,35 @@
 ---
-import CtaPanel from "#brand/blocks/content/cta-panel.astro";
-import RichText from "#brand/blocks/content/rich-text.astro";
-import PageIntro from "#brand/blocks/site/page-intro.astro";
-import Section from "#brand/blocks/site/section.astro";
-import ListRow from "#brand/components/list-row.astro";
-import { Button } from "#brand/starwind/button/index.ts";
+import type { FaqPageProps } from "@hmziqrs/brand-core/props";
+import { faqPage } from "@hmziqrs/brand-core/structured-data";
+import FaqPage from "#brand/blocks/content/faq-page.astro";
 import Site from "../../layouts/Site.astro";
 import { faqEntries, faqPath } from "../../lib/faq";
+import site, { repo } from "../../site";
 
 const entries = await faqEntries();
-const categories = [...new Set(entries.map((entry) => entry.data.category))];
-const issues = "https://github.com/freeoxide/gpui-starter/issues";
-
-const structuredData = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: entries.map((entry) => ({
-    "@type": "Question",
-    name: entry.data.question,
-    acceptedAnswer: {
-      "@type": "Answer",
-      text: entry.data.description,
+const data: FaqPageProps["data"] = {
+  intro: {
+    title: ["Questions we get ", "asked a lot."],
+    reviewed: "2026-12-22",
+    close: {
+      title: "Still have questions?",
+      primary: { label: "Open an issue", href: `${repo}/issues` },
+      secondary: { label: "Read the docs", href: "/docs/" },
     },
+  },
+  entries: entries.map(({ id, data: { question, description, category } }) => ({
+    id,
+    topic: category,
+    q: question,
+    blocks: [["p", `${description} [Read the full answer](${faqPath(id)})`]],
   })),
 };
+const structuredData = faqPage({
+  name: "gpui-starter FAQ",
+  url: `${site.url}/faq/`,
+  inLanguage: "en",
+  faqs: entries.map((entry) => ({ question: entry.data.question, answer: entry.data.description })),
+});
 ---
 
 <Site
@@ -32,42 +38,7 @@ const structuredData = {
     description: `${entries.length} questions about gpui-starter answered: installing it, supported platforms, themes, i18n, forms, shortcuts, storage and notifications.`,
     structuredData,
   }}
-  rhythm="landing"
+  rhythm="flush"
 >
-  <Section>
-    <PageIntro title="Questions we get asked a lot." accent="asked a lot.">
-      <Fragment slot="lede">
-        <RichText
-          text='If your question is not here, try the [docs](/docs/getting-started/), check the [blog](/blog/), or [open an issue](https://github.com/freeoxide/gpui-starter/issues).'
-        />
-      </Fragment>
-    </PageIntro>
-  </Section>
-
-  {
-    categories.map((category) => {
-      const group = entries.filter((entry) => entry.data.category === category);
-      return (
-        <Section layout="stack" title={category}>
-          <div class="flex flex-col divide-y divide-border">
-            {group.map((entry) => (
-              <ListRow href={faqPath(entry.id)} class="py-6">
-                <span slot="title" class="text-base font-medium text-foreground">{entry.data.question}</span>
-                <span slot="meta" class="text-sm text-muted-foreground">{entry.data.description}</span>
-              </ListRow>
-            ))}
-          </div>
-        </Section>
-      );
-    })
-  }
-
-  <Section>
-    <CtaPanel title="Still have questions?" line="Check the docs, browse the blog, or ask on GitHub.">
-      <Fragment slot="actions">
-        <Button href={issues} target="_blank" rel="noopener" size="lg">Open an issue</Button>
-        <Button href="/docs/getting-started/" variant="outline" size="lg">Read the docs</Button>
-      </Fragment>
-    </CtaPanel>
-  </Section>
+  <FaqPage data={data} />
 </Site>

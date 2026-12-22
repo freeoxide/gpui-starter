@@ -1,32 +1,19 @@
 ---
 import { changelogPage } from "@hmziqrs/brand-core/changelog";
-import CtaPanel from "#brand/blocks/content/cta-panel.astro";
 import ReleaseTimelinePage from "#brand/blocks/content/release-timeline-page.astro";
-import Section from "#brand/blocks/site/section.astro";
-import { Button } from "#brand/starwind/button/index.ts";
+import SitePage from "#brand/blocks/site/site-page.astro";
 import Site from "../layouts/Site.astro";
+import { headTitle } from "../lib/pages";
 import { changelog } from "../lib/release";
 ---
 
 <Site
   head={{
-    title: "Changelog · gpui-starter",
-    description: "Release history for gpui-starter, a GPUI template for Rust desktop apps: added features, changes and fixes in each version, with dates.",
-  }}
->
-  <ReleaseTimelinePage
-    {...changelogPage(changelog)}
-    title="What's new."
-    accent="new."
-    lede="Features, changes and fixes by version."
-  />
-
-  <Section class="pb-24 sm:pb-32">
-    <CtaPanel title="Want to follow along between releases?">
-      <Fragment slot="actions">
-        <Button href="https://github.com/freeoxide/gpui-starter/releases" target="_blank" rel="noopener" size="lg">View on GitHub</Button>
-        <Button href="/docs/getting-started/" variant="outline" size="lg">Get started</Button>
-      </Fragment>
-    </CtaPanel>
-  </Section>
+    title: headTitle("Changelog"),
+    description:
+      "Release history for gpui-starter, a GPUI template for Rust desktop apps: added features, changes and fixes in each version, with dates.",
+  }}>
+  <SitePage title="Changelog">
+    <ReleaseTimelinePage {...changelogPage(changelog)} bare anchors />
+  </SitePage>
 </Site>
