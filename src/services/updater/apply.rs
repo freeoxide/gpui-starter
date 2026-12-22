@@ -243,7 +243,7 @@ pub(super) fn verify_ed25519_signature(
     public_key: &[u8; 32],
 ) -> Result<(), String> {
     use base64::Engine as _;
-    use ed25519_dalek::{Signature, Verifier as _, VerifyingKey};
+    use ed25519_dalek::{Signature, VerifyingKey};
     use sha2::Digest;
     use std::io::Read as _;
 
@@ -275,7 +275,7 @@ pub(super) fn verify_ed25519_signature(
     let hash = hasher.finalize();
 
     verifying_key
-        .verify(&hash, &signature)
+        .verify_strict(&hash, &signature)
         .map_err(|e| format!("Ed25519 signature verification failed: {e}"))?;
 
     Ok(())

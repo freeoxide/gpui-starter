@@ -493,3 +493,19 @@ fn pending_swap_removes_markers_not_strictly_newer() {
         assert!(!marker.exists(), "a non-newer marker is removed at startup");
     }
 }
+
+#[test]
+fn verify_rejects_signatures_forged_against_an_all_zero_public_key() {
+    use base64::Engine as _;
+
+    let mut forged = [0u8; 64];
+    forged[0] = 1;
+    let forged = base64::engine::general_purpose::STANDARD.encode(forged);
+    let dir = tempfile::tempdir().unwrap();
+    let staged = dir.path().join("staged");
+
+    for attempt in 0..64u8 {
+        std::fs::write(&staged, [attempt]).unwrap();
+        assert!(super::apply::verify_ed25519_signature(&staged, &forged, &[0; 32]).is_err());
+    }
+}
