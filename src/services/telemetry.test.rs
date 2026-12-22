@@ -265,3 +265,19 @@ async fn record_failure_surfaces_error_without_counting(cx: &TestAppContext) {
         assert!(crate::capabilities::snapshot(cx)[&Capability::TELEMETRY].degraded);
     });
 }
+
+#[gpui_kit::test]
+async fn a_mode_set_without_consent_is_not_enabled_at_the_next_launch(cx: &TestAppContext) {
+    cx.update(|cx| {
+        crate::app_state::install_for_tests(crate::app_state::AppConfig::default(), cx);
+        initialize(cx);
+        set_mode(TelemetryMode::LocalOnly, false, None, cx);
+        initialize(cx);
+    });
+
+    cx.read(|cx| {
+        let snap = snapshot(cx);
+        assert!(!snap.enabled);
+        assert!(!snap.consented);
+    });
+}

@@ -69,7 +69,7 @@ telemetry::set_mode(TelemetryMode::Disabled, false, None, cx);
 
 The `endpoint` argument is used only in `Remote` mode. Pass `None` to use the resolution order under [Endpoint resolution](#endpoint-resolution). The argument is not saved. After a restart, a saved `Remote` mode uses the environment variable or the default endpoint.
 
-**Warning:** `set_mode` saves the mode to the config even when `consented` is `false`. The next launch then re-enables that mode with consent. Pass `false` only with `TelemetryMode::Disabled`.
+`set_mode` saves the mode only when `consented` is `true`. Without consent it saves `Disabled`, so the next launch starts with telemetry off.
 
 ## Recording events and errors
 

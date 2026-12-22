@@ -91,7 +91,12 @@ pub fn set_mode(mode: TelemetryMode, consented: bool, endpoint: Option<&str>, cx
     let enabled = consented && mode != TelemetryMode::Disabled;
     let compiled = cfg!(feature = "otlp");
 
-    crate::app_state::update_config(cx, |config| config.telemetry_mode = mode.clone());
+    let persisted = if enabled {
+        mode.clone()
+    } else {
+        TelemetryMode::Disabled
+    };
+    crate::app_state::update_config(cx, |config| config.telemetry_mode = persisted);
 
     let (sink, install_error): (Arc<dyn TelemetrySink>, Option<String>) = match (&mode, consented) {
         (TelemetryMode::Disabled, _) | (_, false) => (Arc::new(DisabledSink), None),
