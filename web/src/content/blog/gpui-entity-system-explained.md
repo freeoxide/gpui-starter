@@ -175,7 +175,7 @@ fn set_count(&mut self, count: usize, cx: &mut Context<Self>) {
 }
 ```
 
-A redraw covers the window's whole view tree, except for child views embedded with `.cached(style)` that are not dirty. [GPUI state management](/blog/state-management-gpui-entities/#what-cxnotify-redraws) explains what that means for splitting views.
+A redraw covers the window's whole view tree, except for child views embedded with `.cached(style)` that are not dirty. [GPUI state management](/blog/state-management-gpui-entities/#what-cx-notify-redraws) explains what that means for splitting views.
 
 ## spawn vs background_spawn
 
