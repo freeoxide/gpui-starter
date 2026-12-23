@@ -1,0 +1,11 @@
+---
+import { Image } from "astro:assets";
+import { cn } from "#brand/brand-utils.ts";
+import screen from "../../assets/app/generator.png";
+
+interface Props {
+  class?: string;
+}
+---
+
+<Image src={screen} alt="The gpui-starter desktop app on macOS: project name, location, bundle ID, icon and preset on the left, modules in groups on the right" widths={[680, 920, 1840]} sizes="(min-width: 960px) 920px, 100vw" class={cn("h-auto w-full", Astro.props.class)} />

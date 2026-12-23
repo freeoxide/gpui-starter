@@ -1,0 +1,30 @@
+ GPUI Starter  my-app (standard)
+ /home/you/my-app
+
+ FORMS AND SIGN-IN                                                             ┃
+ > [✓] gpui-form                                                               ┃
+   [✓] Form                                                                    ┃
+   [✓] Auth core (gpui-auth)                                                   ┃
+   [+] Social auth providers                needed by Sign In                  ┃
+   [✓] Sign In                                                                 ┃
+                                                                               ┃
+ NOTIFICATIONS AND UPDATES                                                     ┃
+   [✓] Notifications                                                           ┃
+   [ ] Updater                                                                 │
+   [ ] Platform pack (tray and deep links)                                     │
+                                                                               │
+ DIAGNOSTICS                                                                   │
+   [✓] Storage (SQLite and OPFS)                                               │
+   [✓] Diagnostics                                                             │
+   [ ] Telemetry OTLP export                                                   │
+   [ ] Element inspector devtools                                              │
+                                                                               │
+ QUERIES                                                                       │
+   [✓] gpui-query                                                              │
+   [✓] Query Playground                                                        │
+   [ ] Query DevTools V2                                                       │
+────────────────────────────────────────────────────────────────────────────────
+ gpui-form stays in: needed by Form, Sign In.
+ Always included: About, Core starter, Error Playground, Home, Settings
+ 16 modules  1 added automatically
+ ↑↓ move    space toggle    ← details    enter create    q quit

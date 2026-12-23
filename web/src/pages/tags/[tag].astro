@@ -22,7 +22,7 @@ const posts = (await postItems()).filter((post) => post.tags?.includes(label));
     noindex: true,
   }}
 >
-  <SitePage title={label}>
+  <SitePage title={label} back={{ label: "All tags", href: "/tags/" }}>
     <PostList posts={posts} />
     <Promo class="mt-16" />
   </SitePage>

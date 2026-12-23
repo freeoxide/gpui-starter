@@ -1,5 +1,7 @@
 ---
 import NotFoundPage from "#brand/blocks/content/not-found-page.astro";
+import Container from "#brand/blocks/site/container.astro";
+import Promo from "../components/Promo.astro";
 import Site from "../layouts/Site.astro";
 import { headTitle, notFoundPage } from "../lib/pages";
 import site from "../site";
@@ -14,4 +16,7 @@ import site from "../site";
     image: site.og.image,
   }}>
   <NotFoundPage data={notFoundPage} />
+  <Container size="wide" class="mt-16">
+    <Promo />
+  </Container>
 </Site>

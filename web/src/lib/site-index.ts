@@ -20,7 +20,11 @@ const page = (path: string, title: string, description?: string): SiteEntry => (
 
 const pages: SiteEntry[] = [
   page("/", site.name, site.description),
-  page("/download/", "Download", "The latest macOS release, plus debug builds of master for macOS, Linux and Windows."),
+  page(
+    "/download/",
+    "Download",
+    "The project generator for creating your own app, and the demo app for macOS, Windows and Linux.",
+  ),
   page("/blog/", "Blog", "GPUI tutorials, framework comparisons and guides to building Rust desktop apps."),
   page("/faq/", "FAQ", "Common questions about gpui-starter, answered."),
   page("/changelog/", "Changelog", "What changed in each release."),

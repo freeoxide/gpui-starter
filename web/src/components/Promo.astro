@@ -5,15 +5,16 @@ import { promo } from "../lib/promo";
 
 interface Props {
   variant?: "banner" | "sidebar";
+  tags?: string;
   class?: string;
 }
 
-const { variant = "banner", class: className } = Astro.props;
+const { variant = "banner", tags, class: className } = Astro.props;
 ---
 
 <aside aria-label={promo.label} data-pagefind-ignore class={cn("flex flex-col gap-3 has-[hmziq-promo[hidden]]:hidden", className)}>
   <p class={typeRole.label}>{promo.label}</p>
-  <hmziq-promo variant={variant} feed={promo.feed} exclude={promo.exclude} hidden />
+  <hmziq-promo variant={variant} feed={promo.feed} exclude={promo.exclude} tags={tags || undefined} hidden />
 </aside>
 
 {variant === "banner" && <script is:inline type="module" src={promo.script}></script>}

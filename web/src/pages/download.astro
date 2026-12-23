@@ -1,172 +1,82 @@
 ---
-import SitePage from "#brand/blocks/site/site-page.astro";
+import OutlineCard from "#brand/blocks/site/outline-card.astro";
+import Container from "#brand/blocks/site/container.astro";
 import Section from "#brand/blocks/site/section.astro";
-import ListRow from "#brand/components/list-row.astro";
-import Tag from "#brand/components/tag.astro";
-import CopyRow from "#brand/components/copy-row.astro";
-import AssetList from "../components/download/AssetList.astro";
-import BuildStatus from "../components/BuildStatus.astro";
-import DownloadCta from "../components/DownloadCta.astro";
-import PromoPopup from "../components/PromoPopup.astro";
+import SitePage from "#brand/blocks/site/site-page.astro";
+import BrandIcon from "#brand/components/brand-icon.astro";
+import Chip from "#brand/components/chip.astro";
+import ShaderMaterial from "#brand/components/shader-material.astro";
+import TerminalBody from "#brand/components/terminal-body.astro";
+import TerminalWindow from "#brand/components/terminal-window.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import { type } from "@hmziqrs/brand-core/recipes";
+import wizard from "../assets/app/wizard.txt?raw";
+import CliInstall from "../components/download/CliInstall.astro";
+import CliModes from "../components/download/CliModes.astro";
+import AppWindow from "../components/home/AppWindow.astro";
+import Promo from "../components/Promo.astro";
 import Site from "../layouts/Site.astro";
-import { assets, downloadLinks } from "../lib/downloads";
-import { latestVersion } from "../lib/release";
-import { cloneCommand } from "../lib/home";
-
-const stableTag = "v" + downloadLinks.stable.version;
+import { demoBuilds, releasesPage } from "../lib/downloads";
 ---
 
 <Site
   head={{
-    title: "Download gpui-starter for macOS, Linux and Windows",
-    description: `Download gpui-starter ${latestVersion} for macOS, or a debug build of the latest master commit for macOS, Linux and Windows. Build steps for source included.`,
+    title: "Download the gpui-starter project generator or demo app",
+    description: "Install the gpui-starter project generator to create your own Rust desktop app, or download the demo app for macOS, Windows and Linux.",
   }}
-  rhythm="landing"
 >
-  <SitePage
-    size="headline"
-    title="Download gpui-starter."
-    accent="gpui-starter."
-    lede="Stable follows tagged releases. Latest is a debug build that CI makes from each commit to master."
-    note="The buttons pick a file for your platform."
-  >
-    <DownloadCta slot="actions" channel="stable" />
-    <DownloadCta slot="actions" channel="latest" variant="outline" />
+  <SitePage title="What do you want to download?">
+    <div class="grid gap-4 lg:grid-cols-2">
+      <OutlineCard id="cli" class="gap-6">
+        <div class="relative isolate -mx-6 -mt-6 h-80 overflow-hidden px-6 pt-8 sm:px-12">
+          <ShaderMaterial preset="copper-sweep" rendering="image" controls={false} loading="eager" sizes="(min-width: 1024px) 50vw, 100vw" class="absolute inset-0 -z-10" />
+          <TerminalWindow title="gpui-starter" class="h-96 shadow-overlay">
+            <TerminalBody><pre>{wizard.trimEnd()}</pre></TerminalBody>
+          </TerminalWindow>
+        </div>
+        <div class="flex flex-col gap-2">
+          <h2 class={type.section}>The project generator</h2>
+          <p class="text-base text-muted-foreground">Create your own app with only the parts you pick.</p>
+        </div>
+        <CliInstall />
+      </OutlineCard>
+
+      <OutlineCard id="demo" class="gap-6">
+        <div class="relative isolate -mx-6 -mt-6 h-80 overflow-hidden px-6 pt-8 sm:px-12">
+          <ShaderMaterial preset="copper-sweep" rendering="image" controls={false} loading="eager" sizes="(min-width: 1024px) 50vw, 100vw" class="absolute inset-0 -z-10" />
+          <AppWindow page="home" still class="h-96 shadow-overlay" />
+        </div>
+        <div class="flex flex-col gap-2">
+          <h2 class={type.section}>The demo app</h2>
+          <p class="text-base text-muted-foreground">See what the starter looks like before you build with it.</p>
+        </div>
+        <ul class="flex flex-wrap gap-2">
+          {
+            demoBuilds.map(({ os, arch, icon, href }) => (
+              <li>
+                <Chip href={href} class="text-foreground">
+                  <BrandIcon icon={icon} class="size-4" />
+                  {os}
+                  <span class="text-muted-foreground">{arch}</span>
+                </Chip>
+              </li>
+            ))
+          }
+        </ul>
+        <p class="mt-auto text-sm text-muted-foreground">Debug builds, not notarized. Windows needs the VC++ runtime.</p>
+      </OutlineCard>
+    </div>
   </SitePage>
 
-  <Section
-    id="stable"
-    layout="stack"
-    title={"Stable, v" + latestVersion}
-    data-channel="stable"
-    data-tag={stableTag}
-  >
-    <div class="flex flex-col gap-4">
-      <div class="flex flex-wrap gap-2">
-        <Tag tone="brand" variant="outline">recommended</Tag>
-      </div>
-      <p data-stable-meta hidden class="font-mono text-xs text-muted-foreground"></p>
-      <AssetList assets={assets.stable}>
-        <li class="border-b">
-          <ListRow class="py-6">
-            <span slot="title" class="font-medium">All assets</span>
-            <span slot="meta" class="text-sm text-muted-foreground">
-              Every file for this release, on GitHub.
-            </span>
-            <a
-              slot="actions"
-              href={downloadLinks.stable.page}
-              target="_blank"
-              rel="noopener"
-              class="text-sm text-brand-ink underline underline-offset-4">Open the release →</a
-            >
-          </ListRow>
-        </li>
-      </AssetList>
+  <Section id="modes" title="One generator, three ways to use it" class="mt-12">
+    <CliModes />
+    <div class="flex flex-wrap gap-3">
+      <Button href="/docs/cli/" variant="outline">Project generator guide</Button>
+      <Button href="/docs/getting-started/" variant="outline">Build from source</Button>
+      <Button href={releasesPage} target="_blank" rel="noopener" variant="outline">All releases</Button>
     </div>
   </Section>
-
-  <Section
-    id="latest"
-    layout="stack"
-    rule
-    title="Latest, built from master"
-    data-channel="latest"
-    data-tag="latest"
-  >
-    <div class="flex flex-col gap-4">
-      <div class="flex flex-wrap gap-2">
-        <Tag tone="brand" variant="outline">rebuilt every commit</Tag>
-        <Tag variant="outline">debug build</Tag>
-        <Tag variant="outline">not notarized</Tag>
-        <a
-          href={downloadLinks.latest.page}
-          target="_blank"
-          rel="noopener"
-          class="text-sm text-brand-ink underline underline-offset-4">latest tag on GitHub</a
-        >
-      </div>
-      <BuildStatus workflow="pr-builds.yml" stableTag={stableTag} />
-      <AssetList assets={assets.latest}>
-        <li class="border-b">
-          <ListRow class="py-6">
-            <span slot="title" class="font-medium">What changed?</span>
-            <span slot="meta" class="text-sm text-muted-foreground">
-              Master moves between tagged releases. The changelog covers the last stable cut.
-            </span>
-            <a slot="actions" href="/changelog/" class="text-sm text-brand-ink underline underline-offset-4"
-              >Read the changelog →</a
-            >
-          </ListRow>
-        </li>
-      </AssetList>
-    </div>
-  </Section>
-
-  <Section id="source" layout="stack" rule title="Build from source.">
-    <div class="flex flex-col gap-6">
-      <CopyRow value={cloneCommand} kind="command" size="control" width="wide" copy="icon" />
-      <p class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
-        <span><strong class="font-medium text-foreground">macOS:</strong> Rust and the Xcode Command Line Tools.</span>
-        <span><strong class="font-medium text-foreground">Linux:</strong> Rust and the Vulkan, X11 and Wayland development headers.</span>
-        <a href="/docs/getting-started/" class="text-brand-ink underline underline-offset-4">Full build requirements →</a>
-      </p>
-    </div>
-  </Section>
-  <PromoPopup />
+  <Container size="wide" class="mt-16 pb-16">
+    <Promo />
+  </Container>
 </Site>
-
-<script>
-  import { mountEach } from "@hmziqrs/brand-core/page";
-  import { formatBytes, formatCount, ghFetch, timeAgo, type GhRelease } from "../lib/github";
-
-  const REVALIDATE_MS = 300_000;
-
-  mountEach<HTMLElement>("[data-channel]", (section) => {
-    const tag = section.dataset.tag;
-    if (!tag) return;
-    let active = true;
-
-    const load = async () => {
-      const res = await ghFetch<GhRelease>(`/releases/tags/${tag}`);
-      if (!active || !res.ok) return;
-      const release = res.data;
-      const byName = new Map(release.assets.map((a) => [a.name, a] as const));
-
-      for (const card of section.querySelectorAll<HTMLElement>("[data-asset]")) {
-        const asset = byName.get(card.dataset.asset ?? "");
-        const meta = card.querySelector<HTMLElement>("[data-asset-meta]");
-        if (!asset || !meta) continue;
-        const bits = [formatBytes(asset.size)];
-        if (asset.download_count > 0) {
-          bits.push(`${formatCount(asset.download_count)} download${asset.download_count === 1 ? "" : "s"}`);
-        }
-        meta.textContent = bits.join(" · ");
-        meta.hidden = false;
-      }
-
-      const stableMeta = section.querySelector<HTMLElement>("[data-stable-meta]");
-      if (stableMeta && section.dataset.channel === "stable") {
-        const total = release.assets.reduce((n, a) => n + a.download_count, 0);
-        const bits = [`published ${timeAgo(release.published_at)}`];
-        if (total > 0) bits.push(`${formatCount(total)} downloads so far`);
-        stableMeta.textContent = bits.join(" · ");
-        stableMeta.hidden = false;
-      }
-    };
-
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void load();
-    };
-
-    void load();
-    const intervalId = setInterval(onVisible, REVALIDATE_MS);
-    document.addEventListener("visibilitychange", onVisible);
-
-    return () => {
-      active = false;
-      clearInterval(intervalId);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  });
-</script>

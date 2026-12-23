@@ -16,13 +16,14 @@ const topics = countBy(posts, (post) => (post.topic ? [post.topic] : [])).map(([
   }}
   rhythm="flush"
 >
+  <Container size="wide" class="pt-12 md:pt-16">
+    <Promo />
+  </Container>
   <BlogIndex
     posts={posts}
     topics={topics}
     title="Rust desktop guides & tutorials"
     lede="GPUI walkthroughs, framework comparisons, and production patterns from building gpui-starter. Covers state management, SQLite, i18n, accessibility, theming, auto-updates, and the rest of the stack."
+    class="pt-10 md:pt-12"
   />
-  <Container size="wide" class="pb-32">
-    <Promo />
-  </Container>
 </Site>

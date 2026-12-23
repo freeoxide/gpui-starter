@@ -1,28 +1,62 @@
 ---
-import Container from "#brand/blocks/site/container.astro";
 import AboutPage from "#brand/blocks/content/about-page.astro";
-import PersonCard from "#brand/components/person-card.astro";
-import { siGithub } from "@hmziqrs/brand-core/brand-icons";
+import Byline from "#brand/blocks/content/byline.astro";
+import Container from "#brand/blocks/site/container.astro";
+import Section from "#brand/blocks/site/section.astro";
+import RingGauge from "#brand/components/ring-gauge.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import { type } from "@hmziqrs/brand-core/recipes";
 import PromoPopup from "../components/PromoPopup.astro";
 import Site from "../layouts/Site.astro";
 import { about } from "../lib/about";
+import { appPages } from "../lib/home";
+import { repo } from "../site";
+
+const themeCount = Object.keys(import.meta.glob("../../../themes/*.json")).length;
+const languageCount = Object.keys(import.meta.glob("../../../locales/*.yml")).length;
+const facts = [
+  [themeCount, "Built-in themes"],
+  [appPages.length, "Pages wired"],
+  [languageCount, "Interface languages"],
+  [3, "Platforms: macOS, Linux, Windows"],
+] as const;
 ---
 
 <Site
   head={{
     title: "About gpui-starter",
-    description: "Why gpui-starter exists, the rules its code follows, how navigation, themes, queries and updates work, and who maintains it.",
+    description: "Why gpui-starter exists, the rules its code follows, and how navigation, themes, queries and updates work.",
   }}>
   <AboutPage data={about}>
-    <Container size="wide" slot="after" class="mt-12">
-      <PersonCard
-        class="max-w-[46rem]"
-        name="hmziqrs"
-        role="Rust developer"
-        bio="I build desktop tools and maintain a few open source projects when the compiler lets me."
-        links={[{ label: "GitHub", href: "https://github.com/hmziqrs", icon: siGithub }]}
-      />
-    </Container>
+    <Fragment slot="after">
+      <Container size="wide" class="md:mt-4">
+        <section aria-labelledby="about-app" class="flex flex-col gap-6">
+          <h2 id="about-app" class={type.section}>What's in the app</h2>
+          <ul class="grid grid-cols-2 gap-8 md:grid-cols-4">
+            {
+              facts.map(([value, label]) => (
+                <li class="flex flex-col items-center gap-4 text-center">
+                  <div class="relative grid w-full max-w-48 place-items-center">
+                    <RingGauge value={value} class="size-full" />
+                    <span class="absolute text-figure font-medium">{value}</span>
+                  </div>
+                  <span class="text-sm text-muted-foreground">{label}</span>
+                </li>
+              ))
+            }
+          </ul>
+        </section>
+      </Container>
+      <Container size="wide">
+        <Byline label="Author" socials={false} />
+      </Container>
+      <Section id="start" band="orange" title="Clone it and start deleting." class="md:mt-4">
+        <div class="flex flex-wrap gap-3">
+          <Button href="/docs/getting-started/" size="lg">Get started</Button>
+          <Button href={repo} target="_blank" rel="noopener" variant="outline" size="lg">Clone on GitHub</Button>
+        </div>
+      </Section>
+    </Fragment>
   </AboutPage>
   <PromoPopup />
 </Site>

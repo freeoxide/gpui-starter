@@ -1,0 +1,51 @@
+---
+import { AppWindow, ListChecks, Terminal } from "@lucide/astro";
+import CopyRow from "#brand/components/copy-row.astro";
+import ShaderMaterial from "#brand/components/shader-material.astro";
+import TabStrip from "#brand/components/tab-strip.astro";
+import TerminalBody from "#brand/components/terminal-body.astro";
+import TerminalLine from "#brand/components/terminal-line.astro";
+import TerminalWindow from "#brand/components/terminal-window.astro";
+import generated from "../../assets/app/generate.txt?raw";
+import wizard from "../../assets/app/wizard.txt?raw";
+import GeneratorWindow from "./GeneratorWindow.astro";
+
+const command = "gpui-starter new my-app --preset minimal --features music";
+const modes = [
+  { value: "app", label: "Desktop app", icon: AppWindow },
+  { value: "tui", label: "Terminal UI", icon: ListChecks },
+  { value: "cli", label: "Command line", icon: Terminal },
+];
+---
+
+<TabStrip driver="panel" variant="segmented" label="Ways to use the project generator" items={modes} value="app">
+  <div slot="panel-app" class="flex flex-col gap-4">
+    <CopyRow value="gpui-starter app" class="w-full" />
+    <div class="relative isolate overflow-hidden rounded-card px-4 py-8 sm:py-12">
+      <ShaderMaterial preset="copper-sweep" rendering="image" controls={false} sizes="(min-width: 1280px) 1216px, 100vw" class="absolute inset-0 -z-10" />
+      <GeneratorWindow class="mx-auto max-w-[57.5rem]" />
+    </div>
+    <p class="text-sm text-muted-foreground">macOS 14, Windows 10 1809, or Linux with GTK 4.14 (Ubuntu 24.04), or later.</p>
+  </div>
+  <div slot="panel-tui" class="flex flex-col gap-4">
+    <CopyRow value="gpui-starter" class="w-full" />
+    <div class="relative isolate overflow-hidden rounded-card px-4 py-8 sm:py-12">
+      <ShaderMaterial preset="copper-sweep" rendering="image" controls={false} sizes="(min-width: 1280px) 1216px, 100vw" class="absolute inset-0 -z-10" />
+      <TerminalWindow title="gpui-starter" class="mx-auto h-[40rem] max-w-[42.5rem] shadow-overlay">
+        <TerminalBody><pre>{wizard.trimEnd()}</pre></TerminalBody>
+      </TerminalWindow>
+    </div>
+  </div>
+  <div slot="panel-cli" class="flex flex-col gap-4">
+    <CopyRow value={command} class="w-full" />
+    <div class="relative isolate overflow-hidden rounded-card px-4 py-8 sm:py-12">
+      <ShaderMaterial preset="copper-sweep" rendering="image" controls={false} sizes="(min-width: 1280px) 1216px, 100vw" class="absolute inset-0 -z-10" />
+      <TerminalWindow title="zsh" class="mx-auto h-[40rem] max-w-[42.5rem] shadow-overlay">
+        <TerminalBody>
+          <TerminalLine line={["cmd", command]} />
+          <pre class="whitespace-pre-wrap text-muted-foreground">{generated.trimEnd()}</pre>
+        </TerminalBody>
+      </TerminalWindow>
+    </div>
+  </div>
+</TabStrip>

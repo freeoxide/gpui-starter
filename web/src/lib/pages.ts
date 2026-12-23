@@ -11,12 +11,12 @@ export const notFoundPage = standardNotFoundPage(
     pages: [
       { title: "Get started", dek: "Install Rust and run the app", meta: "", href: "/docs/getting-started/" },
       {
-        title: "Project generator CLI",
+        title: "Project generator",
         dek: "Create a project with the modules you pick",
         meta: "",
         href: "/docs/cli/",
       },
-      { title: "Download", dek: "The latest release and builds of master", meta: "", href: "/download/" },
+      { title: "Download", dek: "The project generator and the demo app", meta: "", href: "/download/" },
     ],
   },
 );

@@ -2,8 +2,6 @@ import { softwareApplication, softwareSourceCode, webSite } from "@hmziqrs/brand
 import siteConfig, { repo } from "../site";
 import { latestVersion } from "./release";
 
-export const cloneCommand = `git clone ${repo}.git`;
-
 export const appPages = [
   { value: "home", label: "Home" },
   { value: "form", label: "Form" },

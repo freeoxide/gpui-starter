@@ -33,11 +33,7 @@ export default defineSite({
     "A Rust desktop app template for GPUI: 24 themes, i18n, forms, a command launcher, SQLite and OS keyring storage. Pick the modules you need. MIT licensed.",
   nav: [
     { label: "Docs", href: "/docs/" },
-    { label: "CLI", href: "/docs/cli/" },
-    { label: "Blog", href: "/blog/" },
-    { label: "FAQ", href: "/faq/" },
-    { label: "Changelog", href: "/changelog/" },
-    { label: "About", href: "/about/" },
+    { label: "Blog", href: "/blog/", match: ["/categories/", "/category/", "/tags/"] },
   ],
   cta: { label: "Download", href: "/download/" },
   github: repo,
@@ -48,7 +44,7 @@ export default defineSite({
         title: "Documentation",
         links: [
           { label: "Get started", href: "/docs/getting-started/" },
-          { label: "CLI", href: "/docs/cli/" },
+          { label: "Project generator", href: "/docs/cli/" },
           { label: "Download", href: "/download/" },
           { label: "Themes", href: "/docs/themes/" },
           { label: "i18n", href: "/docs/i18n/" },

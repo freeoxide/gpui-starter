@@ -21,7 +21,7 @@ const posts = (await postItems()).filter((post) => post.topic === label);
     description: `gpui-starter blog articles in the category ${label}.`,
   }}
 >
-  <SitePage title={label}>
+  <SitePage title={label} back={{ label: "All categories", href: "/categories/" }}>
     <PostList posts={posts} />
     <Promo class="mt-16" />
   </SitePage>
