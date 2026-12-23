@@ -192,7 +192,7 @@ cd my-app
 cargo +nightly-2026-10-31 run
 ```
 
-The default build opens an app with nine pages. `--no-default-features` builds the four core pages. The [getting started guide](/docs/getting-started/) lists the Linux packages and Windows setup, and the [generator CLI](/docs/cli/) creates a project with only the modules you choose.
+The default build opens an app with nine pages. `--no-default-features` builds the four core pages. The [getting started guide](/docs/getting-started/) lists the Linux packages and Windows setup, and the [project generator](/docs/cli/) creates a project with only the modules you choose.
 
 The starter imports GPUI through `gpui-kit`, which re-exports it and adds buttons, inputs, sidebars and other components. There, write `use gpui_kit::*;` where this tutorial uses `gpui`.
 

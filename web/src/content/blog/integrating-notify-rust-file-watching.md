@@ -1,5 +1,5 @@
 ---
-title: "Watch Files in Rust with notify 9"
+title: "Watch files in Rust with notify 9"
 description: "Watch files and folders in Rust with notify 9: set up a watcher, survive editor saves, debounce events, update a GPUI view, and handle platform limits."
 date: 2026-06-05
 updated: 2026-12-22

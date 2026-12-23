@@ -26,14 +26,14 @@ The repository has no `rust-toolchain.toml`, so `rustup override` selects the pi
 
 The default build has nine pages. `cargo run --no-default-features` builds the four-page minimal app, and `cargo run --all-features` builds the 25-page showcase.
 
-To choose modules, generate a project with the [CLI](/docs/cli/) instead of cloning:
+To choose modules, create a project with the [project generator](/docs/cli/) instead of cloning:
 
 ```bash
 cargo install gpui-starter --locked
 gpui-starter new my-app --preset minimal
 ```
 
-`cargo install` builds the CLI from source. The [CLI page](/docs/cli/#install-the-cli) lists prebuilt binaries, which need no Rust to install. The generated project needs the Rust toolchain from [Prerequisites](#prerequisites) either way.
+`cargo install` builds the generator from source. The [project generator page](/docs/cli/#install-the-generator) lists prebuilt binaries, which need no Rust to install. The generated project needs the Rust toolchain from [Prerequisites](#prerequisites) either way.
 
 `--preset` takes `minimal` (4 pages), `standard` (the default, 9 pages), or `full` (25 pages). `--features music,canvas` adds modules. The command asks for confirmation before it writes files. Without a terminal, pass `--yes`.
 

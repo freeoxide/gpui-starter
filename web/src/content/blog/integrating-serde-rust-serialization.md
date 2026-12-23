@@ -1,5 +1,5 @@
 ---
-title: "Serde in Rust Desktop Apps: Config and JSON Files"
+title: "Serde in Rust desktop apps: config and JSON files"
 description: "Use serde to save settings in a Rust desktop app: defaults for new fields, versioned migrations, enum formats, corrupt files, and choosing JSON or TOML."
 date: 2026-06-05
 updated: 2026-12-22

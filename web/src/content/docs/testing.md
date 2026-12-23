@@ -245,7 +245,7 @@ cargo test -p gpui-starter --all-features
 # Root package plus gpui-auth and the collab crates
 just test
 
-# Generator workspace, default and --features tui
+# Generator workspace, default and --no-default-features
 just gen-test
 
 # Tests in one module

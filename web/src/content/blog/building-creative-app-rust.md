@@ -1,5 +1,5 @@
 ---
-title: "Build Creative Apps in Rust: Canvas, Images and Audio"
+title: "Build creative apps in Rust: canvas, images and audio"
 description: "How to build drawing, image and audio tools in Rust with GPUI: canvas painting, brush strokes on a bitmap, undo snapshots, and real-time audio output."
 date: 2026-06-05
 updated: 2026-12-22

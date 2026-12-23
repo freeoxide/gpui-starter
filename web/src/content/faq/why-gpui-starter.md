@@ -37,4 +37,4 @@ cd my-app
 cargo run
 ```
 
-`cargo run` builds the standard feature set. Add `--features full` for the tray, the updater and the showcase pages. To leave out parts you do not need, generate the project with the [`gpui-starter` CLI](/docs/cli/). The [getting started guide](/docs/getting-started/) covers the first steps.
+`cargo run` builds the standard feature set. Add `--features full` for the tray, the updater and the showcase pages. To leave out parts you do not need, create the project with the [`gpui-starter` project generator](/docs/cli/). The [getting started guide](/docs/getting-started/) covers the first steps.

@@ -1,5 +1,5 @@
 ---
-title: "HTTP Requests in Rust Desktop Apps with reqwest"
+title: "HTTP requests in Rust desktop apps with reqwest"
 description: "Use reqwest in a Rust desktop app: share one client, run requests on Tokio from GPUI, handle status errors, retry safely, and stream large downloads."
 date: 2026-06-05
 updated: 2026-12-22

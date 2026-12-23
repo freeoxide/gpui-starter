@@ -1,5 +1,5 @@
 ---
-title: "CI/CD for Rust Desktop Apps with GitHub Actions"
+title: "CI/CD for Rust desktop apps with GitHub Actions"
 description: "Set up GitHub Actions for a Rust desktop app: check and test on three platforms, cache builds, sign and notarize macOS releases, and publish a manifest."
 date: 2026-06-05
 updated: 2026-12-22

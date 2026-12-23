@@ -1,5 +1,5 @@
 ---
-title: "Build a Desktop Chat App in Rust with GPUI"
+title: "Build a desktop chat app in Rust with GPUI"
 description: "Structure a Rust desktop chat app: a reconnecting WebSocket task on Tokio, an SQLite outbox for offline messages, and a virtualized GPUI message list."
 date: 2026-06-05
 updated: 2026-12-22

@@ -1,5 +1,5 @@
 ---
-title: "Build a Text Editor in Rust with GPUI"
+title: "Build a text editor in Rust with GPUI"
 description: "Build a text editor in Rust with GPUI: use the ready-made Editor component, or write your own with a rope, shaped lines, IME input and grouped undo."
 date: 2026-06-05
 updated: 2026-12-22

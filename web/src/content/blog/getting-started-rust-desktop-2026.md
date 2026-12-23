@@ -59,7 +59,7 @@ cargo install gpui-starter --locked
 gpui-starter new my-app --preset minimal
 ```
 
-The `minimal` preset has four pages. The default, `standard`, has nine and adds forms, sign-in, notifications, diagnostics, queries and SQLite storage. See the [CLI documentation](/docs/cli/).
+The `minimal` preset has four pages. The default, `standard`, has nine and adds forms, sign-in, notifications, diagnostics, queries and SQLite storage. See the [project generator documentation](/docs/cli/).
 
 ## Structure the project
 

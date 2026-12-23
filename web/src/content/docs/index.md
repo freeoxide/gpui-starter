@@ -8,7 +8,7 @@ description: "Documentation index for gpui-starter, a Rust desktop app template 
 
 gpui-starter is a Rust starter for [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), the GPU-accelerated UI framework behind the Zed editor. The default build includes multi-page navigation, 40 theme variants, English and Simplified Chinese, form validation, a command launcher, SQLite storage, secure storage in the OS keyring, crash reports, and AccessKit support.
 
-The `full` feature adds the 25-page showcase, the tray (macOS and Windows), Windows deep-link registration, and the updater. The app crate is not on crates.io. Clone the [repository](https://github.com/freeoxide/gpui-starter) or generate a project with the [CLI](/docs/cli/).
+The `full` feature adds the 25-page showcase, the tray (macOS and Windows), Windows deep-link registration, and the updater. The app crate is not on crates.io. Clone the [repository](https://github.com/freeoxide/gpui-starter) or create a project with the [project generator](/docs/cli/).
 
 ## Quick start
 
@@ -22,7 +22,7 @@ cargo run
 
 The default build (`standard` feature) opens nine pages: Home, Form, Settings, Notifications, Diagnostics, Query Playground, Error Playground, About, and Sign In. `cargo run --no-default-features` builds a minimal app with four core pages: Home, Settings, Error Playground, and About. `cargo run --all-features` builds all 25 pages.
 
-Prerequisites are in the [getting started guide](/docs/getting-started/). To generate a project with only the modules you want, use the [CLI](/docs/cli/).
+Prerequisites are in the [getting started guide](/docs/getting-started/). To generate a project with only the modules you want, use the [project generator](/docs/cli/).
 
 ## Where to find things in the repository
 
@@ -92,24 +92,24 @@ Accessibility uses AccessKit through gpui-kit. The [testing guide](/docs/testing
 
 | Page | What it covers |
 |------|---------------|
-| [Getting Started](/docs/getting-started/) | Prerequisites, quick start, project structure |
-| [Project Generator CLI](/docs/cli/) | Installing the generator, creating projects, modules |
+| [Getting started](/docs/getting-started/) | Prerequisites, quick start, project structure |
+| [Project generator](/docs/cli/) | Installing the generator, creating projects, modules |
 | [Architecture](/docs/architecture/) | GPUI API patterns, state, ownership, task lifecycle |
 | [Routing](/docs/routing/) | The `Page` enum, render dispatch, deep links, adding a page |
 | [Themes](/docs/themes/) | Theme families, theme JSON, hot-reload, runtime switching |
 | [i18n](/docs/i18n/) | Locale files, adding a language, translations in views |
 | [Forms](/docs/forms/) | Form models, validation rules, localized messages, submission |
-| [Command Launcher](/docs/command-launcher/) | Command registry, availability, execution, adding a command |
-| [Secure Storage](/docs/secure-storage/) | Platform credential stores, API, redaction |
+| [Command launcher](/docs/command-launcher/) | Command registry, availability, execution, adding a command |
+| [Secure storage](/docs/secure-storage/) | Platform credential stores, API, redaction |
 | [Notifications](/docs/notifications/) | Backends, permissions, inbox, sending |
 | [Testing](/docs/testing/) | Unit tests, `TestAppContext`, async and snapshot tests |
 | [Performance](/docs/performance/) | Render and notify patterns for GPUI views |
-| [Undo and Redo](/docs/undo-redo/) | The undo stack and adding a reversible action |
+| [Undo and redo](/docs/undo-redo/) | The undo stack and adding a reversible action |
 | [Auto-updater](/docs/auto-updater/) | Update manifest, signatures, staged swap |
-| [Crash Reporting](/docs/crash-reporting/) | Panic reports and what they contain |
+| [Crash reporting](/docs/crash-reporting/) | Panic reports and what they contain |
 | [Error handling](/docs/error-boundaries/) | The error surface, the fallback page, and what a panic does |
 | [Diagnostics](/docs/diagnostics/) | The runtime diagnostics page |
-| [Single Instance](/docs/single-instance/) | Instance lock and link forwarding |
+| [Single instance](/docs/single-instance/) | Instance lock and link forwarding |
 | [Telemetry](/docs/telemetry/) | Telemetry and its consent setting |
 | [gpui-query](/docs/gpui-query/) | Query caching with gpui-query |
 | [Real-time collaboration](/docs/websocket/) | The Socket.IO shared canvas demo |
@@ -117,6 +117,6 @@ Accessibility uses AccessKit through gpui-kit. The [testing guide](/docs/testing
 ## Blog
 
 - [Getting started with GPUI: Hello World to async](/blog/getting-started-with-gpui/)
-- [Scaling a GPUI Prototype to Production](/blog/scaling-gpui-prototype-to-production/)
+- [From GPUI prototype to production: what to change](/blog/scaling-gpui-prototype-to-production/)
 - [GPUI themes: JSON files, custom colors and hot reload](/blog/theme-system-gpui-tutorial/)
 - [Build a command palette in Rust with GPUI](/blog/command-palette-rust-tutorial/)

@@ -1,5 +1,5 @@
 ---
-title: "Rust Desktop Accessibility: GPUI and AccessKit"
+title: "Rust desktop accessibility: GPUI and AccessKit"
 description: "Make a Rust desktop app work with screen readers and keyboards: GPUI roles and labels, AccessKit trees and actions, focus order, contrast, and testing."
 date: 2026-06-05
 updated: 2026-12-22

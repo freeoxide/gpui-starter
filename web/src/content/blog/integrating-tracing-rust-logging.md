@@ -1,5 +1,5 @@
 ---
-title: "Rust Logging with tracing: Console and Daily Files"
+title: "Rust logging with tracing: console and daily files"
 description: "Set up tracing in a Rust desktop app: log to the console and a daily file, filter with RUST_LOG, flush on exit, use spans, and avoid panic hook traps."
 date: 2026-06-05
 updated: 2026-12-22

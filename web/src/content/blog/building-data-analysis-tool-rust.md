@@ -1,5 +1,5 @@
 ---
-title: "Build a Data Analysis Desktop App in Rust"
+title: "Build a data analysis desktop app in Rust"
 description: "Build a Rust data analysis app with GPUI: load files off the UI thread, show large results in a virtualized DataTable, and downsample points for charts."
 date: 2026-06-05
 updated: 2026-12-22

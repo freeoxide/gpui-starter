@@ -1,5 +1,5 @@
 ---
-title: "Build Developer Tools in Rust with GPUI"
+title: "Build developer tools in Rust with GPUI"
 description: "Build a log viewer or metrics dashboard in Rust with GPUI: bounded buffers, batched updates, uniform_list virtualization, filtering, and live charts."
 date: 2026-06-05
 updated: 2026-12-22

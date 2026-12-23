@@ -1,5 +1,5 @@
 ---
-title: "Internal Tools in Rust: When a Desktop App Fits"
+title: "Internal tools in Rust: when a desktop app fits"
 description: "When to build an internal company tool as a Rust desktop app instead of a web app, with an example, deployment options, security limits and tradeoffs."
 date: 2026-06-05
 updated: 2026-12-22
@@ -62,7 +62,7 @@ Keep writes on the server's side of the boundary. If two people can edit the sam
 
 The default build includes themes, settings, a [command launcher](/docs/command-launcher/), [forms](/docs/forms/), sign-in, [notifications](/docs/notifications/), a [diagnostics page](/docs/diagnostics/), SQLite and OS keyring storage. The tray (macOS and Windows) and the updater are opt-in features, `platform-pack` and `updater`.
 
-The `gpui-starter` generator makes a smaller project with only the modules you choose. See the [CLI reference](/docs/cli/).
+The `gpui-starter` generator makes a smaller project with only the modules you choose. See the [project generator reference](/docs/cli/).
 
 ## Get it onto company machines
 

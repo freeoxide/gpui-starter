@@ -1,5 +1,5 @@
 ---
-title: "Rust Desktop App Distribution: Sign and Package"
+title: "Rust desktop app distribution: sign and package"
 description: "Package a Rust desktop app for macOS, Windows and Linux: Developer ID signing, notarized DMGs, Inno Setup installers, deb, AppImage and signed updates."
 date: 2026-06-05
 updated: 2026-12-22

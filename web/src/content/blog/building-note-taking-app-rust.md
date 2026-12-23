@@ -1,5 +1,5 @@
 ---
-title: "Build a Note-Taking App in Rust with GPUI and SQLite"
+title: "Build a note-taking app in Rust with GPUI and SQLite"
 description: "Build an offline note-taking app in Rust: a SQLite schema with FTS5 search and correct triggers, debounced autosave, and Markdown rendering in GPUI."
 date: 2026-06-05
 updated: 2026-12-22

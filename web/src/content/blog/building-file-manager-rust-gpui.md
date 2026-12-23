@@ -1,5 +1,5 @@
 ---
-title: "Build a File Manager in Rust with GPUI"
+title: "Build a file manager in Rust with GPUI"
 description: "Build a Rust file manager with GPUI: background directory scans, a lazy-loading tree, drag and drop, safe moves across filesystems, and live refresh."
 date: 2026-06-05
 updated: 2026-12-22
