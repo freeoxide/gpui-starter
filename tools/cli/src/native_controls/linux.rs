@@ -25,7 +25,7 @@ struct Button {
 }
 
 impl Button {
-    fn new(context: ComponentContext) -> Box<dyn NativeComponent> {
+    fn create(context: ComponentContext) -> Box<dyn NativeComponent> {
         let widget = gtk::Button::new();
         let emit_ctx = context.clone();
         widget.connect_clicked(move |_| {
@@ -76,7 +76,7 @@ struct Checkbox {
 }
 
 impl Checkbox {
-    fn new(context: ComponentContext) -> Box<dyn NativeComponent> {
+    fn create(context: ComponentContext) -> Box<dyn NativeComponent> {
         let widget = gtk::CheckButton::new();
         let guard = Rc::new(Cell::new(false));
         let emit_guard = guard.clone();
@@ -136,7 +136,7 @@ struct Segmented {
 }
 
 impl Segmented {
-    fn new(context: ComponentContext) -> Box<dyn NativeComponent> {
+    fn create(context: ComponentContext) -> Box<dyn NativeComponent> {
         let container = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         container.add_css_class("linked");
         container.set_homogeneous(true);
@@ -237,7 +237,7 @@ struct TextField {
 }
 
 impl TextField {
-    fn new(context: ComponentContext) -> Box<dyn NativeComponent> {
+    fn create(context: ComponentContext) -> Box<dyn NativeComponent> {
         let widget = gtk::Entry::new();
         widget.set_hexpand(true);
         let guard = Rc::new(Cell::new(false));
@@ -290,8 +290,8 @@ impl NativeComponent for TextField {
 }
 
 pub(super) fn register(components: &Components) {
-    components.register(NATIVE_BUTTON, Rc::new(Button::new));
-    components.register(NATIVE_CHECKBOX, Rc::new(Checkbox::new));
-    components.register(NATIVE_SEGMENTED, Rc::new(Segmented::new));
-    components.register(NATIVE_TEXT_FIELD, Rc::new(TextField::new));
+    components.register(NATIVE_BUTTON, Rc::new(Button::create));
+    components.register(NATIVE_CHECKBOX, Rc::new(Checkbox::create));
+    components.register(NATIVE_SEGMENTED, Rc::new(Segmented::create));
+    components.register(NATIVE_TEXT_FIELD, Rc::new(TextField::create));
 }

@@ -15,7 +15,7 @@ gpui-form = { package = "freeoxide-gpui-form", git = "https://github.com/hmziqag
 
 # why: the kit re-exports gpui's accesskit 0.24.x; a separately-versioned copy is type-incompatible.
 gpui = "=0.3.0"
-gpui-kit = "1.0.0"
+gpui-kit = "1.1.0"
 
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }

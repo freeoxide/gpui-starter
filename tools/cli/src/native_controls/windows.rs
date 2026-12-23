@@ -130,7 +130,7 @@ struct WinControl {
 }
 
 impl WinControl {
-    fn new(kind: Kind, context: ComponentContext) -> Box<dyn NativeComponent> {
+    fn create(kind: Kind, context: ComponentContext) -> Box<dyn NativeComponent> {
         let guard = Rc::new(Cell::new(false));
         // SAFETY: creating a child host container HWND and subclassing it to receive WM_COMMAND from its control.
         let (hwnd, children, hook) = unsafe {
@@ -399,18 +399,18 @@ impl NativeComponent for WinControl {
 pub(super) fn register(components: &Components) {
     components.register(
         NATIVE_BUTTON,
-        Rc::new(|ctx| WinControl::new(Kind::Button, ctx)),
+        Rc::new(|ctx| WinControl::create(Kind::Button, ctx)),
     );
     components.register(
         NATIVE_CHECKBOX,
-        Rc::new(|ctx| WinControl::new(Kind::Checkbox, ctx)),
+        Rc::new(|ctx| WinControl::create(Kind::Checkbox, ctx)),
     );
     components.register(
         NATIVE_SEGMENTED,
-        Rc::new(|ctx| WinControl::new(Kind::Segmented, ctx)),
+        Rc::new(|ctx| WinControl::create(Kind::Segmented, ctx)),
     );
     components.register(
         NATIVE_TEXT_FIELD,
-        Rc::new(|ctx| WinControl::new(Kind::TextField, ctx)),
+        Rc::new(|ctx| WinControl::create(Kind::TextField, ctx)),
     );
 }
