@@ -12,10 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `cargo run` builds the 9-page standard starter. The 25-page showcase moved behind `--features full`, and `--no-default-features` builds 4 core pages.
 - The app builds on gpui-kit 1.0.0 and `gpui` 0.3.0. It needs a nightly toolchain; `nightly-2026-10-31` is the tested one.
 - Translations moved from `es-fluent` to `rust-i18n` 4, with one YAML file per locale in `locales/`.
+- `regen` on a project made by an earlier generator build moves it to its own data folder, link scheme and keychain entry. Saved data and sign-ins are not moved. A project name with characters outside the [app name rules](docs/cli.md#app-name) is now refused.
 
 ### Added
 
-- The `gpui-starter` CLI, a generator that builds a project from 41 modules and can add or remove them later. It has a terminal wizard behind the `tui` feature.
+- The `gpui-starter` CLI, a generator that builds a project from 41 modules and can add or remove them later. Run it with no arguments to open the terminal wizard, or run `gpui-starter app` for the desktop app.
+- `--app-id` and `--icon` give a generated project its bundle ID and platform icons, and the wizard asks for both along with the name. See [app identity](docs/cli.md#app-identity).
+- Generated projects have `just macos-app` and `just linux-install` to build a macOS bundle or install on Linux.
 - Pages: Gallery, Infinite Canvas, Shared Canvas, Floating UI, Image Editor, Microphone, Music, Analytics, System Controls, Desktop Widgets, WGPU, Shader Canvas, Model Viewer and Sign In.
 - A macOS notch floater, menu-bar charts and a guided tour.
 - Sign-in with email and password or social providers, in the `gpui-auth` crate.
@@ -32,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Crash reports include a backtrace without `RUST_BACKTRACE`.
 - `wasm/build.sh --standard` passes `--features standard` instead of a flag Cargo does not have.
 - The generator reports rollback failures and recovers from interrupted runs.
+- Generated apps no longer share GPUI Starter's single-instance lock, data folder, keychain entry, link scheme, name and icon.
+- `gpui-starter app` shows its window on macOS. It ran with an invisible window.
+- `gpui-starter app` renders real OS controls (`NSButton`, `NSSegmentedControl`, `NSTextField` on macOS; GTK 4 widgets on Linux; Win32 controls on Windows) instead of `shadcn-nsh`.
+- The wizard cursor no longer starts on a locked row where Space did nothing.
 
 ## [0.2.0] - 2026-06-18
 
@@ -47,7 +54,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Vendored gpui-form for declarative form handling
 - Error boundary with action-based triggers
 - Release workflow with codesigning and notarization
-- Deploy workflow for Cloudflare Pages
 - Desktop notification system with native OS backends, in-app toast fallback, and persistent inbox
 - Diagnostics page showing live app state, subsystem status, and debug actions
 - Telemetry module with disabled/local/remote modes and consent gate
@@ -63,18 +69,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Capabilities registry for runtime feature detection
 - Lifecycle state machine for app startup/shutdown/crash handling
 - Configuration migration system for schema changes
-
-### Changed
-
-- 60 new blog posts covering GPUI development topics
-- Improved documentation coverage across all pages
-- Updated FAQ entries with better SEO targeting
-- Enhanced structured data and meta optimization
-- Internal linking improvements across all pages
-- Expanded documentation site with 5 new reference pages (command launcher, notifications, secure storage, routing, testing)
-- Added 12 new blog posts covering GPUI development topics
-- Added 8 new FAQ entries across Features and Advanced categories
-- Updated llms.txt with comprehensive feature coverage
 
 ## [0.1.0] - 2026-05-15
 

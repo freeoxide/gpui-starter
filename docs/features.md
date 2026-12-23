@@ -26,7 +26,7 @@ Non-page modules have no sidebar entry. A page that requires them pulls them in,
 
 ## Modules
 
-The Requires column is what the generator resolves. In the root package, `diagnostics`, `query-devtools`, `gallery` and `desktop-widgets` do not enable everything listed for them, so add the missing features yourself when you build one with `--no-default-features`.
+The Requires column is what the generator resolves. The root package features enable the same set.
 
 | Module | Label | Cargo feature | Tier | Page (variant / host) | Requires |
 |---|---|---|---|---|---|
@@ -37,7 +37,7 @@ The Requires column is what the generator resolves. In the root package, `diagno
 | `notifications` | Notifications | `notifications` | standard | Notifications (`notifications`) | - |
 | `diagnostics` | Diagnostics | `diagnostics` | standard | Diagnostics (`diagnostics`) | auth-core, notifications, storage-sqlite |
 | `query-playground` | Query Playground | `query` | standard | QueryPlayground (`query-playground`) | gpui-query |
-| `query-devtools-v2` | Query DevTools V2 | `query-devtools` | supported | QueryDevToolsV2 (`query-devtools-v2`) | gpui-query |
+| `query-devtools-v2` | Query DevTools V2 | `query-devtools` | supported | QueryDevToolsV2 (`query-devtools-v2`) | gpui-query, query-playground |
 | `error-playground` | Error Playground | `error-playground` | core | ErrorPlayground (`error-playground`) | - |
 | `about` | About | `about` | core | About (`about`) | - |
 | `system-controls` | System Controls | `system-controls` | experimental | SystemControls (`system-controls`) | - |

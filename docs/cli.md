@@ -9,12 +9,13 @@ Every `gpui-starter` command, flag and exit code. Module definitions are in [fea
 | Method | Install | Update |
 |---|---|---|
 | cargo-binstall | `cargo binstall gpui-starter` | Same command |
-| cargo, from source | `cargo install gpui-starter --locked` | Same command, with the same features |
+| cargo, from source | `cargo install gpui-starter --locked` | Same command |
 | npm | `npx gpui-starter@latest new my-app` | `@latest` fetches the newest release |
+| Bun | `bun install -g gpui-starter` | Same command. Without Node.js, run `bunx --bun gpui-starter@latest new my-app` |
 | macOS and Linux | `curl -fsSL https://gpui-starter.freeoxide.com/install.sh \| sh` | Run the script again |
 | Windows (PowerShell) | `irm https://gpui-starter.freeoxide.com/install.ps1 \| iex` | Run the script again |
 
-Every method except `cargo install` uses a prebuilt binary, which needs no Rust to install and includes the wizard. A generated project needs Rust to build. `npx` runs the CLI without putting `gpui-starter` on your `PATH`; run other commands as `npx gpui-starter@latest <command>`.
+Every method except `cargo install` uses a prebuilt binary, which needs no Rust to install. A generated project needs Rust to build. `npx` runs the CLI without putting `gpui-starter` on your `PATH`; run other commands as `npx gpui-starter@latest <command>`.
 
 Or run it from the repo root without installing:
 
@@ -22,7 +23,7 @@ Or run it from the repo root without installing:
 cargo run --manifest-path tools/cli/Cargo.toml -p gpui-starter -- <command>
 ```
 
-The generator is a separate Cargo workspace, so its dependencies stay out of the root lockfile. The `tui` feature, which holds the interactive wizard, is off by default. Source builds need `--features tui` to get it.
+The generator is a separate Cargo workspace, so its dependencies stay out of the root lockfile. The `tui` feature, which holds the interactive wizard, is on by default. The `app` feature, also on by default, holds the desktop app. On Linux it builds against GTK 4 (`clang` and `libgtk-4-dev` on Ubuntu 24.04). `--no-default-features` builds the CLI without the wizard and the app.
 
 ### Subcommands
 
@@ -35,12 +36,13 @@ The generator is a separate Cargo workspace, so its dependencies stay out of the
 | `status` | Report project state and tracked file problems | No |
 | `regen` | Re-resolve the stored module selection against the current source | Yes |
 | `wizard [name]` | Interactive terminal picker. `tui` is an alias. | Yes, on apply |
+| `app [name]` | Desktop app | Yes, on Create or Apply |
 
 #### `new <name>`
 
 The preset defaults to `standard`. The target directory is `./<slug>` unless `--project DIR` is given. `--features a,b` adds modules at creation time.
 
-The slug is the lowercased name, with each run of other characters replaced by `-`. The crate name is the slug, or `app-<slug>` when the slug starts with a digit. Reserved Windows device names get an `-app` suffix. The app id is `com.gpui-starter.<slug>`.
+`--app-id` and `--icon` set the project's [identity](#app-identity). See [app name rules](#app-name).
 
 `new` refuses a non-empty target directory and an existing generated project. Both exit 2, as does a missing `<name>`.
 
@@ -65,21 +67,75 @@ With `--project`, `list` needs `.gpui-starter.json` in that directory and exits 
 
 #### `status`
 
-Read-only. Reads `.gpui-starter.json` directly, without loading `modules.toml` or using `--source`. It reports the project metadata, the requested and resolved modules, migration tombstones, tracked files that are modified, missing, symlinked, not regular files, or unreadable, and any pending transaction. It reports a pending transaction but does not recover it.
+Read-only. Reads `.gpui-starter.json` directly, without loading `modules.toml` or using `--source`. It reports the project metadata (`icon default` means the starter icon), the requested and resolved modules, migration tombstones, tracked files that are modified, missing, symlinked, not regular files, or unreadable, and any pending transaction. It reports a pending transaction but does not recover it.
 
 #### `regen`
 
-Takes no positional arguments. Re-resolves the stored `requested_modules` against the current manifest and source, so a project picks up upstream changes. It does nothing when nothing has changed.
+Takes no positional arguments. Re-resolves the stored `requested_modules` against the current manifest and source, so a project picks up upstream changes. `--app-id` and `--icon` change the [identity](#app-identity). It does nothing when nothing has changed.
+
+#### `app [name]`
+
+Opens a window to choose the project name, folder, preset, modules, bundle ID and icon. Each error shows under its field, and Create stays off until all are fixed. Modules are listed as in the [wizard](#wizard-name). It needs macOS 14, Windows 10 1809, or Linux with GTK 4.14 and glibc 2.39 (Ubuntu 24.04), or later. A build without the app exits 2.
+
+Each prebuilt binary holds the CLI, the wizard and the app. The Linux binary links to the system GTK, so every command needs GTK installed (`libgtk-4-1` on Ubuntu 24.04).
+
+If `.gpui-starter.json` exists in `--project` (or the current directory), the app changes that project's modules. Otherwise it creates a project, and `--project` is refused. `--preset`, `--features`, `--source`, `--app-id` and `--icon` set the starting choices. For an existing project the app does not show the bundle ID or icon and refuses both flags; use `regen`. Edited generated files block a change, as in the other commands; the app has no `--force`.
 
 #### `wizard [name]`
 
-Opens the terminal picker. The wizard also starts with `--tui` or `--wizard`, or with no arguments on a terminal when built with `--features tui`. Without the `tui` feature it exits 2.
+Opens the terminal picker. The wizard also starts with `--tui` or `--wizard`, or with no arguments on a terminal. In a `--no-default-features` build it exits 2.
 
 If `.gpui-starter.json` exists in `--project` (or the current directory), the wizard changes that project. Otherwise it creates a project at `--project` or `./<slug>`. `--features` pre-selects modules in both modes.
 
-Keys: `Up` and `Down` move, `Space` toggles a row (core rows are locked), and `Enter` applies. `q`, `Esc`, or `Ctrl+C` quits with exit 0. Enter is the confirmation, so the wizard does not ask again.
+A new project starts on a details step: app name, bundle ID and icon. The bundle ID and icon can stay empty. `name`, `--app-id` and `--icon` fill the fields, and the name is `my-app` when none is given (with `--project`, the folder's name). `Tab`, `Up` and `Down` move between fields, `Ctrl+U` clears one, `Enter` checks them and continues to the module list, and `Esc` or `Ctrl+C` quits. In the list, `Left` returns to the details. To change the identity of an existing project, use `regen`.
+
+The module list is grouped by the manifest `group` field, and in a group each module comes after the ones it needs. A module that another selected module requires is selected with it and names what needs it.
+
+Module list keys: `Up` and `Down` move, `Space` toggles a module, and `Enter` applies. Core modules are listed under "Always included" and cannot be toggled. `q`, `Esc`, or `Ctrl+C` quits with exit 0. Enter is the confirmation, so the wizard does not ask again.
 
 A module that another selected module requires is added back on apply, even if you unchecked it. A stored id that is no longer in the manifest is dropped from the selection.
+
+### App name
+
+A name may hold letters, digits, spaces and `-`, `_`, `.` and `'`. It needs at least one ASCII letter or digit and cannot start or end with a space.
+
+The slug is the lowercased name, with each run of characters other than ASCII letters and digits replaced by `-`. Reserved Windows device names get an `-app` suffix. The crate name is the slug, or `app-<slug>` when the slug starts with a digit.
+
+### App identity
+
+Each generated project has its own identity in place of GPUI Starter's.
+
+| Item | Value |
+|---|---|
+| Name shown in the app | The app name |
+| Bundle ID | `--app-id`, or `com.example.<crate name>` |
+| Link scheme | `<crate name>://` |
+| Data folder | Named from the app name. On macOS and Windows the bundle ID is part of the path too |
+| Home override variable | `<CRATE_NAME>_HOME`, uppercased with `_` for `-` |
+| Keychain entry for sign-in | `<crate name>.auth` |
+| Single-instance lock | `<bundle ID>.instance` |
+
+`--app-id` and `--icon` work on `new`, `regen`, `wizard` and `app`. A bundle ID is two or more labels joined by dots, such as `org.example.app`. Each label starts with an ASCII letter, holds only ASCII letters, digits and hyphens, and does not end with a hyphen. Changing the bundle ID of a project that has been run can move its data folder; the old data is not copied.
+
+#### Icon
+
+`--icon` takes a square SVG, or a square PNG of at least 512 pixels. Without it the project gets the starter's icon. The files go in `assets/app-icon/`:
+
+| File | Used by |
+|---|---|
+| `<crate name>.icns` | macOS, in the bundle that `just macos-app` builds |
+| `<crate name>.ico` | Windows, embedded in the `.exe` by `build.rs` |
+| `hicolor/<size>/apps/<crate name>.png`, and `.svg` under `scalable` for an SVG | Linux, installed by `just linux-install` |
+| `source.svg` or `source.png` | A copy of your file |
+
+To change the artwork, replace the `source` file with one of the same format and run `regen`, or pass `regen --icon`.
+
+#### Running and installing
+
+Every generated project has these recipes.
+
+- `just macos-app [--release] [--open]` builds `target/<profile>/<App Name>.app`, signs it ad hoc and, with `--open`, launches it. The profile is debug unless `--release` is given. Notifications and links need the bundle.
+- `just linux-install` builds a release and installs the binary, icons and desktop entry under `~/.local`, or under `PREFIX`. The entry registers the link scheme.
 
 ### Flags
 
@@ -87,6 +143,8 @@ A module that another selected module requires is added back on apply, even if y
 |---|---|---|
 | `--preset` | `minimal`, `standard` (alias `default`), `full` (alias `all`) | Case-sensitive. `new` and `wizard` only. Last one wins. |
 | `--features` | Module ids or feature names | Repeatable and comma-separated. Aliases: `--feature`, `--modules`. Accepted by `new`, `add`, `remove`, and `wizard`. |
+| `--app-id` | Bundle ID | `new`, `regen`, `wizard`, `app`. See [App identity](#app-identity). |
+| `--icon` | `.svg` or `.png` file | `new`, `regen`, `wizard`, `app`. See [Icon](#icon). |
 | `--project` | `DIR` | Project or target directory. Last one wins. |
 | `--source` | `PATH` | A source directory or a `modules.toml` file. Rejected by `status`. See [Source resolution](#source-resolution). |
 | `--dry-run` | | Print the plan and write nothing. Rejected by `list` and `status`. |
@@ -112,7 +170,7 @@ Without `--yes`, non-interactive stdin exits 2, except for dry-run and no-op pla
 
 - Mutating commands: `action`, `project`, `preset`, `added`, `removed`, `requested`, `resolved`, `tombstones`, `files_written`, `files_deleted`, `warnings`, `pending_transaction`, `dry_run`. The file counts are planned counts, including for dry runs. `dry_run` is `true` only for dry-run plans.
 - `list --json`: `project`, `preset`, and `modules[]`. Each module has `id`, `label`, `tier`, `feature`, `experimental`, `selected`, `requested`, `requires`, and `conflicts`.
-- `status --json`: `project`, `name`, `slug`, `crate_name`, `app_id`, `preset`, `requested`, `resolved`, `tombstones`, `modified`, and `pending_transaction`.
+- `status --json`: `project`, `name`, `slug`, `crate_name`, `app_id`, `icon` (the path of the source file, or `null` for the starter icon), `preset`, `requested`, `resolved`, `tombstones`, `modified`, and `pending_transaction`.
 - Wizard quit: `{"action":"wizard","applied":false,"quit":true}`.
 
 ### Presets
@@ -191,5 +249,5 @@ gpui-starter regen --project my-app --force --yes
 Open the wizard for an existing project:
 
 ```sh
-cargo run --manifest-path tools/cli/Cargo.toml -p gpui-starter --features tui -- wizard --project my-app
+cargo run --manifest-path tools/cli/Cargo.toml -p gpui-starter -- wizard --project my-app
 ```

@@ -27,6 +27,8 @@ cd my-app
 cargo run
 ```
 
+The project gets its own name and data. `--app-id` and `--icon` set its bundle ID and icon; see [app identity](docs/cli.md#app-identity).
+
 [docs/cli.md](docs/cli.md#install-and-run) lists the prebuilt binaries: `cargo binstall`, npm, and shell or PowerShell scripts.
 
 Presets are `minimal` (4 pages), `standard` (9, the default), and `full` (25). To run the CLI from a clone without installing it:
@@ -71,7 +73,7 @@ gpui-starter regen
 gpui-starter status
 ```
 
-`regen` re-resolves the stored module selection against the current source. `--dry-run` previews a change without writing. With `--json`, mutating commands need `--yes` or `--dry-run`. The `wizard` picker is in the prebuilt binaries. A `cargo install` build needs `--features tui` to include it. Exit codes and JSON fields are in [docs/cli.md](docs/cli.md).
+`regen` re-resolves the stored module selection against the current source. `--dry-run` previews a change without writing. With `--json`, mutating commands need `--yes` or `--dry-run`. Run `gpui-starter` with no arguments to pick modules in the terminal wizard, or `gpui-starter app` for the desktop app. Exit codes and JSON fields are in [docs/cli.md](docs/cli.md).
 
 `add collab-canvas` vendors the collab protocol and server crates and adds a `collab-server` just recipe to the generated project. The server binds `127.0.0.1` unless `COLLAB_HOST` is set, and it has no authentication. Do not expose it to a network.
 

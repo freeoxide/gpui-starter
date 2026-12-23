@@ -70,7 +70,7 @@ Run the gates for each package you touched:
 | Lean trees | `cargo tree -p gpui-starter --no-default-features` and `cargo tree -p gpui-starter` (`just tree-minimal`, `just tree-standard`). The `Check (minimal)` job in `ci.yml` lists the banned crates. |
 | Wasm, starter | `just wasm-check` (minimal and standard, `wasm32-unknown-unknown`) |
 | Wasm, showcase | `just wasm-check-showcase` (`--features full`) |
-| Generator | `just gen-check` and `just gen-test`, each with and without `--features tui` |
+| Generator | `just gen-check` and `just gen-test`, each with and without the default `tui` feature |
 | Documentation | `just docs-check`: links and paths in the docs resolve |
 | Demo wrappers | `cargo check -p gpui-starter-full`, then `cargo check -p gpui-starter-simple` in a separate invocation (CI `Check (demo)`) |
 
