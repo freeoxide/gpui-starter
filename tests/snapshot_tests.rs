@@ -1,17 +1,21 @@
 #[allow(dead_code)]
 mod common;
 
+#[cfg(feature = "full")]
 use std::collections::HashSet;
 
 use common::{manifest_path, read_file};
 use gpui_starter::app_state::{AppConfig, PersistedWindowBounds, PersistedWindowState};
 use gpui_starter::page::Page;
 use gpui_starter::routes::AppRoute;
+#[cfg(feature = "full")]
 use gpui_starter::services::telemetry::TelemetryMode;
+#[cfg(feature = "updater")]
 use gpui_starter::services::updater::{
     PlatformAsset, UpdateManifest, UpdateSnapshot, UpdateStatus,
 };
 
+#[cfg(feature = "full")]
 #[test]
 fn test_config_default_serialization() {
     let config = AppConfig::default();
@@ -46,6 +50,7 @@ fn test_config_default_serialization() {
         );
 }
 
+#[cfg(feature = "full")]
 #[test]
 fn test_config_roundtrip() {
     let original = AppConfig {
@@ -150,6 +155,7 @@ fn test_config_minimal_v1_json_deserializes_with_defaults() {
         locale: Some("en".to_string()),
         active_route: AppRoute::page(Page::Settings),
         sidebar_collapsed: true,
+        #[cfg(feature = "notifications")]
         native_notifications_enabled: false,
         first_run_completed: true,
         ..AppConfig::default()
@@ -249,6 +255,7 @@ fn test_theme_structure() {
         );
 }
 
+#[cfg(feature = "updater")]
 #[test]
 fn test_update_manifest_serialization() {
     let mut platforms = std::collections::HashMap::new();
@@ -294,6 +301,7 @@ fn test_update_manifest_serialization() {
     });
 }
 
+#[cfg(feature = "updater")]
 #[test]
 fn test_update_status_serialization() {
     #[derive(serde::Serialize)]
@@ -332,6 +340,7 @@ fn test_update_status_serialization() {
         );
 }
 
+#[cfg(feature = "updater")]
 #[test]
 fn test_update_snapshot_serialization() {
     let snapshot = UpdateSnapshot {

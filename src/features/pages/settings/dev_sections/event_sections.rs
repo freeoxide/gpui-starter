@@ -62,21 +62,25 @@ pub fn render_event_emitter_section(
                             );
                         }),
                 )
-                .child(
-                    Button::new("emit-navigate-notifications")
-                        .outline()
-                        .label(crate::i18n::localize(
-                            "settings_emit_navigate_notifications",
-                        ))
-                        .on_click(|_, _, cx| {
-                            crate::events::emit(
-                                crate::events::AppEventKind::Navigate(
-                                    crate::routes::AppRoute::page(crate::page::Page::Notifications),
-                                ),
-                                cx,
-                            );
-                        }),
-                ),
+                .when(cfg!(feature = "notifications"), |this| {
+                    this.child(
+                        Button::new("emit-navigate-notifications")
+                            .outline()
+                            .label(crate::i18n::localize(
+                                "settings_emit_navigate_notifications",
+                            ))
+                            .on_click(|_, _, cx| {
+                                crate::events::emit(
+                                    crate::events::AppEventKind::Navigate(
+                                        crate::routes::AppRoute::page(
+                                            crate::page::Page::Notifications,
+                                        ),
+                                    ),
+                                    cx,
+                                );
+                            }),
+                    )
+                }),
         )
         .child(
             div()

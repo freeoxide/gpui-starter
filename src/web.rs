@@ -40,7 +40,7 @@ pub fn bootstrap() {
         crate::tray::setup(cx);
 
         cx.activate(true);
-        crate::app::create_new_window("My App", cx);
+        crate::app::create_new_window(crate::foundation::identity::APP_NAME, cx);
     };
 
     #[cfg(not(target_family = "wasm"))]

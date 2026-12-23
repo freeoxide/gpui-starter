@@ -47,7 +47,7 @@ fn error_record_serializes_with_category() {
     assert_eq!(deserialized.category, ErrorCategory::Network);
 }
 
-#[cfg(feature = "sqlite")]
+#[cfg(feature = "storage-sqlite")]
 #[test]
 fn persist_and_load_roundtrip() {
     use crate::storage::{SqliteStorage, StorageBackend as _, init_db};
@@ -80,7 +80,7 @@ fn persist_and_load_roundtrip() {
     assert_eq!(loaded[0].severity, crate::errors::AppErrorSeverity::Error);
 }
 
-#[cfg(feature = "sqlite")]
+#[cfg(feature = "storage-sqlite")]
 #[test]
 fn load_error_history_respects_limit() {
     use crate::storage::{SqliteStorage, StorageBackend as _, init_db};

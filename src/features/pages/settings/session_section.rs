@@ -59,19 +59,21 @@ pub(super) fn render_session_section(cx: &mut Context<super::SettingsPage>) -> i
                     .text_color(theme.muted_foreground)
                     .child(crate::i18n::localize("settings_auth_signed_out")),
             )
-            .child(
-                Button::new("settings-auth-sign-in")
-                    .outline()
-                    .label(crate::i18n::localize("settings_auth_sign_in"))
-                    .on_click(|_, _, cx| {
-                        crate::events::emit(
-                            crate::events::AppEventKind::Navigate(crate::routes::AppRoute::page(
-                                crate::page::Page::SignIn,
-                            )),
-                            cx,
-                        );
-                    }),
-            )
+            .when(cfg!(feature = "sign-in"), |this| {
+                this.child(
+                    Button::new("settings-auth-sign-in")
+                        .outline()
+                        .label(crate::i18n::localize("settings_auth_sign_in"))
+                        .on_click(|_, _, cx| {
+                            crate::events::emit(
+                                crate::events::AppEventKind::Navigate(
+                                    crate::routes::AppRoute::page(crate::page::Page::SignIn),
+                                ),
+                                cx,
+                            );
+                        }),
+                )
+            })
             .into_any_element(),
     };
 

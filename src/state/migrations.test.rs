@@ -60,6 +60,7 @@ fn migrated_legacy_config_leaves_the_bluetooth_optin_off() {
     assert!(!migrated.bluetooth_monitoring_enabled);
 }
 
+#[cfg(feature = "updater")]
 #[test]
 fn migrated_legacy_config_leaves_update_checks_off() {
     let legacy = AppConfig {

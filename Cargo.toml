@@ -142,12 +142,12 @@ locale-zh = []
 updater = ["notifications", "dep:base64", "dep:ed25519-dalek", "dep:semver", "dep:sha2"]
 gpui-form = ["dep:gpui-form", "dep:unic-langid", "dep:koruma", "dep:koruma-collection"]
 gpui-query = ["dep:gpui-query"]
-diagnostics = []
+diagnostics = ["auth-core", "notifications", "storage-sqlite"]
 query = ["gpui-query"]
-query-devtools = []
+query-devtools = ["gpui-query", "query"]
 analytics = []
 music = []
-desktop-widgets = ["floating-ui", "system-controls", "menubar-charts"]
+desktop-widgets = ["floating-ui", "system-controls", "menubar-charts", "tutorial"]
 shader-canvas = ["canvas", "wgpu"]
 auth-social = [
     "auth-core",
@@ -159,6 +159,7 @@ auth-social = [
 notch = ["floating-ui"]
 menubar-charts = ["dep:sysinfo", "floating-ui"]
 gallery = [
+    "menubar-charts",
     "notch",
     "canvas",
     "floating-ui",

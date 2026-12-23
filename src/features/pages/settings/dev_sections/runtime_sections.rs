@@ -25,7 +25,7 @@ pub fn render_desktop_actions_section(
                 .child(
                     Button::new("desktop-copy-diagnostics")
                         .outline()
-                        .label(crate::i18n::localize("diagnostics_copy"))
+                        .label(crate::i18n::localize("command_copy_diagnostics"))
                         .on_click(|_, _, cx| {
                             let _ = desktop_actions::copy_diagnostics(cx);
                         }),
@@ -33,7 +33,7 @@ pub fn render_desktop_actions_section(
                 .child(
                     Button::new("desktop-open-logs")
                         .outline()
-                        .label(crate::i18n::localize("diagnostics_open_logs"))
+                        .label(crate::i18n::localize("command_open_logs_folder"))
                         .on_click(|_, _, cx| {
                             let _ = desktop_actions::open_logs_folder(cx);
                         }),
@@ -41,7 +41,7 @@ pub fn render_desktop_actions_section(
                 .child(
                     Button::new("desktop-open-config")
                         .outline()
-                        .label(crate::i18n::localize("diagnostics_open_config"))
+                        .label(crate::i18n::localize("command_open_config_folder"))
                         .on_click(|_, _, cx| {
                             let _ = desktop_actions::open_config_folder(cx);
                         }),

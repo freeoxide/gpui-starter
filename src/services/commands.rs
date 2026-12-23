@@ -78,6 +78,24 @@ fn run_handler(id: CommandId, cx: &mut App) {
     }
 }
 
+pub const fn is_included(id: CommandId) -> bool {
+    match id {
+        CommandId::OpenForm => cfg!(feature = "form"),
+        CommandId::OpenNotifications => cfg!(feature = "notifications"),
+        CommandId::OpenDiagnostics => cfg!(feature = "diagnostics"),
+        CommandId::OpenSystemControls => cfg!(feature = "system-controls"),
+        CommandId::StartTour => cfg!(feature = "tutorial"),
+        CommandId::OpenDesktopWidgets => cfg!(feature = "desktop-widgets"),
+        CommandId::OpenMenubarCharts => cfg!(feature = "menubar-charts"),
+        CommandId::SignIn | CommandId::SignOut => cfg!(feature = "sign-in"),
+        _ => true,
+    }
+}
+
+pub fn included() -> impl Iterator<Item = &'static CommandSpec> {
+    REGISTRY.iter().filter(|spec| is_included(spec.id))
+}
+
 pub fn availability(id: CommandId, cx: &App) -> CommandAvailability {
     match id {
         CommandId::OpenHome

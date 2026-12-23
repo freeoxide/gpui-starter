@@ -161,18 +161,20 @@ impl Render for SettingsPage {
                                         locale::set_locale(LOCALE_EN, cx);
                                     }),
                             )
-                            .child(
-                                Button::new("settings-language-zh-cn")
-                                    .outline()
-                                    .selected(locale.as_ref() == LOCALE_ZH_CN)
-                                    .toggled(locale.as_ref() == LOCALE_ZH_CN)
-                                    .label(crate::i18n::localize(
-                                        "settings_language_simplified_chinese",
-                                    ))
-                                    .on_click(|_, _, cx| {
-                                        locale::set_locale(LOCALE_ZH_CN, cx);
-                                    }),
-                            ),
+                            .when(cfg!(feature = "locale-zh"), |this| {
+                                this.child(
+                                    Button::new("settings-language-zh-cn")
+                                        .outline()
+                                        .selected(locale.as_ref() == LOCALE_ZH_CN)
+                                        .toggled(locale.as_ref() == LOCALE_ZH_CN)
+                                        .label(crate::i18n::localize(
+                                            "settings_language_simplified_chinese",
+                                        ))
+                                        .on_click(|_, _, cx| {
+                                            locale::set_locale(LOCALE_ZH_CN, cx);
+                                        }),
+                                )
+                            }),
                     ),
             );
         #[cfg(feature = "auth-core")]

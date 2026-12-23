@@ -31,9 +31,9 @@ pub fn build_diagnostic_rows(cx: &App) -> Vec<Stateful<Div>> {
     let crash_snap = crash_report::snapshot(cx);
 
     let none_label = crate::i18n::localize("diagnostics_none");
-    let mut command_titles = Vec::with_capacity(commands::REGISTRY.len());
-    let mut command_states = Vec::with_capacity(commands::REGISTRY.len());
-    for command in commands::REGISTRY {
+    let mut command_titles = Vec::new();
+    let mut command_states = Vec::new();
+    for command in commands::included() {
         let title = crate::i18n::localize(command.title_key);
         let availability = commands::availability(command.id, cx);
         let reason = availability
@@ -163,7 +163,7 @@ pub fn build_diagnostic_rows(cx: &App) -> Vec<Stateful<Div>> {
         row("diagnostics_auth_store", auth.store_backend),
         row(
             "diagnostics_commands",
-            &commands::REGISTRY.len().to_string(),
+            &commands::included().count().to_string(),
         ),
         row("diagnostics_command_titles", &command_titles),
         row("diagnostics_command_availability", &command_states),

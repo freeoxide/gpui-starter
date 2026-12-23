@@ -155,16 +155,7 @@ fn build_menus(title: impl Into<SharedString>, cx: &App) -> Vec<Menu> {
         },
         Menu {
             name: crate::i18n::localize("menu_window").into(),
-            items: vec![
-                MenuItem::action(
-                    crate::i18n::localize("menu_window_toggle_search"),
-                    crate::services::actions::ToggleSearch,
-                ),
-                MenuItem::action(
-                    crate::i18n::localize("menu_window_diagnostics"),
-                    ExecuteCommand(CommandId::OpenDiagnostics),
-                ),
-            ],
+            items: window_menu_items(),
             disabled: false,
         },
         Menu {
@@ -194,6 +185,20 @@ fn build_menus(title: impl Into<SharedString>, cx: &App) -> Vec<Menu> {
             disabled: false,
         },
     ]
+}
+
+fn window_menu_items() -> Vec<MenuItem> {
+    let mut items = vec![MenuItem::action(
+        crate::i18n::localize("menu_window_toggle_search"),
+        crate::services::actions::ToggleSearch,
+    )];
+    if commands::is_included(CommandId::OpenDiagnostics) {
+        items.push(MenuItem::action(
+            crate::i18n::localize("menu_window_diagnostics"),
+            ExecuteCommand(CommandId::OpenDiagnostics),
+        ));
+    }
+    items
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
@@ -237,12 +242,16 @@ fn app_menu_items(title: &SharedString, cx: &App) -> Vec<MenuItem> {
 
 fn language_menu() -> MenuItem {
     let locale = rust_i18n::locale().to_string();
+    let mut items =
+        vec![MenuItem::action("English", SelectLocale("en".into())).checked(locale == "en")];
+    if cfg!(feature = "locale-zh") {
+        items.push(
+            MenuItem::action("简体中文", SelectLocale("zh-CN".into())).checked(locale == "zh-CN"),
+        );
+    }
     MenuItem::Submenu(Menu {
         name: crate::i18n::localize("menu_language").into(),
-        items: vec![
-            MenuItem::action("English", SelectLocale("en".into())).checked(locale == "en"),
-            MenuItem::action("简体中文", SelectLocale("zh-CN".into())).checked(locale == "zh-CN"),
-        ],
+        items,
         disabled: false,
     })
 }
@@ -267,6 +276,7 @@ fn theme_menu(cx: &App) -> MenuItem {
 fn command_menu_items(command_ids: &[CommandId], cx: &App) -> Vec<MenuItem> {
     command_ids
         .iter()
+        .filter(|id| commands::is_included(**id))
         .filter_map(|id| {
             commands::spec(*id).map(|spec| {
                 let availability = commands::availability(*id, cx);

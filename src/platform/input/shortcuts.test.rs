@@ -2,6 +2,7 @@ use super::*;
 use gpui_kit::{Keystroke, OperatingSystem, TestAppContext};
 use std::cell::Cell;
 
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 use crate::capabilities::Capability;
 
 #[test]

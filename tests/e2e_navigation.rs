@@ -3,54 +3,54 @@ use gpui_starter::routes::AppRoute;
 
 #[test]
 fn test_sidebar_pages_exist() {
-    let mut expected = vec![
+    let expected = [
         Page::Home,
         Page::Settings,
         Page::ErrorPlayground,
         Page::About,
+        #[cfg(feature = "form")]
+        Page::Form,
+        #[cfg(feature = "notifications")]
+        Page::Notifications,
+        #[cfg(feature = "diagnostics")]
+        Page::Diagnostics,
+        #[cfg(feature = "query")]
+        Page::QueryPlayground,
+        #[cfg(feature = "query-devtools")]
+        Page::QueryDevToolsV2,
+        #[cfg(feature = "system-controls")]
+        Page::SystemControls,
+        #[cfg(feature = "gallery")]
+        Page::Gallery,
+        #[cfg(feature = "canvas-showcase")]
+        Page::CanvasShowcase,
+        #[cfg(feature = "infinite-canvas")]
+        Page::InfiniteCanvas,
+        #[cfg(feature = "collab-canvas")]
+        Page::MultiuserCanvas,
+        #[cfg(feature = "floating-ui")]
+        Page::FloatingUi,
+        #[cfg(feature = "image-editor")]
+        Page::ImageEditor,
+        #[cfg(feature = "microphone")]
+        Page::Microphone,
+        #[cfg(feature = "audio")]
+        Page::Audio,
+        #[cfg(feature = "analytics")]
+        Page::Analytics,
+        #[cfg(feature = "music")]
+        Page::Music,
+        #[cfg(feature = "sign-in")]
+        Page::SignIn,
+        #[cfg(feature = "desktop-widgets")]
+        Page::DesktopWidgets,
+        #[cfg(feature = "wgpu")]
+        Page::Wgpu,
+        #[cfg(feature = "shader-canvas")]
+        Page::ShaderCanvas,
+        #[cfg(feature = "model-viewer")]
+        Page::ModelViewer,
     ];
-    #[cfg(feature = "form")]
-    expected.push(Page::Form);
-    #[cfg(feature = "notifications")]
-    expected.push(Page::Notifications);
-    #[cfg(feature = "diagnostics")]
-    expected.push(Page::Diagnostics);
-    #[cfg(feature = "query")]
-    expected.push(Page::QueryPlayground);
-    #[cfg(feature = "query-devtools")]
-    expected.push(Page::QueryDevToolsV2);
-    #[cfg(feature = "system-controls")]
-    expected.push(Page::SystemControls);
-    #[cfg(feature = "gallery")]
-    expected.push(Page::Gallery);
-    #[cfg(feature = "canvas-showcase")]
-    expected.push(Page::CanvasShowcase);
-    #[cfg(feature = "infinite-canvas")]
-    expected.push(Page::InfiniteCanvas);
-    #[cfg(feature = "collab-canvas")]
-    expected.push(Page::MultiuserCanvas);
-    #[cfg(feature = "floating-ui")]
-    expected.push(Page::FloatingUi);
-    #[cfg(feature = "image-editor")]
-    expected.push(Page::ImageEditor);
-    #[cfg(feature = "microphone")]
-    expected.push(Page::Microphone);
-    #[cfg(feature = "audio")]
-    expected.push(Page::Audio);
-    #[cfg(feature = "analytics")]
-    expected.push(Page::Analytics);
-    #[cfg(feature = "music")]
-    expected.push(Page::Music);
-    #[cfg(feature = "sign-in")]
-    expected.push(Page::SignIn);
-    #[cfg(feature = "desktop-widgets")]
-    expected.push(Page::DesktopWidgets);
-    #[cfg(feature = "wgpu")]
-    expected.push(Page::Wgpu);
-    #[cfg(feature = "shader-canvas")]
-    expected.push(Page::ShaderCanvas);
-    #[cfg(feature = "model-viewer")]
-    expected.push(Page::ModelViewer);
 
     let all = Page::all();
     assert_eq!(

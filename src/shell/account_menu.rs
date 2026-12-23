@@ -136,10 +136,15 @@ fn signed_out_trigger(error: bool) -> impl IntoElement {
         .icon(icon)
         .accessibility_label(accessibility_label)
         .dropdown_menu(move |menu, _, _| {
-            menu.label(menu_header.clone()).menu(
-                crate::i18n::localize("titlebar_account_sign_in"),
-                Box::new(AccountSignIn),
-            )
+            let menu = menu.label(menu_header.clone());
+            if cfg!(feature = "sign-in") {
+                menu.menu(
+                    crate::i18n::localize("titlebar_account_sign_in"),
+                    Box::new(AccountSignIn),
+                )
+            } else {
+                menu
+            }
         })
         .anchor(Anchor::TopRight)
 }

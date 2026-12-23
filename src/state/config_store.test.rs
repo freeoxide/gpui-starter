@@ -82,6 +82,7 @@ fn config_without_the_bluetooth_optin_key_defaults_off() {
     assert!(!parsed.bluetooth_monitoring_enabled);
 }
 
+#[cfg(feature = "updater")]
 #[test]
 fn update_check_startup_optin_round_trips_through_the_state_file() {
     let dir = tempdir().unwrap();
@@ -98,6 +99,7 @@ fn update_check_startup_optin_round_trips_through_the_state_file() {
     assert!(loaded.update_check_on_startup);
 }
 
+#[cfg(feature = "updater")]
 #[test]
 fn config_without_the_update_check_key_defaults_off() {
     let mut value = serde_json::to_value(AppConfig::default()).unwrap();

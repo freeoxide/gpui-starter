@@ -85,13 +85,11 @@ deps = [
   "serde_json",
   "single-instance",
   "sys-locale",
-  "tempfile",
   "thiserror",
   "tokio",
   "tracing",
   "tracing-appender",
   "tracing-subscriber",
-  "unic-langid",
   "url",
   "uuid",
   "wasm-bindgen",
@@ -105,7 +103,7 @@ requires = []
 conflicts = []
 platforms = ["any"]
 pages = []
-commands = ["ThemeLight", "ThemeDark", "StartDemoTask", "CheckConnectivity", "Undo", "Redo", "Restart"]
+commands = ["ThemeLight", "ThemeDark", "StartDemoTask", "CheckConnectivity", "Undo", "Redo", "Restart", "CopyDiagnostics", "OpenLogsFolder", "OpenConfigFolder"]
 locales = [
   "sidebar_",
   "status_",
@@ -117,6 +115,9 @@ locales = [
   "tasks_",
   "desktop_action_failed",
   "command_light_mode",
+  "command_copy_diagnostics",
+  "command_open_config_folder",
+  "command_open_logs_folder",
   "command_dark_mode",
   "command_start_demo_task",
   "command_check_connectivity",
@@ -188,11 +189,12 @@ id = "form"
 label = "Form"
 feature = "form"
 tier = "standard"
+group = "Forms and sign-in"
 experimental = false
 order = 20
 files = ["src/features/pages/form_page.rs"]
 exclude = []
-deps = ["gpui-form", "koruma", "koruma-collection"]
+deps = ["gpui-form", "koruma", "koruma-collection", "unic-langid"]
 dep_features = ["koruma-collection/email", "koruma-collection/phone-number", "koruma-collection/url"]
 optional_features = []
 requires = ["gpui-form"]
@@ -243,6 +245,7 @@ id = "notifications"
 label = "Notifications"
 feature = "notifications"
 tier = "standard"
+group = "Notifications and updates"
 experimental = false
 order = 40
 files = [
@@ -282,6 +285,7 @@ id = "diagnostics"
 label = "Diagnostics"
 feature = "diagnostics"
 tier = "standard"
+group = "Diagnostics"
 experimental = false
 order = 50
 files = ["src/features/pages/diagnostics/**"]
@@ -295,14 +299,11 @@ platforms = ["any"]
 pages = [
   { variant = "Diagnostics", host = "diagnostics", title = "Diagnostics", title_key = "nav_diagnostics", icon = "Info", ctor = "DiagnosticsPage::new(window, cx)" },
 ]
-commands = ["OpenDiagnostics", "CopyDiagnostics", "OpenLogsFolder", "OpenConfigFolder"]
+commands = ["OpenDiagnostics"]
 locales = [
   "diagnostics_",
   "nav_diagnostics",
   "command_diagnostics",
-  "command_copy_diagnostics",
-  "command_open_config_folder",
-  "command_open_logs_folder",
 ]
 locale_files = ["locales/en.yml", "locales/zh-CN.yml"]
 assets = []
@@ -315,6 +316,7 @@ id = "query-playground"
 label = "Query Playground"
 feature = "query"
 tier = "standard"
+group = "Queries"
 experimental = false
 order = 60
 files = ["src/features/pages/query_playground/**"]
@@ -341,6 +343,7 @@ id = "query-devtools-v2"
 label = "Query DevTools V2"
 feature = "query-devtools"
 tier = "supported"
+group = "Queries"
 experimental = false
 order = 70
 files = ["src/features/pages/query_devtools_v2/**"]
@@ -348,7 +351,7 @@ exclude = []
 deps = ["gpui-query"]
 dep_features = ["gpui-query/hook"]
 optional_features = []
-requires = ["gpui-query"]
+requires = ["gpui-query", "query-playground"]
 conflicts = []
 platforms = ["any"]
 pages = [
@@ -419,6 +422,7 @@ id = "system-controls"
 label = "System Controls"
 feature = "system-controls"
 tier = "experimental"
+group = "Floating windows"
 experimental = true
 order = 100
 files = [
@@ -460,6 +464,7 @@ id = "gallery"
 label = "Gallery"
 feature = "gallery"
 tier = "experimental"
+group = "Floating windows"
 experimental = true
 order = 110
 files = ["src/gallery/**", "src/services/streaming.rs"]
@@ -503,6 +508,7 @@ id = "canvas-showcase"
 label = "Canvas Showcase"
 feature = "canvas-showcase"
 tier = "supported"
+group = "Canvas"
 experimental = false
 order = 120
 files = ["src/features/pages/canvas_showcase/**"]
@@ -529,6 +535,7 @@ id = "infinite-canvas"
 label = "Infinite Canvas"
 feature = "infinite-canvas"
 tier = "supported"
+group = "Canvas"
 experimental = false
 order = 130
 files = ["src/features/pages/infinite_canvas/**"]
@@ -555,6 +562,7 @@ id = "collab-canvas"
 label = "Shared Canvas"
 feature = "collab-canvas"
 tier = "supported"
+group = "Canvas"
 experimental = false
 order = 140
 files = ["src/features/pages/multiuser_canvas/**", "demo/collab-protocol/**", "demo/collab-server/**"]
@@ -585,6 +593,7 @@ id = "floating-ui"
 label = "Floating UI"
 feature = "floating-ui"
 tier = "experimental"
+group = "Floating windows"
 experimental = true
 order = 150
 files = ["src/features/pages/floating_ui/**", "src/ui/floating/**"]
@@ -616,6 +625,7 @@ id = "image-editor"
 label = "Image Editor"
 feature = "image-editor"
 tier = "supported"
+group = "Canvas"
 experimental = false
 order = 160
 files = ["src/features/pages/image_editor/**"]
@@ -642,6 +652,7 @@ id = "microphone"
 label = "Microphone"
 feature = "microphone"
 tier = "supported"
+group = "Audio"
 experimental = false
 order = 170
 files = ["src/features/pages/microphone.rs", "src/services/microphone/**"]
@@ -668,6 +679,7 @@ id = "audio"
 label = "Audio"
 feature = "audio"
 tier = "supported"
+group = "Audio"
 experimental = false
 order = 180
 files = ["src/features/pages/audio.rs", "src/services/audio/**"]
@@ -704,6 +716,7 @@ id = "analytics"
 label = "Analytics"
 feature = "analytics"
 tier = "experimental"
+group = "Extras"
 experimental = true
 order = 190
 files = ["src/features/pages/analytics/**"]
@@ -733,6 +746,7 @@ id = "music"
 label = "Music"
 feature = "music"
 tier = "supported"
+group = "Audio"
 experimental = false
 order = 200
 files = ["src/features/pages/music/**"]
@@ -759,11 +773,12 @@ id = "sign-in"
 label = "Sign In"
 feature = "sign-in"
 tier = "standard"
+group = "Forms and sign-in"
 experimental = false
 order = 210
 files = ["src/features/pages/sign_in/**"]
 exclude = []
-deps = ["gpui-auth", "gpui-form", "koruma", "koruma-collection"]
+deps = ["gpui-auth", "gpui-form", "koruma", "koruma-collection", "unic-langid"]
 dep_features = [
   "gpui-auth/mock-provider",
   "koruma-collection/email",
@@ -790,6 +805,7 @@ id = "desktop-widgets"
 label = "Desktop Widgets"
 feature = "desktop-widgets"
 tier = "experimental"
+group = "Floating windows"
 experimental = true
 order = 220
 files = ["src/features/pages/desktop_widgets/**"]
@@ -816,6 +832,7 @@ id = "wgpu"
 label = "WGPU"
 feature = "wgpu"
 tier = "experimental"
+group = "3D and shaders"
 experimental = true
 order = 230
 files = ["src/features/wgpu/**"]
@@ -842,6 +859,7 @@ id = "shader-canvas"
 label = "Shader Canvas"
 feature = "shader-canvas"
 tier = "experimental"
+group = "3D and shaders"
 experimental = true
 order = 240
 files = ["src/features/pages/shaders/**"]
@@ -868,6 +886,7 @@ id = "model-viewer"
 label = "Model Viewer"
 feature = "model-viewer"
 tier = "experimental"
+group = "3D and shaders"
 experimental = true
 order = 250
 files = ["src/features/pages/model_viewer/**"]
@@ -894,6 +913,7 @@ id = "canvas"
 label = "Canvas element"
 feature = "canvas"
 tier = "supported"
+group = "Canvas"
 experimental = false
 order = 260
 files = ["src/ui/canvas/**"]
@@ -918,6 +938,7 @@ id = "waveform"
 label = "Waveform"
 feature = "waveform"
 tier = "supported"
+group = "Audio"
 experimental = false
 order = 270
 files = ["src/ui/waveform/**"]
@@ -942,6 +963,7 @@ id = "locale-zh"
 label = "Simplified Chinese locale"
 feature = "locale-zh"
 tier = "standard"
+group = "Extras"
 experimental = false
 order = 280
 files = ["locales/zh-CN.yml"]
@@ -966,6 +988,7 @@ id = "auth-social"
 label = "Social auth providers"
 feature = "auth-social"
 tier = "supported"
+group = "Forms and sign-in"
 experimental = false
 order = 290
 files = ["src/services/auth_social/**"]
@@ -979,7 +1002,6 @@ deps = [
   "reqwest",
   "serde",
   "serde_json",
-  "tempfile",
   "tokio",
   "url",
 ]
@@ -1002,6 +1024,7 @@ id = "updater"
 label = "Updater"
 feature = "updater"
 tier = "supported"
+group = "Notifications and updates"
 experimental = false
 order = 300
 files = ["src/services/updater/**"]
@@ -1026,6 +1049,7 @@ id = "platform-pack"
 label = "Platform pack (tray and deep links)"
 feature = "platform-pack"
 tier = "supported"
+group = "Notifications and updates"
 experimental = false
 order = 310
 files = [
@@ -1056,6 +1080,7 @@ id = "telemetry-otlp"
 label = "Telemetry OTLP export"
 feature = "otlp"
 tier = "supported"
+group = "Diagnostics"
 experimental = false
 order = 320
 files = []
@@ -1085,6 +1110,7 @@ id = "devtools"
 label = "Element inspector devtools"
 feature = "devtools"
 tier = "supported"
+group = "Diagnostics"
 experimental = false
 order = 330
 files = []
@@ -1109,6 +1135,7 @@ id = "storage-sqlite"
 label = "Storage (SQLite and OPFS)"
 feature = "storage-sqlite"
 tier = "standard"
+group = "Diagnostics"
 experimental = false
 order = 340
 files = ["src/services/storage/**", "src/persistence/**"]
@@ -1137,6 +1164,7 @@ id = "auth-core"
 label = "Auth core (gpui-auth)"
 feature = "auth-core"
 tier = "standard"
+group = "Forms and sign-in"
 experimental = false
 order = 350
 files = [
@@ -1174,11 +1202,12 @@ id = "gpui-form"
 label = "gpui-form"
 feature = "gpui-form"
 tier = "standard"
+group = "Forms and sign-in"
 experimental = false
 order = 360
 files = []
 exclude = []
-deps = ["gpui-form"]
+deps = ["gpui-form", "unic-langid"]
 dep_features = []
 optional_features = []
 requires = []
@@ -1198,6 +1227,7 @@ id = "gpui-query"
 label = "gpui-query"
 feature = "gpui-query"
 tier = "standard"
+group = "Queries"
 experimental = false
 order = 370
 files = []
@@ -1222,6 +1252,7 @@ id = "notch"
 label = "Notch floater"
 feature = "notch"
 tier = "experimental"
+group = "Floating windows"
 experimental = true
 order = 380
 files = ["src/features/notch/**"]
@@ -1246,6 +1277,7 @@ id = "menubar-charts"
 label = "Menu-bar charts"
 feature = "menubar-charts"
 tier = "experimental"
+group = "Floating windows"
 experimental = true
 order = 390
 files = ["src/features/menubar_charts/**"]
@@ -1270,6 +1302,7 @@ id = "tutorial"
 label = "Guided tour"
 feature = "tutorial"
 tier = "supported"
+group = "Floating windows"
 experimental = false
 order = 400
 files = ["src/features/tutorial/**"]

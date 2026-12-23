@@ -79,8 +79,7 @@ impl Launcher {
     }
 
     fn make_items() -> Vec<LauncherItem> {
-        commands::REGISTRY
-            .iter()
+        commands::included()
             .map(|command| LauncherItem {
                 title: crate::i18n::localize(command.title_key).into(),
                 subtitle: crate::i18n::localize(command.subtitle_key).into(),

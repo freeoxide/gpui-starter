@@ -81,6 +81,7 @@ mod tests {
         assert_eq!(config, normalized);
     }
 
+    #[cfg(feature = "storage-sqlite")]
     #[test]
     fn test_storage_initializes() {
         let dir = tempfile::tempdir().expect("tempdir");

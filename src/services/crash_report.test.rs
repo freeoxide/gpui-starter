@@ -1,5 +1,7 @@
+#[cfg(all(feature = "storage-sqlite", feature = "auth-social"))]
 use std::sync::{Arc, Mutex};
 
+#[cfg(all(feature = "storage-sqlite", feature = "auth-social"))]
 use gpui_kit::TestAppContext;
 use tempfile::tempdir;
 
@@ -228,7 +230,7 @@ fn timestamps_sort_lexicographically_in_write_order() {
     );
 }
 
-#[cfg(feature = "sqlite")]
+#[cfg(feature = "storage-sqlite")]
 #[test]
 fn file_to_storage_to_uploaded_pipeline() {
     use crate::storage::{StorageBackend as _, init_db};
@@ -290,7 +292,7 @@ fn file_to_storage_to_uploaded_pipeline() {
     );
 }
 
-#[cfg(all(feature = "sqlite", feature = "full"))]
+#[cfg(all(feature = "storage-sqlite", feature = "auth-social"))]
 fn upload_sink(runtime: &Arc<tokio::runtime::Runtime>) -> (String, Arc<Mutex<Vec<String>>>) {
     use tokio::io::AsyncWriteExt as _;
 
@@ -321,7 +323,7 @@ fn upload_sink(runtime: &Arc<tokio::runtime::Runtime>) -> (String, Arc<Mutex<Vec
     (format!("http://127.0.0.1:{port}/crash-reports"), recorded)
 }
 
-#[cfg(all(feature = "sqlite", feature = "full"))]
+#[cfg(all(feature = "storage-sqlite", feature = "auth-social"))]
 #[gpui_kit::test]
 async fn run_upload_ingests_persists_and_posts_the_file(cx: &TestAppContext) {
     // why: real tokio/reqwest I/O finishes on threads the gpui deterministic scheduler rejects wakes from.

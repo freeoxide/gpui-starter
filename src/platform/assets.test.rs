@@ -182,7 +182,12 @@ fn every_icon_used_in_src_resolves_in_combined_assets() {
             "{path} is in neither AppIcons nor assets/: the wasm build would 404 it"
         );
     }
-    for path in &overlay {
-        assert!(used.contains(path), "{path} is embedded but unused in src/");
+    let every_module_is_on_disk = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tools/cli")
+        .is_dir();
+    if every_module_is_on_disk {
+        for path in &overlay {
+            assert!(used.contains(path), "{path} is embedded but unused in src/");
+        }
     }
 }

@@ -170,7 +170,7 @@ pub fn init(cx: &mut App) {
     let locale_to_use = persisted.locale.unwrap_or(system_locale);
     set_locale(&locale_to_use, cx);
 
-    #[cfg(target_family = "wasm")]
+    #[cfg(all(target_family = "wasm", feature = "image-editor"))]
     crate::capabilities::set(
         crate::capabilities::Capability::IMAGE_EDITOR,
         crate::capabilities::CapabilityStatus::degraded(crate::i18n::localize(
