@@ -1,4 +1,4 @@
-import { effect, Image, mount, Scroll, signal, Text, untracked, View } from "nsh";
+import { effect, Image, type JSX, mount, Scroll, signal, Text, untracked, View } from "nsh";
 import { Application, Window } from "nsh/desktop";
 import {
   Generator,
@@ -14,6 +14,28 @@ const PRESETS = [
   { id: "standard", label: "Standard" },
   { id: "full", label: "Full" },
 ] as const;
+
+const BANNER_ROWS = [
+  "  ███████  ████████  ███   ███  ███",
+  " ███   ██  ███   ██  ███   ███  ███",
+  " ███       ████████  ███   ███  ███",
+  " ███ ████  ███       ███   ███  ███",
+  "███  ███   ███       ███   ███  ███",
+  " ███████   ███        ███████   ███",
+] as const;
+
+const BANNER_COLORS = [
+  "#F0F8FF",
+  "#D4F0FF",
+  "#B3DEFF",
+  "#91BBFF",
+  "#7B9BFF",
+  "#6F7FFF",
+] as const;
+
+const VERSION = "0.1.1";
+const TAGLINE = "Desktop apps in Rust with GPUI";
+const WEBSITE = "gpui-starter.freeoxide.com";
 
 const launch = Generator.launch();
 
@@ -90,6 +112,61 @@ function Separator(props: { vertical?: boolean }) {
     <View
       class={props.vertical ? "w-px self-stretch bg-neutral-300 dark:bg-neutral-700" : "h-px w-full bg-neutral-300 dark:bg-neutral-700"}
     />
+  );
+}
+
+function PixelBanner() {
+  return (
+    <View class="flex-row items-end justify-between bg-[#07090F] px-6 py-4">
+      <View class="gap-2">
+        <View>
+          <Each of={BANNER_ROWS.map((text, index) => ({ text, color: BANNER_COLORS[index] }))} key={(row) => row.color}>
+            {(row) => (
+              <View class="flex-row">
+                <Each
+                  of={Array.from(row().text).map((ch, col) => ({ col, filled: ch !== " " }))}
+                  key={(cell) => String(cell.col)}
+                >
+                  {(cell) => (
+                    <View
+                      style={{
+                        width: 6,
+                        height: 6,
+                        backgroundColor: cell().filled ? row().color : "transparent",
+                      }}
+                    />
+                  )}
+                </Each>
+              </View>
+            )}
+          </Each>
+        </View>
+        <View class="flex-row items-center gap-2">
+          <Text class="text-[12px] font-medium text-[#9ED2FF]">{`v${VERSION}`}</Text>
+          <Text class="text-[12px] text-[#8C94A6]">{`· ${TAGLINE}`}</Text>
+          <Text class="text-[12px] text-[#7B9BFF]">{WEBSITE}</Text>
+        </View>
+      </View>
+      <View class="rounded bg-[#AEDBFF] px-2.5 py-1">
+        <Text class="text-[12px] font-bold text-[#0C101A]">
+          {launch.existing ? "gpui-starter edit" : "gpui-starter init"}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function RailStep(props: { last?: boolean; children?: JSX.Element }) {
+  return (
+    <View class="flex-row gap-3">
+      <View class="items-center pt-0.5">
+        <Text class="text-[12px] font-bold text-[#6AE094]">◇</Text>
+        <If when={!props.last}>
+          <View class="mt-1 w-px flex-1 bg-[#5A6276]" />
+        </If>
+      </View>
+      <View class="min-w-0 flex-1 pb-4">{props.children}</View>
+    </View>
   );
 }
 
@@ -311,14 +388,26 @@ function App() {
   });
   return (
     <View class="flex-1 bg-neutral-50 dark:bg-neutral-900">
+      <PixelBanner />
+      <Separator />
       <View class="min-h-0 flex-1 flex-row">
         <If when={!launch.existing}>
-          <Scroll class="w-[340px] flex-none" contentClass="gap-5 p-5">
-            <ProjectName />
-            <Location />
-            <BundleId />
-            <AppIcon />
-            <Presets />
+          <Scroll class="w-[360px] flex-none" contentClass="p-5">
+            <RailStep>
+              <ProjectName />
+            </RailStep>
+            <RailStep>
+              <Location />
+            </RailStep>
+            <RailStep>
+              <BundleId />
+            </RailStep>
+            <RailStep>
+              <AppIcon />
+            </RailStep>
+            <RailStep last>
+              <Presets />
+            </RailStep>
           </Scroll>
           <Separator vertical />
         </If>

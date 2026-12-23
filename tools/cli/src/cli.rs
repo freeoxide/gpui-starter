@@ -271,6 +271,75 @@ fn plan_json(plan: &Plan, dry_run: bool, pending: bool) -> GenResult<String> {
 }
 
 fn print_plan_human(plan: &Plan, applied: bool, recovered: bool, pending: bool) {
+    if std::io::stdout().is_terminal() {
+        let mut out = std::io::stdout().lock();
+        let color = crate::brand::color_enabled(true);
+        crate::brand::write_banner(&mut out, color);
+        crate::brand::write_rail_header(&mut out, color, &format!("gpui-starter {}", plan.action));
+        if recovered {
+            crate::brand::write_rail_warn(&mut out, color, "Recovered interrupted transaction");
+        }
+        if pending {
+            crate::brand::write_rail_warn(
+                &mut out,
+                color,
+                "Pending transaction will roll back on next mutating run",
+            );
+        }
+        crate::brand::write_rail_step(
+            &mut out,
+            color,
+            "Project",
+            Some(&plan.project_dir.display().to_string()),
+        );
+        if !plan.added_modules.is_empty() {
+            crate::brand::write_rail_step(
+                &mut out,
+                color,
+                "Added modules",
+                Some(&plan.added_modules.join(", ")),
+            );
+        }
+        if !plan.removed_modules.is_empty() {
+            crate::brand::write_rail_step(
+                &mut out,
+                color,
+                "Removed modules",
+                Some(&plan.removed_modules.join(", ")),
+            );
+        }
+        let resolved = plan
+            .resolved_after
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ");
+        crate::brand::write_rail_step(&mut out, color, "Resolved modules", Some(&resolved));
+        crate::brand::write_rail_step(
+            &mut out,
+            color,
+            "Files",
+            Some(&format!(
+                "{} written, {} deleted",
+                plan.writes.len(),
+                plan.deletes.len()
+            )),
+        );
+        for warning in &plan.warnings {
+            crate::brand::write_rail_warn(&mut out, color, warning);
+        }
+        let footer = if applied {
+            if plan.is_noop() {
+                "No changes"
+            } else {
+                "Done. Next: cargo run"
+            }
+        } else {
+            "Dry run complete (no files changed)"
+        };
+        crate::brand::write_rail_end(&mut out, color, footer);
+        return;
+    }
     if recovered {
         println!("recovered_interrupted_transaction");
     }

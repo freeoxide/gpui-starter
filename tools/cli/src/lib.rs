@@ -1,4 +1,5 @@
 pub mod apply;
+pub mod brand;
 pub mod cli;
 pub mod error;
 pub mod icon;

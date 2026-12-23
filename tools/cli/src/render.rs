@@ -476,11 +476,12 @@ fn render_cargo(
         }
     }
     let mut out = String::new();
+    out.push_str("[workspace]\n");
     if !vendored_dirs.is_empty() {
         let members: Vec<String> = vendored_dirs.iter().map(|d| toml_str(d)).collect();
-        out.push_str("[workspace]\n");
-        out.push_str(&format!("members = [{}]\n\n", members.join(", ")));
+        out.push_str(&format!("members = [{}]\n", members.join(", ")));
     }
+    out.push('\n');
     out.push_str("[package]\n");
     out.push_str(&format!("name = {}\n", toml_str(&meta.crate_name)));
     out.push_str("version = \"0.1.0\"\n");

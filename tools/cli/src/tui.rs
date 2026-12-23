@@ -12,10 +12,12 @@ use ratatui_core::terminal::Terminal;
 use ratatui_core::text::{Line, Span, Text};
 use ratatui_crossterm::CrosstermBackend;
 use ratatui_crossterm::crossterm::event::{
-    self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers,
+    self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent,
+    MouseEventKind,
 };
 use ratatui_crossterm::crossterm::{cursor, execute, terminal};
 
+use crate::brand;
 use crate::error::{GenError, GenResult};
 use crate::icon::AppIcon;
 use crate::manifest::Manifest;
@@ -25,14 +27,31 @@ const POLL_INTERVAL: Duration = Duration::from_millis(250);
 const MAX_WIDTH: usize = 88;
 const LABEL_WIDTH: usize = 36;
 const FULL_LAYOUT_MIN_HEIGHT: usize = 14;
+const BANNER_MIN_HEIGHT: usize = 24;
 
-const ACCENT: Style = Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD);
+const fn rgb(color: (u8, u8, u8)) -> Color {
+    Color::Rgb(color.0, color.1, color.2)
+}
+
+const ACCENT: Style = Style::new()
+    .fg(rgb(brand::ACTIVE_RGB))
+    .add_modifier(Modifier::BOLD);
 const STRONG: Style = Style::new().add_modifier(Modifier::BOLD);
-const DIM: Style = Style::new().fg(Color::DarkGray);
-const SELECTED: Style = Style::new().fg(Color::Green);
-const AUTOMATIC: Style = Style::new().fg(Color::Yellow);
-const FAILURE: Style = Style::new().fg(Color::Red);
-const FOCUSED: Style = ACCENT.add_modifier(Modifier::REVERSED);
+const DIM: Style = Style::new().fg(rgb(brand::MUTED_RGB));
+const RAIL: Style = Style::new().fg(rgb(brand::RAIL_RGB));
+const DIAMOND: Style = Style::new().fg(rgb(brand::DIAMOND_RGB));
+const LINK: Style = Style::new().fg(rgb(brand::LINK_RGB));
+const PILL: Style = Style::new()
+    .bg(rgb(brand::PILL_BG))
+    .fg(rgb(brand::PILL_FG))
+    .add_modifier(Modifier::BOLD);
+const SELECTED: Style = Style::new().fg(rgb(brand::DIAMOND_RGB));
+const AUTOMATIC: Style = Style::new().fg(rgb(brand::WARN_RGB));
+const FAILURE: Style = Style::new().fg(rgb(brand::ERROR_RGB));
+const FOCUSED: Style = Style::new()
+    .bg(rgb(brand::PILL_BG))
+    .fg(rgb(brand::PILL_FG))
+    .add_modifier(Modifier::BOLD);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
@@ -267,9 +286,14 @@ fn row_line(picker: &Picker, index: usize, resolved: &BTreeSet<String>) -> Line<
     };
     let label = format!(" {:<LABEL_WIDTH$} ", row.label);
     if index == picker.cursor {
-        Line::styled(format!(" > {mark}{label}{note}"), FOCUSED)
+        Line::from(vec![
+            Span::styled("│", RAIL),
+            Span::raw(" "),
+            Span::styled(format!(" > {mark}{label}{note}"), FOCUSED),
+        ])
     } else {
         Line::from(vec![
+            Span::styled("│", RAIL),
             Span::raw("   "),
             Span::styled(mark, mark_style),
             Span::raw(label),
@@ -278,32 +302,86 @@ fn row_line(picker: &Picker, index: usize, resolved: &BTreeSet<String>) -> Line<
     }
 }
 
-fn list_lines(picker: &Picker, resolved: &BTreeSet<String>) -> (Vec<Line<'static>>, usize) {
+fn list_lines_with_map(
+    picker: &Picker,
+    resolved: &BTreeSet<String>,
+) -> (Vec<Line<'static>>, Vec<Option<usize>>, usize) {
     let mut lines = Vec::new();
+    let mut map = Vec::new();
     let mut focused_line = 0;
     let mut group = "";
     for (index, row) in picker.rows.iter().enumerate() {
         if row.group != group {
             group = &row.group;
             if !lines.is_empty() {
-                lines.push(Line::default());
+                lines.push(Line::styled("│", RAIL));
+                map.push(None);
             }
-            lines.push(Line::styled(format!(" {}", group.to_uppercase()), ACCENT));
+            lines.push(Line::from(vec![
+                Span::styled("│", RAIL),
+                Span::raw("  "),
+                Span::styled(group.to_uppercase(), ACCENT),
+            ]));
+            map.push(None);
         }
         if index == picker.cursor {
             focused_line = lines.len();
         }
         lines.push(row_line(picker, index, resolved));
+        map.push(Some(index));
     }
-    (lines, focused_line)
+    (lines, map, focused_line)
 }
 
-fn scrolled(
+const PRESETS: [(&str, &str); 3] = [
+    ("minimal", "Minimal"),
+    ("standard", "Standard"),
+    ("full", "Full"),
+];
+
+fn apply_preset(picker: &mut Picker, preset: &str) {
+    if let Ok(mut requested) = crate::resolve::preset_requested(&picker.manifest, preset) {
+        requested.extend(picker.manifest.core_ids());
+        picker.desired = requested;
+        picker.preset = preset.to_string();
+        if let Some(details) = &picker.details {
+            let name = details.name.trim();
+            if !name.is_empty() {
+                picker.heading = format!("{name} ({preset})");
+            }
+        }
+    }
+}
+
+fn preset_line(active: &str) -> (Line<'static>, Vec<(&'static str, usize, usize)>) {
+    let mut spans = vec![
+        Span::styled("│", RAIL),
+        Span::raw("  "),
+        Span::styled("Preset ", DIM),
+    ];
+    let mut col = "│  Preset ".chars().count();
+    let mut hits = Vec::with_capacity(PRESETS.len());
+    for (id, label) in PRESETS {
+        spans.push(Span::raw(" "));
+        col += 1;
+        let text = format!(" {label} ");
+        let width = text.chars().count();
+        hits.push((id, col, col + width));
+        let style = if id == active { PILL } else { DIM };
+        spans.push(Span::styled(text, style));
+        col += width;
+    }
+    spans.push(Span::styled("   1/2/3", DIM));
+    (Line::from(spans), hits)
+}
+
+fn scrolled_with_map(
     lines: Vec<Line<'static>>,
+    row_indices: Vec<Option<usize>>,
     focused_line: usize,
     width: usize,
     height: usize,
-) -> Vec<Line<'static>> {
+) -> (Vec<Line<'static>>, Vec<Option<usize>>) {
     let total = lines.len();
     let overflows = total > height;
     let start = if focused_line <= height / 2 {
@@ -318,7 +396,7 @@ fn scrolled(
         0
     };
     let text_width = width.saturating_sub(2);
-    lines
+    let visible_lines = lines
         .into_iter()
         .skip(start)
         .take(height)
@@ -338,7 +416,9 @@ fn scrolled(
             }
             line
         })
-        .collect()
+        .collect();
+    let visible_rows = row_indices.into_iter().skip(start).take(height).collect();
+    (visible_lines, visible_rows)
 }
 
 fn fit(line: Line<'static>, width: usize) -> Line<'static> {
@@ -398,25 +478,52 @@ fn key_hints(hints: &[(&'static str, &'static str)]) -> Line<'static> {
     Line::from(spans)
 }
 
-fn field_lines(details: &Details, width: usize) -> (Vec<Line<'static>>, usize) {
+#[derive(Default)]
+struct HitMap {
+    body_start: usize,
+    row_at_body_offset: Vec<Option<usize>>,
+    preset_row: Option<usize>,
+    presets: Vec<(&'static str, usize, usize)>,
+    field_at_body_offset: Vec<Option<Field>>,
+}
+
+fn field_lines_with_map(
+    details: &Details,
+    width: usize,
+) -> (Vec<Line<'static>>, Vec<Option<Field>>, usize) {
     let mut lines = Vec::new();
+    let mut map = Vec::new();
     let mut focused_line = 0;
     for field in FIELDS {
         let focused = field == details.focus;
         if !lines.is_empty() {
-            lines.push(Line::default());
+            lines.push(Line::styled("│", RAIL));
+            map.push(None);
         }
+        let node = if focused {
+            Span::styled("◆", ACCENT)
+        } else {
+            Span::styled("◇", DIAMOND)
+        };
         let title_style = if focused { ACCENT } else { STRONG };
-        lines.push(Line::styled(format!("   {}", field.title()), title_style));
+        lines.push(Line::from(vec![
+            node,
+            Span::raw("  "),
+            Span::styled(field.title(), title_style),
+        ]));
+        map.push(Some(field));
         let value = details.value(field);
-        let hidden = (value.chars().count() + 6).saturating_sub(width);
+        let hidden = (value.chars().count() + 8).saturating_sub(width);
         let shown: String = value.chars().skip(hidden).collect();
-        let mut spans = vec![Span::styled(if focused { " > " } else { "   " }, ACCENT)];
+        let mut spans = vec![
+            Span::styled("│", RAIL),
+            Span::styled(if focused { " > " } else { "  " }, ACCENT),
+        ];
         if focused {
             spans.push(Span::raw(shown));
             spans.push(Span::styled(" ", FOCUSED));
         } else if !value.is_empty() {
-            spans.push(Span::raw(shown));
+            spans.push(Span::styled(shown, DIM));
         }
         if value.is_empty() {
             spans.push(Span::styled(details.placeholder(field), DIM));
@@ -425,46 +532,79 @@ fn field_lines(details: &Details, width: usize) -> (Vec<Line<'static>>, usize) {
             focused_line = lines.len();
         }
         lines.push(Line::from(spans));
+        map.push(Some(field));
         if let Some((_, error)) = details.error.as_ref().filter(|(at, _)| *at == field) {
             focused_line = lines.len();
-            lines.push(Line::styled(format!("   {error}"), FAILURE));
+            lines.push(Line::from(vec![
+                Span::styled("▲", FAILURE),
+                Span::raw("  "),
+                Span::styled(error.clone(), FAILURE),
+            ]));
+            map.push(Some(field));
         }
     }
-    (lines, focused_line)
+    (lines, map, focused_line)
+}
+
+fn banner_lines() -> Vec<Line<'static>> {
+    let mut lines = Vec::with_capacity(brand::BANNER_ROWS.len() + 3);
+    for (row, color) in brand::BANNER_ROWS.iter().zip(brand::BANNER_RGB) {
+        lines.push(Line::styled(
+            format!("  {row}"),
+            Style::new().fg(rgb(color)),
+        ));
+    }
+    lines.push(Line::default());
+    lines.push(Line::from(vec![
+        Span::styled(
+            format!("  v{}", brand::VERSION),
+            Style::new().fg(rgb(brand::ACTIVE_RGB)),
+        ),
+        Span::styled(format!(" · {}   ", brand::TAGLINE), DIM),
+        Span::styled(brand::WEBSITE, LINK),
+    ]));
+    lines.push(Line::default());
+    lines
+}
+
+fn pill_header(label: &str, subtitle: String) -> Vec<Line<'static>> {
+    vec![
+        Line::from(vec![
+            Span::styled("┌", RAIL),
+            Span::raw("  "),
+            Span::styled(format!(" {label} "), PILL),
+            Span::raw("  "),
+            Span::styled(subtitle, DIM),
+        ]),
+        Line::styled("│", RAIL),
+    ]
 }
 
 fn title_line(heading: String) -> Line<'static> {
     Line::from(vec![
-        Span::styled(" GPUI Starter", ACCENT),
+        Span::styled(" gpui-starter ", PILL),
         Span::raw("  "),
         Span::styled(heading, STRONG),
     ])
 }
 
-fn assembled(
-    header: Vec<Line<'static>>,
-    (body, focused_line): (Vec<Line<'static>>, usize),
-    footer: Vec<Line<'static>>,
-    width: usize,
-    height: usize,
-) -> Vec<Line<'static>> {
-    let body_height = height.saturating_sub(header.len() + footer.len());
-    let body_end = header.len() + body_height;
-    let mut lines = header;
-    if body_height > 0 {
-        lines.extend(scrolled(body, focused_line, width, body_height));
+fn rail_end(line: Line<'static>) -> Line<'static> {
+    let style = line.style;
+    let mut spans = Vec::with_capacity(line.spans.len() + 2);
+    spans.push(Span::styled("└", RAIL));
+    spans.push(Span::raw(" "));
+    for span in line.spans {
+        spans.push(Span::styled(span.content, style.patch(span.style)));
     }
-    lines.resize(body_end, Line::default());
-    lines.extend(footer);
-    lines
+    Line::from(spans)
 }
 
-fn details_view(
+fn details_view_with_map(
     details: &Details,
     preset: &str,
     width: usize,
     height: usize,
-) -> Vec<Line<'static>> {
+) -> (Vec<Line<'static>>, HitMap) {
     let width = width.min(MAX_WIDTH);
     let message = match &details.error {
         Some((_, error)) if height < FULL_LAYOUT_MIN_HEIGHT => {
@@ -478,11 +618,19 @@ fn details_view(
         |dir| format!(" Creates {}", dir.display()),
     );
     let (header, footer) = if height >= FULL_LAYOUT_MIN_HEIGHT {
+        let mut header = Vec::new();
+        if height >= BANNER_MIN_HEIGHT {
+            header.extend(banner_lines());
+        }
+        header.extend(pill_header(
+            "gpui-starter init",
+            format!("preset: {preset}  {location}"),
+        ));
         (
-            vec![title, Line::styled(location, DIM), Line::default()],
+            header,
             vec![
-                Line::styled("─".repeat(width), DIM),
-                message,
+                Line::styled("│", RAIL),
+                rail_end(message),
                 key_hints(&[("↑↓", "move"), ("enter", "choose modules"), ("esc", "quit")]),
             ],
         )
@@ -493,14 +641,46 @@ fn details_view(
             _ => (vec![title], vec![message]),
         }
     };
-    assembled(header, field_lines(details, width), footer, width, height)
+    let (body, field_map, focused_line) = field_lines_with_map(details, width);
+    let body_start = header.len();
+    let body_height = height.saturating_sub(header.len() + footer.len());
+    let body_end = header.len() + body_height;
+    let mut lines = header;
+    let mut visible_fields = Vec::new();
+    if body_height > 0 {
+        let (vis_lines, vis_map) = scrolled_with_map(
+            body,
+            field_map
+                .into_iter()
+                .map(|f| f.map(|x| x as usize))
+                .collect(),
+            focused_line,
+            width,
+            body_height,
+        );
+        lines.extend(vis_lines);
+        visible_fields = vis_map
+            .into_iter()
+            .map(|item| item.map(|i| FIELDS[i]))
+            .collect();
+    }
+    lines.resize(body_end, Line::default());
+    lines.extend(footer);
+    (
+        lines,
+        HitMap {
+            body_start,
+            field_at_body_offset: visible_fields,
+            ..HitMap::default()
+        },
+    )
 }
 
-fn view(picker: &Picker, width: usize, height: usize) -> Vec<Line<'static>> {
+fn view_with_map(picker: &Picker, width: usize, height: usize) -> (Vec<Line<'static>>, HitMap) {
     if picker.editing_details
         && let Some(details) = &picker.details
     {
-        return details_view(details, &picker.preset, width, height);
+        return details_view_with_map(details, &picker.preset, width, height);
     }
     let width = width.min(MAX_WIDTH);
     let (resolved, error) = match crate::resolve::resolve(&picker.manifest, &picker.desired) {
@@ -526,6 +706,7 @@ fn view(picker: &Picker, width: usize, height: usize) -> Vec<Line<'static>> {
         &[
             ("↑↓", "move"),
             ("space", "toggle"),
+            ("1/2/3", "preset"),
             ("←", "details"),
             ("enter", "create"),
             ("q", "quit"),
@@ -534,32 +715,60 @@ fn view(picker: &Picker, width: usize, height: usize) -> Vec<Line<'static>> {
         &[
             ("↑↓", "move"),
             ("space", "toggle"),
+            ("1/2/3", "preset"),
             ("enter", "apply"),
             ("q", "quit"),
         ]
     };
+    let mut preset_row = None;
+    let mut preset_hits = Vec::new();
     let (header, footer) = if height >= FULL_LAYOUT_MIN_HEIGHT {
         let detail = match &error {
             Some(_) => "Change the selection to continue.".to_string(),
             None => focus_detail(picker, &resolved),
         };
+        let badge = if picker.details.is_some() {
+            "gpui-starter init"
+        } else {
+            "gpui-starter edit"
+        };
+        let mut header = Vec::new();
+        if height >= BANNER_MIN_HEIGHT {
+            header.extend(banner_lines());
+        }
+        header.extend(pill_header(
+            badge,
+            format!("{} · {}", picker.heading, picker.location),
+        ));
+        let (presets_line, hits) = preset_line(&picker.preset);
+        preset_row = Some(header.len());
+        preset_hits = hits;
+        header.push(presets_line);
+        header.push(Line::styled("│", RAIL));
+        header.push(Line::from(vec![
+            Span::styled("◇", DIAMOND),
+            Span::raw("  "),
+            Span::styled("Pick modules", STRONG),
+        ]));
         (
+            header,
             vec![
-                title,
-                Line::styled(format!(" {}", picker.location), DIM),
-                Line::default(),
-            ],
-            vec![
-                Line::styled("─".repeat(width), DIM),
-                Line::raw(format!(" {detail}")),
-                Line::styled(
-                    format!(
-                        " Always included: {}",
-                        picker.manifest.labels(&picker.manifest.core_ids())
+                Line::styled("│", RAIL),
+                Line::from(vec![
+                    Span::styled("│", RAIL),
+                    Span::raw(format!("  {detail}")),
+                ]),
+                Line::from(vec![
+                    Span::styled("│", RAIL),
+                    Span::styled(
+                        format!(
+                            "  Always included: {}",
+                            picker.manifest.labels(&picker.manifest.core_ids())
+                        ),
+                        DIM,
                     ),
-                    DIM,
-                ),
-                summary,
+                ]),
+                rail_end(summary),
                 key_hints(hints),
             ],
         )
@@ -570,7 +779,35 @@ fn view(picker: &Picker, width: usize, height: usize) -> Vec<Line<'static>> {
             _ => (vec![title], vec![summary]),
         }
     };
-    assembled(header, list_lines(picker, &resolved), footer, width, height)
+    let (body, row_map, focused_line) = list_lines_with_map(picker, &resolved);
+    let body_start = header.len();
+    let body_height = height.saturating_sub(header.len() + footer.len());
+    let body_end = header.len() + body_height;
+    let mut lines = header;
+    let mut visible_rows = Vec::new();
+    if body_height > 0 {
+        let (vis_lines, vis_map) =
+            scrolled_with_map(body, row_map, focused_line, width, body_height);
+        lines.extend(vis_lines);
+        visible_rows = vis_map;
+    }
+    lines.resize(body_end, Line::default());
+    lines.extend(footer);
+    (
+        lines,
+        HitMap {
+            body_start,
+            row_at_body_offset: visible_rows,
+            preset_row,
+            presets: preset_hits,
+            ..HitMap::default()
+        },
+    )
+}
+
+#[cfg(test)]
+fn view(picker: &Picker, width: usize, height: usize) -> Vec<Line<'static>> {
+    view_with_map(picker, width, height).0
 }
 
 fn move_cursor_down(guard: &mut Picker) {
@@ -653,6 +890,9 @@ fn handle_key(picker: &mut Picker, key: &KeyEvent) -> Option<Outcome> {
         }
         (KeyCode::Down, KeyModifiers::NONE) => move_cursor_down(picker),
         (KeyCode::Up, KeyModifiers::NONE) => move_cursor_up(picker),
+        (KeyCode::Char('1'), KeyModifiers::NONE) => apply_preset(picker, "minimal"),
+        (KeyCode::Char('2'), KeyModifiers::NONE) => apply_preset(picker, "standard"),
+        (KeyCode::Char('3'), KeyModifiers::NONE) => apply_preset(picker, "full"),
         (KeyCode::Char(' '), KeyModifiers::NONE) => toggle(picker),
         (KeyCode::Enter, KeyModifiers::NONE)
             if crate::resolve::resolve(&picker.manifest, &picker.desired).is_ok() =>
@@ -681,8 +921,60 @@ fn handle_key(picker: &mut Picker, key: &KeyEvent) -> Option<Outcome> {
     None
 }
 
+fn handle_mouse(picker: &mut Picker, mouse: &MouseEvent, map: &HitMap) {
+    match mouse.kind {
+        MouseEventKind::ScrollDown => {
+            if !picker.editing_details {
+                move_cursor_down(picker);
+            } else if let Some(details) = &mut picker.details {
+                details.move_focus(1);
+            }
+        }
+        MouseEventKind::ScrollUp => {
+            if !picker.editing_details {
+                move_cursor_up(picker);
+            } else if let Some(details) = &mut picker.details {
+                details.move_focus(FIELDS.len() - 1);
+            }
+        }
+        MouseEventKind::Down(MouseButton::Left) => {
+            let row = usize::from(mouse.row);
+            let col = usize::from(mouse.column);
+            if picker.editing_details {
+                if let Some(details) = &mut picker.details
+                    && let Some(offset) = row.checked_sub(map.body_start)
+                    && let Some(Some(field)) = map.field_at_body_offset.get(offset)
+                {
+                    details.focus = *field;
+                }
+                return;
+            }
+            if map.preset_row == Some(row) {
+                for &(preset, start, end) in &map.presets {
+                    if (start..end).contains(&col) {
+                        apply_preset(picker, preset);
+                        return;
+                    }
+                }
+            }
+            if let Some(offset) = row.checked_sub(map.body_start)
+                && let Some(Some(index)) = map.row_at_body_offset.get(offset)
+            {
+                picker.cursor = *index;
+                toggle(picker);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn restore_terminal() -> io::Result<()> {
-    let modes = execute!(io::stdout(), terminal::LeaveAlternateScreen, cursor::Show);
+    let modes = execute!(
+        io::stdout(),
+        event::DisableMouseCapture,
+        terminal::LeaveAlternateScreen,
+        cursor::Show
+    );
     let raw = terminal::disable_raw_mode();
     modes.and(raw)
 }
@@ -830,8 +1122,14 @@ pub fn run(wizard: Wizard, details: Option<Details>) -> GenResult<Outcome> {
 fn pick(picker: &mut Picker, #[cfg(unix)] signals: &SignalFlags) -> GenResult<LoopOutcome> {
     terminal::enable_raw_mode()?;
     let _guard = TerminalGuard;
-    execute!(io::stdout(), terminal::EnterAlternateScreen, cursor::Hide)?;
+    execute!(
+        io::stdout(),
+        terminal::EnterAlternateScreen,
+        cursor::Hide,
+        event::EnableMouseCapture
+    )?;
     let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
+    let mut hit_map = HitMap::default();
     loop {
         #[cfg(unix)]
         if let Some(signal) = signals.triggered() {
@@ -839,18 +1137,26 @@ fn pick(picker: &mut Picker, #[cfg(unix)] signals: &SignalFlags) -> GenResult<Lo
         }
         terminal.draw(|frame| {
             let area = frame.area();
-            let lines = view(picker, area.width.into(), area.height.into());
+            let (lines, map) = view_with_map(picker, area.width.into(), area.height.into());
+            hit_map = map;
             frame.render_widget(Text::from(lines), area);
         })?;
         let ready = match event::poll(POLL_INTERVAL) {
             Err(error) if error.kind() != io::ErrorKind::Interrupted => return Err(error.into()),
             ready => ready.unwrap_or(false),
         };
-        if ready
-            && let Event::Key(key) = event::read()?
-            && let Some(outcome) = handle_key(picker, &key)
-        {
-            return Ok(LoopOutcome::Finished(outcome));
+        if ready {
+            match event::read()? {
+                Event::Key(key) => {
+                    if let Some(outcome) = handle_key(picker, &key) {
+                        return Ok(LoopOutcome::Finished(outcome));
+                    }
+                }
+                Event::Mouse(mouse) => {
+                    handle_mouse(picker, &mouse, &hit_map);
+                }
+                _ => {}
+            }
         }
     }
 }
@@ -970,7 +1276,8 @@ mod tests {
                 .iter()
                 .position(|line| line.contains(below_the_value.trim()))
                 .unwrap();
-            assert!(error.starts_with(shown[at + 1].trim()), "{shown:#?}");
+            let shown_error = shown[at + 1].trim().trim_start_matches('▲').trim();
+            assert!(error.starts_with(shown_error), "{shown:#?}");
             press(&mut picker, KeyCode::Char('u'), KeyModifiers::CONTROL);
         }
         press(&mut picker, KeyCode::Enter, KeyModifiers::NONE);
@@ -1123,6 +1430,61 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn mouse_clicks_toggle_rows_and_select_presets() {
+        let mut picker = test_picker(BTreeSet::new());
+        picker.desired = picker.manifest.core_ids();
+        let (_, map) = view_with_map(&picker, 88, 36);
+        let preset_row = map.preset_row.unwrap() as u16;
+        let (_, full_start, _) = *map.presets.iter().find(|(id, _, _)| *id == "full").unwrap();
+        handle_mouse(
+            &mut picker,
+            &MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: full_start as u16,
+                row: preset_row,
+                modifiers: KeyModifiers::NONE,
+            },
+            &map,
+        );
+        assert_eq!(picker.preset, "full");
+        assert!(picker.desired.len() > picker.manifest.core_ids().len());
+
+        let (offset, row_index) = map
+            .row_at_body_offset
+            .iter()
+            .enumerate()
+            .find_map(|(off, item)| item.map(|idx| (off, idx)))
+            .unwrap();
+        let row_id = picker.rows[row_index].id.clone();
+        let was_selected = picker.desired.contains(&row_id);
+        handle_mouse(
+            &mut picker,
+            &MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: 6,
+                row: (map.body_start + offset) as u16,
+                modifiers: KeyModifiers::NONE,
+            },
+            &map,
+        );
+        assert_eq!(picker.cursor, row_index);
+        assert_eq!(picker.desired.contains(&row_id), !was_selected);
+    }
+
+    #[test]
+    fn number_keys_switch_presets() {
+        let mut picker = test_picker(BTreeSet::new());
+        press(&mut picker, KeyCode::Char('1'), KeyModifiers::NONE);
+        assert_eq!(picker.preset, "minimal");
+        let minimal_len = picker.desired.len();
+        press(&mut picker, KeyCode::Char('2'), KeyModifiers::NONE);
+        assert_eq!(picker.preset, "standard");
+        assert!(picker.desired.len() > minimal_len);
+        press(&mut picker, KeyCode::Char('3'), KeyModifiers::NONE);
+        assert_eq!(picker.preset, "full");
     }
 
     #[cfg(unix)]
