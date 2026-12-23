@@ -30,9 +30,9 @@
     "sharp"
   ],
   "dependencies": {
-    "@hmziqrs/brand-astro": "0.4.4",
-    "@hmziqrs/brand-core": "0.4.4",
-    "@hmziqrs/brand-textures": "0.4.4",
+    "@hmziqrs/brand-astro": "0.4.5",
+    "@hmziqrs/brand-core": "0.4.5",
+    "@hmziqrs/brand-textures": "0.4.5",
     "@inlang/paraglide-js": "3.5.1",
     "@inlang/plugin-message-format": "4.6.4",
     "@lucide/astro": "^1.94.0",
@@ -43,12 +43,13 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@hmziqrs/brand-check": "0.4.4",
+    "@hmziqrs/brand-check": "0.4.5",
     "@resvg/resvg-js": "^2.6.2",
     "bun-types": "^1.4.5",
     "cf": "1.1.0",
     "pagefind": "^1.6.0",
     "playwright": "^1.66.1",
+    "simple-icons": "^16.41.0",
     "typescript": "~6.0.3"
   }
 }
