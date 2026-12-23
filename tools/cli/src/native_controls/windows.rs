@@ -3,15 +3,14 @@ use std::rc::Rc;
 
 use nsh_core::JsonValue;
 use nsh_platform_windows::windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use nsh_platform_windows::windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use nsh_platform_windows::windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
 use nsh_platform_windows::windows::Win32::UI::Shell::{
     DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass,
 };
 use nsh_platform_windows::windows::Win32::UI::WindowsAndMessaging::{
     BM_GETCHECK, BM_SETCHECK, BS_AUTOCHECKBOX, BS_AUTORADIOBUTTON, BS_DEFPUSHBUTTON, BS_PUSHBUTTON,
-    CreateWindowExW, DestroyWindow, EnableWindow, GetWindowTextLengthW, GetWindowTextW, HMENU,
-    SendMessageW, SetWindowTextW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COMMAND, WS_CHILD, WS_TABSTOP,
-    WS_VISIBLE,
+    CreateWindowExW, DestroyWindow, GetWindowTextLengthW, GetWindowTextW, HMENU, SendMessageW,
+    SetWindowTextW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COMMAND, WS_CHILD, WS_TABSTOP, WS_VISIBLE,
 };
 use nsh_platform_windows::windows::core::{PCWSTR, w};
 use nsh_platform_windows::{ComponentContext, Components, FocusDirection, NativeComponent};
@@ -75,10 +74,14 @@ unsafe extern "system" fn command_proc(
                         hook.context.emit("press", JsonValue::Null);
                     }
                     (Kind::Checkbox, BN_CLICKED) => {
-                        let checked =
-                            SendMessageW(HWND(lparam.0 as _), BM_GETCHECK, WPARAM(0), LPARAM(0)).0
-                                as usize
-                                == BST_CHECKED;
+                        let checked = SendMessageW(
+                            HWND(lparam.0 as _),
+                            BM_GETCHECK,
+                            Some(WPARAM(0)),
+                            Some(LPARAM(0)),
+                        )
+                        .0 as usize
+                            == BST_CHECKED;
                         hook.context
                             .emit("change", serde_json::json!({ "checked": checked }));
                     }
@@ -285,7 +288,12 @@ impl NativeComponent for WinControl {
                         } else {
                             BS_PUSHBUTTON
                         };
-                        let _ = SendMessageW(child, BM_SETSTYLE, WPARAM(style as usize), LPARAM(1));
+                        let _ = SendMessageW(
+                            child,
+                            BM_SETSTYLE,
+                            Some(WPARAM(style as usize)),
+                            Some(LPARAM(1)),
+                        );
                     }
                 }
                 (Kind::Checkbox, "checked") => {
@@ -296,7 +304,8 @@ impl NativeComponent for WinControl {
                         } else {
                             BST_UNCHECKED
                         };
-                        let _ = SendMessageW(child, BM_SETCHECK, WPARAM(state), LPARAM(0));
+                        let _ =
+                            SendMessageW(child, BM_SETCHECK, Some(WPARAM(state)), Some(LPARAM(0)));
                         self.guard.set(false);
                     }
                 }
@@ -348,7 +357,8 @@ impl NativeComponent for WinControl {
                         } else {
                             BST_UNCHECKED
                         };
-                        let _ = SendMessageW(child, BM_SETCHECK, WPARAM(state), LPARAM(0));
+                        let _ =
+                            SendMessageW(child, BM_SETCHECK, Some(WPARAM(state)), Some(LPARAM(0)));
                     }
                     self.guard.set(false);
                 }
@@ -369,8 +379,8 @@ impl NativeComponent for WinControl {
                         let _ = SendMessageW(
                             child,
                             EM_SETCUEBANNER,
-                            WPARAM(1),
-                            LPARAM(w.as_ptr() as isize),
+                            Some(WPARAM(1)),
+                            Some(LPARAM(w.as_ptr() as isize)),
                         );
                     }
                 }
