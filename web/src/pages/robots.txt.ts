@@ -1,6 +1,6 @@
 import { robotsText } from "@hmziqrs/brand-core/i18n/routing";
 import type { APIRoute } from "astro";
-import site from "../site";
+import site from "#src/site";
 
 const agentFiles = ["llms.txt", "llms-full.txt"].map((name) => `# ${name}: ${site.url}/${name}\n`).join("");
 

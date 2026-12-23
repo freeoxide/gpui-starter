@@ -1,9 +1,9 @@
 ---
 import BlogIndex from "#brand/blocks/content/blog-index.astro";
 import Container from "#brand/blocks/site/container.astro";
-import Promo from "../../components/Promo.astro";
-import Site from "../../layouts/Site.astro";
-import { countBy, postItems } from "../../lib/posts";
+import Promo from "#src/components/Promo.astro";
+import Site from "#src/layouts/Site.astro";
+import { countBy, postItems } from "#src/lib/posts";
 
 const posts = await postItems();
 const topics = countBy(posts, (post) => (post.topic ? [post.topic] : [])).map(([topic]) => topic);
@@ -24,6 +24,6 @@ const topics = countBy(posts, (post) => (post.topic ? [post.topic] : [])).map(([
     topics={topics}
     title="Rust desktop guides & tutorials"
     lede="GPUI walkthroughs, framework comparisons, and production patterns from building gpui-starter. Covers state management, SQLite, i18n, accessibility, theming, auto-updates, and the rest of the stack."
-    class="pt-10 md:pt-12"
+    class="pt-12"
   />
 </Site>

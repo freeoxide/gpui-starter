@@ -1,71 +1,100 @@
+import { site_about_accent } from "$paraglide/messages/site_about_accent.js";
+import { site_about_how_async_body } from "$paraglide/messages/site_about_how_async_body.js";
+import { site_about_how_async_link } from "$paraglide/messages/site_about_how_async_link.js";
+import { site_about_how_async_title } from "$paraglide/messages/site_about_how_async_title.js";
+import { site_about_how_heading } from "$paraglide/messages/site_about_how_heading.js";
+import { site_about_how_launcher_body } from "$paraglide/messages/site_about_how_launcher_body.js";
+import { site_about_how_launcher_link } from "$paraglide/messages/site_about_how_launcher_link.js";
+import { site_about_how_launcher_title } from "$paraglide/messages/site_about_how_launcher_title.js";
+import { site_about_how_layout_body } from "$paraglide/messages/site_about_how_layout_body.js";
+import { site_about_how_layout_link } from "$paraglide/messages/site_about_how_layout_link.js";
+import { site_about_how_layout_title } from "$paraglide/messages/site_about_how_layout_title.js";
+import { site_about_how_navigation_body } from "$paraglide/messages/site_about_how_navigation_body.js";
+import { site_about_how_navigation_link } from "$paraglide/messages/site_about_how_navigation_link.js";
+import { site_about_how_navigation_title } from "$paraglide/messages/site_about_how_navigation_title.js";
+import { site_about_how_themes_body } from "$paraglide/messages/site_about_how_themes_body.js";
+import { site_about_how_themes_link } from "$paraglide/messages/site_about_how_themes_link.js";
+import { site_about_how_themes_title } from "$paraglide/messages/site_about_how_themes_title.js";
+import { site_about_how_updates_body } from "$paraglide/messages/site_about_how_updates_body.js";
+import { site_about_how_updates_link } from "$paraglide/messages/site_about_how_updates_link.js";
+import { site_about_how_updates_title } from "$paraglide/messages/site_about_how_updates_title.js";
+import { site_about_paragraph_1 } from "$paraglide/messages/site_about_paragraph_1.js";
+import { site_about_paragraph_2 } from "$paraglide/messages/site_about_paragraph_2.js";
+import { site_about_rules_build_body } from "$paraglide/messages/site_about_rules_build_body.js";
+import { site_about_rules_build_title } from "$paraglide/messages/site_about_rules_build_title.js";
+import { site_about_rules_code_body } from "$paraglide/messages/site_about_rules_code_body.js";
+import { site_about_rules_code_title } from "$paraglide/messages/site_about_rules_code_title.js";
+import { site_about_rules_heading } from "$paraglide/messages/site_about_rules_heading.js";
+import { site_about_rules_layers_body } from "$paraglide/messages/site_about_rules_layers_body.js";
+import { site_about_rules_layers_title } from "$paraglide/messages/site_about_rules_layers_title.js";
+import { site_about_title } from "$paraglide/messages/site_about_title.js";
 import type { AboutPageData } from "@hmziqrs/brand-core/about-page";
 
-export const about: AboutPageData = {
-  title: "Copy it. Ship it. Make it yours.",
-  accent: "Make it yours.",
-  paragraphs: [
-    "GPUI is Zed's GPU-accelerated UI framework for Rust. It draws the interface, and leaves navigation, settings, storage and packaging to each app.",
-    "gpui-starter is a working multi-page desktop app that fills that gap. Clone all of it, or generate a project with only the modules you want.",
-  ],
-  groups: [
-    {
-      id: "rules",
-      heading: "Three rules the repo keeps",
-      cols: 3,
-      items: [
-        {
-          icon: "code",
-          title: "Real Rust code",
-          body: "The template is the app. CI compiles and tests the same code you clone, on macOS, Linux and Windows.",
-        },
-        {
-          icon: "rocket",
-          title: "Runs on first build",
-          body: "Themes, i18n, forms, notifications and the launcher work in the default build. The tray icon needs the platform-pack feature.",
-        },
-        {
-          icon: "layers",
-          title: "Layers with a test",
-          body: "Each layer imports only from the layers below it. tests/architecture.rs fails when a change breaks that order.",
-        },
-      ],
-    },
-    {
-      id: "how",
-      heading: "How it works",
-      cols: 3,
-      items: [
-        {
-          title: "Layout",
-          body: "A resizable sidebar sits next to a content area. Pages are enum variants, and the active one gets rendered.",
-          links: [{ label: "Architecture guide", href: "/docs/architecture/" }],
-        },
-        {
-          title: "Navigation",
-          body: "Click a sidebar item to open its page. Deep links such as gpui-starter://settings open the same pages.",
-          links: [{ label: "Routing guide", href: "/docs/routing/" }],
-        },
-        {
-          title: "Launcher",
-          body: "Cmd+K on macOS, or Ctrl+K on Linux and Windows, opens a searchable list of pages and commands.",
-          links: [{ label: "Launcher guide", href: "/docs/command-launcher/" }],
-        },
-        {
-          title: "Themes",
-          body: "In a dev checkout, save a theme's JSON file and the running app picks up the change. Shipped builds use the embedded set.",
-          links: [{ label: "Theme guide", href: "/docs/themes/" }],
-        },
-        {
-          title: "Async data",
-          body: "gpui-query fetches from APIs, caches results and refetches on a timer, much like TanStack Query.",
-          links: [{ label: "gpui-query guide", href: "/docs/gpui-query/" }],
-        },
-        {
-          title: "Updates",
-          body: "The opt-in updater checks a release manifest. It installs a build your pipeline has staged only when the Ed25519 signature is valid.",
-          links: [{ label: "Updater guide", href: "/docs/auto-updater/" }],
-        },
-      ],
-    },
-  ],
-};
+export function aboutData(go: (href: string) => string): AboutPageData {
+  return {
+    title: site_about_title(),
+    accent: site_about_accent(),
+    paragraphs: [site_about_paragraph_1(), site_about_paragraph_2()],
+    groups: [
+      {
+        id: "rules",
+        heading: site_about_rules_heading(),
+        cols: 3,
+        items: [
+          {
+            icon: "code",
+            title: site_about_rules_code_title(),
+            body: site_about_rules_code_body(),
+          },
+          {
+            icon: "rocket",
+            title: site_about_rules_build_title(),
+            body: site_about_rules_build_body(),
+          },
+          {
+            icon: "layers",
+            title: site_about_rules_layers_title(),
+            body: site_about_rules_layers_body(),
+          },
+        ],
+      },
+      {
+        id: "how",
+        heading: site_about_how_heading(),
+        cols: 3,
+        items: [
+          {
+            title: site_about_how_layout_title(),
+            body: site_about_how_layout_body(),
+            links: [{ label: site_about_how_layout_link(), href: go("/docs/architecture/") }],
+          },
+          {
+            title: site_about_how_navigation_title(),
+            body: site_about_how_navigation_body(),
+            links: [{ label: site_about_how_navigation_link(), href: go("/docs/routing/") }],
+          },
+          {
+            title: site_about_how_launcher_title(),
+            body: site_about_how_launcher_body(),
+            links: [{ label: site_about_how_launcher_link(), href: go("/docs/command-launcher/") }],
+          },
+          {
+            title: site_about_how_themes_title(),
+            body: site_about_how_themes_body(),
+            links: [{ label: site_about_how_themes_link(), href: go("/docs/themes/") }],
+          },
+          {
+            title: site_about_how_async_title(),
+            body: site_about_how_async_body(),
+            links: [{ label: site_about_how_async_link(), href: go("/docs/gpui-query/") }],
+          },
+          {
+            title: site_about_how_updates_title(),
+            body: site_about_how_updates_body(),
+            links: [{ label: site_about_how_updates_link(), href: go("/docs/auto-updater/") }],
+          },
+        ],
+      },
+    ],
+  };
+}

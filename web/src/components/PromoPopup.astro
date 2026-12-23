@@ -1,9 +1,10 @@
 <script>
-  import { popupDelayMs, popupDismissedKey, promo, showsPopup } from "../lib/promo";
+  import { popupDelayMs, popupDismissedKey, promo, showsPopup } from "#src/lib/promo";
 
   function promoElement(variant: "popup" | "strip") {
     const element = document.createElement("hmziq-promo");
     element.hidden = true;
+    element.setAttribute("dir", "ltr");
     element.setAttribute("variant", variant);
     element.setAttribute("feed", promo.feed);
     element.setAttribute("exclude", promo.exclude);

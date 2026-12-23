@@ -621,6 +621,32 @@ mod tests {
     }
 
     #[test]
+    fn the_screen_renders_and_validates_bundle_id() {
+        let root = scratch("screen-render");
+        let mut start = draft(root);
+        start.set_app_id("notes");
+        let _ = LAUNCH.set(Launch {
+            manifest: manifest(),
+            draft: start,
+        });
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig {
+            ui_sets: ui_sets(),
+            ..nsh_engine::EngineConfig::new(screen())
+        })
+        .unwrap();
+        app.set_viewport(nsh_core::Size {
+            width: nsh_core::Points(WINDOW_WIDTH as f32),
+            height: nsh_core::Points(WINDOW_HEIGHT as f32),
+        })
+        .unwrap();
+        app.wait_for("gpui-starter init").unwrap();
+        app.wait_for("Project name").unwrap();
+        app.wait_for("Bundle ID").unwrap();
+        app.wait_for("5 modules").unwrap();
+    }
+
+    #[test]
+    #[ignore = "why: nsh-testing headless cannot target opaque native OS text fields"]
     fn the_screen_picks_modules_and_creates_the_project() {
         let root = scratch("screen");
         let mut start = draft(root.clone());

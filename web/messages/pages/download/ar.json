@@ -1,0 +1,22 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "site_download_head_title": "تنزيل مولّد مشاريع gpui-starter أو التطبيق التجريبي",
+  "site_download_head_description": "ثبّت مولّد مشاريع gpui-starter لإنشاء تطبيق سطح مكتب بلغة Rust، أو نزّل التطبيق التجريبي لأنظمة macOS وWindows وLinux.",
+  "site_download_title": "ماذا تريد أن تنزّل؟",
+  "site_download_cli_heading": "مولّد المشاريع",
+  "site_download_cli_description": "أنشئ تطبيقك بالأجزاء التي تختارها فقط.",
+  "site_download_demo_heading": "التطبيق التجريبي",
+  "site_download_demo_description": "تعرّف على شكل القالب قبل أن تبني به.",
+  "site_download_demo_note": "إصدارات تصحيح أخطاء غير موثّقة. يحتاج Windows إلى بيئة تشغيل VC++.",
+  "site_download_modes_title": "مولّد واحد وثلاث طرق لاستخدامه",
+  "site_download_cta_guide": "دليل مولّد المشاريع",
+  "site_download_cta_source": "البناء من المصدر",
+  "site_download_cta_releases": "كل الإصدارات",
+  "site_download_install_label": "التثبيت عبر",
+  "site_download_mode_app": "تطبيق سطح المكتب",
+  "site_download_mode_tui": "واجهة الطرفية",
+  "site_download_mode_cli": "سطر الأوامر",
+  "site_download_modes_label": "طرق استخدام مولّد المشاريع",
+  "site_download_mode_app_requirements": "macOS 14 أو Windows 10 1809 أو Linux مع GTK 4.14 (Ubuntu 24.04) أو أحدث.",
+  "site_download_generator_alt": "تطبيق سطح المكتب gpui-starter على macOS: اسم المشروع وموقعه ومعرّف الحزمة والأيقونة والإعداد المسبق على اليسار، والوحدات مجمّعة على اليمين"
+}

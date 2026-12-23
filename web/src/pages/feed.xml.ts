@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { rssFeed } from "@hmziqrs/brand-core/feed";
-import { blogFeed } from "../lib/feeds";
+import { blogFeed } from "#src/lib/feeds";
 
 export const GET: APIRoute = async () => {
   const { channel, items } = await blogFeed("/feed.xml");

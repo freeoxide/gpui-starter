@@ -1,0 +1,22 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "site_download_head_title": "下载 gpui-starter 项目生成器或演示应用",
+  "site_download_head_description": "安装 gpui-starter 项目生成器以创建你的 Rust 桌面应用，或下载适用于 macOS、Windows 和 Linux 的演示应用。",
+  "site_download_title": "你想下载什么？",
+  "site_download_cli_heading": "项目生成器",
+  "site_download_cli_description": "只包含你所选部分，创建属于你的应用。",
+  "site_download_demo_heading": "演示应用",
+  "site_download_demo_description": "在动手开发前先看看模板的样子。",
+  "site_download_demo_note": "调试构建，未经过公证。Windows 需要 VC++ 运行库。",
+  "site_download_modes_title": "一个生成器，三种使用方式",
+  "site_download_cta_guide": "项目生成器指南",
+  "site_download_cta_source": "从源码构建",
+  "site_download_cta_releases": "所有版本",
+  "site_download_install_label": "安装方式",
+  "site_download_mode_app": "桌面应用",
+  "site_download_mode_tui": "终端界面",
+  "site_download_mode_cli": "命令行",
+  "site_download_modes_label": "项目生成器的使用方式",
+  "site_download_mode_app_requirements": "需要 macOS 14、Windows 10 1809 或配备 GTK 4.14 的 Linux（Ubuntu 24.04）或更高版本。",
+  "site_download_generator_alt": "macOS 上的 gpui-starter 桌面应用：左侧为项目名称、位置、Bundle ID、图标和预设，右侧为分组显示的模块"
+}

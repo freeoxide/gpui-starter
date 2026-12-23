@@ -5,11 +5,11 @@ import DocsPager from "#brand/blocks/content/docs-pager.astro";
 import Prose from "#brand/blocks/site/prose.astro";
 import SitePage from "#brand/blocks/site/site-page.astro";
 import { Button } from "#brand/starwind/button/index.ts";
-import Promo from "../../components/Promo.astro";
-import Site from "../../layouts/Site.astro";
-import { faqEntries, faqPath } from "../../lib/faq";
-import { headTitle } from "../../lib/pages";
-import siteConfig, { repo } from "../../site";
+import Promo from "#src/components/Promo.astro";
+import Site from "#src/layouts/Site.astro";
+import { faqEntries, faqPath } from "#src/lib/faq";
+import { headTitle } from "#src/lib/pages";
+import siteConfig, { repo } from "#src/site";
 
 export async function getStaticPaths() {
   const sorted = await faqEntries();

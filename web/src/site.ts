@@ -8,7 +8,6 @@ export default defineSite({
   id: "gpui-starter",
   preset: hmziq,
   family: {
-    title: "More from hmziq",
     sites: [
       ...hmziqSites.filter(({ id }) => id !== "gpui-form"),
       {

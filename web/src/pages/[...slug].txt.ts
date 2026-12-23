@@ -1,7 +1,7 @@
 import { pageText, twinEntries } from "@hmziqrs/brand-core/twins";
 import type { APIRoute, GetStaticPaths, InferGetStaticPropsType } from "astro";
-import { siteIndex } from "../lib/site-index";
-import site from "../site";
+import { localizedEntryFor, siteIndex } from "#src/lib/site-index";
+import site from "#src/site";
 
 export const getStaticPaths = (async () => {
   const entries = (await siteIndex()).filter((entry) => entry.body);
@@ -11,7 +11,9 @@ export const getStaticPaths = (async () => {
   }));
 }) satisfies GetStaticPaths;
 
-export const GET: APIRoute<InferGetStaticPropsType<typeof getStaticPaths>> = ({ props: { twin } }) =>
-  new Response(pageText({ site, entry: twin.entry, locale: twin.locale }), {
+export const GET: APIRoute<InferGetStaticPropsType<typeof getStaticPaths>> = async ({ props: { twin } }) => {
+  const entry = await localizedEntryFor(twin.entry, twin.locale);
+  return new Response(pageText({ site, entry, locale: twin.locale }), {
     headers: { "content-type": "text/plain; charset=utf-8" },
   });
+};

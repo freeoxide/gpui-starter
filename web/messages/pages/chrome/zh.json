@@ -1,0 +1,21 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "site_chrome_nav_download": "下载",
+  "site_chrome_footer_col_docs": "文档",
+  "site_chrome_footer_col_community": "社区",
+  "site_chrome_footer_col_legal": "法律",
+  "site_chrome_footer_generator": "项目生成器",
+  "site_chrome_footer_themes": "主题",
+  "site_chrome_footer_i18n": "国际化 (i18n)",
+  "site_chrome_footer_forms": "表单",
+  "site_chrome_footer_architecture": "架构",
+  "site_chrome_footer_performance": "性能",
+  "site_chrome_footer_issues": "问题反馈",
+  "site_chrome_footer_privacy": "隐私政策",
+  "site_chrome_footer_terms": "使用条款",
+  "site_chrome_footer_license": "MIT 许可证",
+  "site_chrome_docs_group_getting_started": "快速开始",
+  "site_chrome_docs_group_features": "功能特性",
+  "site_chrome_docs_group_architecture": "架构",
+  "site_chrome_tagline": "基于 GPUI 的桌面应用模板。已内置路由、主题、国际化、SQLite 与系统密钥链存储。系统托盘与更新检查为可选模块。MIT 许可。"
+}

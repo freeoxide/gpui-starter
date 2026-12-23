@@ -4,7 +4,9 @@
   "exclude": ["dist", "public", "src/paraglide"],
   "compilerOptions": {
     "paths": {
-      "$paraglide/*": ["./src/paraglide/*"]
+      "$paraglide/*": ["./src/paraglide/*"],
+      "#src/*": ["./src/*"],
+      "#root/*": ["./*"]
     },
     "types": ["bun-types"]
   }

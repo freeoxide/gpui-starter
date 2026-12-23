@@ -1,6 +1,6 @@
 import { standardNotFoundPage } from "@hmziqrs/brand-core/pages";
 import { pagesMessages } from "#brand/pages.ts";
-import site, { repo } from "../site";
+import site, { repo } from "#src/site";
 
 export const headTitle = (title: string): string => (title.includes(site.name) ? title : `${title} · ${site.name}`);
 

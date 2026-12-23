@@ -1,19 +1,20 @@
 import { render } from "astro:content";
 import type { SiteEntry } from "@hmziqrs/brand-core/site-index";
-import site from "../site";
-import { docsEntries } from "./docs-site";
-import { faqEntries, faqPath } from "./faq";
-import { countBy, postItems, postPath, publishedPosts, type BlogEntry } from "./posts";
-import { tagPath, topicOf, topicPath } from "./topics";
+import { docsEntries, docsRawEntries } from "#src/lib/docs-site";
+import { faqEntries, faqPath } from "#src/lib/faq";
+import { baseLocale, hasLocalizedSitePath, locales } from "#src/lib/locale-paths";
+import { countBy, postItems, postPath, publishedPosts, type BlogEntry } from "#src/lib/posts";
+import { tagPath, topicOf, topicPath } from "#src/lib/topics";
+import site from "#src/site";
 
-const locales = ["en"];
+const baseOnly = [baseLocale];
 
 const page = (path: string, title: string, description?: string): SiteEntry => ({
   slug: path.replace(/^\/|\/$/g, ""),
   kind: "page",
   title,
   path,
-  locales,
+  locales: hasLocalizedSitePath(path) ? [...locales] : baseOnly,
   body: "",
   ...(description ? { description } : {}),
 });
@@ -49,7 +50,7 @@ async function blogIndex(): Promise<SiteEntry[]> {
       title: entry.data.title,
       description: entry.data.description,
       path: postPath(entry.id),
-      locales,
+      locales: baseOnly,
       body: entry.body ?? "",
       html: await htmlOf(entry),
       date: entry.data.date,
@@ -61,14 +62,14 @@ async function blogIndex(): Promise<SiteEntry[]> {
 }
 
 async function docsIndex(): Promise<SiteEntry[]> {
-  const entries = await docsEntries();
+  const entries = await docsEntries(baseLocale);
   return entries.map((entry) => ({
     slug: entry.id === "index" ? "docs" : `docs/${entry.id}`,
     kind: "docs",
     title: entry.data.title,
     description: entry.data.description,
     path: entry.id === "index" ? "/docs/" : `/docs/${entry.id}/`,
-    locales,
+    locales: [...locales],
     body: entry.body ?? "",
   }));
 }
@@ -81,7 +82,7 @@ async function faqIndex(): Promise<SiteEntry[]> {
     title: entry.data.question,
     description: entry.data.description,
     path: faqPath(entry.id),
-    locales,
+    locales: baseOnly,
     body: entry.body ?? "",
     section: entry.data.category,
   }));
@@ -106,4 +107,18 @@ let cached: Promise<SiteEntry[]> | undefined;
 export function siteIndex(): Promise<SiteEntry[]> {
   cached ??= build();
   return cached;
+}
+
+export async function localizedEntryFor(entry: SiteEntry, locale: string): Promise<SiteEntry> {
+  if (locale === baseLocale || entry.kind !== "docs") return entry;
+  const slugPath = entry.slug === "docs" ? "index" : entry.slug.replace(/^docs\//, "");
+  const raw = (await docsRawEntries()).find((item) => item.locale === locale && item.slugPath === slugPath);
+  if (!raw) return entry;
+  return {
+    ...entry,
+    title: raw.entry.data.title,
+    description: raw.entry.data.description,
+    body: raw.entry.body ?? entry.body,
+    path: `/${locale}${entry.path}`,
+  };
 }

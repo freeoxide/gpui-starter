@@ -1,62 +1,83 @@
 ---
-import "../../styles/global.css";
 import { render } from "astro:content";
-import { breadcrumbList } from "@hmziqrs/brand-core/structured-data";
 import { docsForLocale, docsTocFromMarkdown } from "@hmziqrs/brand-core/docs-reference";
+import { localizedPath } from "@hmziqrs/brand-core/i18n/routing";
 import { OG_SIZE, ogPathFor } from "@hmziqrs/brand-core/og";
-import DocsLayout from "#brand/blocks/content/docs-layout.astro";
-import Promo from "../../components/Promo.astro";
-import { docsEntries, docsSite } from "../../lib/docs-site";
-import { headTitle } from "../../lib/pages";
-import { footer } from "../../lib/release";
-import siteConfig from "../../site";
+import { breadcrumbList } from "@hmziqrs/brand-core/structured-data";
+import { brandkit_pages_nav_docs } from "$paraglide/messages/brandkit_pages_nav_docs.js";
+import { getLocale } from "$paraglide/runtime.js";
+import Promo from "#src/components/Promo.astro";
+import Docs from "#src/layouts/Docs.astro";
+import { docsEntries, docsRawEntries, docsSite } from "#src/lib/docs-site";
+import { baseLocale, locales } from "#src/lib/locale-paths";
+import { headTitle } from "#src/lib/pages";
+import { siteChrome } from "#src/lib/site-chrome";
+import siteConfig from "#src/site";
+
+type Props = Record<string, never>;
 
 export async function getStaticPaths() {
-  const entries = await docsEntries();
-  return entries.map((entry) => ({ params: { slug: entry.id === "index" ? undefined : entry.id }, props: { entry } }));
+  const entries = await docsEntries(baseLocale);
+  return entries.map((entry) => ({ params: { slug: entry.id === "index" ? undefined : entry.id } }));
 }
 
-const { entry } = Astro.props;
-const data = docsForLocale(await docsSite(), "en");
-const page = data.pages[entry.id === "index" ? "" : entry.id];
-if (!page) throw new Error(`No docs page for ${entry.id}`);
+const locals = Astro.locals as { locale?: string; originalPathname?: string; originalPath?: string };
+const locale = locals.locale ?? getLocale();
+const rawSlug = Astro.params.slug ?? "";
+const data = docsForLocale(await docsSite(), locale);
+const page = rawSlug ? data.pages[rawSlug] : (data.pages[""] ?? data.pages[data.start]);
+if (!page) throw new Error(`No docs page for ${locale}/${rawSlug || "index"}`);
 
-const { Content } = await render(entry);
-const path = entry.id === "index" ? "/docs/" : `/docs/${entry.id}/`;
+const targetSlug = page.slug || "index";
+const raw = (await docsRawEntries()).find((entry) => entry.slugPath === targetSlug && entry.locale === locale);
+if (!raw) throw new Error(`No docs entry for ${locale}/${targetSlug}`);
+
+const { Content } = await render(raw.entry);
+const basePath = page.slug ? `/docs/${page.slug}/` : "/docs/";
+const path = localizedPath(basePath, locale, {
+  locales,
+  baseLocale,
+  basePath: siteConfig.basePath,
+  trailingSlash: siteConfig.trailingSlash,
+});
+const chrome = siteChrome({ ...locals, locale }, path);
 const url = new URL(path, siteConfig.url).href;
-const image = { src: ogPathFor(path), ...OG_SIZE, alt: entry.data.title };
-const links = siteConfig.nav.map((item) => (item.href === "/docs/" ? { ...item, current: path !== "/docs/cli/" } : item));
+const image = { src: ogPathFor(basePath), ...OG_SIZE, alt: raw.entry.data.title };
+const docsHref = chrome.go("/docs/");
+const links = chrome.nav.links.map((item) =>
+  item.href === docsHref ? { ...item, current: basePath !== "/docs/cli/" } : item,
+);
 const twin = path.replace(/\/$/, "");
-const docsRoot = { name: "Docs", url: `${siteConfig.url}/docs/` };
+const docsRoot = { name: brandkit_pages_nav_docs(), url: new URL(docsHref, siteConfig.url).href };
 const structuredData = [
   {
     "@context": "https://schema.org",
     "@type": "TechArticle",
-    headline: entry.data.title,
-    description: entry.data.description,
+    headline: raw.entry.data.title,
+    description: raw.entry.data.description,
     url,
     image: new URL(image.src, siteConfig.url).href,
-    inLanguage: "en",
+    inLanguage: locale,
     isPartOf: { "@type": "WebSite", name: siteConfig.name, url: siteConfig.url },
     author: { "@type": "Person", name: "hmziqrs", url: "https://hmziq.rs" },
   },
   breadcrumbList([
-    { name: siteConfig.name, url: `${siteConfig.url}/` },
+    { name: siteConfig.name, url: new URL(chrome.go("/"), siteConfig.url).href },
     docsRoot,
-    ...(entry.id === "index" ? [] : [{ name: entry.data.label, url }]),
+    ...(page.slug === "" ? [] : [{ name: raw.entry.data.label, url }]),
   ]),
 ];
 ---
 
-<DocsLayout
+<Docs
   site={data}
   page={page}
-  toc={docsTocFromMarkdown(entry.body ?? "")}
+  locale={locale}
+  toc={docsTocFromMarkdown(raw.entry.body ?? "", locale)}
   path={path}
   nav={{ links }}
-  footer={footer}
   meta={{
-    title: headTitle(entry.data.title),
+    title: headTitle(raw.entry.data.title),
     image,
     twins: { md: `${twin}.md`, txt: `${twin}.txt` },
     structuredData,
@@ -64,4 +85,4 @@ const structuredData = [
 >
   <Content />
   <Promo slot="related" class="mt-16" />
-</DocsLayout>
+</Docs>

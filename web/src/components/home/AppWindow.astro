@@ -1,9 +1,9 @@
 ---
 import { Bell, CircleUserRound, File, Inbox, Info, PanelLeftClose, Play, Search, Settings2, Star, TriangleAlert, UserRound } from "@lucide/astro";
 import { cn } from "#brand/brand-utils.ts";
-import { appChrome, type AppLocale, type AppPage } from "../../lib/app-window";
-import { appPages } from "../../lib/home";
-import type { AppTheme } from "../../lib/themes";
+import { appChrome, type AppLocale, type AppPage } from "#src/lib/app-window";
+import { appPages } from "#src/lib/home";
+import type { AppTheme } from "#src/lib/themes";
 import AppScreen from "./AppScreen.astro";
 
 interface Props {
@@ -35,7 +35,8 @@ const pages = still ? appPages.filter(({ value }) => value === page) : appPages;
   data-app-window
   role="group"
   aria-label="gpui-starter app preview"
-  lang={locale === "zh" ? "zh-CN" : undefined}
+  dir="ltr"
+  lang={locale === "zh" ? "zh-CN" : "en"}
   inert={still}
   style={theme?.style}
   class={cn("@container flex flex-col overflow-hidden rounded-card-inner border bg-background text-start text-foreground", theme?.mode, className)}

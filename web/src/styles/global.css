@@ -1,2 +1,8 @@
 @import "tailwindcss";
 @import "#brand/styles/index.css";
+
+[data-slot="prose"] pre {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: start;
+}

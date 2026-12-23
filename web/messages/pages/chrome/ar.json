@@ -1,0 +1,21 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "site_chrome_nav_download": "تنزيل",
+  "site_chrome_footer_col_docs": "التوثيق",
+  "site_chrome_footer_col_community": "المجتمع",
+  "site_chrome_footer_col_legal": "قانوني",
+  "site_chrome_footer_generator": "مولّد المشروع",
+  "site_chrome_footer_themes": "السمات",
+  "site_chrome_footer_i18n": "التدويل (i18n)",
+  "site_chrome_footer_forms": "النماذج",
+  "site_chrome_footer_architecture": "البنية المعمارية",
+  "site_chrome_footer_performance": "الأداء",
+  "site_chrome_footer_issues": "المشكلات",
+  "site_chrome_footer_privacy": "سياسة الخصوصية",
+  "site_chrome_footer_terms": "شروط الاستخدام",
+  "site_chrome_footer_license": "رخصة MIT",
+  "site_chrome_docs_group_getting_started": "البدء",
+  "site_chrome_docs_group_features": "الميزات",
+  "site_chrome_docs_group_architecture": "البنية المعمارية",
+  "site_chrome_tagline": "قالب تطبيق سطح مكتب بلغة Rust على GPUI. التوجيه والسمات والتدويل وتخزين SQLite ومخزن المفاتيح مهيّأة وجاهزة. أيقونة شريط النظام وفحص التحديثات اختياريان. بترخيص MIT."
+}

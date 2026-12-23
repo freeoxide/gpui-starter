@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { llmsSectionsFromIndex, llmsText } from "@hmziqrs/brand-core/llms";
-import { siteIndex } from "../lib/site-index";
-import site from "../site";
+import { siteIndex } from "#src/lib/site-index";
+import site from "#src/site";
 
 const generate = "cargo install gpui-starter --locked && gpui-starter new my-app --preset standard --yes";
 const install =

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { showsPopup } from "../src/lib/promo";
+import { showsPopup } from "#src/lib/promo";
 
 describe("showsPopup", () => {
   test("shows on one in four page views", () => {

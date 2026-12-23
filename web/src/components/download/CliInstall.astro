@@ -1,24 +1,25 @@
 ---
+import { site_download_install_label } from "$paraglide/messages/site_download_install_label.js";
 import BrandIcon from "#brand/components/brand-icon.astro";
 import Chip from "#brand/components/chip.astro";
 import CopyRow from "#brand/components/copy-row.astro";
-import { cliInstalls } from "../../lib/downloads";
+import { cliInstalls } from "#src/lib/downloads";
 ---
 
 <div data-cli-install class="flex flex-col gap-4">
-  <div role="group" aria-label="Install with" class="flex flex-wrap gap-2">
+  <div role="group" aria-label={site_download_install_label()} class="flex flex-wrap gap-2">
     {
       cliInstalls.map(({ label, icon }, i) => (
         <Chip pressed={i === 0} data-install-choice={label}>
           <BrandIcon icon={icon} class="size-4" />
-          {label}
+          <span dir="ltr">{label}</span>
         </Chip>
       ))
     }
   </div>
   {
     cliInstalls.map(({ label, command }, i) => (
-      <div data-install-command={label} hidden={i !== 0}>
+      <div data-install-command={label} dir="ltr" hidden={i !== 0}>
         <CopyRow value={command} class="w-full" />
       </div>
     ))

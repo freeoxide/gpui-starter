@@ -5,12 +5,12 @@ import { ogPathFor } from "@hmziqrs/brand-core/og";
 import { blogPosting, breadcrumbList } from "@hmziqrs/brand-core/structured-data";
 import PostArticle from "#brand/blocks/content/post-article.astro";
 import Container from "#brand/blocks/site/container.astro";
-import Promo from "../../components/Promo.astro";
-import Site from "../../layouts/Site.astro";
-import { postItems, publishedPosts } from "../../lib/posts";
-import { headTitle } from "../../lib/pages";
-import { tagPath, topicPath } from "../../lib/topics";
-import siteConfig from "../../site";
+import Promo from "#src/components/Promo.astro";
+import Site from "#src/layouts/Site.astro";
+import { postItems, publishedPosts } from "#src/lib/posts";
+import { headTitle } from "#src/lib/pages";
+import { tagPath, topicPath } from "#src/lib/topics";
+import siteConfig from "#src/site";
 
 export async function getStaticPaths() {
   const [entries, items] = await Promise.all([publishedPosts(), postItems()]);

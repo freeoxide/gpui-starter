@@ -1,7 +1,8 @@
 ---
 import Glass from "#brand/components/glass.astro";
 import ShaderMaterial from "#brand/components/shader-material.astro";
-import { themes } from "../../lib/themes";
+import { site_home_theme_label } from "$paraglide/messages/site_home_theme_label.js";
+import { themes } from "#src/lib/themes";
 import AppWindow from "./AppWindow.astro";
 
 const start = themes.find(({ name }) => name === "Tokyo Night") ?? themes[0];
@@ -13,8 +14,8 @@ const start = themes.find(({ name }) => name === "Tokyo Night") ?? themes[0];
     <AppWindow page="settings" theme={start} class="h-[36rem] shadow-overlay" />
   </div>
   <Glass class="dark flex flex-col gap-4 rounded-card-inner p-4 text-foreground shadow-none xl:flex-row xl:items-center xl:justify-between">
-    <p data-theme-name aria-live="polite" class="text-lg font-medium">{start?.name}</p>
-    <div role="group" aria-label="Theme" class="grid grid-cols-8 gap-2 sm:grid-cols-12 xl:grid-cols-24">
+    <p data-theme-name dir="ltr" aria-live="polite" class="w-fit text-lg font-medium">{start?.name}</p>
+    <div role="group" aria-label={site_home_theme_label()} class="grid grid-cols-8 gap-2 sm:grid-cols-12 xl:grid-cols-24">
       {
         themes.map(({ name, mode, style }) => (
           <button

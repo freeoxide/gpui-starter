@@ -8,28 +8,46 @@ import HeroShell from "#brand/blocks/site/hero-shell.astro";
 import Section from "#brand/blocks/site/section.astro";
 import DataTable from "#brand/components/data-table.astro";
 import ShaderMaterial from "#brand/components/shader-material.astro";
-import { site } from "#brand/site.ts";
 import { Button } from "#brand/starwind/button/index.ts";
-import ApiExplorer from "../components/home/ApiExplorer.astro";
-import AppExplorer from "../components/home/AppExplorer.astro";
-import AppWindow from "../components/home/AppWindow.astro";
-import ModulePicker from "../components/home/ModulePicker.astro";
-import Parts from "../components/home/Parts.astro";
-import PromoPopup from "../components/PromoPopup.astro";
-import Site from "../layouts/Site.astro";
-import { comparison, structuredData } from "../lib/home";
-import { postItems } from "../lib/posts";
-import { latestVersion } from "../lib/release";
-import { installCli, repo } from "../site";
+import { site_home_blog_more } from "$paraglide/messages/site_home_blog_more.js";
+import { site_home_blog_read } from "$paraglide/messages/site_home_blog_read.js";
+import { site_home_blog_title } from "$paraglide/messages/site_home_blog_title.js";
+import { site_home_compare_title } from "$paraglide/messages/site_home_compare_title.js";
+import { site_home_explorer_title } from "$paraglide/messages/site_home_explorer_title.js";
+import { site_home_generate_more } from "$paraglide/messages/site_home_generate_more.js";
+import { site_home_generate_title } from "$paraglide/messages/site_home_generate_title.js";
+import { site_home_hero_cta } from "$paraglide/messages/site_home_hero_cta.js";
+import { site_home_hero_title } from "$paraglide/messages/site_home_hero_title.js";
+import { site_home_install_clone } from "$paraglide/messages/site_home_install_clone.js";
+import { site_home_install_docs } from "$paraglide/messages/site_home_install_docs.js";
+import { site_home_install_title } from "$paraglide/messages/site_home_install_title.js";
+import { site_home_meta_description } from "$paraglide/messages/site_home_meta_description.js";
+import { site_home_meta_title } from "$paraglide/messages/site_home_meta_title.js";
+import { site_home_pages_title } from "$paraglide/messages/site_home_pages_title.js";
+import { site_home_parts_title } from "$paraglide/messages/site_home_parts_title.js";
+import ApiExplorer from "#src/components/home/ApiExplorer.astro";
+import AppExplorer from "#src/components/home/AppExplorer.astro";
+import AppWindow from "#src/components/home/AppWindow.astro";
+import ModulePicker from "#src/components/home/ModulePicker.astro";
+import Parts from "#src/components/home/Parts.astro";
+import PromoPopup from "#src/components/PromoPopup.astro";
+import Site from "#src/layouts/Site.astro";
+import { comparisonTable, homeStructuredData } from "#src/lib/home";
+import { postItems } from "#src/lib/posts";
+import { latestVersion } from "#src/lib/release";
+import { siteChrome } from "#src/lib/site-chrome";
+import { installCli, repo } from "#src/site";
 
+const { go, locale } = siteChrome(Astro.locals as { locale?: string }, Astro.url.pathname);
+const comparison = comparisonTable();
 const posts = (await postItems()).slice(0, 2);
 ---
 
 <Site
   head={{
-    title: "gpui-starter: GPUI template for Rust desktop apps",
-    description: site.description,
-    structuredData,
+    title: site_home_meta_title(),
+    description: site_home_meta_description(),
+    structuredData: homeStructuredData(locale),
   }}
   rhythm="landing"
   mainClassName="py-0 md:py-0"
@@ -39,61 +57,61 @@ const posts = (await postItems()).slice(0, 2);
       <ShaderMaterial preset="copper-sweep" rendering="live" animated={false} controls={false} loading="eager" fetchpriority="high" class="absolute inset-0" />
       <div aria-hidden="true" class="absolute inset-0 bg-background/50"></div>
     </Fragment>
-    <AccentTitle slot="heading" title="One repo for the whole desktop app." class="max-w-[13ch] font-semibold text-display" />
+    <AccentTitle slot="heading" title={site_home_hero_title()} class="max-w-[13ch] font-semibold text-display" />
     <div slot="actions" class="flex flex-wrap gap-3">
-      <Button href="#generate" variant="foreground" size="lg">Generate a project</Button>
-      <Button href={repo} target="_blank" rel="noopener" variant="glass-dark" size="lg">GitHub</Button>
+      <Button href="#generate" variant="foreground" size="lg">{site_home_hero_cta()}</Button>
+      <Button href={repo} target="_blank" rel="noopener" variant="glass-dark" size="lg"><span dir="ltr">GitHub</span></Button>
     </div>
     <div slot="note" class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-      <HeroNote>macOS, Linux, Windows</HeroNote>
-      <HeroNote>MIT</HeroNote>
-      <HeroNote><a href="/changelog/" class="underline underline-offset-4">v{latestVersion}</a></HeroNote>
+      <HeroNote><span dir="ltr">macOS, Linux, Windows</span></HeroNote>
+      <HeroNote><span dir="ltr">MIT</span></HeroNote>
+      <HeroNote><a href={go("/changelog/")} dir="ltr" class="underline underline-offset-4">v{latestVersion}</a></HeroNote>
     </div>
     <div slot="aside" class="min-w-0">
       <AppWindow page="home" class="h-[30rem] rounded-card shadow-overlay" />
     </div>
     <Glass slot="below" class="w-fit max-w-full rounded-card p-2 shadow-none">
-      <CopyRow value={installCli} class="rounded-card-inner border-0" />
+      <div dir="ltr"><CopyRow value={installCli} class="rounded-card-inner border-0" /></div>
     </Glass>
   </HeroShell>
 
-  <Section id="generate" layout="stack" title="Take only the parts you need." more={{ label: "Project generator guide", href: "/docs/cli/" }}>
+  <Section id="generate" layout="stack" title={site_home_generate_title()} more={{ label: site_home_generate_more(), href: go("/docs/cli/") }}>
     <ModulePicker />
   </Section>
 
-  <Section id="parts" layout="stack" title="The parts nobody wants to write twice.">
+  <Section id="parts" layout="stack" title={site_home_parts_title()}>
     <Parts />
   </Section>
 
-  <Section id="pages" layout="stack" title="Nine pages, already wired.">
+  <Section id="pages" layout="stack" title={site_home_pages_title()}>
     <AppExplorer />
   </Section>
 
-  <Section id="explorer" layout="stack" title="The code behind them.">
+  <Section id="explorer" layout="stack" title={site_home_explorer_title()}>
     <ApiExplorer />
   </Section>
 
-  <Section id="compare" layout="stack" title="What you get on day one.">
+  <Section id="compare" layout="stack" title={site_home_compare_title()}>
     <div class="min-w-0">
       <DataTable columns={comparison.columns} rows={comparison.rows} accent={1} names={1} />
     </div>
   </Section>
 
-  <Section id="blog" layout="stack" title="From the blog." more={{ label: "All articles", href: "/blog/" }}>
+  <Section id="blog" layout="stack" title={site_home_blog_title()} more={{ label: site_home_blog_more(), href: go("/blog/") }}>
     <PostList
       posts={posts}
       variant="pictures"
       columns={2}
       as="h3"
       pictureClass="w-full aspect-auto h-[clamp(11rem,20vw,13rem)]"
-      labels={{ read: "Read the article" }}
+      labels={{ read: site_home_blog_read() }}
     />
   </Section>
 
-  <Section id="install" band="orange" title="Stop rewriting the shell.">
+  <Section id="install" band="orange" title={site_home_install_title()}>
     <div class="flex flex-wrap gap-3">
-      <Button href="/docs/getting-started/" size="lg">Read the docs</Button>
-      <Button href={repo} target="_blank" rel="noopener" variant="outline" size="lg">Clone on GitHub</Button>
+      <Button href={go("/docs/getting-started/")} size="lg">{site_home_install_docs()}</Button>
+      <Button href={repo} target="_blank" rel="noopener" variant="outline" size="lg">{site_home_install_clone()}</Button>
     </div>
   </Section>
   <PromoPopup />

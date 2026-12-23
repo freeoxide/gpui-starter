@@ -1,6 +1,6 @@
 import type { APIRoute, GetStaticPaths, InferGetStaticPropsType } from "astro";
-import { ogCard } from "../../lib/og";
-import { siteIndex } from "../../lib/site-index";
+import { ogCard } from "#src/lib/og";
+import { siteIndex } from "#src/lib/site-index";
 
 export const getStaticPaths = (async () => {
   const entries = await siteIndex();

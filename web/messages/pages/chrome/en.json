@@ -1,0 +1,21 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "site_chrome_nav_download": "Download",
+  "site_chrome_footer_col_docs": "Documentation",
+  "site_chrome_footer_col_community": "Community",
+  "site_chrome_footer_col_legal": "Legal",
+  "site_chrome_footer_generator": "Project generator",
+  "site_chrome_footer_themes": "Themes",
+  "site_chrome_footer_i18n": "i18n",
+  "site_chrome_footer_forms": "Forms",
+  "site_chrome_footer_architecture": "Architecture",
+  "site_chrome_footer_performance": "Performance",
+  "site_chrome_footer_issues": "Issues",
+  "site_chrome_footer_privacy": "Privacy policy",
+  "site_chrome_footer_terms": "Terms of use",
+  "site_chrome_footer_license": "MIT license",
+  "site_chrome_docs_group_getting_started": "Getting started",
+  "site_chrome_docs_group_features": "Features",
+  "site_chrome_docs_group_architecture": "Architecture",
+  "site_chrome_tagline": "A GPUI desktop app template. Routing, themes, i18n, SQLite and keyring storage are wired up. The tray and update checks are opt-in. MIT licensed."
+}

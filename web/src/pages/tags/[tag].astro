@@ -1,10 +1,10 @@
 ---
 import PostList from "#brand/blocks/content/post-list.astro";
 import SitePage from "#brand/blocks/site/site-page.astro";
-import Promo from "../../components/Promo.astro";
-import Site from "../../layouts/Site.astro";
-import { countBy, postItems } from "../../lib/posts";
-import { slugOf } from "../../lib/topics";
+import Promo from "#src/components/Promo.astro";
+import Site from "#src/layouts/Site.astro";
+import { countBy, postItems } from "#src/lib/posts";
+import { slugOf } from "#src/lib/topics";
 
 export async function getStaticPaths() {
   const labels = countBy(await postItems(), (post) => post.tags ?? []);

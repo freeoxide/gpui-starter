@@ -3,10 +3,10 @@ import type { FaqPageProps } from "@hmziqrs/brand-core/props";
 import { faqPage } from "@hmziqrs/brand-core/structured-data";
 import FaqPage from "#brand/blocks/content/faq-page.astro";
 import Container from "#brand/blocks/site/container.astro";
-import Promo from "../../components/Promo.astro";
-import Site from "../../layouts/Site.astro";
-import { faqEntries, faqPath } from "../../lib/faq";
-import site, { repo } from "../../site";
+import Promo from "#src/components/Promo.astro";
+import Site from "#src/layouts/Site.astro";
+import { faqEntries, faqPath } from "#src/lib/faq";
+import site, { repo } from "#src/site";
 
 const entries = await faqEntries();
 const data: FaqPageProps["data"] = {

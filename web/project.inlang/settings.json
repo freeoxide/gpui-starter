@@ -1,8 +1,8 @@
 {
   "$schema": "https://inlang.com/schema/project-settings",
   "baseLocale": "en",
-  "locales": ["en"],
-  "modules": ["./node_modules/@inlang/plugin-message-format/dist/index.js"],
+  "locales": ["en", "ar", "zh"],
+  "modules": ["./node_modules/@hmziqrs/brand-core/dist/inlang-plugin.js"],
   "plugin.inlang.messageFormat": {
     "pathPattern": [
       "./node_modules/@hmziqrs/brand-core/messages/common/{locale}.json",
@@ -14,6 +14,10 @@
       "./node_modules/@hmziqrs/brand-core/messages/donate/{locale}.json",
       "./node_modules/@hmziqrs/brand-core/messages/cv/{locale}.json",
       "./node_modules/@hmziqrs/brand-core/messages/pages/{locale}.json",
+      "./messages/pages/chrome/{locale}.json",
+      "./messages/pages/home/{locale}.json",
+      "./messages/pages/download/{locale}.json",
+      "./messages/pages/about/{locale}.json",
       "./messages/{locale}.json"
     ]
   }

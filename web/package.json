@@ -6,7 +6,9 @@
   "description": "The gpui-starter website: landing page, docs, blog and FAQ",
   "packageManager": "bun@1.5.0",
   "imports": {
-    "#brand/*": "@hmziqrs/brand-astro/*"
+    "#brand/*": "@hmziqrs/brand-astro/*",
+    "#src/*": "./src/*",
+    "#root/*": "./*"
   },
   "scripts": {
     "dev": "astro dev",
@@ -20,7 +22,7 @@
     "fmt:check": "bun fmt --no-script --check",
     "brand:check": "bunx --bun hmziq-brand check",
     "brand:check:source": "bunx --bun hmziq-brand check --no-html",
-    "i18n:check": "bunx --bun hmziq-brand i18n --project project.inlang --outdir src/paraglide --strict",
+    "i18n:check": "bunx --bun hmziq-brand i18n --project project.inlang --outdir src/paraglide --term search --term previous --strict",
     "doctor": "bunx --bun hmziq-brand doctor",
     "check-types": "astro check --minimumFailingSeverity hint",
     "test": "bun test"
@@ -30,9 +32,9 @@
     "sharp"
   ],
   "dependencies": {
-    "@hmziqrs/brand-astro": "0.4.5",
-    "@hmziqrs/brand-core": "0.4.5",
-    "@hmziqrs/brand-textures": "0.4.5",
+    "@hmziqrs/brand-astro": "0.5.1",
+    "@hmziqrs/brand-core": "0.5.1",
+    "@hmziqrs/brand-textures": "0.5.1",
     "@inlang/paraglide-js": "3.5.1",
     "@inlang/plugin-message-format": "4.6.4",
     "@lucide/astro": "^1.94.0",
@@ -43,7 +45,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@hmziqrs/brand-check": "0.4.5",
+    "@hmziqrs/brand-check": "0.5.1",
     "@resvg/resvg-js": "^2.6.2",
     "bun-types": "^1.4.5",
     "cf": "1.1.0",

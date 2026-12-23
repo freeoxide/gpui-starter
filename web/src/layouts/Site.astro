@@ -1,20 +1,77 @@
 ---
-import "../styles/global.css";
+import "#src/styles/global.css";
 import type { SiteLayoutProps } from "@hmziqrs/brand-core/props";
 import { OG_SIZE, ogPathFor } from "@hmziqrs/brand-core/og";
+import { localizedPath } from "@hmziqrs/brand-core/i18n/routing";
+import { applyTrailingSlash } from "@hmziqrs/brand-core/paths";
 import DocsSearch from "#brand/blocks/content/docs-search.astro";
 import SiteLayout from "#brand/blocks/site/site-layout.astro";
-import { searchItems } from "../lib/docs-site";
-import { footer } from "../lib/release";
-import site from "../site";
+import LocaleSwitcher from "#brand/components/locale-switcher.astro";
+import LocalizedHead from "#brand/components/localized-head.astro";
+import { searchItems } from "#src/lib/docs-site";
+import { baseLocale, hasLocalizedSitePath, locales } from "#src/lib/locale-paths";
+import { siteChrome } from "#src/lib/site-chrome";
+import site from "#src/site";
 
 type Props = Pick<SiteLayoutProps, "head" | "rhythm" | "mainClassName">;
 
 const { head, rhythm = "page", mainClassName } = Astro.props;
-const image = { src: ogPathFor(Astro.url.pathname), ...OG_SIZE, alt: head?.title ?? site.name };
+const locals = Astro.locals as { locale?: string; originalPathname?: string; originalPath?: string };
+const chrome = siteChrome(locals, Astro.url.pathname);
+const localizedPathname = locals.originalPathname ?? Astro.url.pathname;
+const canonicalPathname = applyTrailingSlash(
+  localizedPath(chrome.basePath, chrome.locale, {
+    locales,
+    baseLocale,
+    basePath: site.basePath,
+    trailingSlash: site.trailingSlash,
+  }),
+  site.trailingSlash,
+);
+const canonical = head?.canonical === false ? false : (head?.canonical ?? new URL(canonicalPathname, site.url).href);
+const image = head?.image ?? { src: ogPathFor(chrome.basePath), ...OG_SIZE, alt: head?.title ?? site.name };
+const englishOnlyBodies = new Set(["/changelog/", "/privacy/", "/terms/"]);
+const englishBody = chrome.locale !== baseLocale && englishOnlyBodies.has(chrome.basePath);
 ---
 
-<SiteLayout head={{ image, ...head }} rhythm={rhythm} mainClassName={mainClassName} footer={footer}>
-  <DocsSearch slot="nav-end" items={await searchItems()} />
-  <slot />
+<SiteLayout
+  head={{ ...head, image, canonical }}
+  path={localizedPathname}
+  rhythm={rhythm}
+  mainClassName={mainClassName}
+  nav={chrome.nav}
+  footer={chrome.footer}
+>
+  {
+    hasLocalizedSitePath(chrome.basePath) && (
+      <LocalizedHead
+        slot="head"
+        path={chrome.basePath}
+        locale={chrome.locale}
+        locales={locales}
+        baseLocale={baseLocale}
+        basePath={site.basePath}
+        canonical={false}
+      />
+    )
+  }
+  <Fragment slot="nav-end">
+    <DocsSearch items={await searchItems(chrome.locale)} />
+    <LocaleSwitcher path={chrome.basePath} hrefFor={chrome.switcherHref} />
+  </Fragment>
+  {englishBody ? <div lang="en" dir="ltr"><slot /></div> : <slot />}
 </SiteLayout>
+
+<script>
+  import { logAnalyticsEvent } from "@hmziqrs/brand-core/firebase-analytics";
+
+  window.addEventListener("docs-search", (event) => {
+    const detail = event instanceof CustomEvent ? event.detail : undefined;
+    logAnalyticsEvent("search", {
+      surface: "docs",
+      query_length: Math.min(200, detail?.query?.length ?? 0),
+      result_count: detail?.results ?? 0,
+      locale: detail?.locale,
+    });
+  });
+</script>

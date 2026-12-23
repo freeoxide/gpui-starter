@@ -5,7 +5,7 @@ import paletteCss from "@hmziqrs/brand-core/palette.css?raw";
 import { settings } from "@hmziqrs/brand-core/social/settings";
 import systemCss from "@hmziqrs/brand-core/system.css?raw";
 import { Resvg } from "@resvg/resvg-js";
-import site from "../site";
+import site from "#src/site";
 
 const require = createRequire(import.meta.url);
 const ctx: OgCtx = {

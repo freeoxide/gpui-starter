@@ -1,5 +1,5 @@
 import type { LegalDocument } from "@hmziqrs/brand-core/legal-page";
-import { repo } from "../site";
+import { repo } from "#src/site";
 
 const history = `${repo}/commits/master/web/src/lib/legal.ts`;
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { slugOf, tagPath, topicOf, topicPath } from "../src/lib/topics";
+import { slugOf, tagPath, topicOf, topicPath } from "#src/lib/topics";
 
 describe("slugOf", () => {
   test("maps C++ to cpp", () => {

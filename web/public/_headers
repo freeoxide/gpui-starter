@@ -68,6 +68,14 @@
   ! Cache-Control
   Cache-Control: public, max-age=3600
 
+/:locale/feed.xml
+  ! Cache-Control
+  Cache-Control: public, max-age=3600
+
+/:locale/feed.atom
+  ! Cache-Control
+  Cache-Control: public, max-age=3600
+
 /llms.txt
   ! Cache-Control
   Cache-Control: public, max-age=3600

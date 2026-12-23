@@ -1,7 +1,8 @@
 import type { APIRoute } from "astro";
 import { localizedSitemap } from "@hmziqrs/brand-core/i18n/routing";
-import { siteIndex } from "../lib/site-index";
-import site from "../site";
+import { baseLocale, locales } from "#src/lib/locale-paths";
+import { siteIndex } from "#src/lib/site-index";
+import site from "#src/site";
 
 const lastmod = (date: Date | string | undefined) => (date ? new Date(date).toISOString().slice(0, 10) : undefined);
 
@@ -13,9 +14,9 @@ export const GET: APIRoute = async () => {
     lastmod: lastmod(entry.updated ?? entry.date),
   }));
   return new Response(
-    localizedSitemap(urls, ["en"], {
+    localizedSitemap(urls, locales, {
       url: site.url,
-      baseLocale: "en",
+      baseLocale,
       basePath: site.basePath,
       trailingSlash: site.trailingSlash,
     }),
