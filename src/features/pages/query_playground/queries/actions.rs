@@ -38,7 +38,6 @@ impl QueryPlaygroundPage {
 
     pub(in super::super) fn cancel_simple(&mut self, cx: &mut Context<Self>) {
         if let Some((entity, _)) = &self.simple_query {
-            // Same contract as cancel_imperative: discard the in-flight result.
             entity.update(cx, |r, _| {
                 r.cancel(QueryError::cancelled("cancelled mid-flight"));
             });
@@ -187,8 +186,7 @@ impl QueryPlaygroundPage {
         let entity = entity.clone();
         let exec = cx.background_executor().clone();
         self.log("Retry: triggered failing fetch (3 retries, 400ms backoff)");
-        // `fetch_query` (retry-aware, Fn fetcher), not `fetch_query_with_signal`,
-        // which is FnOnce/single-shot and skips retries — the count would stick.
+        // why: fetch_query_with_signal is single-shot and skips retries.
         fetch_query(
             &entity,
             move || {
@@ -245,8 +243,6 @@ impl QueryPlaygroundPage {
         self.log(format!("Mutation: mutate_with_callbacks('{vars}')"));
 
         let exec = cx.background_executor().clone();
-        // Callbacks fire without a context; send into the page-owned channel
-        // so the drain task can log them on the entity (see `new`).
         let tx_for_success = self.callback_log_tx.clone();
         let tx_for_error = self.callback_log_tx.clone();
         let callbacks = MutationCallbacks::new()
@@ -286,16 +282,13 @@ impl QueryPlaygroundPage {
             return;
         };
         let entity = entity.clone();
-        // Derive the page count from entity state; a separate counter would go
-        // stale across resets.
         let current_pages = entity.read_with(cx, |r, _| r.page_count());
         let exec = cx.background_executor().clone();
         self.log(format!(
             "Infinite: load next page (current pages: {})",
             current_pages
         ));
-        // `has_next_page` is only a fetch gate and goes stale; force it true so
-        // `begin_fetch_next` proceeds (the UI derives the real range bounds).
+        // why: has_next_page is only a fetch gate and goes stale.
         entity.update(cx, |r, _| r.set_has_next_page(true));
         fetch_next_page_infinite(
             &entity,
@@ -319,7 +312,6 @@ impl QueryPlaygroundPage {
         let entity = entity.clone();
         let exec = cx.background_executor().clone();
         self.log("Infinite: load previous page");
-        // Force the fetch gate open — see the matching note in `load_next_page`.
         entity.update(cx, |r, _| r.set_has_previous_page(true));
         fetch_previous_page_infinite(
             &entity,
@@ -375,8 +367,6 @@ impl QueryPlaygroundPage {
             move |signal| {
                 let exec = exec.clone();
                 async move {
-                    // Cooperative cancellation: poll the signal between 50ms slices
-                    // so a mid-flight cancel lands within ~50ms of the full 2s.
                     for _ in 0..40 {
                         if signal.is_cancelled() {
                             return Err(QueryError::cancelled("cancelled mid-flight"));
@@ -392,8 +382,6 @@ impl QueryPlaygroundPage {
 
     pub(in super::super) fn cancel_imperative(&mut self, cx: &mut Context<Self>) {
         if let Some((entity, _)) = &self.imperative_query {
-            // `cancel` (not just the signal flag): discards the in-flight result
-            // and marks the query Cancelled.
             entity.update(cx, |r, _| {
                 r.cancel(QueryError::cancelled("cancelled mid-flight"));
             });
@@ -417,8 +405,7 @@ impl QueryPlaygroundPage {
         };
         let entity = entity.clone();
 
-        // reqwest must run on tokio; clone the shared client + runtime out of the
-        // global (releasing the cx borrow) before entering the fetch closure.
+        // why: reqwest must run on the tokio runtime.
         let (client, runtime) = match crate::services::tokio_runtime::runtime_and_client(cx) {
             Some((runtime, client)) => (client, runtime),
             None => {
@@ -454,8 +441,7 @@ impl QueryPlaygroundPage {
             cx,
         );
 
-        // Wasm: reqwest futures are `!Send` but the hooks demand `Send`, so
-        // pre-spawn on the `Send`-safe local executor and await the handle.
+        // why: on wasm reqwest futures are !Send but the query hooks demand Send.
         #[cfg(target_family = "wasm")]
         {
             let http_task = spawn_http_local(cx, &client, &runtime, kind);
@@ -481,8 +467,6 @@ impl QueryPlaygroundPage {
     }
 }
 
-/// Shared with the initial fetch in init.rs so both copies of the select demo
-/// land on the same roster.
 pub(super) async fn fetch_select_roster(
     exec: BackgroundExecutor,
 ) -> Result<Vec<PlaygroundUser>, QueryError> {
@@ -506,8 +490,6 @@ pub(super) async fn fetch_select_roster(
     ])
 }
 
-/// Shared page fabrication for the infinite demo: init.rs's initial fetch and
-/// both direction fetches here must agree on timer and page content.
 pub(super) async fn fabricate_page(exec: BackgroundExecutor, page_num: u32) -> PlaygroundPage {
     exec.timer(std::time::Duration::from_millis(600)).await;
     PlaygroundPage {
@@ -518,7 +500,6 @@ pub(super) async fn fabricate_page(exec: BackgroundExecutor, page_num: u32) -> P
     }
 }
 
-/// On wasm the future is `!Send` — await it only from GPUI's local executor.
 async fn exchange(
     client: reqwest::Client,
     kind: HttpFetchKind,
@@ -547,11 +528,10 @@ pub(super) async fn run_http(
     runtime: &std::sync::Arc<tokio::runtime::Runtime>,
     kind: HttpFetchKind,
 ) -> Result<HttpFetchResult, QueryError> {
-    // clock (not std::time): Instant::now panics at runtime on wasm.
+    // why: std::time::Instant::now panics at runtime on wasm.
     let started = crate::platform::clock::Instant::now();
     let url = kind.url().to_string();
 
-    // Native: spawn onto the driven tokio runtime, await the JoinHandle.
     #[cfg(not(target_family = "wasm"))]
     let (status, content_type, raw) = {
         let join = runtime.spawn(exchange(client.clone(), kind, url.clone()));
@@ -561,7 +541,6 @@ pub(super) async fn run_http(
         joined?
     };
 
-    // Wasm: await directly; the browser fetch loop drives it.
     #[cfg(target_family = "wasm")]
     let (status, content_type, raw) = {
         let _ = runtime;
@@ -594,8 +573,6 @@ pub(super) async fn run_http(
     })
 }
 
-/// Wasm-only bridge: pre-spawn `run_http` on GPUI's local executor. The query
-/// hooks demand `Send` futures; the local-executor task handle is `Send`.
 #[cfg(target_family = "wasm")]
 pub(super) fn spawn_http_local(
     cx: &mut Context<QueryPlaygroundPage>,

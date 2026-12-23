@@ -1,12 +1,3 @@
-//! Removable auth foundation wiring. `install`, `controller`,
-//! `handle_callback_link`, and `KeyringStore` are the only public surface.
-//! Removal = delete this file, delete crates/gpui-auth/, and revert the seam
-//! touches: the members + gpui-auth + keyring-feature lines in Cargo.toml
-//! with a regenerated Cargo.lock, the `pub mod auth;` line in
-//! services/mod.rs, the `auth` re-export in lib.rs, the install line in
-//! app/init.rs, and the two `handle_callback_link` guards in the AppRoot
-//! event drain.
-
 use std::sync::Arc;
 
 #[cfg(not(target_family = "wasm"))]
@@ -25,10 +16,6 @@ use crate::services::session::SessionState;
 #[cfg(not(target_family = "wasm"))]
 const KEYRING_SERVICE: &str = "gpui-starter.auth";
 
-/// App-side [`TokenStore`] over `secure_storage`: service
-/// `gpui-starter.auth`, key = provider id, value = serde_json(`TokenSet`).
-/// A corrupt row reads as a miss (signed out), never a hard failure.
-/// Native-only: wasm installs `InMemoryStore` instead.
 #[cfg(not(target_family = "wasm"))]
 pub struct KeyringStore;
 
@@ -67,8 +54,7 @@ impl TokenStore for KeyringStore {
         match crate::services::secure_storage::delete_secret_blocking(KEYRING_SERVICE, provider_id)
         {
             Ok(()) => Ok(()),
-            // DeleteFailed carries only a reason string - keyring's NoEntry is
-            // not typed - and a missing entry leaves no credential either way.
+            // why: keyring's NoEntry is untyped and arrives as DeleteFailed with only a reason string.
             Err(crate::services::secure_storage::SecureStorageError::DeleteFailed { .. }) => Ok(()),
             Err(err) => Err(AuthError::Storage(err.to_string())),
         }
@@ -85,8 +71,7 @@ pub struct AuthHandle(AuthHandleInner);
 
 impl Global for AuthHandle {}
 
-// Mirrors the client built in `tokio_runtime::new`: reqwest's default client
-// has no request timeout, and a hung token endpoint would wedge the flow.
+// why: reqwest's default client has no request timeout, so a hung token endpoint wedges the flow.
 #[cfg(not(target_family = "wasm"))]
 fn fallback_http_client() -> reqwest::Client {
     reqwest::Client::builder()
@@ -97,8 +82,6 @@ fn fallback_http_client() -> reqwest::Client {
         .expect("failed to build reqwest client")
 }
 
-/// Boot wiring: globals must already be up (tokio runtime, secure storage,
-/// session). Idempotent; a second call replaces the handle.
 pub fn install(cx: &mut App) {
     #[cfg(not(target_family = "wasm"))]
     let io = match crate::services::tokio_runtime::runtime_and_client(cx) {
@@ -214,8 +197,6 @@ pub(crate) fn install_with(
     })
     .detach();
     set_capabilities(cx);
-    // Restore loads in a spawned task; its notify reaches the session
-    // observer when the load lands.
     controller.update(cx, |controller, cx| controller.restore(cx));
 }
 
@@ -255,8 +236,6 @@ pub fn controller(cx: &App) -> Option<Entity<AuthController>> {
         .map(|handle| handle.0.controller.clone())
 }
 
-/// Consume `gpui-starter://auth/callback` links. Returns true when the link
-/// was routed to the controller (caller skips route parsing).
 pub fn handle_callback_link(link: &str, cx: &mut App) -> bool {
     #[cfg(all(not(target_family = "wasm"), feature = "auth-social"))]
     if crate::services::auth_social::route_callback(link, cx) {
@@ -265,7 +244,8 @@ pub fn handle_callback_link(link: &str, cx: &mut App) -> bool {
     let Ok(url) = url::Url::parse(link) else {
         return false;
     };
-    if url.scheme() != crate::routes::APP_URL_SCHEME || url.host_str() != Some("auth") {
+    if url.scheme() != crate::foundation::identity::APP_URL_SCHEME || url.host_str() != Some("auth")
+    {
         return false;
     }
     let is_callback = url

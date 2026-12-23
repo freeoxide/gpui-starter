@@ -1,5 +1,4 @@
-// No glob `use super::*`: gpui's `test` proc-macro glob would make bare
-// `#[test]` recurse infinitely. Import only what we need.
+// why: a glob import pulls in gpui's test proc-macro, so bare #[test] recurses infinitely.
 use std::time::Duration;
 
 use gpui_kit::{AppContext, Entity, TestAppContext};

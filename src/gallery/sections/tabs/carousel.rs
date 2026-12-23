@@ -1,5 +1,3 @@
-//! Carousel section, ported from the upstream `CarouselStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _, Size, StyledExt as _,
     button::Button,

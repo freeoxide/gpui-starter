@@ -4,38 +4,132 @@ on:
   push:
     branches: [master]
     paths:
-      - 'web/**'
-      - 'CHANGELOG.md'
+      - "web/**"
+      - "CHANGELOG.md"
+      - ".github/workflows/deploy-docs.yml"
+  pull_request:
+    branches: [master]
+    paths:
+      - "web/**"
+      - "CHANGELOG.md"
+      - ".github/workflows/deploy-docs.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: web
+
 jobs:
-  deploy:
+  check:
+    name: Check
     runs-on: ubuntu-24.04
-    environment: prod
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          bun-version: latest
+          persist-credentials: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: web/package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Format check
+        run: bun run fmt:check
+
+      - name: Type check
+        run: bun run check-types
+
+      - name: i18n check
+        run: bun run i18n:check
+
+      - name: Test
+        run: bun run test
+
+      - name: Build
+        run: bun run build
+
+      - name: Brand check
+        run: bun run brand:check
+
+      - name: Doctor
+        run: bun run doctor
+
+      - name: Upload built site
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    name: Deploy
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: prod
+    concurrency:
+      group: deploy-docs-prod
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # why: skip stale queued deploys when a newer commit landed on master.
+      - name: Ensure commit is tip of master
+        id: guard
+        working-directory: .
+        run: |
+          HEAD_SHA="$(git ls-remote origin refs/heads/master | awk '{print $1}')"
+          if [ "$HEAD_SHA" != "${GITHUB_SHA}" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Skipping deploy: ${GITHUB_SHA} is behind master (${HEAD_SHA})."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.guard.outputs.skip != 'true'
+        with:
+          bun-version-file: web/package.json
+
+      # why: the cf CLI needs Node 22.23+; install and build stay on Bun.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.guard.outputs.skip != 'true'
         with:
           node-version: "24.x"
 
       - name: Install dependencies
-        run: bun install
-        working-directory: web
+        if: steps.guard.outputs.skip != 'true'
+        run: bun install --frozen-lockfile
 
-      - name: Build docs
-        run: bun run docs:build
-        working-directory: web
-
-      - name: Deploy Cloudflare Pages
-        uses: cloudflare/wrangler-action@v4
+      - name: Download built site
+        if: steps.guard.outputs.skip != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy ./web/dist --project-name=gpui-starter --branch=master
+          name: web-dist
+          path: web/dist
+
+      - name: Deploy Worker
+        if: steps.guard.outputs.skip != 'true'
+        run: bunx --no-install cf deploy ./dist
+        env:
+          CF_SEND_TELEMETRY: "false"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

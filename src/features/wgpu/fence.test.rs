@@ -5,8 +5,6 @@ use std::time::Duration;
 
 use super::{EngineFence, FenceError, run_bounded};
 
-/// Blocks the worker thread forever: a stand-in for GPU work wedged
-/// inside the driver, which this host cannot reproduce for real.
 fn park_forever() -> ! {
     let (_tx, rx) = mpsc::channel::<()>();
     let _ = rx.recv();

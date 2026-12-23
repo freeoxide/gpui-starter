@@ -12,8 +12,6 @@ use super::geometry::square_at;
 const FIELD_W: f32 = 800.;
 const FIELD_H: f32 = 500.;
 const PARTICLE_COUNT: usize = 48;
-/// One simulation step is one frame at ~60fps of wall clock, so renders
-/// advance the field by elapsed time and re-renders are idempotent.
 const FRAME: Duration = Duration::from_millis(16);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -82,8 +80,6 @@ pub(super) struct ParticleFieldDemo {
     particles: Vec<Particle>,
     ids: Vec<ShapeId>,
     playing: bool,
-    /// Elapsed-time anchor; resume and reset re-anchor so the field never
-    /// jumps. Ticks are counted, not derived from render count.
     anchor: Instant,
     ticks_done: u64,
     _subscription: Subscription,
@@ -176,8 +172,6 @@ impl ParticleFieldDemo {
 impl Render for ParticleFieldDemo {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.playing && window.is_window_active() && !cx.reduce_motion() {
-            // Advance only to the wall-clock tick count: an unrelated
-            // re-render at the same instant advances nothing.
             let target = cx
                 .background_executor()
                 .now()

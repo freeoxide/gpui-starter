@@ -3,8 +3,6 @@ use std::sync::Mutex;
 
 use super::TelemetryError;
 
-// Keyed by endpoint so an endpoint change rebuilds instead of
-// first-installed-wins; emptied at shutdown to force a fresh build later.
 #[cfg(feature = "otlp")]
 static INSTALLED_PIPELINE: Mutex<Option<InstalledPipeline>> = Mutex::new(None);
 
@@ -21,8 +19,6 @@ fn lock_pipeline() -> std::sync::MutexGuard<'static, Option<InstalledPipeline>> 
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Drain a retired provider off-thread: shutdown blocks on the collector, and
-/// dropping the last clone would block whichever thread does it.
 #[cfg(feature = "otlp")]
 fn retire(provider: opentelemetry_sdk::trace::TracerProvider) {
     std::thread::spawn(move || {
@@ -30,9 +26,6 @@ fn retire(provider: opentelemetry_sdk::trace::TracerProvider) {
     });
 }
 
-/// Install an OTLP HTTP tracer provider on the global pipeline, reusing the
-/// live one only when the endpoint is unchanged; a change drains the old
-/// provider off-thread and builds a fresh export pipeline.
 #[cfg(feature = "otlp")]
 pub(super) fn install_otlp_tracer(
     endpoint: &str,
@@ -70,7 +63,6 @@ pub(super) fn install_otlp_tracer(
         .map_err(|e| TelemetryError::Otlp(Box::new(e)))?;
 
     global::set_text_map_propagator(TraceContextPropagator::new());
-    // Keep the original for force_flush; the global registry holds a clone.
     global::set_tracer_provider(provider.clone());
 
     tracing::info!(
@@ -85,8 +77,6 @@ pub(super) fn install_otlp_tracer(
     Ok(provider)
 }
 
-/// Retire the installed pipeline at app shutdown so a later install builds a
-/// fresh provider instead of reusing a drained one as if it were live.
 #[cfg(feature = "otlp")]
 pub(super) fn shutdown_pipeline() {
     if let Some(current) = lock_pipeline().take() {
@@ -139,27 +129,18 @@ impl super::TelemetrySink for LocalSink {
     }
 }
 
-/// Remote sink exporting via OTLP over HTTP. Endpoint precedence matches
-/// [`super::resolve_otlp_endpoint`]; `provider_installed` says the SDK
-/// pipeline was built, never that the collector is reachable.
 #[derive(Clone)]
 pub(super) struct RemoteSink {
     endpoint: String,
     pub(super) provider_installed: bool,
-    /// Kept so flush can call force_flush without shutting down the global provider.
     #[cfg(feature = "otlp")]
     provider: Option<opentelemetry_sdk::trace::TracerProvider>,
 }
 
 impl RemoteSink {
-    /// `runtime` must be the shared tokio runtime handle: the batch exporter
-    /// spawns its batching task on the ambient runtime, and GPUI threads run
-    /// outside any tokio context. Without a handle the sink stays uninstalled
-    /// instead of panicking.
     pub(super) fn new(endpoint: &str, runtime: Option<tokio::runtime::Handle>) -> Self {
         #[cfg(feature = "otlp")]
         let (provider_installed, provider) = Self::install(endpoint, runtime);
-        // The () install payload only exists without the `otlp` feature.
         #[cfg(not(feature = "otlp"))]
         let (provider_installed, ()) = Self::install(endpoint, runtime);
         Self {
@@ -207,7 +188,6 @@ impl RemoteSink {
         (false, ())
     }
 
-    /// Push buffered spans to the collector without disabling the provider.
     #[cfg(feature = "otlp")]
     fn force_flush_provider(&self) -> Result<(), TelemetryError> {
         let Some(provider) = self.provider.as_ref() else {
@@ -243,9 +223,6 @@ impl RemoteSink {
         Ok(())
     }
 
-    /// Gate for methods that need an installed provider; `log_dropped` keeps
-    /// each call site's structured fields (event name, error text, key/value)
-    /// in its own tracing macro.
     fn require_installed(&self, log_dropped: impl FnOnce()) -> Result<(), TelemetryError> {
         if self.provider_installed {
             return Ok(());
@@ -299,8 +276,6 @@ impl super::TelemetrySink for RemoteSink {
         Ok(())
     }
 
-    /// Flush is repeatable (Settings button) and leaves the provider active,
-    /// unlike the one-way `shutdown_tracer_provider()`.
     fn flush(&self) -> Result<(), TelemetryError> {
         self.require_installed(|| {
             tracing::debug!(

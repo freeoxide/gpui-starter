@@ -1,8 +1,3 @@
-//! Removable notch floater. Removal: delete this directory, the
-//! `pub mod notch;` line in `src/features/mod.rs`, the `notch::init(cx)` boot
-//! hook in `src/app/init.rs`, the gallery hooks in
-//! `src/gallery/sections/overlays/mod.rs`, and the `notch_*` locale keys.
-
 pub mod controller;
 pub mod geometry;
 pub mod view;

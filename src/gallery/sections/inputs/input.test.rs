@@ -21,8 +21,7 @@ fn typing_in_the_name_field_updates_the_greeting(cx: &mut TestAppContext) {
         assert_eq!(state.greeting, "", "the greeting starts empty");
     });
 
-    // set_value alone does not emit Change, so the event is emitted the way
-    // the app's own tests drive input subscriptions.
+    // why: set_value alone does not emit Change.
     window
         .update(cx, |_, window, cx| {
             section.update(cx, |state, cx| {

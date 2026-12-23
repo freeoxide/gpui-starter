@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
-#
-# Source this before a wasm32-unknown-unknown cargo command:
-#   . ./scripts/wasm-cc-env.sh
-#
-# tree-sitter grammars are C. The wasm target has no libc headers, so clang
-# needs the minimal headers shipped by tree-sitter-language. Prefer llvm-ar
-# for the archive; GNU ar works on Linux.
+# why: wasm32 has no libc headers; tree-sitter-language ships the minimal set clang needs.
 set -euo pipefail
 
 if [[ -z "${CC_wasm32_unknown_unknown:-}" ]]; then

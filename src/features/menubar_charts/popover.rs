@@ -17,10 +17,6 @@ pub(crate) fn anchor(x: f64, scale: f32, visible: Bounds<Pixels>) -> FloatAnchor
     }
 }
 
-/// macOS: toggle the anchored popover. Closes it when its id is registered;
-/// otherwise spawns it always-on-top, unfocused, under the tray icon's
-/// physical `x` (top-left origin: TrayIconEvent::Click flips before
-/// to_physical). Returns false without a root window/display or on spawn error.
 pub fn toggle_popover(x: f64, cx: &mut App) -> bool {
     if let Some(entry) = floating_snapshot(cx)
         .into_iter()
@@ -29,7 +25,7 @@ pub fn toggle_popover(x: f64, cx: &mut App) -> bool {
         close_floating(&entry.handle, cx);
         return true;
     }
-    let Some(window) = crate::app::window::root_window(cx) else {
+    let Some(window) = crate::runtime::root_window::root_window(cx) else {
         tracing::warn!(target: super::LOG, "no root window recorded; charts popover ignored");
         return false;
     };

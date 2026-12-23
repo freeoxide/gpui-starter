@@ -1,6 +1,3 @@
-//! Shared scaffolding for the form-area sections: the area's shared action
-//! set and the size switcher built on it.
-
 use gpui_kit::component::{Size, button::DropdownButton};
 use gpui_kit::*;
 use serde::Deserialize;
@@ -9,8 +6,6 @@ use crate::gallery::demo::{self, SizeToggle};
 
 pub(crate) use crate::gallery::demo::{demo_toolbar, section};
 
-/// Shared check-menu toggles; the size variants drive the shared size
-/// switcher and the Form section also listens for its two layout toggles.
 #[derive(Action, Clone, PartialEq, Eq, Deserialize)]
 #[action(namespace = gallery_forms, no_json)]
 pub(crate) enum FormToggle {
@@ -23,7 +18,6 @@ pub(crate) enum FormToggle {
 }
 
 impl FormToggle {
-    /// The size this toggle selects; the size switcher entries map here.
     pub(crate) fn size(&self) -> Option<Size> {
         match self {
             FormToggle::SizeXSmall => Some(Size::XSmall),
@@ -50,7 +44,6 @@ impl SizeToggle for FormToggle {
     }
 }
 
-/// The size switcher over this area's toggle namespace.
 pub(crate) fn size_dropdown(id: &'static str, size: Size) -> DropdownButton {
     demo::size_dropdown::<FormToggle>(id, size)
 }

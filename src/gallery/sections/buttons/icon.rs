@@ -1,5 +1,3 @@
-//! Icon section, ported from the upstream `IconStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariant, ButtonVariants as _, DropdownButton},

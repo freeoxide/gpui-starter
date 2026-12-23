@@ -1,5 +1,3 @@
-//! GroupBox section, ported from the upstream `GroupBoxStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, StyledExt as _,
     button::{Button, ButtonVariants as _},

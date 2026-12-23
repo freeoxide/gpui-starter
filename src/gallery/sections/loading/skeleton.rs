@@ -1,5 +1,3 @@
-//! Skeleton section, ported from the upstream `SkeletonStory`.
-
 use gpui_kit::component::{ActiveTheme as _, ThemeStyled as _, h_flex, skeleton::Skeleton, v_flex};
 use gpui_kit::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,

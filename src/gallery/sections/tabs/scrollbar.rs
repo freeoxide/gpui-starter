@@ -1,5 +1,3 @@
-//! Scrollbar section, ported from the upstream `ScrollbarStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _,
     button::{Button, DropdownButton},
@@ -15,7 +13,6 @@ use super::demo::{DemoToggle, demo_toolbar};
 
 const DATASETS: [&str; 4] = ["Standard", "Wide", "Stress", "Short"];
 
-/// Fixed row height drives the uniform list's item measurement.
 const ITEM_HEIGHT: Pixels = px(50.);
 
 pub struct ScrollbarSection {
@@ -35,7 +32,6 @@ impl ScrollbarSection {
 
     fn change_dataset(&mut self, mode: usize, cx: &mut Context<Self>) {
         self.size_mode = mode;
-        // Row text is a pure function of the index, so only the count changes.
         self.item_count = match mode {
             0 => 5000,
             1 => 100,
@@ -91,8 +87,6 @@ impl Render for ScrollbarSection {
                     .into_any_element(),
             ]))
             .child(
-                // Fixed height: the pane scrolls, so the list region needs a
-                // bounded frame for the scrollbar to measure against.
                 div()
                     .relative()
                     .w_full()

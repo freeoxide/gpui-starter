@@ -120,8 +120,6 @@ fn status_label(status: &CaptureStatus) -> String {
 
 impl Render for MicrophonePage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Borrowed reads only: render runs at the waveform's ~30 Hz tick while
-        // capturing; an owned snapshot clone per frame is pure heap churn.
         let busy = matches!(
             microphone::status(cx),
             CaptureStatus::Starting | CaptureStatus::Capturing { .. }

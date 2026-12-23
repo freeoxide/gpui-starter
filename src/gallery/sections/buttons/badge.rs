@@ -1,5 +1,3 @@
-//! Badge section, ported from the upstream `BadgeStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, Size, avatar::Avatar, badge::Badge, v_flex,
 };

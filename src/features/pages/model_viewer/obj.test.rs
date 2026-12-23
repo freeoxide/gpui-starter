@@ -1,5 +1,4 @@
-// No `use super::*`: gpui's `test` proc-macro glob would make bare `#[test]`
-// recurse infinitely. Import only what we need.
+// why: a `use super::*` glob makes gpui's `test` macro recurse on `#[test]`.
 use super::Mesh;
 use crate::features::wgpu::MESH_VERTEX_STRIDE;
 
@@ -61,9 +60,7 @@ f -3 -2 -1
 ";
     let mesh = super::parse(source).expect("parses");
     assert_eq!(mesh.stats.triangles, 3);
-    // Corner 0 of triangle 0 carries the resolved uv.
     assert_eq!([row(&mesh, 0)[6], row(&mesh, 0)[7]], [0.0, 0.0]);
-    // The explicit vn normal (0,0,1) survives the parser.
     assert_eq!(
         [row(&mesh, 0)[3], row(&mesh, 0)[4], row(&mesh, 0)[5]],
         [0.0, 0.0, 1.0]
@@ -100,7 +97,6 @@ f 1 4 2
     for axis in 0..3 {
         assert!(near(extent(&mesh, axis), 2.0), "axis {axis}");
     }
-    // The bbox (not the vertex average) lands centered on the origin.
     let corner = row(&mesh, 0);
     assert!(
         near(corner[0], -1.0) && near(corner[1], -1.0) && near(corner[2], -1.0),
@@ -140,13 +136,11 @@ fn comments_groups_and_materials_are_skipped_and_empty_sources_fail() {
 #[test]
 fn builtin_torus_covers_a_closed_grid_with_valid_indices() {
     let mesh = super::builtin_torus();
-    // 48x24 quads over a (48+1)x(24+1) seam-duplicated grid.
     let expected_vertices = 49 * 25;
     assert_eq!(mesh.stats.vertices, expected_vertices);
     assert_eq!(mesh.stats.triangles, 48 * 24 * 2);
     assert_eq!(mesh.vertices.len(), expected_vertices * MESH_VERTEX_STRIDE);
     assert!(mesh.indices.iter().all(|&ix| ix < expected_vertices as u32));
-    // Every surface normal is unit length.
     let unit = (0..expected_vertices).all(|index| {
         let row = row(&mesh, index);
         let len = (row[3] * row[3] + row[4] * row[4] + row[5] * row[5]).sqrt();

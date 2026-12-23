@@ -58,8 +58,6 @@ impl EditorHistory {
     ) {
         self.future.clear();
         self.past.push(op);
-        // Never evict the just-recorded op: an oversized base must not kill
-        // undo for the whole session.
         while self.past.len() > 1
             && (self.past.len() > entry_limit || distinct_base_bytes(&self.past) > pixel_budget)
         {
@@ -100,8 +98,6 @@ impl EditorHistory {
 }
 
 fn distinct_base_bytes(entries: &[EditOp]) -> usize {
-    // Identity is content, not address: an evicted entry's allocation can be
-    // reused by a later image, and re-encoded copies must still dedup.
     let mut seen: Vec<&Arc<RgbaImage>> = Vec::new();
     let mut total = 0usize;
     for op in entries {

@@ -1,13 +1,11 @@
 use std::path::Path;
 
 use super::{command_matches, ensure_deep_link_registered};
-use crate::shell::route::APP_URL_SCHEME;
+use crate::foundation::identity::APP_URL_SCHEME;
 
 #[test]
 fn registration_writes_the_protocol_key_hierarchy() {
     let key_path = format!("Software\\Classes\\{APP_URL_SCHEME}");
-    // A leftover key from an earlier run would satisfy the read-back without
-    // this run writing anything, so start and end from a clean hive.
     let _ = windows_registry::CURRENT_USER.remove_tree(&key_path);
 
     ensure_deep_link_registered().expect("ensure registers the scheme");

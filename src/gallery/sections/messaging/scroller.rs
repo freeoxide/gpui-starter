@@ -1,5 +1,3 @@
-//! Message Scroller section, ported from the upstream `MessageScrollerStory`.
-
 use std::time::Duration;
 
 use gpui_kit::component::{
@@ -89,8 +87,6 @@ impl MessageScrollerSection {
             .collect()
     }
 
-    /// The scripted conversation for the main demo: a chat without avatars or
-    /// author names.
     fn conversation_script() -> Vec<DemoMessage> {
         [
             (
@@ -324,7 +320,7 @@ impl MessageScrollerSection {
         self.stream_messages.truncate(INITIAL_STREAM_MESSAGE_COUNT);
         self.stream_scroller.update(cx, |state, cx| {
             if streamed > 0 {
-                // splice keeps the reading anchor; reset would yank to tail
+                // why: splice keeps the reading anchor; reset would jump to the tail.
                 _ = state.splice(
                     INITIAL_STREAM_MESSAGE_COUNT..INITIAL_STREAM_MESSAGE_COUNT + streamed,
                     0,
@@ -392,8 +388,6 @@ impl MessageScrollerSection {
     }
 
     fn render_message_row(message: DemoMessage, unread: bool) -> AnyElement {
-        // No avatars or author names: sent rows on a muted surface, received
-        // rows as ghost text.
         let alignment = if message.sent {
             MessageAlignment::End
         } else {
@@ -448,8 +442,6 @@ impl MessageScrollerSection {
 
 impl Render for MessageScrollerSection {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Row renderers read the entity at draw time, so no list is cloned
-        // per render and rows always reflect the current state.
         let owner = cx.entity();
         let streaming = self.streaming;
         let stream_has_response = self.stream_messages.len() > INITIAL_STREAM_MESSAGE_COUNT;

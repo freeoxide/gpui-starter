@@ -57,8 +57,6 @@ impl Render for NotificationsPage {
                         div()
                             .id("notifications-title")
                             .a11y(Role::Heading, title.clone())
-                            // The count in the title is how a new notification
-                            // is announced while this page is open.
                             .a11y_live(accesskit::Live::Polite)
                             .aria_level(1)
                             .text_xl()
@@ -93,8 +91,7 @@ impl Render for NotificationsPage {
                     .id("notifications-list")
                     .a11y(Role::List, list_label)
                     .aria_orientation(Orientation::Vertical)
-                    // AT-SPI derives each item's setsize from the nearest
-                    // ancestor that declares one; item-level values are ignored.
+                    // why: AT-SPI takes each item's setsize from the nearest ancestor that declares one.
                     .aria_size_of_set(total)
                     .children(rows),
             )
@@ -122,8 +119,7 @@ fn render_item(index: usize, total: usize, item: &NotificationInboxItem) -> Stat
             item.id
         ))))
         .a11y(Role::ListItem, label)
-        // accesskit stores position_in_set 0-based; AT bridges report the
-        // stored value +1.
+        // why: accesskit stores position_in_set 0-based; AT bridges report the stored value +1.
         .aria_position_in_set(index)
         .aria_size_of_set(total)
         .gap_1()
@@ -131,8 +127,6 @@ fn render_item(index: usize, total: usize, item: &NotificationInboxItem) -> Stat
         .border_1()
         .rounded_lg()
         .child(
-            // Timestamp wraps below the title instead of colliding with it
-            // when the row is narrower than title + timestamp.
             h_flex()
                 .flex_wrap()
                 .justify_between()

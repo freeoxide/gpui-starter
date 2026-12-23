@@ -1,5 +1,3 @@
-//! Bubble section, ported from the upstream `BubbleStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Sizable as _, StyledExt as _,
     bubble::{

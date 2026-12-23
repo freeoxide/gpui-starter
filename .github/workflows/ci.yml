@@ -6,22 +6,15 @@ on:
   pull_request:
     branches: [master]
 
-# CI env for the gpui (Zed engine crates) + gpui-kit (crate gpui-component)
-# + gpui-form graph.
-# These knobs are peak-RSS / target/-hygiene for the 14 GB runner (not
-# correctness needs):
-#   - CARGO_BUILD_JOBS=2, *_CODEGEN_UNITS=256, *_DEBUG=none, CARGO_INCREMENTAL=0.
-# NOTE: the previous RUST_MIN_STACK=512 MiB + recursion_limit=8192 were a band-aid
-# over a `#[test]` → `gpui::test` glob-shadow that recursed infinitely and
-# overflowed rustc's stack (SIGBUS/SIGSEGV). That shadow is fixed at the
-# test-module call sites (see src/lib.rs), so neither knob is needed or set.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 env:
-  # One pinned nightly, reused by every job (dtolnay/rust-toolchain input):
-  # a floating nightly lets an upstream rustc regression fail unrelated PRs
-  # and makes runs irreproducible. Bump deliberately, with the local toolchain.
-  # Same date as gpui-kit's CI. The gpui_platform_linux 0.3.0 backend needs
-  # the pattern form of str::trim_prefix (Rust 1.100), which 2026-08-16 lacks; the kit
-  # stays off nightlies from 2026-11-01 on (E0391 regression in GPUI).
+  # why: gpui_platform_linux 0.3.0 needs Rust 1.100's trim_prefix pattern form; nightlies from 2026-11-01 hit E0391.
   RUST_TOOLCHAIN: nightly-2026-10-31
   CARGO_TERM_COLOR: always
   CARGO_BUILD_JOBS: "2"
@@ -34,67 +27,7 @@ env:
 
 jobs:
   check:
-    name: Check
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          prefix-key: "v2-macos"
-          # PR runs RESTORE the base (master) cache — that half is default
-          # GitHub behavior — but never save: PR-scoped entries are visible
-          # only to that one PR and were what kept filling the 10 GB cache
-          # quota. Master-only saves keep exactly one warm line of caches.
-          save-if: ${{ github.ref == 'refs/heads/master' }}
-
-      # Per-package invocations in separate runs: unification across the
-      # root workspace must not hide a missing feature dependency.
-      - name: Cargo check (dev, standard)
-        run: cargo check -p gpui-starter --locked
-
-      - name: Cargo check (dev, full)
-        run: cargo check -p gpui-starter --all-features --locked
-
-      - name: Cargo check (workspace crates)
-        run: cargo check -p gpui-auth -p collab-protocol -p collab-server --locked
-
-      # `cargo check` uses the DEV profile (debug_assertions on), so it is blind
-      # to any code behind `#[cfg(not(debug_assertions))]`. That class of debug/
-      # release divergence once shipped green here and then broke the release
-      # build. This release-profile check is still metadata-only (no codegen), so
-      # it adds only a few minutes and catches release-only cfg code in the fast
-      # lane — mirroring what `cargo build --release` will actually compile.
-      - name: Cargo check (release, standard)
-        run: cargo check --release -p gpui-starter --locked
-
-      - name: Cargo check (release, full)
-        run: cargo check --release -p gpui-starter --all-features --locked
-
-  # ---------------------------------------------------------------------
-  # NOTE: there is no WORKSPACE-WIDE `cargo test` job here. A full `cargo test`
-  # does codegen of the entire gpui + gpui-kit + gpui-form graph
-  # (~13 GB of target/), which on the macOS runner is a multi-HOUR build that
-  # exceeds GitHub's 6 h job limit. There is no fast subset either: every
-  # crate's tests — even gpui-query's no-gpui `core` feature — import gpui's
-  # `TestAppContext`, so they all require compiling the whole gpui stack from
-  # source (crates.io sources, not precompiled).
-  #
-  # Coverage is not lost for the "does it build?" question: the `check` job
-  # type-checks AND macro-expands the WHOLE codebase (forms included) in ~8
-  # min. For runtime correctness we run the SCOPED `test` job below: this
-  # crate's lib + tests/ targets (no gpui TestAppContext, no live D-Bus) plus
-  # the small workspace crates. The dev-dep graph — gpui test-support
-  # included — builds once per crate, so that widening costs linking extra
-  # test binaries, not new dependency codegen.
-  # ---------------------------------------------------------------------
-
-  clippy:
-    name: Clippy
+    name: Check and clippy (macOS)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -107,10 +40,24 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           prefix-key: "v2-macos"
-          # Master-only saves; PRs restore only (see the check job note).
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
-      # The AGENTS.md gate verbatim; CI must reject what `just clippy` rejects.
+      - name: Cargo check (dev, standard)
+        run: cargo check -p gpui-starter --locked
+
+      - name: Cargo check (dev, full)
+        run: cargo check -p gpui-starter --all-features --locked
+
+      - name: Cargo check (workspace crates)
+        run: cargo check -p gpui-auth -p collab-protocol -p collab-server --locked
+
+      # why: cargo check uses the dev profile, so it never sees code under cfg(not(debug_assertions)).
+      - name: Cargo check (release, standard)
+        run: cargo check --release -p gpui-starter --locked
+
+      - name: Cargo check (release, full)
+        run: cargo check --release -p gpui-starter --all-features --locked
+
       - name: Run clippy
         run: |
           cargo clippy -p gpui-starter --all-features --locked -- -D warnings
@@ -120,7 +67,7 @@ jobs:
 
   fmt:
     name: Formatting
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
 
@@ -129,21 +76,17 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: rustfmt
 
+      - name: Check documentation links and paths
+        run: python3 scripts/check-docs.py
+
       - name: Check formatting
         run: |
           cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple --check
-          for manifest in tools/create-gpui-starter/Cargo.toml; do
+          for manifest in tools/cli/Cargo.toml; do
             if [ -f "$manifest" ]; then cargo fmt --check --manifest-path "$manifest"; fi
           done
 
-  # ---------------------------------------------------------------------
-  # Linux lane: compiles the cfg(target_os = "linux")-gated code paths
-  # (notifications backends, window setup) that the macOS-primary lane
-  # never sees. Same scoped-`test` policy, same codegen discipline.
-  # Runners pinned to ubuntu-24.04: ubuntu-latest flips to Ubuntu 26 on
-  # 2026-10-19 (actions/runner-images#14748), which would change system
-  # deps under us mid-quarter.
-  # ---------------------------------------------------------------------
+  # why: ubuntu-latest moves to Ubuntu 26 on 2026-10-19 and changes system deps.
   check-linux:
     name: Check (Linux)
     runs-on: ubuntu-24.04
@@ -159,12 +102,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          # Keep the Linux target cache fully separate from the macOS lane:
-          # the gpui dependency is compiled with different cfg
-          # flags (x11/wayland) and a shared key would be poisoned across
-          # runners.
           prefix-key: "v2-linux"
-          # Master-only saves; PRs restore only (see the check job note).
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Cargo check (dev, full)
@@ -196,7 +134,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           prefix-key: "v2-linux"
-          # Master-only saves; PRs restore only (see the check job note).
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Run clippy
@@ -206,13 +143,6 @@ jobs:
           cargo clippy -p collab-protocol --locked -- -D warnings
           cargo clippy -p collab-server --locked -- -D warnings
 
-  # ---------------------------------------------------------------------
-  # Wasm lane: wasm32-unknown-unknown is a shipped target (the wasm/ web
-  # harness), so it gates here instead of only via local `just wasm-check`.
-  # Same env + command as the justfile recipe; nightly is required
-  # (wasm_thread uses stdarch_wasm_atomic_wait). No wasm-bindgen CLI:
-  # `cargo check` never post-processes a .wasm — only wasm/build.sh needs it.
-  # ---------------------------------------------------------------------
   check-wasm:
     name: Check (wasm)
     runs-on: ubuntu-24.04
@@ -226,10 +156,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          # Separate key: the wasm target dir holds a different dependency
-          # set than the native Linux lanes.
           prefix-key: "v2-linux-wasm"
-          # Master-only saves; PRs restore only (see the check job note).
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Install wasm C toolchain
@@ -240,21 +167,12 @@ jobs:
           bash -c 'source ./scripts/wasm-cc-env.sh && cargo check --locked --target wasm32-unknown-unknown -p gpui-starter --lib --no-default-features'
           bash -c 'source ./scripts/wasm-cc-env.sh && cargo check --locked --target wasm32-unknown-unknown -p gpui-starter --lib'
 
-  # ---------------------------------------------------------------------
-  # Windows lane: compiles the cfg(target_os = "windows")-gated code paths
-  # (user-notify backend, win32 single-instance IPC) that the macOS/Linux
-  # lanes never see. windows-latest ships VS 2022 + the full Windows SDK,
-  # so no setup step is needed. The default pwsh shell is load-bearing:
-  # a `shell: bash` step puts Git Bash's /usr/bin/link.exe (coreutils) on
-  # PATH ahead of MSVC's linker and every link fails — the same shadowing
-  # scripts/windows-dev-env.sh works around for no-SDK dev machines.
-  # ---------------------------------------------------------------------
+  # why: shell: bash puts Git Bash's link.exe ahead of MSVC's linker; keep the default pwsh shell.
   check-windows:
     name: Check (Windows)
     runs-on: windows-latest
     env:
-      # The default C:\Users\runneradmin\.cargo prefix puts gpui-form's longest
-      # checkout path at 266 chars (MAX_PATH is 260); C:\cargo caps it at 247.
+      # why: the default CARGO_HOME puts gpui-form paths at 266 chars, over MAX_PATH (260); C:\cargo gives 247.
       CARGO_HOME: 'C:\cargo'
     steps:
       - uses: actions/checkout@v7
@@ -266,7 +184,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           prefix-key: "v2-windows"
-          # Master-only saves; PRs restore only (see the check job note).
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Cargo check (dev, full)
@@ -281,32 +198,13 @@ jobs:
       - name: Cargo check (release, full)
         run: cargo check --release -p gpui-starter --all-features --locked
 
-  # ---------------------------------------------------------------------
-  # Scoped tests (Linux). The FULL `cargo test` workspace build is multi-
-  # hour (every crate's tests pull gpui's TestAppContext) and not viable in
-  # CI, so this lane runs this crate's lib + tests/ targets (pure tests: no
-  # gpui TestAppContext, no live D-Bus; only qa_migration spawns `git`) plus
-  # the small workspace crates — collab-protocol is serde-only and
-  # collab-server has no gpui at all. Kache + a dedicated rust-cache key
-  # keep repeat runs fast.
-  # ---------------------------------------------------------------------
   test:
     name: Test (Linux)
     runs-on: ubuntu-24.04
-    # Full codegen of the gpui dependency graph. A warm rust-cache + kache
-    # keeps this well under 30 min, but ANY Cargo.lock change (dep bump, new
-    # pin) invalidates the key and the cold rebuild needs 60-100+ min at
-    # CARGO_BUILD_JOBS=2 — the original 30-min cap killed exactly that run
-    # (PR #6's first attempt: cancelled at 30m17s with rustc mid-compile).
+    # why: a cold rebuild after any Cargo.lock change takes 60-100+ min at CARGO_BUILD_JOBS=2.
     timeout-minutes: 120
     env:
-      # Same fingerprint rule as the sccache era, now guaranteed by kache:
-      # RUSTC_WRAPPER must stay identical on master and PR runs (cargo mixes
-      # the wrapper into its build fingerprints), so it is pinned here and by
-      # kache-action — never per-event. Persistence goes through kache-action
-      # and the GitHub cache service; kache forces PR runs read-only, so PR
-      # speed comes from the restored target/ dir without PR-scoped cache
-      # quota junk (the manual master-only gate sccache needed).
+      # why: cargo mixes RUSTC_WRAPPER into build fingerprints, so it must match on master and PR runs.
       RUSTC_WRAPPER: kache
     steps:
       - uses: actions/checkout@v7
@@ -322,19 +220,11 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          # Dedicated key: the test profile produces different artifacts than
-          # check/clippy — a shared key would poison across jobs (cf. aaa591d).
           prefix-key: "v2-linux-test"
-          # Master-only saves; PRs restore only (see the check job note).
           save-if: ${{ github.ref == 'refs/heads/master' }}
-          # Save even when tests fail: the cold rebuild noted above
-          # (60-100+ min after any Cargo.lock change) shouldn't restart from
-          # zero because one test flaked mid-run.
           cache-on-failure: true
 
       - name: Run scoped tests (full)
-        # The tests/ binaries spawn only `git` (qa_migration.rs), so they are
-        # link-time-only on top of the lib lane's dependency build.
         run: cargo test -p gpui-starter --all-features --tests --locked
 
       - name: Run gpui-auth tests
@@ -345,23 +235,14 @@ jobs:
           cargo test -p collab-protocol --locked
           cargo test -p collab-server --locked
 
-  # ---------------------------------------------------------------------
-  # Scoped lib tests (Windows) — narrower than the Linux test lane; also
-  # the only lane that exercises the MSVC LINKER on a runner (test binaries
-  # are linked even though `cargo check` never links). Default pwsh shell,
-  # never `shell: bash` (see the check-windows note on link.exe shadowing).
-  # ---------------------------------------------------------------------
+  # why: shell: bash would put Git Bash's link.exe ahead of MSVC's linker.
   test-windows:
     name: Test (lib, Windows)
     runs-on: windows-latest
     timeout-minutes: 120
     env:
-      # Same wrapper/fingerprint discipline as the Linux test lane.
       RUSTC_WRAPPER: kache
-      # Short CARGO_HOME: same gpui-form MAX_PATH fix as check-windows.
       CARGO_HOME: 'C:\cargo'
-      # C:\t keeps target-dir paths short for the same MAX_PATH reason; the
-      # @response-file length cap it also served was sccache-specific.
       CARGO_TARGET_DIR: 'C:\t'
     steps:
       - uses: actions/checkout@v7
@@ -375,26 +256,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           prefix-key: "v2-windows-test"
-          # Master-only saves; PRs restore only (see the check job note).
           save-if: ${{ github.ref == 'refs/heads/master' }}
           cache-on-failure: true
-          # v2 does not read CARGO_TARGET_DIR; cache-directories points the
-          # cache at C:\t instead of the now-unused <workspace>\target. Not
-          # `workspaces`: its C:\ root makes the key glob the whole drive
-          # (6m walk + EPERM annotation) and runs cargo metadata off-repo.
+          # why: rust-cache v2 ignores CARGO_TARGET_DIR, so cache-directories names C:\t; `workspaces` would glob the drive.
           cache-directories: 'C:\t'
 
       - name: Run scoped lib tests
         run: cargo test -p gpui-starter --all-features --lib --locked
 
-  # ---------------------------------------------------------------------
-  # Scoped lib tests (macOS), mirroring the Windows lib lane. This is the
-  # only lane that compiles and runs the macOS-gated cfg(test) code
-  # (tray/macos.test.rs): the check/clippy jobs pass no --tests/--all-targets,
-  # so without this lane even a compile error there would ship green.
-  # No kache (no macOS job here uses it); rust-cache alone warms the target
-  # dir, and the 120-min cap matches the other full-codegen test lanes.
-  # ---------------------------------------------------------------------
   test-macos:
     name: Test (lib, macOS)
     runs-on: macos-latest
@@ -408,23 +277,21 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          # Dedicated key: the test profile produces different artifacts than
-          # check/clippy (cf. the Linux test lane note).
           prefix-key: "v2-macos-test"
-          # Master-only saves; PRs restore only (see the check job note).
           save-if: ${{ github.ref == 'refs/heads/master' }}
           cache-on-failure: true
 
       - name: Run scoped lib tests
         run: cargo test -p gpui-starter --all-features --lib --locked
 
-  # Minimal lane: core pages only, plus the lean tree gate. Separate job so a
-  # heavy dep cannot return through feature unification elsewhere.
   check-minimal:
     name: Check (minimal)
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+
+      - name: Install Linux build dependencies
+        run: ./scripts/install-linux-deps.sh
 
       - uses: dtolnay/rust-toolchain@nightly
         with:
@@ -432,7 +299,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          prefix-key: "v2-macos-minimal"
+          prefix-key: "v2-linux-minimal"
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Cargo check (minimal, dev)
@@ -444,13 +311,13 @@ jobs:
       - name: Lean tree gate (minimal)
         run: |
           set -euo pipefail
-          tree="$(cargo tree -p gpui-starter --no-default-features --locked --prefix none)"
+          tree="$(cargo tree --target aarch64-apple-darwin -p gpui-starter --no-default-features --locked --prefix none)"
           echo "$tree"
           if echo "$tree" | grep -Eq '^(cpal|symphonia(-core)?|hound|rtrb|rustfft|rust_socketio|rusqlite|tree-sitter(-.*)?|collab-protocol)( |$)'; then
             echo "Error: banned heavy dependency in the minimal tree" >&2
             exit 1
           fi
-          if cargo tree -p gpui-starter --no-default-features --locked --depth 1 --prefix none | grep -Eq '^wgpu( |$)'; then
+          if cargo tree --target aarch64-apple-darwin -p gpui-starter --no-default-features --locked --depth 1 --prefix none | grep -Eq '^wgpu( |$)'; then
             echo "Error: direct wgpu dependency in the minimal tree" >&2
             exit 1
           fi
@@ -458,18 +325,16 @@ jobs:
       - name: Lean tree gate (standard excludes addable-only stacks)
         run: |
           set -euo pipefail
-          tree="$(cargo tree -p gpui-starter --locked --prefix none)"
+          tree="$(cargo tree --target aarch64-apple-darwin -p gpui-starter --locked --prefix none)"
           if echo "$tree" | grep -Eq '^(cpal|symphonia(-core)?|hound|rust_socketio|tree-sitter(-.*)?|collab-protocol)( |$)'; then
             echo "Error: addable-only dependency in the standard tree" >&2
             exit 1
           fi
-          if cargo tree -p gpui-starter --locked --depth 1 --prefix none | grep -Eq '^wgpu( |$)'; then
+          if cargo tree --target aarch64-apple-darwin -p gpui-starter --locked --depth 1 --prefix none | grep -Eq '^wgpu( |$)'; then
             echo "Error: direct wgpu dependency in the standard tree" >&2
             exit 1
           fi
 
-  # Demo wrappers are root workspace members under demo/, excluded from
-  # the default build; check each package separately when present.
   check-demo:
     name: Check (demo)
     runs-on: ubuntu-24.04

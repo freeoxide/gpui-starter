@@ -1,13 +1,8 @@
-//! Every Info.plist producer must stamp TCC usage keys for the capabilities
-//! the app touches (Bluetooth, microphone), or tccd kills it on first use.
-
 #[allow(dead_code)]
 mod common;
 
 use common::{manifest_path, read_file, repo_file};
 
-/// Returns the `<<PLIST` heredoc body a script cats into Info.plist, so
-/// assertions target the emitted plist rather than incidental mentions.
 fn plist_heredoc(script: &str) -> String {
     let source = repo_file(script);
     let mut lines = source.lines();
@@ -22,8 +17,6 @@ fn plist_heredoc(script: &str) -> String {
     body.join("\n")
 }
 
-/// Returns the `<string>` value that follows `<key>key</key>` in a plist
-/// fragment, or None when the key is absent / not followed by a string.
 fn plist_string_value<'a>(plist: &'a str, key: &str) -> Option<&'a str> {
     let mut lines = plist.lines().peekable();
     while let Some(line) = lines.next() {
@@ -48,8 +41,6 @@ fn assert_usage_description(plist: &str, script: &str, key: &str, subject: &str)
     );
 }
 
-/// Returns every scripts/*.sh that writes an Info.plist — the complete set of
-/// macOS bundle producers, so a new script cannot ship an unstamped plist.
 fn infoplist_writers() -> Vec<String> {
     let dir = manifest_path("scripts");
     let mut writers: Vec<String> = std::fs::read_dir(&dir)
@@ -95,8 +86,6 @@ fn app_plists_keep_microphone_usage_description() {
     }
 }
 
-/// Documents the RCA §2 audit: keys for capabilities the app does not use
-/// (camera, location, AppleEvents) stay out until a capability needs them.
 #[test]
 fn app_plists_skip_unused_tcc_keys() {
     for script in PLIST_SCRIPTS {
@@ -114,8 +103,6 @@ fn app_plists_skip_unused_tcc_keys() {
     }
 }
 
-/// Every script that writes an Info.plist must stamp both TCC keys; this
-/// catches future bundle paths, not just the two known scripts.
 #[test]
 fn every_infoplist_writer_stamps_tcc_keys() {
     let writers = infoplist_writers();

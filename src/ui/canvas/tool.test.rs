@@ -1,5 +1,4 @@
-// No `use super::*`: gpui's `test` proc-macro glob would make bare `#[test]`
-// recurse infinitely. Import only what we need.
+// why: a glob import pulls in gpui's test proc-macro, so bare #[test] recurses infinitely.
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -336,7 +335,6 @@ fn shift_click_selects_two_shapes_and_drag_moves_them_together(cx: &mut TestAppC
         &tool_ctx(CanvasTransform::IDENTITY, None),
     );
 
-    // Dragging the already-selected second shape moves both by the same delta.
     dispatch_down(
         &state,
         cx,
@@ -367,7 +365,6 @@ fn shift_click_selects_two_shapes_and_drag_moves_them_together(cx: &mut TestAppC
     assert_px_eq(origins.1.x, px(230.));
     assert_px_eq(origins.1.y, px(110.));
 
-    // Shift+click on empty canvas keeps the selection.
     dispatch_down(
         &state,
         cx,
@@ -444,8 +441,6 @@ fn brush_dedup_measures_screen_distance_through_the_transform(cx: &mut TestAppCo
         s.add_layer(cx);
         s.set_builtin_tool(BuiltinTool::Brush(Default::default()), cx);
     });
-    // Zoom 2: 0.75 doc px is 1.5 screen px (kept), 0.4 doc px is 0.8 screen
-    // px (dropped). Comparing raw doc distances would drop the 0.75 sample.
     let ctx = tool_ctx(CanvasTransform::new(point(px(0.), px(0.)), 2.), None);
     dispatch_down(
         &state,
@@ -587,7 +582,6 @@ fn shape_drag_commits_the_requested_kind_with_normalized_bounds(cx: &mut TestApp
     });
     let (events, _subscription) = collect_events(cx, &state);
     let ctx = tool_ctx(CanvasTransform::IDENTITY, None);
-    // Drag bottom-right to top-left: the committed bounds must normalize.
     dispatch_down(
         &state,
         cx,

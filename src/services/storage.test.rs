@@ -3,9 +3,6 @@ use tempfile::tempdir;
 use super::runtime::{capability_status, record_health_result};
 use super::{SqliteStorage, StorageBackend, StorageError, StorageSnapshot, init_db};
 
-/// The trait is async (wasm answers via worker round-trips); the native
-/// bodies resolve on their first poll, so a plain tokio runtime drives the
-/// futures in tests (same pattern as the notification-backend tests).
 fn block_on<F: std::future::Future>(future: F) -> F::Output {
     tokio::runtime::Runtime::new()
         .expect("tokio runtime for test")
@@ -19,8 +16,6 @@ fn initializes_schema_and_migration_table() {
     let (conn, version) = init_db(&db_path).expect("init db");
     assert_eq!(version, 3);
 
-    // Both pragmas live on the connection the backend keeps, not on a
-    // throwaway one: busy_timeout is per-connection, WAL is file-level.
     let busy_timeout: i64 = conn
         .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
         .expect("busy_timeout pragma");
@@ -44,7 +39,6 @@ fn initializes_schema_and_migration_table() {
 #[test]
 fn init_db_degrades_on_an_unopenable_database() {
     let dir = tempdir().expect("tempdir");
-    // A directory at the db path cannot be opened as a database.
     let db_path = dir.path().join("app.db");
     std::fs::create_dir(&db_path).expect("make db path a directory");
     assert!(init_db(&db_path).is_err());
@@ -135,9 +129,6 @@ fn load_pending_crash_reports_respects_limit() {
     assert_eq!(loaded.len(), 3);
 }
 
-/// Regression guard: maintenance is the only writer that bounds error_log;
-/// without the DELETE the table grows forever while the in-memory store
-/// truncates to MAX_RECORDS.
 #[test]
 fn maintenance_bounds_error_log_to_max_records() {
     let dir = tempdir().expect("tempdir");
@@ -198,7 +189,6 @@ fn maintenance_purges_uploaded_crash_reports_past_retention() {
     let backend = SqliteStorage::new(conn);
     block_on(backend.maintenance()).expect("maintenance");
 
-    // The uploaded row is gone entirely; the pending one survives its age.
     let verifier = rusqlite::Connection::open(&db_path).expect("open verifier");
     let remaining: i64 = verifier
         .query_row("SELECT COUNT(*) FROM crash_reports", [], |row| row.get(0))
@@ -225,14 +215,8 @@ fn load_error_history_reports_decode_failures() {
     assert!(matches!(err, StorageError::Decode(_)));
 }
 
-/// Regression guard: the boot health check lands after the synchronous
-/// capability set, so every snapshot update must re-derive the status or a
-/// healthy native boot freezes in as `degraded: true`. The full boot needs a
-/// GPUI app context, so this replays the initialize sequence over the helpers.
 #[test]
 fn native_boot_capability_not_degraded_after_health_check_lands() {
-    // What native `initialize` constructs after a successful `init_db`:
-    // available, schema recorded, health check not yet run.
     let mut snapshot = StorageSnapshot {
         db_path: "/data/app.db".to_string(),
         available: true,

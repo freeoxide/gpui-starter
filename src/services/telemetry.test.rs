@@ -57,15 +57,11 @@ fn resolve_endpoint_ignores_empty_explicit() {
 
 #[test]
 fn resolve_endpoint_falls_back_to_default() {
-    // Env mutation is process-global and cargo test runs threads in one
-    // process; sibling env readers here tolerate the var vanishing mid-run.
     unsafe { std::env::remove_var(ENV_OTLP_ENDPOINT) };
     let ep = resolve_otlp_endpoint(None);
     assert_eq!(ep, DEFAULT_OTLP_ENDPOINT);
 }
 
-// Without the `otlp` feature nothing is compiled in, so the sink must report
-// nothing installed; with it, installation needs a tokio runtime (below).
 #[cfg(not(feature = "otlp"))]
 #[test]
 fn remote_sink_reports_no_provider_without_feature() {
@@ -87,8 +83,6 @@ fn remote_sink_installs_provider_with_tokio_runtime() {
 #[cfg(feature = "otlp")]
 #[test]
 fn remote_sink_without_runtime_stays_uninstalled() {
-    // Installing without a runtime handle used to panic (batch exporter needs
-    // a reactor); it must degrade to an uninstalled sink instead.
     let sink = RemoteSink::new("http://localhost:9999", None);
     assert!(!sink.provider_installed);
 }
@@ -158,8 +152,6 @@ async fn set_mode_remote_without_consent_keeps_recording(cx: &TestAppContext) {
         record_event("evt", cx);
     });
 
-    // The test App has no tokio runtime, so an uninstalled RemoteSink would
-    // reject the event; a counted record proves the consent gate won.
     cx.read(|cx| {
         let snap = snapshot(cx);
         assert_eq!(snap.mode, TelemetryMode::Remote);
@@ -271,5 +263,21 @@ async fn record_failure_surfaces_error_without_counting(cx: &TestAppContext) {
         assert_eq!(snap.events_recorded, 0, "failed records must not count");
         assert!(snap.last_error.is_some());
         assert!(crate::capabilities::snapshot(cx)[&Capability::TELEMETRY].degraded);
+    });
+}
+
+#[gpui_kit::test]
+async fn a_mode_set_without_consent_is_not_enabled_at_the_next_launch(cx: &TestAppContext) {
+    cx.update(|cx| {
+        crate::app_state::install_for_tests(crate::app_state::AppConfig::default(), cx);
+        initialize(cx);
+        set_mode(TelemetryMode::LocalOnly, false, None, cx);
+        initialize(cx);
+    });
+
+    cx.read(|cx| {
+        let snap = snapshot(cx);
+        assert!(!snap.enabled);
+        assert!(!snap.consented);
     });
 }

@@ -53,7 +53,6 @@ fn mat4_look_at_maps_the_center_to_minus_z_and_the_eye_to_origin() {
     let eye = transform_point(&view, [0.0, 0.0, 5.0]);
     assert!(near(eye[0], 0.0) && near(eye[1], 0.0) && near(eye[2], 0.0));
 
-    // Off-axis eye keeps +y up in screen space.
     let tilted = mat4_look_at([3.0, 4.0, 5.0], [0.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
     let up_hint = transform_point(&tilted, [3.0, 5.0, 5.0]);
     assert!(near(up_hint[0], 0.0) && up_hint[1] > 0.0);

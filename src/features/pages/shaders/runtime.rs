@@ -14,9 +14,6 @@ struct RenderTarget {
     view: wgpu::TextureView,
 }
 
-/// Pipelines, bind groups, and fixed-resolution render targets for the four
-/// demos over the shared bridge. `render_frame` takes `&self`: encoding,
-/// submission, and readback never mutate the stored handles.
 pub(in crate::features::pages::shaders) struct ShaderRuntime {
     engine: Arc<WgpuEngine>,
     uniform: wgpu::Buffer,
@@ -74,8 +71,6 @@ fn array_of_four<T>(mut build: impl FnMut(usize) -> T) -> [T; 4] {
 }
 
 impl ShaderRuntime {
-    /// Synchronous and infallible: wgpu `create_*` calls report through the
-    /// uncaptured-error handler, and the naga tests pin the shader sources.
     pub(in crate::features::pages::shaders) fn new(engine: Arc<WgpuEngine>) -> Self {
         let device = engine.device();
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
@@ -240,8 +235,6 @@ impl ShaderRuntime {
         }
     }
 
-    /// Renders one frame; blocking (the bridge readback polls), so background
-    /// thread only.
     pub(in crate::features::pages::shaders) fn render_frame(
         &self,
         spec: &DemoSpec,
@@ -284,8 +277,6 @@ impl ShaderRuntime {
             .engine
             .read_texture_bytes(&target.texture, spec.width, spec.height)
             .context("reading shader frame back")?;
-        // First three frames and every 60th: readback stats that separate
-        // a black-rendering GPU from a paint-side drop.
         let n = self.frame_log.fetch_add(1, Ordering::Relaxed);
         if n < 3 || n.is_multiple_of(60) {
             let mean = bgra.iter().copied().map(u32::from).sum::<u32>() as f32 / bgra.len() as f32;

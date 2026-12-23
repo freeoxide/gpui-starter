@@ -1,9 +1,20 @@
+use gpui_kit::Action;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::foundation::identity::APP_URL_SCHEME;
 use crate::{errors::AppError, page::Page};
 
-pub const APP_URL_SCHEME: &str = "gpui-starter";
+#[derive(Action, Clone, PartialEq, Eq, serde::Deserialize)]
+#[action(namespace = app, no_json)]
+pub struct NavigateToPage(pub usize);
+
+impl NavigateToPage {
+    pub fn to(page: Page) -> Self {
+        let index = Page::all().iter().position(|entry| *entry == page);
+        Self(index.unwrap_or_default())
+    }
+}
 
 const INVALID_SEGMENT_CHARS: &[char] = &['/', '\\', '<', '>', '|', '"'];
 
@@ -68,8 +79,6 @@ impl AppRoute {
 
     pub fn to_url(&self) -> String {
         match self {
-            // The host segment comes from `Page::host` — the enum is the
-            // single source of truth for the route set.
             Self::Page(page) => format!("{}://{}", APP_URL_SCHEME, page.host()),
             Self::SettingsNotifications => {
                 format!(
@@ -81,8 +90,6 @@ impl AppRoute {
         }
     }
 
-    /// Hash-URL form for the web (`#/settings`) — same layout as [`to_url`](Self::to_url)
-    /// behind a `#`; only the wasm router feeds this to the History API.
     pub fn to_hash(&self) -> String {
         match self {
             Self::Page(page) => format!("#/{}", page.host()),
@@ -90,8 +97,6 @@ impl AppRoute {
         }
     }
 
-    /// Parse a `location.hash` fragment; empty fragments resolve to the
-    /// default route, the rest goes through [`parse_deep_link`](Self::parse_deep_link).
     pub fn from_hash(hash: &str) -> Result<Self, AppError> {
         let trimmed = hash.trim();
         let path = trimmed.strip_prefix('#').unwrap_or(trimmed);
@@ -137,8 +142,6 @@ impl AppRoute {
             validate_path_segment(segment)?;
         }
 
-        // Query parameters are ignored: matching consumes host + path only,
-        // so unsanitized query data can never reach dispatch.
         match (page, segments.as_slice()) {
             (Page::Settings, ["notifications"]) => Ok(Self::SettingsNotifications),
             (page, []) => Ok(Self::Page(page)),

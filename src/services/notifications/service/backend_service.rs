@@ -10,8 +10,6 @@ use super::NotificationBackend;
 use super::UserNotifyBackend;
 #[cfg(target_family = "wasm")]
 use super::WasmStubBackend;
-// `service::mod` re-exports only the pre-existing backends, so the web
-// backend is imported through the backend module's own path.
 use super::types::{
     NotificationBackendKind, NotificationCapabilities, NotificationImportance,
     NotificationPermissionState, NotificationRequest, NotificationSendResult,
@@ -34,11 +32,7 @@ pub struct NotificationRuntimeSnapshot {
     pub capabilities: NotificationCapabilities,
     pub last_backend_error: Option<SharedString>,
     pub degraded_reason: Option<SharedString>,
-    /// Advisory: freedesktop capabilities the daemon advertises, probed at
-    /// startup; servers may ignore hints they nominally advertise.
     pub daemon_capabilities: Option<SharedString>,
-    /// Probe-owned fact feeding `recompute_degraded_reason`; `true` until the
-    /// Linux startup probe reports otherwise (macOS/Windows never probe).
     pub daemon_present: bool,
 }
 
@@ -58,9 +52,6 @@ impl NotificationRuntimeSnapshot {
         snapshot
     }
 
-    /// Single derivation point so the user toggle, the daemon probe and send
-    /// results cannot clobber each other: user-disable outranks a missing
-    /// daemon, which outranks the last backend error.
     pub(super) fn recompute_degraded_reason(&mut self) {
         self.degraded_reason = if !self.enabled_by_user {
             Some(crate::i18n::localize("notifications_degraded_disabled_by_user").into())
@@ -84,8 +75,6 @@ pub struct NotificationService {
     pub(crate) primary: Option<Arc<dyn NotificationBackend>>,
     pub(crate) secondary: Arc<dyn NotificationBackend>,
     pub(crate) initial_error: Option<String>,
-    /// Shared tokio runtime hosting the send deadline (and any sync backend
-    /// work off the main thread); `None` on wasm, whose shim is undriven.
     pub(crate) runtime: Option<Arc<tokio::runtime::Runtime>>,
 }
 
@@ -94,17 +83,12 @@ impl NotificationService {
         tracing::info!(target: LOG, "initializing native notification service");
         #[cfg(not(target_family = "wasm"))]
         let secondary = Arc::new(NotifyRustBackend::new()) as Arc<dyn NotificationBackend>;
-        // Wasm: no OS notification daemons exist — a failing stub backend
-        // keeps the primary/secondary shape and degrades to in-app policy.
         #[cfg(target_family = "wasm")]
         let secondary = Arc::new(WasmStubBackend::new()) as Arc<dyn NotificationBackend>;
         let (primary, primary_error) = select_primary_backend();
         Self::with_backends(primary, secondary, primary_error, runtime)
     }
 
-    /// Construct with explicit backends (primarily a test hook): `primary` is
-    /// tried first, `secondary` is the fallback on any primary `Err`, panic or
-    /// deadline miss.
     pub(crate) fn with_backends(
         primary: Option<Arc<dyn NotificationBackend>>,
         secondary: Arc<dyn NotificationBackend>,
@@ -133,7 +117,6 @@ impl NotificationService {
         self.primary
             .as_ref()
             .map(|backend| backend.kind())
-            // On wasm the secondary is the UiOnly stub, not notify-rust.
             .unwrap_or(if cfg!(target_family = "wasm") {
                 NotificationBackendKind::UiOnly
             } else {
@@ -298,13 +281,8 @@ impl NotificationService {
     }
 }
 
-/// Upper bound for one backend attempt: a daemon that owns the D-Bus name but
-/// never replies must not park the send task (or the fallback chain).
 const SEND_DEADLINE: std::time::Duration = std::time::Duration::from_secs(15);
 
-/// Run `fut` on the shared runtime under [`SEND_DEADLINE`]; the deadline also
-/// moves sync backend work (win_toast, notify-rust `show()`) off the main
-/// thread. `None` (no runtime) runs the future inline, unbounded.
 pub(super) async fn bounded<T: Send + 'static>(
     runtime: Option<&Arc<tokio::runtime::Runtime>>,
     fut: impl std::future::Future<Output = T> + Send + 'static,
@@ -322,8 +300,6 @@ pub(super) async fn bounded<T: Send + 'static>(
     }
 }
 
-/// One guarded backend attempt: a panic or a daemon that never replies becomes
-/// a regular Err so the fallback chain and in-app feedback still run.
 async fn try_backend(
     runtime: Option<&Arc<tokio::runtime::Runtime>>,
     backend: &Arc<dyn NotificationBackend>,
@@ -344,11 +320,7 @@ async fn try_backend(
     }
 }
 
-/// Select the preferred (primary) notification backend, or `None` to let the
-/// synchronous NotifyRustBackend be the active path (Linux native).
 fn select_primary_backend() -> (Option<Arc<dyn NotificationBackend>>, Option<String>) {
-    // Wasm: the Web Notifications API is the closest daemon equivalent; very
-    // old browsers get `None` and every send degrades to the in-app policy.
     #[cfg(target_family = "wasm")]
     {
         match WebNotificationBackend::new() {
@@ -375,7 +347,6 @@ fn select_primary_backend() -> (Option<Arc<dyn NotificationBackend>>, Option<Str
         }
     }
 
-    // macOS / Windows: user-notify gives the richest native experience.
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
         match UserNotifyBackend::new() {
@@ -402,8 +373,6 @@ fn select_primary_backend() -> (Option<Arc<dyn NotificationBackend>>, Option<Str
         }
     }
 
-    // Sandboxed (Flatpak/Snap) Linux + the opt-in portal feature: route through
-    // the XDG Desktop Portal instead of org.freedesktop.Notifications directly.
     #[cfg(all(feature = "notifications-portal", target_os = "linux"))]
     if crate::platform::environment::is_sandboxed() {
         tracing::info!(
@@ -422,8 +391,6 @@ fn select_primary_backend() -> (Option<Arc<dyn NotificationBackend>>, Option<Str
         );
     }
 
-    // Linux native (or portal feature off): NotifyRust is the active backend.
-    // The cfg keeps the tail from being flagged unreachable on other targets.
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_family = "wasm")))]
     {
         (None, None)
@@ -594,8 +561,6 @@ mod tests {
         assert_eq!(result.backend_used, NotificationBackendKind::UiOnly);
     }
 
-    /// On Linux the primary is None, so the secondary is the only backend and
-    /// its panic must land in the in-app policy like any other failure.
     #[test]
     fn secondary_panic_degrades_to_ui_only() {
         let svc = NotificationService::with_backends(
@@ -638,7 +603,6 @@ mod tests {
         snapshot.recompute_degraded_reason();
         assert_eq!(snapshot.degraded_reason.as_deref(), Some("send failed"));
 
-        // The probe's fact outranks a stale send error.
         snapshot.daemon_present = false;
         snapshot.recompute_degraded_reason();
         assert_eq!(
@@ -647,8 +611,6 @@ mod tests {
             "a missing daemon must outrank the last backend error"
         );
 
-        // The user toggle outranks the probe: a late probe completion must not
-        // erase the disabled reason.
         snapshot.enabled_by_user = false;
         snapshot.recompute_degraded_reason();
         assert_eq!(
@@ -658,8 +620,6 @@ mod tests {
         );
     }
 
-    /// Linux skips the user-notify backend (nothing over notify-rust), so
-    /// `new()` must leave `primary = None` and report notify-rust as active.
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_selects_notify_rust_as_active_backend() {
@@ -668,8 +628,6 @@ mod tests {
         assert_eq!(svc.active_backend(), NotificationBackendKind::NotifyRust);
     }
 
-    /// Linux/FreeDesktop has no per-app notification permission model, so the
-    /// notify-rust backend must report `Unsupported` (never `Denied`/`Authorized`).
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_notify_rust_reports_unsupported_permission() {

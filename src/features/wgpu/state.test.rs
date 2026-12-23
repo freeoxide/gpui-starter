@@ -36,8 +36,6 @@ async fn pausing_while_in_flight_keeps_the_gate_closed(cx: &mut TestAppContext) 
     });
 
     assert!(!cx.update(|cx| state.read(cx).is_playing()));
-    // Reopening the gate here would let a quick resume start a second
-    // concurrent frame task; the landing task releases the gate instead.
     assert!(cx.update(|cx| state.read(cx).is_frame_in_flight()));
 }
 
@@ -156,8 +154,6 @@ async fn pacing_accumulates_from_the_previous_deadline(cx: &mut TestAppContext) 
     cx.update(|cx| {
         state.update(cx, |s, cx| {
             assert_eq!(s.pacing_wait(start), interval);
-            // Frame two starts on the deadline, renders 5 ms, lands 5 ms
-            // before the next one: the sleep shrinks by the render time.
             let second_start = start + interval;
             s.mark_frame_started(second_start, cx);
             s.frame_done(second_start + Duration::from_millis(5), image(2), 5.0, cx);
@@ -165,8 +161,6 @@ async fn pacing_accumulates_from_the_previous_deadline(cx: &mut TestAppContext) 
                 s.pacing_wait(second_start + Duration::from_millis(5)),
                 Duration::from_millis(11)
             );
-            // A frame that overruns its slot clamps the deadline to now
-            // instead of accruing debt.
             let third_start = start + interval * 2;
             s.mark_frame_started(third_start, cx);
             s.frame_done(third_start + Duration::from_millis(30), image(3), 30.0, cx);

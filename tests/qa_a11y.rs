@@ -1,6 +1,3 @@
-//! Accessibility contracts that hold without a live window, each pinned
-//! against code or docs rather than a running UI.
-
 #[allow(dead_code)]
 mod common;
 
@@ -10,8 +7,6 @@ use gpui_kit::{Role, accesskit::Live, div, prelude::*};
 use gpui_starter::accessibility::{A11yExt, AccessibilitySnapshot, capability_status};
 use gpui_starter::ui::widgets::virtual_list_item;
 
-/// `initialize` registers exactly `capability_status(snapshot.accesskit_linked)`,
-/// so these pin what that registration may claim.
 #[test]
 fn capability_matches_the_compiled_bridge() {
     let bridge = cfg!(not(target_family = "wasm"));
@@ -36,8 +31,6 @@ fn capability_without_bridge_is_unsupported_not_degraded() {
 
     assert!(!status.supported);
     assert!(!status.enabled);
-    // Repo convention: no platform bridge is unsupported-and-disabled; degraded
-    // means supported-but-impaired.
     assert!(!status.degraded);
 }
 
@@ -46,15 +39,11 @@ fn default_snapshot_reflects_compiled_bridge_without_windows() {
     let snap = AccessibilitySnapshot::default();
 
     assert_eq!(snap.accesskit_linked, cfg!(not(target_family = "wasm")));
-    // No assistive tech can be active with zero windows, so never enabled here.
     assert!(!snap.bridge_enabled);
     assert_eq!(snap.active_windows, 0);
     assert_eq!(snap.total_windows, 0);
     assert!(!snap.status.is_empty());
 }
-
-// A11y nodes are only observable through a live window with assistive tech
-// attached, so these pin the public surface and its gpui interop.
 
 #[test]
 fn a11y_helpers_are_public_and_chainable() {
@@ -71,30 +60,17 @@ fn virtual_list_item_chains_with_selection_state() {
 }
 
 #[test]
-fn checklist_documents_the_real_bridge() {
-    let content = repo_file("docs/accessibility-checklist.md");
-    let normalized = content.to_lowercase();
-
-    assert!(normalized.contains("accesskit"));
-    assert!(normalized.contains("live region"));
-    assert!(normalized.contains("wasm"));
-    assert!(normalized.contains("diagnostics"));
-    // The old aspirational checklist wording must not return.
-    assert!(!normalized.contains("track accesskit integration points"));
-}
-
-#[test]
-fn checklist_bridge_claims_anchor_in_code() {
+fn shell_and_palette_expose_landmarks_and_live_regions() {
     let palette = repo_file("src/features/command_palette.rs");
     assert!(
         palette.contains("launcher-status"),
-        "palette live region must exist as documented"
+        "palette live region must exist"
     );
 
     let shell = repo_file("src/shell/root/app_root/render.rs");
     assert!(
         shell.contains("Role::Navigation"),
-        "navigation landmark must exist as documented"
+        "navigation landmark must exist"
     );
     assert!(
         shell.contains("sidebar_main_navigation"),
@@ -104,12 +80,9 @@ fn checklist_bridge_claims_anchor_in_code() {
     let virtual_list = repo_file("src/ui/widgets/virtual_list.rs");
     assert!(
         virtual_list.contains("Role::ListItem"),
-        "virtual list rows must be list items as documented"
+        "virtual list rows must be list items"
     );
 }
-
-// Keyed ids prevent the duplicate-a11y-node-id panic; virtual_list's anchors
-// pin the 0-based position contract. Both need a live window (see header).
 
 #[test]
 fn virtual_list_pins_zero_based_positions_and_container_setsize() {
@@ -123,8 +96,6 @@ fn virtual_list_pins_zero_based_positions_and_container_setsize() {
         !virtual_list.contains(".aria_position_in_set(index + 1)"),
         "a +1 here reads one high through every AT bridge"
     );
-    // The ancestor walk reads only the List container's declaration, so the
-    // row builder must not carry an item-level setsize.
     assert_eq!(
         virtual_list.matches(".aria_size_of_set(total)").count(),
         1,

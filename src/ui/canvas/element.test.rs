@@ -1,5 +1,4 @@
-// No glob `use gpui_kit::*` here: it would import gpui's `test` proc-macro and
-// shadow this file's `#[gpui_kit::test]` attribute.
+// why: a glob import of gpui_kit brings gpui's test proc-macro, which shadows #[gpui_kit::test].
 use gpui_kit::prelude::*;
 use gpui_kit::{
     Bounds, Entity, Modifiers, MouseButton, Pixels, ScrollDelta, ScrollEvent, TestAppContext,
@@ -166,8 +165,6 @@ fn brush_stroke_through_real_window_events(cx: &mut TestAppContext) {
     assert!(!has_overlay);
 }
 
-/// A shape-count drop frees doc slots the overlay then lands on; its
-/// generation must never equal the freed slot's stored doc generation.
 #[gpui_kit::test]
 fn overlay_revalidates_slots_freed_by_a_removed_shape(cx: &mut TestAppContext) {
     use crate::ui::canvas::perf_probe;
@@ -205,14 +202,11 @@ fn overlay_revalidates_slots_freed_by_a_removed_shape(cx: &mut TestAppContext) {
         (first, second)
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    // Freed slot 2 (the removed shape's) is exactly where the next overlay paints.
     state.update(&mut cx, |s, cx| {
         s.remove_shape(second, cx);
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
-    // Aliasing repro: bump the overlay revision to the freed slot's stored
-    // one (3) inside ONE update (flushes paint per update), after the reset.
     perf_probe::reset();
     state.update(&mut cx, |s, cx| {
         for _ in 0..3 {
@@ -274,7 +268,6 @@ fn offscreen_shapes_cull_before_the_path_cache(cx: &mut TestAppContext) {
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
-    // Content changed while off-screen; only cull-before-cache keeps both counters at zero.
     perf_probe::reset();
     state.update(&mut cx, |s, cx| {
         s.pan_by(point(px(1000.), px(0.)), cx);
@@ -295,9 +288,6 @@ fn offscreen_shapes_cull_before_the_path_cache(cx: &mut TestAppContext) {
     assert!(hashes >= 1, "a revealed, changed shape must rehash its key");
 }
 
-/// A gpui path is opaque and cannot be moved once built, so the cache stores
-/// each path at its paint origin: an idle repaint builds nothing, and a pan
-/// rebuilds the visible paths at their new origins without rehashing them.
 #[gpui_kit::test]
 fn idle_repaints_rebuild_nothing_and_pans_rebuild_paths_without_rehashing(cx: &mut TestAppContext) {
     use crate::ui::canvas::perf_probe;
@@ -354,7 +344,6 @@ fn single_point_paths_paint_dots_and_cull_offscreen(cx: &mut TestAppContext) {
         )
         .unwrap();
     });
-    // The update above flushed its own paint; count from this draw on.
     perf_probe::reset();
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let [_, _, _, dots] = perf_probe::snapshot();
@@ -451,7 +440,6 @@ fn ctrl_wheel_zooms_at_the_cursor_position(cx: &mut TestAppContext) {
     assert_px_eq(doc_at_anchor.x, px(300.));
     assert_px_eq(doc_at_anchor.y, px(200.));
 
-    // Pixels deltas convert through the same /40 line scale: 80px = 2 lines.
     cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Pixels(point(px(0.), px(80.))),
@@ -536,8 +524,6 @@ fn a_move_with_no_button_held_ends_an_orphaned_gesture(cx: &mut TestAppContext) 
         Some(MouseButton::Left),
         Modifiers::none(),
     );
-    // The up was consumed above the canvas; the next buttonless move must
-    // commit the stroke instead of extending it with no button held.
     cx.simulate_mouse_move(point(px(140.), px(130.)), None, Modifiers::none());
     let (committed, has_overlay, pointer_active) = cx.read(|cx| {
         let s = state.read(cx);

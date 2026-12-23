@@ -69,8 +69,6 @@ impl PalettePanelHost {
             let factory = palette_view_factory(*id);
             content.insert(*id, factory(window, cx));
         }
-        // Panel views seed from persistence once, so a reopened panel needs
-        // a fresh view or it keeps the text the window surface replaced.
         let session_watch = cx.observe_in(&session, window, |this, session, window, cx| {
             for id in PaletteId::ALL {
                 if session.read(cx).is_open(*id)
@@ -93,7 +91,6 @@ impl PalettePanelHost {
         }
     }
 
-    /// Panels rendered by the last frame; the pane count the tests assert on.
     pub fn open_panels(&self) -> &[PaletteId] {
         &self.rendered
     }
@@ -206,7 +203,6 @@ impl PalettePanelHost {
             .into_any_element()
     }
 
-    /// Factored drag-release path: snap, persist geometry, redraw.
     fn commit_drag(&mut self, id: PaletteId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(geom) = self.geoms.get_mut(&id) else {
             return;
@@ -224,9 +220,6 @@ impl PalettePanelHost {
     }
 }
 
-/// One drag-move step: the first move only seeds the drag, later moves shift
-/// the pane by the cursor delta and clamp it into the viewport. Returns
-/// whether the pane moved and a redraw is needed.
 fn drag_step(
     drag: &mut Option<ActiveDrag>,
     id: PaletteId,
@@ -241,8 +234,6 @@ fn drag_step(
         });
         return false;
     };
-    // A drop outside every pane leaves the old drag behind; the next pane's
-    // drag must reseed, not move the pane the stale state points at.
     if active.id != id {
         *active = ActiveDrag {
             id,

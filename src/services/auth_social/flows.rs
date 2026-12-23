@@ -135,8 +135,6 @@ pub(crate) fn install_with(
         controller.update(cx, |controller, cx| controller.restore(cx));
     }
     entity.update(cx, |flows, cx| {
-        // The restore tasks only notify when stored tokens exist; the initial
-        // session state and capability rows must land either way.
         flows.sync_session(cx);
         flows.refresh_capabilities(cx);
     });
@@ -176,8 +174,6 @@ impl SocialFlows {
             if let Some(previous) = self.controllers.get(&active.kind) {
                 previous.update(cx, |previous, cx| previous.cancel(cx));
             }
-            // cancel() cannot stop the detached start_flow task; kill the
-            // listener it may already have bound.
             self.abort_pending_redirect(active.kind);
             if let Some(abort) = active.abort {
                 abort.abort();
@@ -258,14 +254,10 @@ impl SocialFlows {
                     }
                 }
             }
-            // Session and capability updates ride the observe subscription,
-            // which fires on every state mutation; these arms keep only
-            // bookkeeping.
             AuthEvent::FlowCompleted => {
                 self.session_owner = Some(kind);
             }
             AuthEvent::FlowFailed { .. } => {
-                // A stale flow's late failure must not kill the live one.
                 if self
                     .active_flow
                     .as_ref()
@@ -361,8 +353,6 @@ impl SocialFlows {
                 Err(_join_error) => {}
             }
         });
-        // A second arm for the same kind replaces the first drain; its
-        // listener must not outlive it.
         if let Some(previous) = self.active_flow.take()
             && let Some(abort) = previous.abort
         {

@@ -1,7 +1,3 @@
-//! Selectable Text section, ported from the upstream base-layer showcase
-//! (`showcase/components/text_selection.rs`): four `SelectableText` runs
-//! sharing one selection document, with a live selection readout.
-
 use gpui_kit::base::{SelectableText, TextSelection, TextSelectionHandle};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, button::Button, v_flex};
 use gpui_kit::*;
@@ -29,8 +25,6 @@ impl SelectableTextSection {
             TextSelectionHandle::new("", cx),
             TextSelectionHandle::new("", cx),
         ];
-        // A selection change must repaint the window so the readout and the
-        // highlights stay in step; each handle owns its own subscription.
         let _subscriptions = handles
             .iter()
             .map(|handle| handle.refresh_window_on_change(window, cx))
@@ -50,8 +44,6 @@ impl SelectableTextSection {
         heading: bool,
         cx: &App,
     ) -> impl IntoElement {
-        // document_order is what makes a drag that spans runs read back in
-        // page order instead of paint order.
         let run = SelectableText::with_handle(id, self.handles[ix].clone(), text)
             .document_order(ix as u64);
         let base = if heading {
@@ -67,8 +59,6 @@ impl SelectableTextSection {
 
 impl Render for SelectableTextSection {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Read per frame rather than stored: the subscriptions above repaint
-        // the window whenever a drag changes the selection.
         let active = TextSelection::has_selection(window, cx);
         let selected_text = if active {
             TextSelection::selected_text(window, cx)

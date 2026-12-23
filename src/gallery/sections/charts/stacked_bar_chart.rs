@@ -1,6 +1,3 @@
-//! The stacked bar card of the chart section: any chart can be drawn by hand
-//! on the `Plot` primitives.
-
 use gpui_kit::component::{
     ActiveTheme as _,
     plot::{
@@ -15,8 +12,6 @@ use gpui_kit::*;
 
 use super::chart::DailyDevice;
 
-/// The height kept under the plot for the x-axis labels, drawn at the default
-/// label size.
 fn axis_gap() -> f32 {
     axis_gutter(px(TEXT_SIZE))
 }
@@ -49,8 +44,6 @@ impl StackedBarChart {
         }
     }
 
-    /// Shared by `paint`, `tooltip_state` and `tooltip` so hovering hits the
-    /// column `paint` drew.
     fn band_scale(&self, extent: f32) -> ScaleBand<SharedString> {
         ScaleBand::new(self.data.iter().map(|v| v.date.clone()), [0., extent])
             .max_band_width(30.)
@@ -58,7 +51,6 @@ impl StackedBarChart {
             .padding_outer(0.2)
     }
 
-    /// Shared by `paint` and `tooltip` so tooltip rows match bar colors.
     fn color_scale(&self, cx: &App) -> ScaleOrdinal<String, Hsla> {
         let keys = self.series.iter().map(|s| s.key.clone()).collect();
         let colors = vec![
@@ -111,7 +103,6 @@ impl Plot for StackedBarChart {
             .dash_array(&[px(4.), px(2.)])
             .paint(&bounds, window);
 
-        // Columns grow out of the zero line as the chart appears.
         let appear = self.appear.progress();
         for series in self.series.iter() {
             let x = x.clone();
@@ -159,7 +150,6 @@ impl Plot for StackedBarChart {
         let x = self.band_scale(bounds.size.width.as_f32());
         let band_width = x.band_width();
 
-        // Ignore the x-axis label gutter so hovering the labels doesn't show a tooltip.
         if position.y.as_f32() > bounds.size.height.as_f32() - axis_gap() {
             return None;
         }
@@ -186,12 +176,8 @@ impl Plot for StackedBarChart {
         let d = self.data.get(state.index)?;
         let ordinal = self.color_scale(cx);
 
-        // The band is confined to the plot height so it doesn't cover the
-        // x-axis labels.
         let band_width = self.band_scale(bounds.size.width.as_f32()).band_width();
 
-        // The overlay fades in and out with the hover, and the band glides
-        // between columns, on its own.
         let mut tooltip = Tooltip::new(cursor, bounds.size)
             .gap(px(8.))
             .cross_line(
@@ -201,7 +187,6 @@ impl Plot for StackedBarChart {
             )
             .title(d.date.clone());
 
-        // One row per stacked series (its segment value at this band).
         let mut total = 0.;
         for series in self.series.iter() {
             let color = ordinal.map(&series.key).unwrap_or(cx.theme().chart_4);

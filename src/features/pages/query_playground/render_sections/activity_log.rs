@@ -7,8 +7,7 @@ use crate::ui::widgets::{render_virtual_list, virtual_list_item};
 use super::super::QueryPlaygroundPage;
 use super::super::ui_helpers::section_card;
 
-// `v_virtual_list` positions rows purely from `item_sizes`, so the row
-// renderer and the list clamp must stay pinned to these heights.
+// why: v_virtual_list positions rows only from item_sizes, so renderers must match those heights.
 const LOG_ROW_H: f32 = 20.0;
 const LOG_LIST_H: f32 = 200.0;
 
@@ -85,7 +84,6 @@ impl QueryPlaygroundPage {
                         &self.log_scroll_handle,
                         false,
                         move |this: &mut Self, visible_range, _window, cx| {
-                            // Render entries in reverse (newest first).
                             let total = this.activity_log.len();
                             visible_range
                                 .map(|ix| {

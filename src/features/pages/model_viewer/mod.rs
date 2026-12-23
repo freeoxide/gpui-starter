@@ -1,15 +1,3 @@
-//! Removable 3D model-viewer page. `ModelViewerPage` is the only public
-//! surface; the OBJ parser, viewer state, and native renderer stay private
-//! to this module. Removal = delete this directory and revert its eight
-//! seam touches: the `mod model_viewer;` line and the
-//! `pub use model_viewer::ModelViewerPage;` re-export in
-//! features/pages/mod.rs, the Page::ModelViewer arms and all() entry in
-//! shell/page.rs, the Page::host entry in shell/page.rs, the AppRoot
-//! wiring in shell/root/app_root/state.rs, the page count in
-//! tests/e2e_navigation.rs, and the model_viewer_* and nav_model_viewer
-//! keys in both locale files. The wgpu bridge it mounts is the shaders
-//! page's dependency, not this feature's.
-
 mod obj;
 #[cfg(not(target_family = "wasm"))]
 mod renderer;
@@ -30,24 +18,18 @@ use crate::platform::clock::{Duration, Instant};
 #[cfg(not(target_family = "wasm"))]
 use std::sync::{Arc, Mutex};
 
-/// Backstop deadline for a lost init: the fenced engine init and renderer
-/// build bound the attempt; this watchdog catches a result that never lands.
 #[cfg(not(target_family = "wasm"))]
 const INIT_TIMEOUT: Duration = Duration::from_secs(15);
-/// Screen-space pixels per radian of orbit.
 #[cfg(not(target_family = "wasm"))]
 const ORBIT_SENSITIVITY: f32 = 0.01;
 
 #[cfg(not(target_family = "wasm"))]
 const LOG: &str = "gpui_starter::model_viewer";
 
-/// The page's whole native-only state behind one wasm fence: the engine and
-/// renderer, their init tasks, and the orbit-drag anchor.
 #[cfg(not(target_family = "wasm"))]
 #[derive(Default)]
 struct NativeRuntime {
     engine: Option<Arc<WgpuEngine>>,
-    // The engine Arc this clone fences frames against lives in each task.
     renderer: Option<Arc<Mutex<renderer::ModelRenderer>>>,
     init_started: bool,
     init_task: Option<Task<()>>,
@@ -65,8 +47,6 @@ pub struct ModelViewerPage {
 }
 
 impl ModelViewerPage {
-    /// Constructs the page and mounts its state. GPU-free: on native the
-    /// engine init starts at the first render, not here.
     pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
         let state = cx.new(|cx| ViewerState::new(cx));
         let _subscriptions = vec![cx.observe(&state, |_, _, cx| cx.notify())];
@@ -80,8 +60,6 @@ impl ModelViewerPage {
 
     #[cfg(not(target_family = "wasm"))]
     fn start_runtime(&mut self, cx: &mut Context<Self>) {
-        // Engine init and the renderer build both run behind the fence (a
-        // wedged thread detaches); the drops stop the watchdog and free the engine.
         self.native.init_task = None;
         self.native.init_watchdog = None;
         self.native.renderer = None;
@@ -95,8 +73,7 @@ impl ModelViewerPage {
                 .spawn(async move {
                     let engine = Arc::new(WgpuEngine::new_fenced()?);
                     let builder = engine.clone();
-                    // Pipeline compiles run inside the driver; the fence
-                    // bounds them so a wedge cannot pin this executor thread.
+                    // why: pipeline compiles run inside the driver and can wedge; the fence bounds them.
                     let renderer = builder.render_fenced(move || {
                         anyhow::Ok(Arc::new(Mutex::new(renderer::ModelRenderer::new(
                             engine.clone(),
@@ -110,8 +87,6 @@ impl ModelViewerPage {
                 Ok((engine, renderer)) => {
                     page.native.engine = Some(engine);
                     page.native.renderer = Some(renderer);
-                    // A slow success landing after the watchdog must dismiss
-                    // the timeout panel, not stack a renderer under it.
                     page.state.update(cx, |s, cx| s.clear_error(cx));
                     cx.notify();
                 }
@@ -125,8 +100,6 @@ impl ModelViewerPage {
         self.native.init_watchdog = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(INIT_TIMEOUT).await;
             let _ = this.update(cx, |page, cx| {
-                // A landed attempt carries a renderer or an error; only a
-                // hung init still has neither when the deadline passes.
                 if page.native.renderer.is_some() || page.state.read(cx).runtime_error().is_some() {
                     return;
                 }
@@ -225,8 +198,6 @@ impl ModelViewerPage {
 
     #[cfg(not(target_family = "wasm"))]
     fn render_native(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Lazy engine start: construction stays GPU-free; the first visit
-        // (this render) kicks exactly one init attempt.
         if !self.native.init_started {
             self.native.init_started = true;
             self.start_runtime(cx);
@@ -377,8 +348,6 @@ impl ModelViewerPage {
                                 .on_click(cx.listener(|this, _, _, cx| this.start_runtime(cx))),
                         ),
                 )
-                // The ticker stays mounted on error: it keeps draining retired
-                // frames, and its kick gate refuses frames while error is set.
                 .child(self.render_ticker(cx))
                 .into_any_element(),
             None => viewport_border(div())

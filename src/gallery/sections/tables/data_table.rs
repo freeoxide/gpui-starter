@@ -1,6 +1,3 @@
-//! Data Table section, ported from the upstream `DataTableStory`, with the
-//! `table_in_scrollable` example folded in as a subsection.
-
 use std::{cmp::Ordering, ops::Range, sync::LazyLock, sync::Mutex, time::Duration};
 
 use gpui_kit::component::{
@@ -110,8 +107,6 @@ impl Counter {
         ALL_COUNTERS[rng_usize(0, len)].clone()
     }
 
-    /// The symbol carrying its market, e.g. `AAPL.US`; HK symbols already ship
-    /// the suffix, so appending the market again would read `0700.HK.HK`.
     fn symbol_code(&self) -> SharedString {
         if self.symbol.contains('.') {
             self.symbol.clone()
@@ -169,7 +164,6 @@ struct Stock {
 }
 
 impl Stock {
-    /// Ticks the quote, keeping the fields consistent with the new price.
     fn random_update(&mut self) {
         self.change_percent = rng_f64(-0.1, 0.1);
         self.price = rng_f64(5.0, 999.0);
@@ -191,8 +185,6 @@ impl Stock {
     }
 }
 
-/// (foreground, background) for a change value: a rise is green, a fall is
-/// red, both from the theme; unchanged values keep the default cell colors.
 fn change_colors(val: f64, cx: &App) -> Option<(Hsla, Hsla)> {
     if val > 0. {
         Some((cx.theme().green, cx.theme().green_light))
@@ -203,8 +195,6 @@ fn change_colors(val: f64, cx: &App) -> Option<(Hsla, Hsla)> {
     }
 }
 
-/// Formats a large number with a compact unit, e.g. `1.24B`, so wide columns
-/// stay readable.
 fn compact(val: f64) -> String {
     const UNITS: [(f64, &str); 4] = [(1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")];
 
@@ -215,17 +205,14 @@ fn compact(val: f64) -> String {
         .unwrap_or_else(|| format!("{val:.2}"))
 }
 
-/// A signed percentage as the percent cells and their export share.
 fn percent_text(val: f64) -> String {
     format!("{:+.2}%", val * 100.)
 }
 
-/// A signed change as the change cells and their export share.
 fn change_text(val: f64) -> String {
     format!("{val:+.2}")
 }
 
-/// Restarts ids from zero and builds a fresh set of rows.
 fn regenerate_stocks(size: usize) -> Vec<Stock> {
     *INCREMENT_ID.lock().unwrap() = 0;
     random_stocks(size)
@@ -239,8 +226,6 @@ fn random_stocks(size: usize) -> Vec<Stock> {
         start
     };
 
-    // Drawing every field per row is slow in a debug build: draw a pool of rows
-    // once and clone from it, each clone with its own id and counter.
     const POOL_SIZE: usize = 512;
     if size > POOL_SIZE * 2 {
         let pool = random_stocks_exact(0, POOL_SIZE);
@@ -257,8 +242,6 @@ fn random_stocks(size: usize) -> Vec<Stock> {
     random_stocks_exact(start, size)
 }
 
-/// Builds `size` rows whose fields hang together like a real quote: the change
-/// is the price's percentage, and bid, ask, open, high and low sit around it.
 fn random_stocks_exact(start: usize, size: usize) -> Vec<Stock> {
     (start..start + size)
         .map(|id| {
@@ -320,7 +303,6 @@ fn random_stocks_exact(start: usize, size: usize) -> Vec<Stock> {
 struct StockTableDelegate {
     stocks: Vec<Stock>,
     columns: Vec<Column>,
-    /// Number of extra "Column N" columns appended after the built-in columns.
     extra_columns_count: usize,
     size: Size,
     loading: bool,
@@ -431,8 +413,6 @@ impl StockTableDelegate {
         self.full_loading = false;
     }
 
-    /// The frame shared by value cells: fills the row and follows the column
-    /// alignment, supplying padding for `p_0` columns that dropped their own.
     fn value_cell(&self, col: &Column) -> Div {
         div()
             .h_full()
@@ -444,12 +424,10 @@ impl StockTableDelegate {
             .when(col.align == TextAlign::Right, |this| this.justify_end())
     }
 
-    /// A plain number, already formatted by the caller.
     fn render_number(&self, col: &Column, text: String) -> AnyElement {
         self.value_cell(col).child(text).into_any_element()
     }
 
-    /// A percentage, tinted over the whole cell as ticker tables do.
     fn render_percent(&self, col: &Column, val: f64, cx: &mut App) -> AnyElement {
         self.value_cell(col)
             .when_some(change_colors(val, cx), |this, (foreground, background)| {
@@ -459,7 +437,6 @@ impl StockTableDelegate {
             .into_any_element()
     }
 
-    /// A signed change, colored by its direction.
     fn render_change(&self, col: &Column, val: f64, cx: &mut App) -> AnyElement {
         self.value_cell(col)
             .when_some(change_colors(val, cx), |this, (foreground, _)| {
@@ -469,8 +446,6 @@ impl StockTableDelegate {
             .into_any_element()
     }
 
-    /// The text one cell shows, so the renderer and the CSV export cannot
-    /// drift apart. `None` marks a column with no data (the extra columns).
     fn cell_string(&self, stock: &Stock, key: &str) -> Option<String> {
         match key {
             "id" => stock.id.to_string(),
@@ -546,8 +521,6 @@ impl TableDelegate for StockTableDelegate {
         if !self.show_group_headers {
             return None;
         }
-        // Both rows must span every column, and the lower row subdivides the
-        // upper one, so each group lines up with the columns it names.
         let trailing = self.columns_count(cx) - self.columns.len();
 
         Some(vec![
@@ -639,8 +612,6 @@ impl TableDelegate for StockTableDelegate {
         let col = self.column(col_ix, cx);
 
         div()
-            // Same rule as the cells: supply the padding only for the columns
-            // that dropped their own, so a header lines up with its column.
             .when(col.paddings.is_some(), |this| {
                 this.table_cell_size(self.size)
             })
@@ -705,7 +676,6 @@ impl TableDelegate for StockTableDelegate {
             return div().child("--").into_any_element();
         };
 
-        // Decoration only: every column's text comes from cell_string.
         match col.key.as_ref() {
             "id" => self
                 .value_cell(&col)
@@ -765,8 +735,6 @@ impl TableDelegate for StockTableDelegate {
         _: &mut Window,
         _: &mut Context<TableState<Self>>,
     ) {
-        // Drag indices cover the synthesized extra columns, which have no
-        // entry in this vec; a base column dropped among them lands at the end.
         if col_ix >= self.columns.len() {
             return;
         }
@@ -848,7 +816,6 @@ impl TableDelegate for StockTableDelegate {
         cx.notify();
 
         self._load_task = cx.spawn(async move |view, cx| {
-            // Stands in for a network fetch; the delay makes the loading state visible.
             cx.background_executor().timer(Duration::from_secs(1)).await;
 
             _ = cx.update(|cx| {
@@ -856,7 +823,7 @@ impl TableDelegate for StockTableDelegate {
                     view.delegate_mut().stocks.extend(random_stocks(200));
                     view.delegate_mut().loading = false;
                     view.delegate_mut().eof = view.delegate().stocks.len() >= 6000;
-                    // Entity updates do not notify on their own.
+                    // why: entity updates do not notify on their own.
                     cx.notify();
                 });
             });
@@ -893,7 +860,6 @@ impl TableDelegate for StockTableDelegate {
     }
 }
 
-/// The small fixed table the scrollable-page demo embeds.
 struct UsersTable {
     columns: Vec<Column>,
 }
@@ -943,7 +909,6 @@ impl TableDelegate for UsersTable {
     }
 }
 
-/// One row of the multi-sort demo table.
 #[derive(Debug, Clone)]
 struct Row {
     symbol: &'static str,
@@ -952,8 +917,6 @@ struct Row {
     volume: f64,
 }
 
-/// Sorts `rows` by `keys` in priority order, dropping Default keys; ties
-/// fall back to symbol order, which is also what an empty key list restores.
 fn sort_multi_sort_rows(rows: &mut [Row], keys: &[(SharedString, ColumnSort)]) {
     let keys: Vec<_> = keys
         .iter()
@@ -980,8 +943,6 @@ fn sort_multi_sort_rows(rows: &mut [Row], keys: &[(SharedString, ColumnSort)]) {
     });
 }
 
-/// The compact table behind the multi-sort demo, with tied volumes so a
-/// secondary sort key is visible in the row order.
 struct MultiSortDelegate {
     rows: Vec<Row>,
     columns: Vec<Column>,
@@ -1210,8 +1171,6 @@ impl DataTableSection {
         }
     }
 
-    /// The 33ms refresh tick; lives only while its Task is held, so the
-    /// timer stops when Refresh Data is off.
     fn spawn_refresh_loop(cx: &mut Context<Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             loop {
@@ -1221,8 +1180,6 @@ impl DataTableSection {
 
                 this.update(cx, |this, cx| {
                     this.table.update(cx, |table, _| {
-                        // Tick only the rows on screen: those are the ones that
-                        // repaint, and walking a million-row set stalls the tick.
                         let delegate = table.delegate_mut();
                         let len = delegate.stocks.len();
                         let start = delegate.visible_rows.start.min(len);
@@ -1230,8 +1187,6 @@ impl DataTableSection {
                         delegate.stocks[start..end].iter_mut().enumerate().for_each(
                             |(i, stock)| {
                                 let n = rng_usize(3, 10);
-                                // A random modulus, so a different fraction of
-                                // rows ticks each frame.
                                 if i % n == 0 {
                                     stock.random_update();
                                 }
@@ -1323,8 +1278,7 @@ impl Render for DataTableSection {
             .on_action(cx.listener(|this, action: &DemoToggle, _, cx| {
                 if let Some(size) = action.size() {
                     this.size = size;
-                    // with_size sets the table options only; the delegate's
-                    // copy drives cell padding, so keep the two in step.
+                    // why: with_size sets the table options only; the delegate's copy drives cell padding.
                     this.table.update(cx, |table, cx| {
                         table.delegate_mut().size = size;
                         cx.notify();
@@ -1335,13 +1289,10 @@ impl Render for DataTableSection {
             .on_action(cx.listener(|this, action: &TableRows, _, cx| {
                 let count = action.count();
                 if count == this.table.read(cx).delegate().stocks.len() {
-                    // Drop the in-flight build, or it lands against this choice.
                     this._load_rows_task = Task::ready(());
                     return;
                 }
 
-                // Building the largest dataset allocates a few hundred MB; show the
-                // loading state, build off-thread, then swap the rows in.
                 this.table.update(cx, |table, cx| {
                     table.delegate_mut().full_loading = true;
                     cx.notify();
@@ -1372,7 +1323,7 @@ impl Render for DataTableSection {
                 this.table.update(cx, |table, cx| table.clear_selection(cx));
             }))
             .on_action(cx.listener(|this, action: &TableGoTo, _, cx| {
-                // set_selected_cell does not scroll; the scroll calls reveal the cell.
+                // why: set_selected_cell does not scroll, so the scroll calls reveal the cell.
                 this.table.update(cx, |table, cx| match action {
                     TableGoTo::Top => table.scroll_to_row(0, cx),
                     TableGoTo::Bottom => {
@@ -1464,8 +1415,6 @@ impl Render for DataTableSection {
                     }
                     TableOption::RefreshData => {
                         this.refresh_data = !this.refresh_data;
-                        // Replacing the task cancels the old timer loop, so
-                        // no wakeup happens while the feed is off.
                         this._load_task = if this.refresh_data {
                             Self::spawn_refresh_loop(cx)
                         } else {

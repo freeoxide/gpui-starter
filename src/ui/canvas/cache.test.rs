@@ -1,5 +1,4 @@
-// No `use super::*`: gpui's `test` proc-macro glob would make bare `#[test]`
-// recurse infinitely. Import only what we need.
+// why: a glob import pulls in gpui's test proc-macro, so bare #[test] recurses infinitely.
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -244,7 +243,5 @@ fn triangle_shape_key_changes_with_bounds_stroke_and_zoom() {
 
 #[test]
 fn slot_stays_pointer_sized_for_the_shaped_line() {
-    // An inline ShapedLine (SmallVec<[DecorationRun; 32]> storage) measures
-    // ~3 KB, which at 100k+ slots is OOM class; it must stay boxed.
     assert!(std::mem::size_of::<super::ShapeCache>() <= 256);
 }

@@ -1,5 +1,3 @@
-// The bridge's native renderers are the only consumers; wasm compiles the
-// module without them.
 #![cfg_attr(target_family = "wasm", allow(dead_code))]
 
 use std::collections::VecDeque;
@@ -15,15 +13,11 @@ use crate::platform::clock::{Duration, Instant};
 const BYTES_PER_ROW_ALIGNMENT: usize = 256;
 const FPS_WINDOW: Duration = Duration::from_millis(750);
 
-/// Bytes per row a wgpu texture copy needs for an RGBA8 target: width*4
-/// rounded up to a 256-byte boundary. wgpu::COPY_BYTES_PER_ROW_ALIGNMENT
-/// cannot be imported here without breaking the wasm build.
+// why: wgpu::COPY_BYTES_PER_ROW_ALIGNMENT cannot be imported here without breaking the wasm build.
 pub fn padded_bytes_per_row(width: u32) -> usize {
     (width as usize * 4 + BYTES_PER_ROW_ALIGNMENT - 1) & !(BYTES_PER_ROW_ALIGNMENT - 1)
 }
 
-/// Builds a displayable image from tightly packed BGRA bytes; panics unless
-/// `bgra` holds exactly width*height*4 bytes.
 #[cfg(not(target_family = "wasm"))]
 pub fn bgra_to_render_image(width: u32, height: u32, bgra: Vec<u8>) -> Arc<RenderImage> {
     debug_assert_eq!(bgra.len(), width as usize * height as usize * 4);
@@ -32,8 +26,6 @@ pub fn bgra_to_render_image(width: u32, height: u32, bgra: Vec<u8>) -> Arc<Rende
     Arc::new(RenderImage::new([image::Frame::new(buffer)]))
 }
 
-/// [`bgra_to_render_image`] after swizzling tightly packed RGBA input (the
-/// input carries no row padding).
 #[cfg(not(target_family = "wasm"))]
 pub fn rgba_to_render_image(width: u32, height: u32, rgba: Vec<u8>) -> Arc<RenderImage> {
     let mut bgra = Vec::with_capacity(rgba.len());
@@ -43,7 +35,6 @@ pub fn rgba_to_render_image(width: u32, height: u32, rgba: Vec<u8>) -> Arc<Rende
     bgra_to_render_image(width, height, bgra)
 }
 
-/// Frames delivered over the last 750 ms, reported scaled to one second.
 pub struct FpsTracker {
     stamps: VecDeque<Instant>,
 }

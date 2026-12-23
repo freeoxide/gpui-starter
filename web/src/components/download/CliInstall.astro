@@ -1,0 +1,45 @@
+---
+import { site_download_install_label } from "$paraglide/messages/site_download_install_label.js";
+import BrandIcon from "#brand/components/brand-icon.astro";
+import Chip from "#brand/components/chip.astro";
+import CopyRow from "#brand/components/copy-row.astro";
+import { cliInstalls } from "#src/lib/downloads";
+---
+
+<div data-cli-install class="flex flex-col gap-4">
+  <div role="group" aria-label={site_download_install_label()} class="flex flex-wrap gap-2">
+    {
+      cliInstalls.map(({ label, icon }, i) => (
+        <Chip pressed={i === 0} data-install-choice={label}>
+          <BrandIcon icon={icon} class="size-4" />
+          <span dir="ltr">{label}</span>
+        </Chip>
+      ))
+    }
+  </div>
+  {
+    cliInstalls.map(({ label, command }, i) => (
+      <div data-install-command={label} dir="ltr" hidden={i !== 0}>
+        <CopyRow value={command} class="w-full" />
+      </div>
+    ))
+  }
+</div>
+
+<script>
+  import { mountEach } from "@hmziqrs/brand-core/page";
+
+  mountEach<HTMLElement>("[data-cli-install]", (root) => {
+    const choices = [...root.querySelectorAll<HTMLButtonElement>("[data-install-choice]")];
+    const commands = [...root.querySelectorAll<HTMLElement>("[data-install-command]")];
+    const choose = (event: Event) => {
+      const chosen = event.currentTarget as HTMLButtonElement;
+      for (const choice of choices) choice.setAttribute("aria-pressed", String(choice === chosen));
+      for (const command of commands) command.hidden = command.dataset.installCommand !== chosen.dataset.installChoice;
+    };
+    for (const choice of choices) choice.addEventListener("click", choose);
+    return () => {
+      for (const choice of choices) choice.removeEventListener("click", choose);
+    };
+  });
+</script>

@@ -89,7 +89,6 @@ fn hud_start_feeds_the_waveform_and_stop_clears_the_source(cx: &mut TestAppConte
         assert!(!hud.read(cx).is_listening());
     });
 
-    // A restart must reset the elapsed time and re-attach one fresh source.
     hud.update(cx, |hud, cx| hud.set_listening(true, cx));
     cx.update(|cx| {
         assert!(

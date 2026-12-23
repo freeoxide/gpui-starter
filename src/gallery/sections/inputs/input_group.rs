@@ -1,6 +1,3 @@
-//! Input Group section, ported from the upstream `InputGroupStory` and its
-//! `examples` companion module.
-
 use std::{collections::BTreeMap, time::Duration};
 
 use gpui_kit::component::{
@@ -31,8 +28,6 @@ use crate::gallery::registry::GallerySection;
 
 use super::demo::section;
 
-/// The demo inputs the story builds up front, keyed by the suffix every
-/// element ID in their group carries.
 const INPUT_KEYS: [(&str, &str, &str); 23] = [
     ("align-start", "Search…", ""),
     ("align-end", "Enter password", ""),
@@ -114,7 +109,6 @@ pub struct InputGroupSection {
     _subscriptions: Vec<Subscription>,
 }
 
-/// A labeled field row, ported from the story's `labeled()` helper.
 fn labeled(label: &'static str, description: &'static str, control: impl IntoElement) -> Field {
     Field::new()
         .label(label)
@@ -122,12 +116,10 @@ fn labeled(label: &'static str, description: &'static str, control: impl IntoEle
         .child(control)
 }
 
-/// The narrow column every demo box stacks its groups in.
 fn column() -> Div {
     v_flex().w_full().max_w(rems(24.)).gap_4()
 }
 
-/// A compact labeled trigger, ported from the story's `compact_trigger()`.
 fn compact_trigger(id: SharedString, label: impl Into<SharedString>) -> InputGroupButton {
     InputGroupButton::new(id).label(label)
 }
@@ -189,8 +181,7 @@ impl InputGroupSection {
                         let state = TextareaState::new(window, cx)
                             .placeholder(placeholder)
                             .default_value(value);
-                        // auto_grow() replaces the layout mode, so the custom
-                        // key starts at 3 rows through it, not through rows().
+                        // why: auto_grow() replaces the layout mode, so the key starts at 3 rows through it, not rows().
                         if id == "custom" {
                             state.auto_grow(3, 8)
                         } else {
@@ -200,8 +191,6 @@ impl InputGroupSection {
                     (id, state)
                 })
                 .collect();
-            // Only the fields whose values this section renders need Change
-            // to re-render it; the other demo inputs repaint on their own.
             let mut subscriptions = [&search, &email]
                 .into_iter()
                 .map(|state| {
@@ -271,8 +260,6 @@ impl InputGroupSection {
         })
     }
 
-    /// Every element ID in this section carries the `input-group-` prefix the
-    /// gallery's uniqueness contract requires; upstream ids were bare.
     fn id(&self, suffix: &str) -> SharedString {
         SharedString::from(format!("input-group-{suffix}"))
     }

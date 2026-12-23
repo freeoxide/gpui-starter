@@ -50,13 +50,11 @@ MIME_TYPES = {
     ".html": "text/html; charset=utf-8",
 }
 
-# The line serve_http.py replaces with the real version (see sw.js header).
 SW_PLACEHOLDER = b"var BUILD_VERSION = null;"
 SW_FILENAME = "sw.js"
 
 
 class HarnessHandler(http.server.SimpleHTTPRequestHandler):
-    # Keep-alive (the debug .wasm is ~370 MB; browsers appreciate it).
     protocol_version = "HTTP/1.1"
 
     def __init__(self, *args, **kwargs):
@@ -69,8 +67,6 @@ class HarnessHandler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
     def guess_type(self, path: str) -> str:
-        # Strip a precompression sibling extension so `x.wasm.br` reports
-        # the type of `x.wasm` (Content-Encoding carries the rest).
         for enc_ext in (".br", ".gz"):
             if path.endswith(enc_ext):
                 path = path[: -len(enc_ext)]
@@ -80,11 +76,8 @@ class HarnessHandler(http.server.SimpleHTTPRequestHandler):
             return MIME_TYPES[ext]
         return super().guess_type(path)
 
-    # ---- negotiation helpers -------------------------------------------
-
     def _accepts(self, encoding: str) -> bool:
-        # RFC 9110 s12.4.2: an omitted q weight defaults to 1; q=0 means
-        # "not acceptable". Duplicates keep the highest weight.
+        # why: RFC 9110 s12.4.2: an omitted q weight defaults to 1 and q=0 means not acceptable.
         header = self.headers.get("Accept-Encoding", "")
         best = 0.0
         for token in header.split(","):
@@ -98,7 +91,7 @@ class HarnessHandler(http.server.SimpleHTTPRequestHandler):
                     try:
                         q = float(param[2:])
                     except ValueError:
-                        pass  # malformed weight: keep the default
+                        pass
             best = max(best, q)
         return best > 0.0
 
@@ -146,18 +139,13 @@ class HarnessHandler(http.server.SimpleHTTPRequestHandler):
             self.log_message("sw.js: placeholder line not found; serving unversioned")
         return body
 
-    # ---- request handling ----------------------------------------------
-
     def send_head(self):  # noqa: N802 (http.server API)
         path = self.translate_path(self.path)
 
         if os.path.basename(path) == SW_FILENAME and os.path.isfile(path):
-            # Versioned, never-compressed, no-store (end_headers adds the rest).
             self._serve_bytes(self._swjs_bytes(), MIME_TYPES[".js"])
             return None
 
-        # Directory index ("/" etc.): route through the same precompression
-        # negotiation as explicit files instead of the stock raw serve.
         if os.path.isdir(path):
             index = os.path.join(path, "index.html")
             if self.path.endswith("/") and os.path.isfile(index):

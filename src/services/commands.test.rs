@@ -38,10 +38,22 @@ fn registry_covers_every_command_exactly_once() {
 }
 
 #[test]
+fn commands_of_missing_features_are_not_listed() {
+    let listed = |id| included().any(|spec| spec.id == id);
+    assert!(listed(CommandId::OpenHome));
+    assert_eq!(listed(CommandId::OpenForm), cfg!(feature = "form"));
+    assert_eq!(
+        listed(CommandId::OpenNotifications),
+        cfg!(feature = "notifications")
+    );
+    assert_eq!(listed(CommandId::SignOut), cfg!(feature = "sign-in"));
+}
+
+#[test]
 fn registry_keys_resolve_in_every_locale() {
     for locale in ["en", "zh-CN"] {
         rust_i18n::set_locale(locale);
-        for spec in REGISTRY {
+        for spec in included() {
             assert_ne!(
                 crate::i18n::localize(spec.title_key),
                 spec.title_key,
@@ -59,9 +71,6 @@ fn registry_keys_resolve_in_every_locale() {
     rust_i18n::set_locale("en");
 }
 
-// With no clipboard backend the gate refuses inside execute() before the
-// desktop action runs; with one the copy succeeds. Neither path may leave a
-// failure record on the error surface.
 #[gpui_kit::test]
 async fn execute_refuses_commands_the_runtime_cannot_run(cx: &mut TestAppContext) {
     cx.update(|cx| {

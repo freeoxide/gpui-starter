@@ -74,7 +74,7 @@ impl FloatingSection {
     fn anchor_top_right(cx: &App) -> FloatAnchor {
         let placement = Placement9::TopRight;
         let offset = point(px(8.), px(8.));
-        match crate::app::window::root_window(cx) {
+        match crate::runtime::root_window::root_window(cx) {
             Some(window) => FloatAnchor::Window {
                 window,
                 placement,

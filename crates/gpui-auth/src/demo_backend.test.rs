@@ -198,8 +198,6 @@ fn refresh_keeps_the_refresh_token_and_rotates_the_access_token() {
     assert_eq!(refreshed.expires_at, Some(NOW + 100 + ACCESS_TTL_SECS));
     assert_eq!(refreshed.account.as_ref().unwrap().id, account_id);
 
-    // Revoking the pre-rotation access token is a no-op; the live one kills
-    // the session.
     backend.revoke_impl(&first_access);
     let still_alive = backend.refresh_impl(refresh.expose(), NOW + 200).unwrap();
     backend.revoke_impl(still_alive.access_token.expose());
@@ -225,15 +223,12 @@ fn expired_sessions_are_rejected_swept_and_purged_from_by_access() {
         Err(AuthError::RefreshRejected)
     ));
 
-    // Creating a session past the max age sweeps the abandoned one out.
     let swept_in = sign_in_user(&backend, "c@example.test", "password-8", late);
     assert!(matches!(
         backend.refresh_impl(abandoned.tokens.refresh_token.unwrap().expose(), late),
         Err(AuthError::RefreshRejected)
     ));
 
-    // The stale session's access token was purged: revoking it must not
-    // touch the still-live session.
     backend.revoke_impl(stale.tokens.access_token.expose());
     let live = backend
         .refresh_impl(fresh.tokens.refresh_token.as_ref().unwrap().expose(), late)

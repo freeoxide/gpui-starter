@@ -1,5 +1,3 @@
-//! Switch section, ported from the upstream `SwitchStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Sizable as _, Size, h_flex, separator::Separator,
     switch::Switch, v_flex,

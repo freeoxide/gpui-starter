@@ -1,6 +1,3 @@
-//! Dock-area sections, ported from the upstream `DockStory` and the `dock`
-//! example: Dock and Dock Workspace.
-
 mod demo;
 mod dock_story;
 mod workspace;

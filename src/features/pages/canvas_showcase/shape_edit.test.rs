@@ -151,8 +151,6 @@ fn clicking_a_shape_selects_it_and_makes_eight_handles(cx: &mut TestAppContext) 
     assert!(cx.read(|cx| state.read(cx).selected_shape_ids() == &[rect_id]));
     let handles = handle_shapes(cx, &state);
     assert_eq!(handles.len(), 8);
-    // Handles sit on the doc_bounds corners, which pad the 1px stroke by 0.5;
-    // mid handles average the corners, so their axis keeps the raw midpoint.
     let expected_origins = [
         (75.5, 75.5),
         (166., 75.5),
@@ -214,8 +212,6 @@ fn move_drag_translates_the_selection_by_the_delta(cx: &mut TestAppContext) {
         &pointer((130., 110.), MouseButton::Left, Modifiers::none()),
         &tool_ctx(Some(rect_id)),
     );
-    // Second stop: the per-move translate must come from the drag snapshot,
-    // not compound onto the already-moved shape.
     dispatch_move(
         &state,
         cx,
@@ -223,7 +219,6 @@ fn move_drag_translates_the_selection_by_the_delta(cx: &mut TestAppContext) {
         &tool_ctx(Some(rect_id)),
     );
     let origin = shape_bounds(cx, &state, rect_id).origin;
-    // shape_bounds reads doc_bounds, which pads the seeded rect's 1px stroke by 0.5.
     assert_px_eq(origin.x, SEED_RECT.origin.x + px(45.) - px(0.5));
     assert_px_eq(origin.y, SEED_RECT.origin.y + px(25.) - px(0.5));
     dispatch_up(
@@ -260,7 +255,6 @@ fn move_drag_translates_every_shape_in_a_multi_selection(cx: &mut TestAppContext
     let rect_origin = shape_bounds(cx, &state, rect_id).origin;
     assert_px_eq(rect_origin.x, SEED_RECT.origin.x + px(20.) - px(0.5));
     assert_px_eq(rect_origin.y, SEED_RECT.origin.y + px(10.) - px(0.5));
-    // The seeded ellipse is filled, so its doc_bounds carries no stroke pad.
     let ellipse_bounds = shape_bounds(cx, &state, ellipse_id);
     assert_px_eq(ellipse_bounds.origin.x, px(320. + 20.));
     assert_px_eq(ellipse_bounds.origin.y, px(100. + 10.));
@@ -394,8 +388,6 @@ fn resize_drag_through_the_top_left_handle_clamps_at_the_minimum(cx: &mut TestAp
         &tool_ctx(Some(handle_id)),
     );
     let bounds = shape_bounds(cx, &state, rect_id);
-    // The drag resizes the doc_bounds frame, so the read pads the 1px stroke
-    // again: the raw bounds land at (60,60) 200.5x120.5.
     assert_px_eq(bounds.origin.x, px(59.5));
     assert_px_eq(bounds.origin.y, px(59.5));
     assert_px_eq(bounds.size.width, px(201.5));
@@ -574,8 +566,6 @@ fn path_resize_does_not_compound_across_moves(cx: &mut TestAppContext) {
         Some(CanvasShape::Path { points, .. }) => points.clone(),
         _ => panic!("path stays a path"),
     });
-    // Hand-derived: doc bounds pad the hull by the 1px half stroke, so the
-    // drag grows (99,389) 182x62 into (60,360) 221x91.
     let (sx, sy) = (221. / 182., 91. / 62.);
     for (actual, seeded) in resized.iter().zip(&seeded_points) {
         let expected = (

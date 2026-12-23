@@ -8,7 +8,6 @@ use super::registry::{self, FloatingWindowRegistry, OverlayPane};
 use super::shell::float_header;
 use super::spec::FloatingWindowId;
 
-/// In-window overlay layer host; `AppRoot` owns one and renders it last.
 pub struct OverlayFloatHost {
     focus_handle: FocusHandle,
     pane_handles: HashMap<FloatingWindowId, FocusHandle>,
@@ -21,8 +20,6 @@ impl OverlayFloatHost {
             cx.notify();
         })
         .detach();
-        // Pane bounds are resolved once at spawn; a resized window must
-        // re-clamp them, so every bounds change re-renders the host.
         cx.observe_window_bounds(window, |_, _, cx| cx.notify())
             .detach();
         Self {
@@ -48,8 +45,6 @@ impl Render for OverlayFloatHost {
             let handle = cx.focus_handle();
             if pane.focus {
                 let focus = handle.clone();
-                // Deferred one frame like the command palette; per-frame
-                // re-focus would fight the pane's own content.
                 window.defer(cx, move |window, cx| focus.focus(window, cx));
             }
             self.pane_handles.insert(pane.id.clone(), handle);
@@ -62,8 +57,6 @@ impl Render for OverlayFloatHost {
             .collect();
         self.pane_handles
             .retain(|id, _| panes.iter().any(|pane| pane.id == *id));
-        // A pane that dies holding the keyboard strands Esc; the host root
-        // takes the focus back so keystrokes never end up nowhere.
         for handle in dropped {
             if handle.is_focused(window) {
                 self.focus_handle.focus(window, cx);
@@ -98,13 +91,10 @@ impl OverlayFloatHost {
             .rounded(cx.theme().radius)
             .shadow_md()
             .overflow_hidden()
-            // Scroll, hover and cursor stop here, not on the page behind.
             .occlude()
             .on_action(move |_: &DismissFloating, _, cx| {
                 registry::remove_entry(&id, cx);
             });
-        // Chromeless panes keep the overlay surface and Esc dismissal; only
-        // the header strip goes away.
         if pane.chromeless {
             pane_el = pane_el.child(body);
         } else {
@@ -123,8 +113,6 @@ impl Focusable for OverlayFloatHost {
     }
 }
 
-/// Pane bounds are spawn-time facts; a shrunk window pulls stranded origins
-/// back so the pane stays fully inside the viewport.
 fn clamped_origin(bounds: Bounds<Pixels>, viewport: Size<Pixels>) -> Point<Pixels> {
     let max_x = (viewport.width - bounds.size.width).max(px(0.));
     let max_y = (viewport.height - bounds.size.height).max(px(0.));

@@ -3,8 +3,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::{ids::EventId, time::AppTimestamp};
 
-/// Cap on stored records (in-memory ring and sqlite retention); the newest
-/// are kept.
 pub(crate) const MAX_RECORDS: usize = 200;
 
 pub use crate::errors::ErrorCategory;
@@ -26,7 +24,6 @@ pub struct ErrorRecord {
     pub actions: Vec<ErrorAction>,
 }
 
-/// In-memory error surface state (primary store).
 #[derive(Clone, Debug, Default)]
 pub struct ErrorSurfaceState {
     pub records: Vec<ErrorRecord>,
@@ -45,8 +42,6 @@ pub fn report(
     actions: Vec<ErrorAction>,
     cx: &mut App,
 ) -> EventId {
-    // Error text reaches the screen, the sqlite log, and crash reports — scrub
-    // home paths so none of them leak the local username.
     let message = crate::crash_report::scrub_home(&message.into());
     let record = ErrorRecord {
         id: EventId::new(),
@@ -60,7 +55,6 @@ pub fn report(
     #[cfg(feature = "storage-sqlite")]
     let record_clone = record.clone();
 
-    // The panic handler attaches recent messages to crash reports.
     crate::lifecycle::track_recent_error(record.message.clone());
 
     cx.update_global::<ErrorSurfaceState, _>(|state, _cx| {
@@ -99,7 +93,6 @@ pub fn report(
     id
 }
 
-/// Returns the number of stored error records.
 pub fn record_count(cx: &App) -> usize {
     cx.try_global::<ErrorSurfaceState>()
         .map(|state| state.records.len())
@@ -111,7 +104,6 @@ pub fn latest(cx: &App) -> Option<ErrorRecord> {
         .and_then(|state| state.records.first().cloned())
 }
 
-/// Returns the message of the latest error record, without cloning the full record.
 pub fn latest_message(cx: &App) -> Option<String> {
     cx.try_global::<ErrorSurfaceState>()
         .and_then(|state| state.records.first().map(|r| r.message.clone()))
@@ -123,8 +115,6 @@ pub fn dismiss(id: EventId, cx: &mut App) {
     });
 }
 
-/// Persist a single error record to the `error_log` table. If the table does
-/// not exist yet this fails and the in-memory store remains authoritative.
 #[cfg(feature = "storage-sqlite")]
 async fn persist_error(
     db: &dyn crate::storage::StorageBackend,

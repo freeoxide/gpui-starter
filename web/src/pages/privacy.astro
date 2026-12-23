@@ -1,0 +1,21 @@
+---
+import LegalDocument from "#brand/blocks/content/legal-document.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import PromoPopup from "#src/components/PromoPopup.astro";
+import Site from "#src/layouts/Site.astro";
+import { privacy } from "#src/lib/legal";
+---
+
+<Site
+  head={{
+    title: "Privacy policy · gpui-starter",
+    description: "What the gpui-starter website collects through Google Analytics, how to opt out, and why the default desktop build sends no telemetry.",
+  }}
+>
+  <LegalDocument doc={privacy}>
+    <Fragment slot="aside">
+      <Button href="/terms/" variant="secondary">Read the terms</Button>
+    </Fragment>
+  </LegalDocument>
+  <PromoPopup />
+</Site>

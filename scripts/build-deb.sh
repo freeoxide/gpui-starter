@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-#
-# Build the gpui-starter .deb via cargo-deb: stages the bundled-libs layout
-# (binary -> /usr/bin/gpui-starter, libs -> /usr/lib/gpui-starter/, rpath
-# $ORIGIN/../lib/gpui-starter), then `cargo deb --no-build` over the
-# [package.metadata.deb] asset map in Cargo.toml. Decision record:
-# docs/research/linux-packages.md.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,8 +10,6 @@ need() {
     exit 1
 }
 
-# The updater manifest URL is baked at compile time (option_env!); deb builds
-# keep it unset so apt owns updates, not the in-app updater (linux-packages.md).
 if [ -n "${GPUI_UPDATE_MANIFEST_URL:-}" ]; then
     echo "Error: GPUI_UPDATE_MANIFEST_URL is set; it must stay unset for deb builds:" >&2
     echo "  env -u GPUI_UPDATE_MANIFEST_URL ./scripts/build-deb.sh" >&2
@@ -34,12 +26,10 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE/lib"
 cp target/release/gpui-starter "$STAGE/gpui-starter"
 
-# The deb puts the binary in /usr/bin and libs in /usr/lib/gpui-starter, so
-# the tarball's $ORIGIN/lib rpath would resolve to /usr/lib; go one deeper.
+# why: the tarball's $ORIGIN/lib rpath would resolve to /usr/lib under /usr/bin; go one level deeper.
 patchelf --set-rpath '$ORIGIN/../lib/gpui-starter' "$STAGE/gpui-starter"
 
-# Same non-glibc bundling walk as the release workflow's Linux Relink step:
-# glibc/ld-linux must stay host-owned (bundling them breaks across distros).
+# why: bundling glibc/ld-linux breaks across distros.
 for lib in $(ldd "$STAGE/gpui-starter" | awk '/=> \// {print $3}'); do
     base="$(basename "$lib")"
     case "$base" in

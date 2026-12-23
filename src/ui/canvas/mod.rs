@@ -1,8 +1,3 @@
-//! Removable shared canvas widget library. `ui::canvas` is the only public
-//! surface; features mount it as a child element, nothing routes to it.
-//! Removal = delete this directory and revert its single seam touch: the
-//! `pub mod canvas;` line in src/ui/mod.rs.
-
 #[cfg(test)]
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -17,7 +12,6 @@ mod tool;
 #[cfg(test)]
 static LAST_PAINT_US: AtomicU64 = AtomicU64::new(0);
 
-/// Duration of the most recent `CanvasElement` paint, in microseconds.
 #[cfg(test)]
 pub(crate) fn last_paint_us() -> u64 {
     LAST_PAINT_US.load(Ordering::Relaxed)
@@ -40,8 +34,6 @@ pub use tool::{
     PanTool, SelectTool, ShapeConfig, ShapeKind, ShapeTool, ToolContext,
 };
 
-/// Thread-local work counters for perf tests: paints driven by one test
-/// thread are deterministic; global atomics would race sibling tests.
 #[cfg(test)]
 pub(crate) mod perf_probe {
     use std::cell::Cell;

@@ -1,38 +1,9 @@
-//! Wire types for the typed IPC command/response protocol. Transport is one
-//! compact JSON object per line over `crate::single_instance`'s local socket.
-
 use serde::{Deserialize, Serialize};
+
+pub use crate::runtime::remote_command::ForwardedCommand;
 
 const LOG: &str = "gpui_starter::ipc::command";
 
-/// A command a second instance can trigger in the primary process.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", tag = "type", content = "payload")]
-pub enum ForwardedCommand {
-    ShowWindow,
-    HideWindow,
-    /// Toggle the command palette (or equivalent quick-action UI).
-    TogglePalette,
-    Quit,
-    ReloadConfig,
-    /// Open a deep link (`gpui-starter://...`) in the primary instance.
-    DeepLink(String),
-}
-
-impl ForwardedCommand {
-    pub fn label(&self) -> &'static str {
-        match self {
-            Self::ShowWindow => "show_window",
-            Self::HideWindow => "hide_window",
-            Self::TogglePalette => "toggle_palette",
-            Self::Quit => "quit",
-            Self::ReloadConfig => "reload_config",
-            Self::DeepLink(_) => "deep_link",
-        }
-    }
-}
-
-/// Request envelope; `id` correlates the [`ForwardedResponse`].
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ForwardedRequest {
     pub id: u64,
@@ -45,8 +16,6 @@ impl ForwardedRequest {
     }
 }
 
-/// Reply to a [`ForwardedRequest`], keyed by the same `id`. The error string
-/// is best-effort and log-safe, not for verbatim display to end users.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ForwardedResponse {
     pub id: u64,

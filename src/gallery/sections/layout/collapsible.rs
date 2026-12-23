@@ -1,5 +1,3 @@
-//! Collapsible section, ported from the upstream `CollapsibleStory`.
-
 use std::collections::HashSet;
 
 use gpui_kit::component::{
@@ -20,7 +18,6 @@ use crate::gallery::registry::GallerySection;
 
 use crate::gallery::demo::section;
 
-// Panel keys; each panel tracks its own open state.
 const ORDER: &str = "collapsible-order";
 const FAQ: &str = "collapsible-faq";
 const USAGE: &str = "collapsible-usage";
@@ -30,13 +27,11 @@ const COMPONENTS_DIR: &str = "collapsible-components";
 const UI_DIR: &str = "collapsible-ui";
 const PROFILE: &str = "collapsible-profile";
 
-/// Order details, as (title, value) pairs.
 const ORDER_DETAILS: [(&str, &str); 2] = [
     ("Shipping address", "100 Market St, San Francisco"),
     ("Items", "2x Studio Headphones"),
 ];
 
-/// The usage breakdown of the billing example, as (label, value) pairs.
 const USAGE_ITEMS: [(&str, &str); 4] = [
     ("Requests", "$210.84"),
     ("Active CPU", "$21.95"),
@@ -44,28 +39,24 @@ const USAGE_ITEMS: [(&str, &str); 4] = [
     ("Storage", "$20.45"),
 ];
 
-/// The settings rows, as (key, label) pairs.
 const NOTIFICATIONS: [(&str, &str); 3] = [
     ("collapsible-push", "Push notifications"),
     ("collapsible-email", "Email notifications"),
     ("collapsible-sms", "SMS notifications"),
 ];
 
-/// The keys listed by the row actions example, as (name, key) pairs.
 const API_KEY_ROWS: [(&str, &str); 3] = [
     ("Production", "PRDK230454*242SDIFPPL"),
     ("Development", "DUILO30454*242SDIFUIP"),
     ("Staging", "IPPODAS230454*242SDI"),
 ];
 
-/// The profile fields, as (icon, label, value) triples.
 const PROFILE_FIELDS: [(IconName, &str, &str); 3] = [
     (IconName::Inbox, "Last activity", "2 hours ago"),
     (IconName::Calendar, "Online since", "Today, 9:00 AM"),
     (IconName::Globe, "Location", "Hong Kong"),
 ];
 
-/// A bordered row that frames a piece of summary content.
 fn panel_row(cx: &App) -> Div {
     h_flex()
         .px_3()
@@ -78,7 +69,6 @@ fn panel_row(cx: &App) -> Div {
         .text_sm()
 }
 
-/// The chevron of a row trigger: pointing right when collapsed, down when open.
 fn chevron(open: bool, cx: &App) -> Icon {
     Icon::new(if open {
         IconName::ChevronDown
@@ -89,7 +79,6 @@ fn chevron(open: bool, cx: &App) -> Icon {
     .text_color(cx.theme().muted_foreground)
 }
 
-/// A leaf row of the tree example: a file icon and its name.
 fn file_row(name: &'static str, cx: &App) -> impl IntoElement {
     let accent = cx.theme().accent;
 
@@ -102,7 +91,6 @@ fn file_row(name: &'static str, cx: &App) -> impl IntoElement {
         .rounded(cx.theme().radius)
         .hover(|this| this.bg(accent))
         .text_sm()
-        // Aligns the name with the folder names, which are preceded by a chevron.
         .child(div().w_3())
         .child(
             Icon::new(IconName::File)
@@ -113,9 +101,7 @@ fn file_row(name: &'static str, cx: &App) -> impl IntoElement {
 }
 
 pub struct CollapsibleSection {
-    /// Keys of the panels that are expanded.
     open: HashSet<&'static str>,
-    /// Keys of the settings rows that are checked.
     checked: HashSet<&'static str>,
 }
 
@@ -138,7 +124,6 @@ impl CollapsibleSection {
         cx.notify();
     }
 
-    /// A row that toggles `key` when clicked anywhere along it.
     fn trigger_row(key: &'static str, cx: &mut Context<Self>) -> Stateful<Div> {
         h_flex()
             .id(key)
@@ -147,7 +132,6 @@ impl CollapsibleSection {
             .on_click(cx.listener(move |this, _, _, cx| this.toggle(key, cx)))
     }
 
-    /// A folder row of the tree example; the whole row toggles the folder.
     fn folder_row(
         &self,
         key: &'static str,
@@ -179,7 +163,6 @@ impl CollapsibleSection {
             .child(name)
     }
 
-    /// A trigger beside the title, with a summary row that stays visible.
     fn render_basic(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let muted_foreground = cx.theme().muted_foreground;
 
@@ -230,7 +213,6 @@ impl CollapsibleSection {
             )
     }
 
-    /// The whole row acts as the trigger.
     fn render_row_trigger(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let muted_foreground = cx.theme().muted_foreground;
 
@@ -259,7 +241,6 @@ impl CollapsibleSection {
             )
     }
 
-    /// A round trigger sitting on the bottom edge of a card.
     fn render_bottom_trigger(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let open = self.is_open(USAGE);
         let muted_foreground = cx.theme().muted_foreground;
@@ -348,7 +329,6 @@ impl CollapsibleSection {
             )
     }
 
-    /// Optional settings held behind a full width trigger.
     fn render_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let border = cx.theme().border;
 
@@ -403,7 +383,6 @@ impl CollapsibleSection {
             )
     }
 
-    /// A list where the header and every row carry their own action.
     fn render_row_actions(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = cx.theme().muted;
         let radius = cx.theme().radius;
@@ -479,7 +458,6 @@ impl CollapsibleSection {
             )
     }
 
-    /// Panels nested inside panels.
     fn render_tree(&self, cx: &mut Context<Self>) -> impl IntoElement {
         section("collapsible-nested", "Nested")
             .description("Panels nest to any depth, here as a file tree.")
@@ -517,7 +495,6 @@ impl CollapsibleSection {
             )
     }
 
-    /// An identity row that stays visible, with the details folded behind it.
     fn render_profile(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let muted_foreground = cx.theme().muted_foreground;
 

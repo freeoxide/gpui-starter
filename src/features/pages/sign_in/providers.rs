@@ -46,8 +46,6 @@ pub(crate) fn providers() -> &'static [ProviderSpec] {
 pub(crate) fn is_available(spec: &ProviderSpec, cx: &App) -> bool {
     match spec.kind {
         ProviderKind::Email { capability } => crate::capabilities::get(capability, cx)
-            // wasm keeps password auth enabled but unsupported; the row
-            // must not offer a form no provider can answer.
             .is_some_and(|status| status.supported && status.enabled),
         ProviderKind::Browser => browser_configured(spec.id, cx),
     }

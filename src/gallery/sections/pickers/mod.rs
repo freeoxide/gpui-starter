@@ -1,6 +1,3 @@
-//! Picker sections, ported from the upstream stories: Combobox, Select,
-//! DatePicker, Calendar, and TimeField.
-
 mod calendar;
 mod combobox;
 mod date_picker;

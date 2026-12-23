@@ -3,8 +3,7 @@ use gpui_kit::{
     Window, div,
 };
 
-// Explicit imports only: `use super::*` would pull in the parent's gpui_kit
-// glob, whose `test` macro shadows the #[test] the kit macro expands into.
+// why: `use super::*` pulls in gpui_kit's glob, whose `test` macro shadows #[test].
 use super::{
     ColumnSort, DailyDevice, DeviceSortField, DeviceTableDelegate, INTERVAL, SystemMonitorSection,
     fixture,
@@ -33,9 +32,6 @@ fn date_sort_restores_chronological_fixture_order() {
     );
 }
 
-/// Mounts the section the way the gallery does, so the test can take it off
-/// screen: the test harness redraws every notified window, so only an
-/// unrendered section can see a tick land without a redraw.
 struct Host {
     section: Entity<SystemMonitorSection>,
     show: bool,
@@ -80,7 +76,6 @@ fn tick_loop_sleeps_without_a_redraw_and_resumes_on_the_next_one(cx: &mut TestAp
         cx.update(|_, cx| section.update(cx, |this, _| (this.head, this.devices.len())));
     let head_after = |ticks: usize| (head_start + ticks) % device_count;
 
-    // On screen, each tick's notify redraws the section, which re-arms it.
     cx.update(|window, cx| window.draw(cx).clear(cx));
     tick(cx);
     cx.update(|_, cx| {
@@ -90,8 +85,6 @@ fn tick_loop_sleeps_without_a_redraw_and_resumes_on_the_next_one(cx: &mut TestAp
         })
     });
 
-    // Off screen, the tick its last render armed still advances; the next
-    // one lands without a redraw and ends the loop.
     set_shown(cx, &host, false);
     tick(cx);
     cx.update(|_, cx| {

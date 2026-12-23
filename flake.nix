@@ -16,8 +16,6 @@
         pkgs = nixpkgs.legacyPackages.${system};
       in {
         packages.default = let
-          # Read name/version/description/repository straight out of Cargo.toml
-          # so this flake stays in sync with the crate metadata.
           inherit ((pkgs.lib.importTOML ./Cargo.toml).package) name version description repository;
         in
           pkgs.rustPlatform.buildRustPackage {
@@ -25,9 +23,7 @@
             inherit version;
 
             src = self;
-            # allowBuiltinFetchGit is load-bearing: the `gpui` workspace dep is a
-            # git source (zed-industries/zed), and cargo2nix's builtin fetcher
-            # resolves it inside the Nix sandbox without a separate codegen step.
+            # why: the gpui workspace dep is a git source, so the builtin fetcher needs allowBuiltinFetchGit.
             cargoLock = {
               lockFile = ./Cargo.lock;
               allowBuiltinFetchGit = true;
@@ -54,9 +50,7 @@
               fontconfig
             ];
 
-            # GPUI renders via Vulkan on Linux and talks to the Wayland display
-            # server; both of those loaders live in the Nix store and must be
-            # added to the binary's RUNPATH so it can dlopen them at runtime.
+            # why: GPUI dlopens the Vulkan and Wayland loaders at runtime, so they must be on the RUNPATH.
             postFixup = with pkgs; ''
               patchelf --add-rpath ${vulkan-loader}/lib $out/bin/${name}
               patchelf --add-rpath ${wayland}/lib $out/bin/${name}
@@ -83,8 +77,6 @@
           ];
 
           env = {
-            # Make the Wayland / xkb / Vulkan / xcb shared objects discoverable
-            # to anything that probes LD_LIBRARY_PATH (GPUI's render backends).
             LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
               wayland
               libxkbcommon

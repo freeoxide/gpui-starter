@@ -19,10 +19,9 @@ const LOG: &str = "gpui_starter::notifications::user_notify";
 pub struct UserNotifyBackend {
     #[cfg(target_os = "macos")]
     manager: Arc<dyn user_notify::NotificationManager>,
-    // Windows sends through win_toast; user-notify's backend there has no
-    // action support, so only its AUMID shortcut setup is reused.
+    // why: user-notify's Windows backend has no action support, so only its AUMID shortcut setup is reused.
     #[cfg(target_os = "windows")]
-    sink: crate::platform::win_toast::ResponseSink,
+    sink: super::win_toast::ResponseSink,
 }
 
 impl UserNotifyBackend {
@@ -34,8 +33,7 @@ impl UserNotifyBackend {
             anyhow::bail!("{reason}");
         }
 
-        // Windows silently drops toasts whose AUMID has no Start Menu
-        // shortcut; failure is logged, never fatal to the backend.
+        // why: Windows silently drops toasts whose AUMID has no Start Menu shortcut.
         #[cfg(target_os = "windows")]
         if let Err(reason) =
             crate::platform::toast_identity::ensure_toast_identity(DESKTOP_ENTRY_ID)
@@ -47,7 +45,7 @@ impl UserNotifyBackend {
         let sink = {
             use std::sync::OnceLock;
 
-            let sink: crate::platform::win_toast::ResponseSink = Arc::new(OnceLock::new());
+            let sink: super::win_toast::ResponseSink = Arc::new(OnceLock::new());
             let _ = sink.set(Box::new(|response| {
                 tracing::info!(
                     target: LOG,
@@ -119,8 +117,6 @@ fn categories() -> Vec<user_notify::NotificationCategory> {
     ]
 }
 
-// Compiled only on macOS/Windows (backend/mod.rs gates this module), so the
-// capability table needs no cfg arms of its own.
 pub(crate) fn platform_capabilities() -> NotificationCapabilities {
     NotificationCapabilities {
         can_request_permission: cfg!(target_os = "macos"),
@@ -195,7 +191,7 @@ impl NotificationBackend for UserNotifyBackend {
 
         #[cfg(target_os = "windows")]
         {
-            match crate::platform::win_toast::send(request, &self.sink) {
+            match super::win_toast::send(request, &self.sink) {
                 Ok(_) => {
                     tracing::info!(target: LOG, "user-notify send succeeded");
                     Ok(())
@@ -315,8 +311,6 @@ mod tests {
 
     #[test]
     fn interactive_capability_is_advertised() {
-        // Pin: the Windows toast path carries real actions now, so a false
-        // here means the capability regressed to macOS-only again.
         assert!(platform_capabilities().can_send_interactive);
     }
 }

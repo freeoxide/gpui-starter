@@ -1,6 +1,3 @@
-//! Removable shader-canvas page: `ShaderCanvasPage` is the only public
-//! surface; everything else stays private to this module.
-
 mod demos;
 #[cfg(not(target_family = "wasm"))]
 mod runtime;
@@ -50,15 +47,11 @@ const LOG: &str = "gpui_starter::shader_page";
 #[cfg(not(target_family = "wasm"))]
 static FRAME_MISS_LOG: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Backstop deadline for a lost init: the fenced engine init and runtime
-/// build bound the attempt; this watchdog catches a result that never lands.
 #[cfg(not(target_family = "wasm"))]
 const INIT_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[cfg(test)]
 thread_local! {
-    /// Test seam for the init task: park it forever, delay it past the
-    /// watchdog deadline, or wedge the fenced runtime build.
     static INIT_SEAM: std::cell::Cell<InitSeam> =
         const { std::cell::Cell::new(InitSeam::Real) };
 }
@@ -79,8 +72,6 @@ fn set_init_seam(seam: InitSeam) {
 
 #[cfg(test)]
 thread_local! {
-    /// Test seam for the fenced frame: Wedge parks the render work below
-    /// the fence deadline, tripping the real fence without a GPU wedge.
     static FRAME_SEAM: std::cell::Cell<FrameSeam> =
         const { std::cell::Cell::new(FrameSeam::Real) };
 }
@@ -146,7 +137,6 @@ pub struct ShaderCanvasPage {
     slider: Entity<SliderState>,
     #[cfg(not(target_family = "wasm"))]
     runtime: Option<Arc<runtime::ShaderRuntime>>,
-    // The runtime holds its own engine Arc; this clone exists to fence frames.
     #[cfg(not(target_family = "wasm"))]
     engine: Option<Arc<WgpuEngine>>,
     #[cfg(not(target_family = "wasm"))]
@@ -161,8 +151,6 @@ pub struct ShaderCanvasPage {
 }
 
 impl ShaderCanvasPage {
-    /// Constructs the page and mounts its entities. GPU-free: on native the
-    /// engine init starts at the first render, not here.
     pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
         let canvas = cx.new(|_| CanvasState::new());
         let shader = cx.new(|cx| ShaderState::new(DemoId::Gradient, cx));
@@ -209,8 +197,6 @@ impl ShaderCanvasPage {
 
     #[cfg(not(target_family = "wasm"))]
     fn start_runtime(&mut self, cx: &mut Context<Self>) {
-        // Engine init and the runtime build both run behind the fence (a
-        // wedged thread detaches); the drops stop the watchdog and free the engine.
         self.init_task = None;
         self.init_watchdog = None;
         self.runtime = None;
@@ -232,13 +218,10 @@ impl ShaderCanvasPage {
                     }
                     let engine = Arc::new(WgpuEngine::new_fenced()?);
                     let builder = engine.clone();
-                    // The pipeline compiles run inside the driver; the fence
-                    // bounds them so a wedge cannot pin this executor thread.
+                    // why: pipeline compiles run inside the driver and can wedge; the fence bounds them.
                     let runtime = builder.render_fenced(move || {
                         #[cfg(test)]
                         if matches!(seam, InitSeam::WedgeBuild) {
-                            // Stand-in for a pipeline compile wedged inside
-                            // the driver; the fence trips while this parks.
                             let (_tx, rx) = std::sync::mpsc::channel::<()>();
                             let _ = rx.recv();
                         }
@@ -251,8 +234,6 @@ impl ShaderCanvasPage {
                 Ok((engine, runtime)) => {
                     page.engine = Some(engine);
                     page.runtime = Some(runtime);
-                    // A slow success landing after the watchdog must dismiss
-                    // the timeout panel, not stack a runtime under it.
                     page.shader.update(cx, |s, cx| s.clear_error(cx));
                     crate::capabilities::set(
                         Capability::CANVAS_SHADERS,
@@ -277,8 +258,6 @@ impl ShaderCanvasPage {
         self.init_watchdog = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(INIT_TIMEOUT).await;
             let _ = this.update(cx, |page, cx| {
-                // A landed attempt carries an engine or an error; only a
-                // hung init still has neither when the deadline passes.
                 if page.runtime.is_some() || page.shader.read(cx).runtime_error().is_some() {
                     return;
                 }
@@ -311,8 +290,6 @@ impl ShaderCanvasPage {
         if id == current {
             return;
         }
-        // Without a runtime the canvas stays blank; a switch would drop the
-        // error panel holding this page's only Retry button.
         if self.runtime.is_none() && errored {
             return;
         }
@@ -351,12 +328,8 @@ impl ShaderCanvasPage {
                 d.add_shape(layer, CanvasShape::image(doc_bounds(spec), blank_image()))
             })
         });
-        // reset_view would land after the initial fit consumed it; a fresh
-        // fit request re-centers on the next ticker paint instead.
         self.shader.update(cx, |s, cx| s.request_fit(cx));
         let slider_spec = spec.slider;
-        // Same entity: a fresh one would orphan an in-progress drag and
-        // reset the knob against the value set_demo just committed.
         let value = self.shader.read(cx).slider();
         self.slider.update(cx, |state, cx| {
             *state = SliderState::new()
@@ -401,8 +374,6 @@ impl ShaderCanvasPage {
 
     #[cfg(not(target_family = "wasm"))]
     fn render_native(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Lazy engine start: construction stays GPU-free; the first visit
-        // (this render) kicks exactly one init attempt.
         if !self.init_started {
             self.init_started = true;
             self.start_runtime(cx);
@@ -523,8 +494,6 @@ impl ShaderCanvasPage {
                                 .on_click(cx.listener(|this, _, _, cx| this.start_runtime(cx))),
                         ),
                 )
-                // The ticker stays mounted on error: it keeps draining retired
-                // frames, and its kick gate refuses frames while error is set.
                 .child(self.render_ticker(cx)),
             None => viewport_border(div())
                 .child(Canvas::new("shader-canvas", self.canvas.clone()))
@@ -630,8 +599,6 @@ async fn frame_task(
         return;
     }
     let params = shader.read_with(cx, |s, _| s.params_snapshot(spec));
-    // Read on the caller thread before the spawn so the worker never
-    // touches the thread-local seam.
     #[cfg(test)]
     let frame_seam = FRAME_SEAM.with(std::cell::Cell::get);
     let frame = cx
@@ -640,8 +607,6 @@ async fn frame_task(
             engine.render_fenced(move || {
                 #[cfg(test)]
                 if matches!(frame_seam, FrameSeam::Wedge) {
-                    // Stand-in for a readback wedged inside the driver; the
-                    // fence trips while this parks.
                     let (_tx, rx) = std::sync::mpsc::channel::<()>();
                     let _ = rx.recv();
                 }
@@ -652,8 +617,6 @@ async fn frame_task(
 
     match frame {
         Ok(image) => {
-            // A pause after the render drops the frame before it can paint,
-            // so pausing freezes the canvas on the last landed image.
             if !shader.read_with(cx, |s, _| s.is_playing()) {
                 return;
             }
@@ -669,8 +632,6 @@ async fn frame_task(
                     .is_some_and(|patched| patched)
                 });
                 if !landed {
-                    // Throttled: a render that never reaches the shape slot
-                    // would otherwise log once per frame.
                     let misses = FRAME_MISS_LOG.fetch_add(1, Ordering::Relaxed);
                     if misses < 3 || misses.is_multiple_of(100) {
                         tracing::warn!(

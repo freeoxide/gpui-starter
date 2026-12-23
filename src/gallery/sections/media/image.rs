@@ -1,5 +1,3 @@
-//! Image section, ported from the upstream `ImageStory`.
-
 use gpui_kit::StyledImage as _;
 use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::*;
@@ -18,7 +16,6 @@ impl ImageSection {
     }
 }
 
-/// The story's bordered preview frame, shared by both boxes.
 fn preview_frame(child: impl IntoElement, cx: &App) -> Div {
     div()
         .w_full()

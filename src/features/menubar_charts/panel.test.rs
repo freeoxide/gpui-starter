@@ -2,8 +2,8 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::{AnyWindowHandle, App, TestAppContext, WindowOptions};
 
 use super::ChartsPanel;
-use crate::app::window::RootWindow;
 use crate::features::menubar_charts::open_sheet;
+use crate::runtime::root_window::RootWindow;
 
 fn boot(cx: &mut App) {
     gpui_kit::init(cx);

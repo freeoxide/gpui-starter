@@ -1,0 +1,42 @@
+---
+import "#src/styles/global.css";
+import type { DocsLayoutProps } from "@hmziqrs/brand-core/props";
+import { OG_SIZE, ogPathFor } from "@hmziqrs/brand-core/og";
+import DocsLayout from "#brand/blocks/content/docs-layout.astro";
+import LocaleSwitcher from "#brand/components/locale-switcher.astro";
+import { siteChrome } from "#src/lib/site-chrome";
+
+type Props = DocsLayoutProps;
+
+const { page, meta, nav: navOverride, ...rest } = Astro.props;
+const locals = Astro.locals as { locale?: string; originalPathname?: string; originalPath?: string };
+const path = rest.path ?? locals.originalPathname ?? Astro.url.pathname;
+const chrome = siteChrome({ ...locals, locale: locals.locale ?? page.locale }, path);
+const image = { src: ogPathFor(chrome.basePath), ...OG_SIZE, alt: meta?.title ?? page.title };
+const nav = navOverride === false ? false : { ...chrome.nav, ...navOverride };
+---
+
+<DocsLayout {...rest} page={page} meta={{ image, ...meta }} path={path} nav={nav} footer={chrome.footer}>
+  <LocaleSwitcher
+    slot="nav-end"
+    path={chrome.basePath}
+    hrefFor={chrome.switcherHref}
+    locales={page.alternates?.map((alternate) => alternate.locale)}
+  />
+  <slot />
+  {Astro.slots.has("related") && <slot name="related" slot="related" />}
+</DocsLayout>
+
+<script>
+  import { logAnalyticsEvent } from "@hmziqrs/brand-core/firebase-analytics";
+
+  window.addEventListener("docs-search", (event) => {
+    const detail = event instanceof CustomEvent ? event.detail : undefined;
+    logAnalyticsEvent("search", {
+      surface: "docs",
+      query_length: Math.min(200, detail?.query?.length ?? 0),
+      result_count: detail?.results ?? 0,
+      locale: detail?.locale,
+    });
+  });
+</script>

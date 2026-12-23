@@ -16,8 +16,6 @@ use super::system_sliders::SystemSlidersWidget;
 
 const LOG: &str = "gpui_starter::features::desktop_widgets";
 
-/// The stable float id for a kind ("widget-clock" etc.), shared by spawn,
-/// the manager rows, and tests.
 pub fn widget_id(kind: WidgetKind) -> FloatingWindowId {
     FloatingWindowId(format!("widget-{}", kind.as_str()).into())
 }
@@ -105,9 +103,6 @@ fn respawn(kind: WidgetKind, cx: &mut App) -> bool {
     spawn_open(kind, cx)
 }
 
-/// Show/hide on the desktop. Persists the desired state; `on` spawns the
-/// float (spawn errors log at warn and return false), `off` closes it through
-/// plan 02. Returns false when the spawn/close did not complete.
 pub fn set_widget_enabled(kind: WidgetKind, on: bool, cx: &mut App) -> bool {
     let mut entry = current_entry(kind, cx);
     entry.enabled = on;
@@ -119,8 +114,6 @@ pub fn set_widget_enabled(kind: WidgetKind, on: bool, cx: &mut App) -> bool {
     }
 }
 
-/// Change the screen position: persists, then (if open) close + respawn at
-/// the new anchor. 02 has no move API; respawn is the path.
 pub fn set_widget_placement(kind: WidgetKind, placement: Placement9, cx: &mut App) -> bool {
     let mut entry = current_entry(kind, cx);
     entry.placement = catalog::placement_to_str(placement).to_string();
@@ -128,9 +121,7 @@ pub fn set_widget_placement(kind: WidgetKind, placement: Placement9, cx: &mut Ap
     respawn(kind, cx)
 }
 
-/// Runtime always-on-top: persists, applies 25's toggle; when the runtime
-/// apply returns false (Wayland: z-order is compositor-owned) the widget is
-/// respawned at the new FloatLevel, which is creation-time on every platform.
+// why: Wayland z-order is compositor-owned, so a failed runtime toggle respawns at the new level.
 pub fn set_widget_always_on_top(kind: WidgetKind, on: bool, cx: &mut App) -> bool {
     let mut entry = current_entry(kind, cx);
     entry.always_on_top = on;
@@ -145,8 +136,6 @@ pub fn set_widget_always_on_top(kind: WidgetKind, on: bool, cx: &mut App) -> boo
     respawn(kind, cx)
 }
 
-/// Runtime click-through: persists, applies 25's toggle. Returns the shim's
-/// bool (false on wasm overlay floats, test platform, gone handles).
 pub fn set_widget_click_through(kind: WidgetKind, on: bool, cx: &mut App) -> bool {
     let mut entry = current_entry(kind, cx);
     entry.click_through = on;
@@ -157,10 +146,7 @@ pub fn set_widget_click_through(kind: WidgetKind, on: bool, cx: &mut App) -> boo
     set_floating_click_through(&handle, on, cx)
 }
 
-/// Wayland layer choice ("above" = WidgetLayer::Top, "pinned" =
-/// WidgetLayer::Background). Persists; if open, close + respawn so the new
-/// LayerShellSpec applies (layer is creation-only). Off Wayland the
-/// persisted value is inert.
+// why: a layer-shell layer is fixed at creation, so a change closes and respawns the widget.
 pub fn set_widget_layer(kind: WidgetKind, layer: &str, cx: &mut App) -> bool {
     if layer != "above" && layer != "pinned" {
         return false;
@@ -171,9 +157,6 @@ pub fn set_widget_layer(kind: WidgetKind, layer: &str, cx: &mut App) -> bool {
     respawn(kind, cx)
 }
 
-/// Respawn every enabled widget that is not already open. Uses 26's
-/// spawn_floating_after_displays (zed#46378-safe). Native boot path; the
-/// wasm page calls it on first open instead.
 pub fn spawn_persisted(cx: &mut App) {
     let open: Vec<FloatingWindowId> = floating_snapshot(cx).into_iter().map(|e| e.id).collect();
     for entry in catalog::widget_layout(cx) {

@@ -62,21 +62,25 @@ pub fn render_event_emitter_section(
                             );
                         }),
                 )
-                .child(
-                    Button::new("emit-navigate-notifications")
-                        .outline()
-                        .label(crate::i18n::localize(
-                            "settings_emit_navigate_notifications",
-                        ))
-                        .on_click(|_, _, cx| {
-                            crate::events::emit(
-                                crate::events::AppEventKind::Navigate(
-                                    crate::routes::AppRoute::page(crate::page::Page::Notifications),
-                                ),
-                                cx,
-                            );
-                        }),
-                ),
+                .when(cfg!(feature = "notifications"), |this| {
+                    this.child(
+                        Button::new("emit-navigate-notifications")
+                            .outline()
+                            .label(crate::i18n::localize(
+                                "settings_emit_navigate_notifications",
+                            ))
+                            .on_click(|_, _, cx| {
+                                crate::events::emit(
+                                    crate::events::AppEventKind::Navigate(
+                                        crate::routes::AppRoute::page(
+                                            crate::page::Page::Notifications,
+                                        ),
+                                    ),
+                                    cx,
+                                );
+                            }),
+                    )
+                }),
         )
         .child(
             div()
@@ -93,8 +97,7 @@ pub fn render_event_emitter_section(
                     crate::i18n::localize("settings_received_events"),
                 )
                 .aria_orientation(Orientation::Vertical)
-                // AT-SPI derives each item's setsize from the nearest
-                // ancestor that declares one; item-level values are ignored.
+                // why: AT-SPI takes each item's setsize from the nearest ancestor that declares one.
                 .aria_size_of_set(log_total)
                 .gap_1()
                 .when(event_log.is_empty(), |el| {
@@ -109,14 +112,11 @@ pub fn render_event_emitter_section(
                 })
                 .children(event_log.iter().rev().enumerate().map(|(ix, (id, entry))| {
                     div()
-                        // Keyed by event id: the log drains from the front,
-                        // so a position key would move under a fixed row.
                         .id(ElementId::Name(SharedString::from(format!(
                             "settings-event-{id}"
                         ))))
                         .a11y(Role::ListItem, entry.clone())
-                        // accesskit stores position_in_set 0-based; AT
-                        // bridges report the stored value +1.
+                        // why: accesskit stores position_in_set 0-based; AT bridges report the stored value +1.
                         .aria_position_in_set(ix)
                         .aria_size_of_set(log_total)
                         .text_xs()

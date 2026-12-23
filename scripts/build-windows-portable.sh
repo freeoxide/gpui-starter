@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-#
-# Build the portable Windows artifacts: release exe for
-# x86_64-pc-windows-msvc, the bare-exe copy the updater manifest points
-# at, and GPUI-Starter-<version>-x86_64-windows.zip (exe + LICENSE +
-# README), each with a .sha256 sidecar in target/release/. Git Bash on a
-# Windows host; decision record: docs/research/icons-and-windows.md (B2-B4).
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,8 +10,6 @@ need() {
     exit 1
 }
 
-# Same gate side as build-appimage.sh: zip and installer builds keep the
-# in-app updater, so the manifest URL must be baked in, not stripped.
 if [ -z "${GPUI_UPDATE_MANIFEST_URL:-}" ]; then
     echo "Error: GPUI_UPDATE_MANIFEST_URL is unset; Windows builds keep the in-app updater:" >&2
     echo "  GPUI_UPDATE_MANIFEST_URL=https://<owner>.github.io/<repo>/manifest.json ./scripts/build-windows-portable.sh" >&2
@@ -28,7 +20,6 @@ command -v cargo >/dev/null 2>&1 || need cargo "https://rustup.rs (GHA Windows i
 command -v sha256sum >/dev/null 2>&1 || need sha256sum "Git Bash ships it (coreutils)"
 command -v cygpath >/dev/null 2>&1 || need cygpath "Git Bash / MSYS2"
 
-# CI passes the workflow version; locally default to Cargo.toml's.
 VERSION="${1:-}"
 if [ -z "$VERSION" ]; then
     VERSION="$(cargo pkgid)"
@@ -36,7 +27,6 @@ if [ -z "$VERSION" ]; then
     VERSION="${VERSION##*@}"
 fi
 
-# aarch64-pc-windows-msvc is a later addition (icons-and-windows.md B2).
 TARGET="x86_64-pc-windows-msvc"
 cargo build --release -p gpui-starter --target "$TARGET"
 
@@ -56,12 +46,10 @@ cp LICENSE "$STAGE/"
 cp README.md "$STAGE/"
 cp "$EXE" "$OUT_DIR/$BASE.exe"
 
-# Git Bash's /usr/bin/tar is GNU tar (no zip writer); System32's tar is
-# bsdtar, which writes zip via the -a extension sniff.
+# why: Git Bash's GNU tar has no zip writer; System32's bsdtar writes zip via the -a extension.
 WINTAR="/c/Windows/System32/tar.exe"
 if [ -x "$WINTAR" ]; then
-    # All-relative invocation: MSYS never rewrites an argument that does
-    # not start with a slash.
+    # why: MSYS never rewrites an argument that does not start with a slash.
     cd "$OUT_DIR"
     "$WINTAR" -a -cf "$BASE.zip" -C ../windows-portable-stage gpui-starter.exe LICENSE README.md
     cd "$ROOT_DIR"

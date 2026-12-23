@@ -1,22 +1,12 @@
 use gpui_kit::{App, Global};
-use serde::{Deserialize, Serialize};
 
 use crate::{
     app_state, ids::NotificationId, notifications::NotificationBackendKind, time::AppTimestamp,
 };
 
-const MAX_INBOX_ITEMS: usize = 200;
+pub use crate::state::records::NotificationInboxItem;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct NotificationInboxItem {
-    pub id: NotificationId,
-    pub created_at: AppTimestamp,
-    pub title: String,
-    pub body: String,
-    pub read: bool,
-    pub backend: String,
-    pub error_summary: Option<String>,
-}
+const MAX_INBOX_ITEMS: usize = 200;
 
 impl NotificationInboxItem {
     pub fn summary_line(&self) -> String {
@@ -41,7 +31,6 @@ pub fn initialize(cx: &mut App) {
     cx.set_global(NotificationInboxState { items });
 }
 
-/// Borrow the inbox without cloning it; prefer this in render paths.
 pub fn with_items<R>(cx: &App, f: impl FnOnce(&[NotificationInboxItem]) -> R) -> R {
     match cx.try_global::<NotificationInboxState>() {
         Some(state) => f(&state.items),
@@ -49,13 +38,10 @@ pub fn with_items<R>(cx: &App, f: impl FnOnce(&[NotificationInboxItem]) -> R) ->
     }
 }
 
-/// Returns the number of unread inbox items without cloning the inbox.
 pub fn unread_count(cx: &App) -> usize {
     with_items(cx, |items| items.iter().filter(|item| !item.read).count())
 }
 
-/// Single write path: the config list owns the data and the render global is
-/// rebuilt from it, so no mutator can let UI and disk diverge.
 fn write_inbox(cx: &mut App, mutate: impl FnOnce(&mut Vec<NotificationInboxItem>)) {
     app_state::update_config(cx, |config| {
         mutate(&mut config.notification_inbox);

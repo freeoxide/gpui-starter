@@ -28,9 +28,6 @@ use super::spec::{
     resolve_bounds,
 };
 
-/// One float per id: a live id is closed first, so a reopen replaces it in
-/// place instead of orphaning an OS window off the registry. A float still
-/// opening goes the same way: its window closes when the open lands.
 fn close_live_entry(id: &FloatingWindowId, cx: &mut App) {
     let live = floating_snapshot(cx)
         .into_iter()
@@ -41,10 +38,6 @@ fn close_live_entry(id: &FloatingWindowId, cx: &mut App) {
     }
 }
 
-/// Spawn a float for `spec`; errors when the anchor is unavailable. The float
-/// registers at once under a by-id handle and its window opens asynchronously;
-/// a window that fails to open is logged and unregisters the float.
-/// A mid-dispatch Window anchor defers the open to the cycle's end and returns an inert handle.
 #[cfg(not(target_family = "wasm"))]
 pub fn spawn_floating(
     spec: FloatingSpec,
@@ -64,27 +57,21 @@ pub fn spawn_floating(
     open_floating_window(spec, build, bounds, cx)
 }
 
-/// Resolve-then-open with no deferral: the retry path after a dispatch
-/// lease unwinds, where resolution must succeed or fail on its own merits.
 #[cfg(not(target_family = "wasm"))]
 fn spawn_floating_settled(
     spec: FloatingSpec,
     build: impl Fn(&mut Window, &mut App) -> AnyView + 'static,
     cx: &mut App,
 ) -> anyhow::Result<FloatingHandle> {
-    // Two same-id defers can settle back to back; the later one replaces.
     close_live_entry(spec.id(), cx);
     let bounds = match resolve_float_bounds_outcome(&spec, cx) {
         BoundsOutcome::Resolved(bounds) => bounds,
-        // Retries run un-leased, so a still-blocked anchor is a real failure.
         BoundsOutcome::Blocked => return Err(anyhow!("floating anchor unavailable")),
         BoundsOutcome::Failed(err) => return Err(err),
     };
     open_floating_window(spec, build, bounds, cx)
 }
 
-/// Effects flush after the anchor window's dispatch unwinds and releases its
-/// update lease; the retry then resolves real anchor bounds.
 #[cfg(not(target_family = "wasm"))]
 fn defer_past_dispatch(
     spec: FloatingSpec,
@@ -98,11 +85,9 @@ fn defer_past_dispatch(
     });
 }
 
-/// What opening a float's window needs once the float is registered.
 #[cfg(not(target_family = "wasm"))]
 struct FloatOpening {
     id: FloatingWindowId,
-    /// Tag of the spawn this open belongs to.
     tag: u64,
     factory: ViewFactory,
     title: SharedString,
@@ -110,12 +95,9 @@ struct FloatOpening {
     click_through: bool,
 }
 
-/// How a float's window is asked for.
 #[cfg(not(target_family = "wasm"))]
 struct FloatWindowOptions {
     options: WindowOptions,
-    /// The plain float a compositor that rejects the layer surface gets
-    /// instead; `Some` only when `options` asks for a layer-shell window.
     plain: Option<WindowOptions>,
 }
 
@@ -137,15 +119,12 @@ fn open_floating_window(
         super::layer_shell::note_ignored_once();
     }
     let make_options = |_use_layer: bool| -> WindowOptions {
-        // Only the linux layer-shell branch mutates the options.
         #[cfg(target_os = "linux")]
         let mut options = float_window_options(&spec, bounds);
         #[cfg(not(target_os = "linux"))]
         let options = float_window_options(&spec, bounds);
         #[cfg(target_os = "linux")]
         if _use_layer && let Some(layer) = plan.layer_options.clone() {
-            // Option set from crates/gpui/examples/layer_shell.rs at
-            // zed@93d7456, the pinned snapshot's reference implementation.
             options.kind = WindowKind::LayerShell(layer);
             options.window_background = gpui_kit::WindowBackgroundAppearance::Transparent;
             options.display_id = plan.display_id;
@@ -160,8 +139,7 @@ fn open_floating_window(
     let chromeless = spec.is_chromeless();
     let click_through = spec.is_click_through();
     let id = spec.id().clone();
-    // gpui 0.3.0 opens windows asynchronously: the float registers now
-    // and gets its window handle once the open task resolves.
+    // why: gpui 0.3.0 opens windows asynchronously, so the float registers before it has a handle.
     let tag = begin_open(
         RegistryEntry {
             spec,
@@ -193,7 +171,6 @@ fn open_floating_window(
     Ok(FloatingHandle::Overlay(id))
 }
 
-/// Asks for the float's window; the kit's Root hosts the shell.
 #[cfg(not(target_family = "wasm"))]
 fn request_float_window(
     options: WindowOptions,
@@ -210,8 +187,6 @@ fn request_float_window(
     })
 }
 
-/// Opens the window, retrying a layer surface the compositor rejected as a
-/// plain float.
 #[cfg(not(target_family = "wasm"))]
 async fn open_float(
     opening: &FloatOpening,
@@ -253,8 +228,6 @@ async fn open_float(
         .map(|(window, _)| (window, FloatSurface::Window))
 }
 
-/// Hands a registered float the window that just opened for it, or closes
-/// that window when the float was closed or respawned while it was opening.
 #[cfg(not(target_family = "wasm"))]
 fn finish_open(
     opening: &FloatOpening,
@@ -264,7 +237,6 @@ fn finish_open(
     let (window, surface) = match opened {
         Ok(opened) => opened,
         Err(err) => {
-            // A float respawned meanwhile belongs to the newer spawn.
             if open_stands(&opening.id, opening.tag, cx) {
                 remove_entry(&opening.id, cx);
             }
@@ -300,7 +272,7 @@ pub fn spawn_floating(
     if spec.layer_shell_spec().is_some() {
         super::layer_shell::note_ignored_once();
     }
-    let root = crate::app::window::root_window(cx)
+    let root = crate::runtime::root_window::root_window(cx)
         .ok_or_else(|| anyhow!("no main window to host overlay float"))?;
     let interim_id = spec.id().clone();
     let bounds = match resolve_overlay_bounds(&root, spec.float_anchor(), spec.size(), cx) {
@@ -323,25 +295,20 @@ pub fn spawn_floating(
     register_overlay(spec, factory, bounds, &root, cx)
 }
 
-/// Resolve-then-register with no deferral: the retry path after the main
-/// window's dispatch lease unwinds.
 #[cfg(target_family = "wasm")]
 fn spawn_floating_settled(
     spec: FloatingSpec,
     build: impl Fn(&mut Window, &mut App) -> AnyView + 'static,
     cx: &mut App,
 ) -> anyhow::Result<FloatingHandle> {
-    // Two same-id defers can settle back to back; the later one replaces.
     close_live_entry(spec.id(), cx);
-    let root = crate::app::window::root_window(cx)
+    let root = crate::runtime::root_window::root_window(cx)
         .ok_or_else(|| anyhow!("no main window to host overlay float"))?;
     let bounds = overlay_bounds(&root, spec.float_anchor(), spec.size(), cx)?;
     let factory: ViewFactory = Rc::new(build);
     register_overlay(spec, factory, bounds, &root, cx)
 }
 
-/// Spawn a Screen-anchored float that survives the main window closing:
-/// native never reads the root window; wasm hosts it as a root overlay.
 pub fn spawn_screen_floating(
     spec: FloatingSpec,
     build: impl Fn(&mut Window, &mut App) -> AnyView + 'static,
@@ -379,13 +346,10 @@ fn register_overlay(
     Ok(handle)
 }
 
-/// Returns true if the handle was open and is now closing/closed.
 pub fn close_floating(handle: &FloatingHandle, cx: &mut App) -> bool {
     let window = handle.native_window(cx);
     let forgotten = match handle {
         FloatingHandle::Native(_) => false,
-        // The close tracker prunes entries on a window's close event, which
-        // a float still opening has no window to send.
         FloatingHandle::Overlay(id) => remove_entry(id, cx).is_some(),
     };
     window.is_some_and(|window| {
@@ -395,8 +359,6 @@ pub fn close_floating(handle: &FloatingHandle, cx: &mut App) -> bool {
     }) || forgotten
 }
 
-/// Runtime mouse pass-through on an open float. True when a platform shim acknowledged
-/// it; false (overlay handle, wasm, test platform, gone window) is normal, not an error.
 pub fn set_floating_click_through(handle: &FloatingHandle, enabled: bool, cx: &mut App) -> bool {
     handle
         .native_window(cx)
@@ -408,8 +370,6 @@ pub fn set_floating_click_through(handle: &FloatingHandle, enabled: bool, cx: &m
         .unwrap_or(false)
 }
 
-/// Runtime always-on-top on an open float; success also updates the registry entry's level.
-/// False, never an error, on overlay handles, Wayland, wasm, the test platform, or a gone window.
 pub fn set_floating_always_on_top(handle: &FloatingHandle, enabled: bool, cx: &mut App) -> bool {
     let applied = handle
         .native_window(cx)
@@ -442,17 +402,15 @@ pub fn close_all_floating(cx: &mut App) -> usize {
     count
 }
 
-/// Recompute the anchor: native floats close and reopen (gpui has no move API), losing
-/// content state; overlay floats only update their stored bounds.
+// why: gpui has no window move API, so native floats close and reopen.
 pub fn respawn_floating(id: &FloatingWindowId, cx: &mut App) -> bool {
     let Some(entry) = remove_entry(id, cx) else {
         return false;
     };
-    // An overlay pane keeps its view and only moves.
     #[cfg(target_family = "wasm")]
     if let FloatingHandle::Overlay(_) = entry.handle {
         let mut entry = entry;
-        if let Some(root) = crate::app::window::root_window(cx)
+        if let Some(root) = crate::runtime::root_window::root_window(cx)
             && let Ok(bounds) =
                 overlay_bounds(&root, entry.spec.float_anchor(), entry.spec.size(), cx)
         {
@@ -462,8 +420,6 @@ pub fn respawn_floating(id: &FloatingWindowId, cx: &mut App) -> bool {
         }
         return false;
     }
-    // A float still opening has no window to close. Its entry is already
-    // gone, so the open in flight closes its own window when it lands.
     if let FloatingHandle::Native(old_window) = &entry.handle {
         let _ = old_window.update(cx, |_, window, _| window.remove_window());
     }
@@ -472,8 +428,6 @@ pub fn respawn_floating(id: &FloatingWindowId, cx: &mut App) -> bool {
     spawn_floating(spec, move |window, cx| factory(window, cx), cx).is_ok()
 }
 
-// Floats are widget panels: no titlebar anywhere, so no traffic lights or WM
-// close/min/max. Esc (DismissFloating) and the owning manager close them.
 #[cfg(not(target_family = "wasm"))]
 fn float_window_options(spec: &FloatingSpec, bounds: Bounds<Pixels>) -> WindowOptions {
     let level = spec.float_level();
@@ -490,7 +444,7 @@ fn float_window_options(spec: &FloatingSpec, bounds: Bounds<Pixels>) -> WindowOp
         is_movable: spec.is_movable(),
         window_min_size: spec.min_window_size(),
         app_id: Some("gpui-starter".to_string()),
-        // Server-side decorations would draw a WM titlebar with window buttons.
+        // why: server-side decorations would draw a WM titlebar with window buttons.
         #[cfg(target_os = "linux")]
         window_decorations: Some(gpui_kit::WindowDecorations::Client),
         ..Default::default()
@@ -500,8 +454,6 @@ fn float_window_options(spec: &FloatingSpec, bounds: Bounds<Pixels>) -> WindowOp
 #[cfg(not(target_family = "wasm"))]
 enum BoundsOutcome {
     Resolved(Bounds<Pixels>),
-    /// A live anchor window's dispatch holds the update lease; the same
-    /// resolution succeeds once the cycle settles.
     Blocked,
     Failed(anyhow::Error),
 }
@@ -529,8 +481,6 @@ fn resolve_float_bounds_outcome(spec: &FloatingSpec, cx: &mut App) -> BoundsOutc
 #[cfg(target_family = "wasm")]
 enum OverlayOutcome {
     Bounds(Bounds<Pixels>),
-    /// The main window's own dispatch holds its update lease; either the
-    /// anchor window or the root blocks the bounds read.
     Blocked,
     Failed(anyhow::Error),
 }
@@ -560,7 +510,6 @@ fn resolve_overlay_bounds(
         .update(cx, |_, window, _| window.window_bounds().get_bounds())
         .ok()
     else {
-        // Open + un-updatable is the dispatch lease; closed is a real failure.
         return if window_is_open(root, cx) {
             OverlayOutcome::Blocked
         } else {

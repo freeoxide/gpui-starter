@@ -42,7 +42,6 @@ pub struct Playlist {
     pub track_ids: Vec<TrackId>,
 }
 
-/// Immutable demo catalog. `catalog()` returns the same instance on every call.
 pub struct Library {
     tracks: Vec<Track>,
     albums: Vec<Album>,
@@ -106,8 +105,6 @@ impl Library {
         self.albums.iter().find(|album| album.id == id)
     }
 
-    /// Album owning this track, for cover resolution; always Some for
-    /// catalog tracks.
     pub fn track_album(&self, id: TrackId) -> Option<AlbumId> {
         self.albums
             .iter()
@@ -127,8 +124,6 @@ impl Library {
         &self.playlists
     }
 
-    /// Generated SVG cover as a cached image source; always Some for
-    /// catalog albums.
     pub fn cover(&self, id: AlbumId) -> Option<ImageSource> {
         self.covers
             .get(&id)

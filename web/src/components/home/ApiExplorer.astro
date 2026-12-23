@@ -1,0 +1,26 @@
+---
+import CodeBlock from "#brand/components/code-block.astro";
+import TabStrip from "#brand/components/tab-strip.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import { site_home_explorer_label } from "$paraglide/messages/site_home_explorer_label.js";
+import { codeTabs } from "#src/lib/excerpts";
+import { siteChrome } from "#src/lib/site-chrome";
+
+const { go } = siteChrome(Astro.locals as { locale?: string }, Astro.url.pathname);
+const tabs = codeTabs(go);
+---
+
+<TabStrip driver="panel" variant="segmented" label={site_home_explorer_label()} items={tabs} value={tabs[0]?.value}>
+  {
+    tabs.map(({ value, link, files }) => (
+      <Fragment slot={`panel-${value}`}>
+        <div dir="ltr">
+          <CodeBlock {...(files.length > 1 ? { files } : files[0])} class="[&_pre]:max-h-[32rem] [&_pre]:overflow-y-auto" />
+        </div>
+        <Button href={link.href} variant="link" class="mt-4 ps-0">
+          {link.label}
+        </Button>
+      </Fragment>
+    ))
+  }
+</TabStrip>

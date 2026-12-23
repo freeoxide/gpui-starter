@@ -1,6 +1,3 @@
-//! Error boundary playground. Render panics are process-fatal in GPUI, so
-//! boundary cards simulate via `TriggerRenderError`; safe cards handle inline.
-
 mod helpers;
 mod sections;
 

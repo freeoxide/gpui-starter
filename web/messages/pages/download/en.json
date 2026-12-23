@@ -1,0 +1,22 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "site_download_head_title": "Download the gpui-starter project generator or demo app",
+  "site_download_head_description": "Install the gpui-starter project generator to create your own Rust desktop app, or download the demo app for macOS, Windows and Linux.",
+  "site_download_title": "What do you want to download?",
+  "site_download_cli_heading": "The project generator",
+  "site_download_cli_description": "Create your own app with only the parts you pick.",
+  "site_download_demo_heading": "The demo app",
+  "site_download_demo_description": "See what the starter looks like before you build with it.",
+  "site_download_demo_note": "Debug builds, not notarized. Windows needs the VC++ runtime.",
+  "site_download_modes_title": "One generator, three ways to use it",
+  "site_download_cta_guide": "Project generator guide",
+  "site_download_cta_source": "Build from source",
+  "site_download_cta_releases": "All releases",
+  "site_download_install_label": "Install with",
+  "site_download_mode_app": "Desktop app",
+  "site_download_mode_tui": "Terminal UI",
+  "site_download_mode_cli": "Command line",
+  "site_download_modes_label": "Ways to use the project generator",
+  "site_download_mode_app_requirements": "macOS 14, Windows 10 1809, or Linux with GTK 4.14 (Ubuntu 24.04), or later.",
+  "site_download_generator_alt": "The gpui-starter desktop app on macOS: project name, location, bundle ID, icon and preset on the left, modules in groups on the right"
+}

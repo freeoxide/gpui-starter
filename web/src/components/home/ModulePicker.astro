@@ -1,0 +1,150 @@
+---
+import OutlineCard from "#brand/blocks/site/outline-card.astro";
+import Chip from "#brand/components/chip.astro";
+import Rings from "#brand/components/rings.astro";
+import TabStrip from "#brand/components/tab-strip.astro";
+import { site_home_count_modules } from "$paraglide/messages/site_home_count_modules.js";
+import { site_home_count_pages } from "$paraglide/messages/site_home_count_pages.js";
+import { site_home_group_experimental } from "$paraglide/messages/site_home_group_experimental.js";
+import { site_home_group_standard } from "$paraglide/messages/site_home_group_standard.js";
+import { site_home_group_supported } from "$paraglide/messages/site_home_group_supported.js";
+import { site_home_preset_full } from "$paraglide/messages/site_home_preset_full.js";
+import { site_home_preset_label } from "$paraglide/messages/site_home_preset_label.js";
+import { site_home_preset_minimal } from "$paraglide/messages/site_home_preset_minimal.js";
+import { site_home_preset_standard } from "$paraglide/messages/site_home_preset_standard.js";
+import { modules } from "#src/lib/modules";
+import Generated from "./Generated.astro";
+
+const presets = [
+  { value: "minimal", label: site_home_preset_minimal() },
+  { value: "standard", label: site_home_preset_standard() },
+  { value: "full", label: site_home_preset_full() },
+];
+
+const groups = [
+  { tier: "standard", title: site_home_group_standard() },
+  { tier: "supported", title: site_home_group_supported() },
+  { tier: "experimental", title: site_home_group_experimental() },
+];
+
+const core = modules.filter(({ tier }) => tier === "core");
+const corePages = core.filter(({ pages }) => pages > 0).map(({ label }) => label);
+---
+
+<div data-module-picker data-core-modules={core.length} data-core-pages={JSON.stringify(corePages)} class="grid gap-4 lg:grid-cols-12">
+  <OutlineCard class="gap-8 lg:col-span-8 lg:p-8">
+    <TabStrip driver="pressed" variant="segmented" label={site_home_preset_label()} items={presets} value="minimal" class="self-start" />
+    {
+      groups.map(({ tier, title }) => (
+        <div role="group" aria-label={title}>
+          <p class="text-sm text-muted-foreground">{title}</p>
+          <div class="mt-3 flex flex-wrap gap-2">
+            {modules
+              .filter((module) => module.tier === tier)
+              .map(({ id, label, requires, pages }) => (
+                <Chip pressed={id === "music"} data-module={id} data-tier={tier} data-requires={requires.join(" ")} data-page={pages > 0 ? label : undefined}>
+                  {label}
+                </Chip>
+              ))}
+          </div>
+        </div>
+      ))
+    }
+  </OutlineCard>
+
+  <div class="band-brand relative isolate flex min-h-64 flex-col justify-between gap-8 overflow-hidden rounded-card p-6 lg:col-span-4 lg:p-8" aria-live="polite">
+    <Rings placement="corner" seed="gpui-starter" color="var(--on-brand)" class="-z-10 opacity-60" />
+    <div>
+      <p dir="ltr" class="w-fit text-lg font-medium">my-app</p>
+      <ul data-page-list dir="ltr" class="mt-4 columns-2 gap-4 text-start text-sm"></ul>
+    </div>
+    <dl class="flex gap-12">
+      <div class="flex flex-col-reverse">
+        <dt>{site_home_count_pages()}</dt>
+        <dd data-page-count class="text-figure font-medium tabular-nums"></dd>
+      </div>
+      <div class="flex flex-col-reverse">
+        <dt>{site_home_count_modules()}</dt>
+        <dd data-module-count class="text-figure font-medium tabular-nums"></dd>
+      </div>
+    </dl>
+  </div>
+
+  <div class="min-w-0 lg:col-span-12"><Generated /></div>
+</div>
+
+<script>
+  import { mountEach } from "@hmziqrs/brand-core/page";
+
+  const tiers: Record<string, string[]> = {
+    minimal: [],
+    standard: ["standard"],
+    full: ["standard", "supported", "experimental"],
+  };
+
+  mountEach<HTMLElement>("[data-module-picker]", (root) => {
+    const chips = new Map([...root.querySelectorAll<HTMLButtonElement>("[data-module]")].map((chip) => [chip.dataset.module ?? "", chip]));
+    const presets = [...root.querySelectorAll<HTMLButtonElement>("[data-tab-strip-driver] [data-value]")];
+    const pageCount = root.querySelector<HTMLElement>("[data-page-count]");
+    const pageList = root.querySelector<HTMLElement>("[data-page-list]");
+    const moduleCount = root.querySelector<HTMLElement>("[data-module-count]");
+    const command = root.querySelector<HTMLElement>("[data-new-command] [data-slot='command']");
+    const copy = root.querySelector<HTMLElement>("[data-new-command] [data-slot='copy-button']");
+    if (!pageCount || !pageList || !moduleCount || !command || !copy) return;
+
+    const extras = new Set(["music"]);
+    let preset = "minimal";
+
+    const resolve = (ids: Iterable<string>) => {
+      const found = new Set<string>();
+      const queue = [...ids];
+      for (const id of queue) {
+        if (found.has(id)) continue;
+        found.add(id);
+        queue.push(...(chips.get(id)?.dataset.requires ?? "").split(" ").filter(Boolean));
+      }
+      return found;
+    };
+
+    const render = () => {
+      const included = [...chips].filter(([, chip]) => tiers[preset]?.includes(chip.dataset.tier ?? "")).map(([id]) => id);
+      const base = resolve(included);
+      const asked = [...extras].filter((id) => !base.has(id));
+      const resolved = resolve([...base, ...asked]);
+      const pages = JSON.parse(root.dataset.corePages ?? "[]") as string[];
+      for (const [id, chip] of chips) {
+        const on = resolved.has(id);
+        chip.setAttribute("aria-pressed", String(on));
+        chip.disabled = on && !asked.includes(id);
+        if (on && chip.dataset.page) pages.push(chip.dataset.page);
+      }
+      pageCount.textContent = String(pages.length);
+      pageList.replaceChildren(
+        ...pages.map((page) => {
+          const item = document.createElement("li");
+          item.className = "py-1";
+          item.textContent = page;
+          return item;
+        }),
+      );
+      moduleCount.textContent = String(Number(root.dataset.coreModules) + resolved.size);
+      const options = `new my-app --preset ${preset}${asked.length > 0 ? ` --features ${asked.join(",")}` : ""}`;
+      copy.dataset.copyText = `gpui-starter ${options}`;
+      command.replaceChildren(...[...command.children].slice(0, 2), ` ${options}`);
+    };
+
+    const onClick = (event: Event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const chip = target?.closest<HTMLButtonElement>("[data-module]");
+      const choice = presets.find((button) => target && button.contains(target));
+      if (choice) preset = choice.dataset.value ?? preset;
+      const id = chip?.dataset.module;
+      if (id && !extras.delete(id)) extras.add(id);
+      if (choice || id) render();
+    };
+
+    render();
+    root.addEventListener("click", onClick);
+    return () => root.removeEventListener("click", onClick);
+  });
+</script>

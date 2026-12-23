@@ -1,6 +1,3 @@
-//! The kit-panel plumbing shared by the dock sections: one demo panel over a
-//! spec, with the per-demo differences as fields.
-
 use gpui_kit::component::{
     ActiveTheme as _, IconName, WindowExt as _,
     button::Button,
@@ -11,7 +8,6 @@ use gpui_kit::*;
 
 actions!(gallery_dock, [PanelInfo]);
 
-/// One demo panel's identity and body copy.
 pub(super) struct PanelSpec {
     pub(super) name: &'static str,
     pub(super) title: &'static str,
@@ -21,15 +17,12 @@ pub(super) struct PanelSpec {
 pub(super) struct DemoPanel {
     spec: &'static PanelSpec,
     focus_handle: FocusHandle,
-    /// Shared hide-list; a panel on it reports itself invisible.
     hidden: Option<Entity<Vec<SharedString>>>,
-    /// Whether the panel carries the info toolbar and menu entry.
     toolbar: bool,
     closable: bool,
 }
 
 impl DemoPanel {
-    /// A plain body panel, as the DockStory arranges.
     pub(super) fn new(spec: &'static PanelSpec, cx: &mut App) -> Entity<Self> {
         cx.new(|cx| Self {
             spec,
@@ -40,7 +33,6 @@ impl DemoPanel {
         })
     }
 
-    /// A panel that hides with `hidden` and carries the info toolbar.
     pub(super) fn with_toolbar(
         spec: &'static PanelSpec,
         hidden: Entity<Vec<SharedString>>,

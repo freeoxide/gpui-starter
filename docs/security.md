@@ -1,114 +1,69 @@
 # Security and privacy
 
-Where credentials live, what telemetry does, how updates are trusted, and which
-sockets the app opens. Each claim names the source that enforces it.
+What the app stores, what it sends over the network, how updates are verified, and which sockets it opens. To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 
-## Sign-in tokens live in the OS keyring
+## Sign-in tokens
 
-Desktop builds store sign-in tokens in the operating system's credential store
-through the `keyring` crate with its per-platform native backends
-(`Cargo.toml`): the macOS Keychain, the Windows Credential Store, and on Linux
-the kernel's keyutils store. One row per provider: service `gpui-starter.auth`,
-key the provider id, value the token set serialized as JSON
-(`src/services/auth.rs`).
+Desktop builds store sign-in tokens in the OS credential store through the `keyring` crate and its native backends (`Cargo.toml`): the macOS Keychain, the Windows Credential Store, and the Linux kernel keyutils store. Each provider gets one row: service `gpui-starter.auth`, key the provider id, value the token set as JSON (`src/services/auth.rs`).
 
-Keyutils is in-memory only: on Linux a saved sign-in lives in the kernel's
-per-user keyrings and does not survive a reboot, so expect to sign in again
-after restarting the machine.
+Keyutils lives in kernel memory, so on Linux a saved sign-in does not survive a reboot.
 
-A corrupt row reads as signed out, never a hard failure. Sign-out deletes the
-row. There is no plaintext-file fallback: if the keyring is unavailable, the
-secure-storage capability reports an error instead
-(`src/services/secure_storage.rs`).
+A corrupt row reads as signed out. Sign-out deletes the row. There is no plaintext fallback; without a keyring, the secure-storage capability reports an error (`src/services/secure_storage.rs`).
 
-`state.json` in the config directory holds settings, not credentials. On wasm
-there is no keyring; tokens stay in memory and are lost on reload.
+`state.json` in the config directory holds settings, not credentials.
 
-The built-in email/password backend is an in-process demo
-(`crates/gpui-auth/src/demo_backend.rs`): accounts live in a map in memory,
-there is no server, and nothing persists across restarts (wasm ships a mock
-provider). Replace it before shipping anything real.
+On wasm there is no keyring: tokens stay in memory and are lost on reload.
+
+The built-in email/password backend (`crates/gpui-auth/src/demo_backend.rs`) is an in-memory demo with no server. Nothing persists across restarts. Replace it before shipping anything real.
 
 ## auth-providers.json
 
-Social login (Google, GitHub, OIDC) reads `auth-providers.json` from the config
-directory, or from `$GPUI_AUTH_PROVIDERS` when set. You author the file; the app
-only reads it (`src/services/auth_social/config.rs`). It holds client ids and
-client secrets.
+Social login (Google, GitHub, OIDC) reads `auth-providers.json` from the config directory, or from `$GPUI_AUTH_PROVIDERS` when set (`src/services/auth_social/config.rs`). You write the file; the app only reads it. It holds client secrets.
 
-- `chmod 600` the file. On Unix the app warns when it is group- or
-  world-readable (it accepts exactly `0600`); Windows has no equivalent check.
-- A file larger than 64 KiB is ignored and social login stays unconfigured.
-- The default redirect mode is loopback, `http://127.0.0.1:{port}/`, and the
-  URI must be registered with the provider verbatim. `"redirect": "scheme"`
-  opts into `gpui-starter://auth/callback` and requires a registered OS
-  handler for the scheme.
+- Run `chmod 600` on the file. On Unix the app warns unless the mode is exactly `0600`. Windows has no equivalent check.
+- A file larger than 64 KiB is not read, and social login stays unconfigured.
+- The default redirect is loopback, `http://127.0.0.1:{port}/`. The port is random for each sign-in, so the provider must accept any port on a loopback redirect. `"redirect": "scheme"` uses `gpui-starter://auth/callback` instead and needs an OS handler registered for the scheme. On Windows the app registers one only when built with `platform-pack`.
 
-## Telemetry is opt-in
+## Telemetry
 
-Telemetry is disabled by default. Settings offers three modes: disabled,
-local-only, and remote; picking local-only or remote is the consent. The choice
-persists in `state.json` and is re-applied on startup
-(`src/services/telemetry/mod.rs`).
+Telemetry is disabled by default. Settings offers three modes: disabled, local-only, and remote. The chosen mode is saved in `state.json` and applied on startup (`src/services/telemetry/mod.rs`).
 
-- Local-only logs event names to the app log. Nothing leaves the machine.
-- Remote exports OTLP traces over HTTP and requires a build with the `otlp`
-  feature. Without it, remote mode reports an error and events stay local.
-- The endpoint is `OTEL_EXPORTER_OTLP_ENDPOINT` when set, else the built-in
-  `http://localhost:4318`; the Settings buttons configure the mode only, not
-  an endpoint. Traces go to `{endpoint}/v1/traces`.
-- What is recorded: event names, error strings, and key/value properties the
-  app passes explicitly. No file contents, page text, or free-form input is
-  collected.
+- Local-only writes event names, error strings and user properties to the app log. It sends nothing.
+- Remote needs a build with the `otlp` feature. Without it, remote mode reports an error and events stay local. With it, the app installs an OTLP trace exporter, but no code creates spans yet. Events still go only to the app log, and nothing is exported.
+- The endpoint is `OTEL_EXPORTER_OTLP_ENDPOINT` when set, otherwise `http://localhost:4318`. The Settings buttons set the mode only, not the endpoint. The exporter is configured for `{endpoint}/v1/traces`.
 
-## Updates are Ed25519-pinned
+## Logs
 
-The updater's Ed25519 public key is compiled into the binary
-(`src/services/updater_public_key.bin`); the matching private key is
-`UPDATE_SIGNING_KEY` in CI. A signature is base64 Ed25519 over the artifact's
-SHA-256 (`src/services/updater/apply.rs`).
+Restoring a saved sign-in logs `TokenSet::redacted_summary` at info level. It hides the tokens but includes the account id and email, so treat log files as personal data.
 
-- Enforcement happens at swap time. A pending-swap marker must carry a
-  signature, and the file it names is verified against the pinned key before
-  anything replaces the running binary. An unsigned or tampered marker is
-  deleted and the swap refused; a marker for a version that is not strictly
-  newer is refused as well.
-- The manifest itself is not signed. It is fetched over HTTPS and parsed as
-  JSON, so a compromised manifest host can claim any version. The pinned key is
-  what stops an untrusted binary from installing.
-- Automatic checks need two opt-ins: the `update_check_on_startup` setting
-  (default off) and a manifest URL baked at compile time
-  (`GPUI_UPDATE_MANIFEST_URL`). The default URL is a placeholder, and
-  placeholder builds never poll. With both set, the app checks 5 seconds after
-  startup and then every 4 hours.
-- This tree stops at detecting and reporting an available update: the
-  manifest's asset fields are parsed but never read, and no code downloads an
-  artifact or writes the swap marker. Swap staging lives in an app-owned
-  `updates/` directory under the user's data dir, never a shared temp path.
+## Crash reports
 
-The release pipeline that produces manifests and signatures is covered in
-[releasing.md](releasing.md).
+A panic writes a JSON report to `crash_reports/` in the data directory. It holds the panic message, a backtrace, the app version, OS, architecture and up to 20 recent errors. The home directory path is replaced with `~`. The next launch copies pending reports into SQLite.
+
+Reports are uploaded only by builds compiled with `GPUI_CRASH_REPORT_URL`, which the release workflow does not set. Such a build sends them by HTTP POST on the launch after a crash and at quit. The telemetry setting does not control this upload (`src/services/crash_report.rs`).
+
+## Connectivity check
+
+Desktop builds send a GET request to `https://example.com` at startup to detect whether the machine is online (`src/services/connectivity.rs`).
+
+## Updates
+
+The updater is behind the `updater` feature, which is off by default and absent from release builds.
+
+The updater's Ed25519 public key is compiled in from `src/services/updater_public_key.bin`. The matching private key is the `UPDATE_SIGNING_KEY` CI secret (`.github/workflows/release.yml`). A signature is base64 Ed25519 over the artifact's SHA-256 (`src/services/updater/apply.rs`). For how the manifest is built and signed, see [releasing.md](releasing.md#update-manifest).
+
+- Verification happens at swap time. A pending-swap marker must carry a signature, and the file it names must verify against the pinned key before it replaces the running binary. A marker with no signature, a bad signature, or a version not newer than the running app is deleted and refused.
+- The manifest is not signed. A compromised manifest host can claim any version; the pinned key is what stops an untrusted binary from installing.
+- Automatic checks need two things: the `update_check_on_startup` setting, which defaults to off, and a manifest URL baked in at compile time through `GPUI_UPDATE_MANIFEST_URL`. Without the URL, the build uses a placeholder and never polls. With both set, the app checks 5 seconds after startup and then every 4 hours.
+- This tree only detects and reports an available update. The manifest's `platforms` map is parsed but never read, and no code downloads an artifact or writes the swap marker. Staging is in the app-owned `updates/` directory under the data directory.
 
 ## Local listeners
 
-The app itself opens two local sockets, both scoped:
+The app opens two local sockets, both scoped to the local machine.
 
-- OAuth redirect capture. During social sign-in a single-shot listener binds
-  `127.0.0.1` on a random port, reads one request line, answers a static page,
-  and exits; it gives up after 300 seconds
-  (`src/services/auth_social/loopback.rs`).
-- Single-instance forwarding. A local socket carries deep links and commands
-  from a second launch to the running instance: a namespaced socket (abstract
-  on Linux, a named pipe on Windows), or a file socket in the user's cache
-  directory where those do not exist. The name is world-bindable, so both ends
-  check the peer's uid on Unix and reject a squatter from another account
-  (`src/platform/process/single_instance.rs`).
+- OAuth redirect capture. During social sign-in, a listener binds `127.0.0.1` on a random port and answers 404 until it gets a request with `code=` or `error=`. It answers that one with a short HTML page and exits. It gives up after 300 seconds (`src/services/auth_social/loopback.rs`).
+- Single-instance forwarding. A second launch sends deep links and commands to the running instance over a socket: an abstract socket on Linux, a named pipe on Windows, and a file in a per-user `0700` directory under `$TMPDIR` on macOS. The Linux and Windows names are world-bindable, so both ends check the peer's effective uid on Unix and reject another account's socket (`src/platform/process/single_instance.rs`).
 
 The app opens no other listening sockets.
 
-`collab-server` is a separate demo binary, not part of the app: a socket.io
-relay behind the shared-canvas page. It binds `127.0.0.1:3001` by default,
-which is also the address the canvas page dials; `COLLAB_HOST=0.0.0.0` exposes
-it to the network. It has no authentication. Anyone who can reach the port can
-join the board and broadcast ops and cursors, so leave it on loopback unless
-the network is trusted.
+`demo/collab-server` is a separate demo binary, not part of the app. It is a socket.io relay behind the shared-canvas page. It binds `127.0.0.1:3001` by default, which is the address the canvas page dials. `COLLAB_HOST=0.0.0.0` exposes it to the network. It has no authentication: anyone who can reach the port can join the board and broadcast ops and cursors. Keep it on loopback unless the network is trusted.

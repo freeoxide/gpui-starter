@@ -1,6 +1,3 @@
-//! Input-family sections, ported from the upstream stories: Input, Input
-//! Group, Number Input, OTP Input, Speech, Stepper, and Textarea.
-
 mod demo;
 mod input;
 mod input_group;

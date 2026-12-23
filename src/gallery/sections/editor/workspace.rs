@@ -1,7 +1,3 @@
-//! Editor Workspace section, ported from the upstream `editor` example: a
-//! resizable split of a language-sample file tree and the editor, with the
-//! example's option row and go-to-line dialog.
-
 use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::component::{
@@ -20,7 +16,6 @@ use gpui_kit::{prelude::FluentBuilder as _, *};
 use super::parse_go_to_line;
 use crate::gallery::registry::GallerySection;
 
-/// One language sample the file tree can load, embedded at compile time.
 struct Sample {
     file: &'static str,
     language: &'static str,
@@ -164,12 +159,9 @@ impl EditorWorkspaceSection {
 
         let go_to_line_state = cx.new(|cx| InputState::new(window, cx));
 
-        // Cursor moves emit no InputEvent; observing catches them so the
-        // status-bar readout tracks the caret.
+        // why: cursor moves emit no InputEvent, so the readout observes the input.
         let _subscribe = cx.observe(&editor, |_, _, cx| cx.notify());
 
-        // The example walks the working directory; the gallery embeds its
-        // samples, so the tree is one expanded folder of language files.
         let samples = TreeItem::new("editor-workspace-samples", "samples")
             .expanded(true)
             .children(SAMPLES.iter().map(|sample| {
@@ -218,14 +210,10 @@ impl EditorWorkspaceSection {
         let first_run = Rc::new(Cell::new(true));
 
         window.open_alert_dialog(cx, move |dialog, window, cx| {
-            // The builder re-runs when the dialog layer is rebuilt; only the
-            // first run may take focus or clear the previous query.
             if first_run.replace(false) {
                 input_state.update(cx, |state, cx| {
                     state.set_value("", window, cx);
                     let cursor_pos = editor.read(cx).cursor_position();
-                    // 1-based like the parser and the status-bar button, so
-                    // typing the hint verbatim stays at the cursor.
                     state.set_placeholder(
                         format!("{}:{}", cursor_pos.line + 1, cursor_pos.character + 1),
                         window,
@@ -386,7 +374,6 @@ impl EditorWorkspaceSection {
             }))
     }
 
-    /// Cycle an `Option<usize>` row setting through a few demo values.
     fn cycle_rows(v: Option<usize>) -> Option<usize> {
         match v {
             None => Some(0),

@@ -27,8 +27,6 @@ pub fn check_for_updates(cx: &mut App) {
         return;
     }
 
-    // Wasm: self-update is a desktop-only concept (binary swap on disk).
-    // Resolve every check to UpToDate instead of fetching a manifest.
     #[cfg(target_family = "wasm")]
     {
         tracing::debug!(
@@ -43,8 +41,6 @@ pub fn check_for_updates(cx: &mut App) {
     #[cfg(not(target_family = "wasm"))]
     super::set_status(UpdateStatus::Checking, cx);
 
-    // The runtime global is documented as optional; degrade instead of
-    // panicking when init could not install it.
     #[cfg(not(target_family = "wasm"))]
     let Some((rt, client)) = crate::services::tokio_runtime::runtime_and_client(cx) else {
         handle_check_failure("tokio runtime unavailable".to_string(), cx);
@@ -53,8 +49,6 @@ pub fn check_for_updates(cx: &mut App) {
     #[cfg(not(target_family = "wasm"))]
     let current_version = current.current_version;
 
-    // A cached manifest is fresh for one periodic check interval (matching the
-    // re-check cadence in mod.rs); within that window skip the network fetch.
     #[cfg(not(target_family = "wasm"))]
     let cached_manifest = current.cached_manifest;
     #[cfg(not(target_family = "wasm"))]
@@ -87,13 +81,10 @@ pub fn check_for_updates(cx: &mut App) {
                     "fetched update manifest"
                 );
 
-                // Cache the manifest so the next check inside one interval
-                // skips the fetch; re-storing on a cache hit is idempotent.
                 UpdateSnapshot::update_global(cx, |snap, _cx| {
                     snap.cached_manifest = Some(manifest.clone());
                 });
 
-                // Stamp last_check only when the network was actually hit.
                 if !cache_fresh {
                     let now = chrono::Utc::now().to_rfc3339();
                     UpdateSnapshot::update_global(cx, |snap, _cx| {
@@ -118,7 +109,6 @@ pub fn check_for_updates(cx: &mut App) {
                             super::set_status(status, cx);
                             super::notify_update_available(&manifest.version, cx);
                         } else {
-                            // Equal or older manifest — up to date (or ahead).
                             super::set_status(UpdateStatus::UpToDate, cx);
                         }
                     }
@@ -148,8 +138,6 @@ pub fn check_for_updates(cx: &mut App) {
     .detach();
 }
 
-/// Returns false when retries are exhausted — the caller owns the terminal
-/// error path and the interim status.
 #[cfg_attr(target_family = "wasm", allow(dead_code))]
 pub(super) fn schedule_retry<R>(cx: &mut App, retry_kind: &'static str, rearm: R) -> bool
 where

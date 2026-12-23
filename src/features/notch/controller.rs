@@ -1,6 +1,3 @@
-//! Notch floater lifecycle: open/close/toggle routing, capability row, and
-//! close-state safety nets.
-
 use gpui_kit::{App, Global};
 
 #[cfg(not(target_os = "macos"))]
@@ -17,7 +14,6 @@ const DEMO_FLOAT_ID: &str = "notch-floater-demo";
 pub(crate) enum NotchHandle {
     #[cfg(target_os = "macos")]
     Native(AnyWindowHandle),
-    /// The macOS window is still opening and has no handle to close yet.
     #[cfg(target_os = "macos")]
     Opening,
     #[cfg(not(target_os = "macos"))]
@@ -32,7 +28,6 @@ pub(crate) struct NotchFloaterWindow(Option<NotchHandle>);
 
 impl Global for NotchFloaterWindow {}
 
-/// Whether the notch floater window is currently open.
 pub fn is_open(cx: &App) -> bool {
     cx.try_global::<NotchFloaterWindow>()
         .is_some_and(|g| g.0.is_some())
@@ -53,8 +48,6 @@ fn open(cx: &mut App) -> anyhow::Result<()> {
     };
 
     let info = crate::ui::floating::probe(cx);
-    // The probe and the notch policy both read mainScreen; geometry must come
-    // from that same screen or the pill lands off-housing on multi-display.
     let screen = super::macos::main_screen_bounds().unwrap_or_else(|| {
         cx.primary_display()
             .map(|display| display.bounds())
@@ -81,8 +74,6 @@ fn open(cx: &mut App) -> anyhow::Result<()> {
     let opening = gpui_kit::open_window(options, cx, move |_, cx| {
         cx.new(|cx| super::view::NotchFloaterView::new(layout, true, cx))
     });
-    // The window opens asynchronously: the state flips to opening at once,
-    // and the title and the notch policy follow once the open resolves.
     cx.set_global(NotchFloaterWindow(Some(NotchHandle::Opening)));
     cx.spawn(async move |cx| {
         let (handle, _) = match opening.await {
@@ -102,7 +93,6 @@ fn open(cx: &mut App) -> anyhow::Result<()> {
                 return;
             }
         };
-        // A close or a reopen during the open leaves this window unclaimed.
         if !cx.update(|cx| is_opening(cx)) {
             let _ = handle.update(cx, |_, window, _| window.remove_window());
             return;
@@ -127,8 +117,6 @@ fn open(cx: &mut App) -> anyhow::Result<()> {
     use gpui_kit::AppContext as _;
     use gpui_kit::{point, px, size};
 
-    // The expanded stack (~150px) plus the float shell header (h_8): a
-    // shorter window flex-shrinks the content and clips the action buttons.
     let demo_size = size(px(360.), px(232.));
     let layout = super::geometry::notch_layout(
         gpui_kit::Bounds::new(point(px(0.), px(0.)), demo_size),
@@ -210,9 +198,6 @@ fn install_float_registry_watch(cx: &mut App) {
     .detach();
 }
 
-/// Opens the notch floater if closed, closes it if open, and returns the
-/// resulting state. Never panics: on failure the capability is written
-/// degraded with the error and `false` is returned.
 pub fn toggle(cx: &mut App) -> bool {
     if is_open(cx) {
         close(cx);
@@ -233,8 +218,6 @@ pub fn toggle(cx: &mut App) -> bool {
     }
 }
 
-/// Registers the `notch_floater` capability and the platform close safety
-/// net. Call once from `app::init`, after `crate::ui::floating::init(cx)`.
 pub fn init(cx: &mut App) {
     #[cfg(target_os = "macos")]
     {

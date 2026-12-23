@@ -9,8 +9,6 @@ use gpui_kit::BorrowAppContext as _;
 use gpui_kit::{Global, Task};
 use serde::{Deserialize, Serialize};
 
-// Caps keep reports (and the upload payload) bounded; scrubbing keeps the
-// user's home path out of anything that leaves the machine.
 const MAX_PANIC_MESSAGE_CHARS: usize = 2048;
 const MAX_BACKTRACE_CHARS: usize = 8192;
 const MAX_RECENT_ERRORS: usize = 20;
@@ -36,8 +34,6 @@ impl CrashReport {
         render_path: bool,
         recent_errors: Vec<String>,
     ) -> Self {
-        // Runs inside the panic hook: id and timestamp come from std only so
-        // no external crate can be mid-borrow when this executes.
         let nanos = unix_now_nanos();
         Self {
             id: report_id(nanos),
@@ -57,12 +53,9 @@ impl CrashReport {
     }
 }
 
-/// Clock collisions cannot produce duplicate ids; the counter guarantees it.
 static REPORT_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 fn unix_now_nanos() -> u128 {
-    // Pre-epoch clocks (misconfigured guests) clamp to the epoch: the hook
-    // path never panics.
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -74,8 +67,6 @@ fn report_id(nanos: u128) -> String {
     format!("crash-{nanos:x}-{}-{seq}", std::process::id())
 }
 
-/// RFC3339 in fixed-width form so lexicographic order matches chronology
-/// without chrono.
 fn rfc3339(nanos: u128) -> String {
     let secs = (nanos / 1_000_000_000) as i64;
     let subsec = (nanos % 1_000_000_000) as u32;
@@ -89,8 +80,6 @@ fn rfc3339(nanos: u128) -> String {
     )
 }
 
-/// Days since the Unix epoch to proleptic Gregorian Y/M/D (Howard Hinnant's
-/// civil_from_days).
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
@@ -116,8 +105,6 @@ fn scrub(text: &str, max_chars: usize) -> String {
     scrub_home(text).chars().take(max_chars).collect()
 }
 
-/// Returns `text` with the user's home directory replaced by `~`; the only
-/// scrub implementation, shared with error_surface.
 pub fn scrub_home(text: &str) -> String {
     let home = std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
@@ -168,11 +155,7 @@ pub fn snapshot(cx: &App) -> CrashReportSnapshot {
         .unwrap_or_default()
 }
 
-/// Synchronous and stdlib-only: the panic hook owns this path, so no async
-/// runtime and no logging/serialization framework may run down it.
 pub fn write_crash_report(report: &CrashReport, data_dir: &Path) -> std::io::Result<()> {
-    // Panics on other threads serialize here; a poisoned lock means an
-    // earlier write panicked and this one should still proceed.
     static WRITE_LOCK: Mutex<()> = Mutex::new(());
     let _guard = WRITE_LOCK
         .lock()
@@ -186,8 +169,6 @@ pub fn write_crash_report(report: &CrashReport, data_dir: &Path) -> std::io::Res
     Ok(())
 }
 
-/// Same shape serde_json::to_string_pretty produced historically; the
-/// reader-side round-trip tests pin the schema.
 fn report_json(report: &CrashReport) -> String {
     let mut out = String::with_capacity(512);
     out.push('{');
@@ -227,8 +208,6 @@ fn json_str_field(out: &mut String, key: &str, value: &str) {
     push_json_string(out, value);
 }
 
-/// Escapes exactly the characters serde_json escapes; everything else
-/// (including non-ASCII) passes through as UTF-8.
 fn push_json_string(out: &mut String, text: &str) {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     out.push('"');
@@ -253,7 +232,6 @@ fn push_json_string(out: &mut String, text: &str) {
     out.push('"');
 }
 
-/// Non-JSON files and malformed entries are silently skipped.
 pub fn detect_pending_reports(data_dir: &Path) -> Vec<CrashReport> {
     let reports_dir = data_dir.join("crash_reports");
     if !reports_dir.exists() {
@@ -290,17 +268,11 @@ pub fn detect_pending_reports(data_dir: &Path) -> Vec<CrashReport> {
     reports
 }
 
-/// The uploader and the snapshot count work in bounded batches of this size;
-/// the count is the pending batch size, not a table total.
 #[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 const PENDING_REPORT_BATCH: usize = 50;
 
-/// Shutdown waits at most this long for the final upload flush before quitting.
 const UPLOAD_SHUTDOWN_BUDGET: Duration = Duration::from_secs(5);
 
-/// Persist every on-disk report into the crash_reports table and delete each
-/// file once stored. Idempotent: INSERT OR IGNORE plus unlink keep concurrent
-/// runs harmless.
 #[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 async fn ingest_files(backend: &dyn crate::storage::StorageBackend, data_dir: &Path) {
     let mut persisted = 0;
@@ -329,8 +301,6 @@ async fn ingest_files(backend: &dyn crate::storage::StorageBackend, data_dir: &P
     }
 }
 
-/// Bridge the panic hook's on-disk reports into the sqlite table the uploader
-/// reads; nothing else ever connects the two.
 #[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 pub fn ingest_pending_reports(cx: &mut App) {
     let Some(storage_runtime) = cx.try_global::<crate::storage::StorageRuntime>() else {
@@ -371,8 +341,6 @@ pub fn ingest_pending_reports(cx: &mut App) {
     .detach();
 }
 
-/// Wasm has no report producer and no sqlite files, so there is nothing to
-/// ingest.
 #[cfg(any(target_family = "wasm", not(feature = "storage-sqlite")))]
 pub fn ingest_pending_reports(_cx: &mut App) {
     tracing::debug!(
@@ -381,8 +349,6 @@ pub fn ingest_pending_reports(_cx: &mut App) {
     );
 }
 
-/// (pending count, newest pending timestamp) for the current batch; callers
-/// must drive it on a background executor (synchronous sqlite behind it).
 #[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 async fn load_pending_summary(
     backend: std::sync::Arc<dyn crate::storage::StorageBackend>,
@@ -403,8 +369,6 @@ struct UploadOutcome {
     last_error: Option<String>,
 }
 
-/// One upload pass: ingest on-disk reports, POST each pending row on the
-/// tokio runtime (reqwest panics off-runtime), then recount what stayed.
 #[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 async fn run_upload(
     bg: gpui_kit::BackgroundExecutor,
@@ -416,8 +380,6 @@ async fn run_upload(
 ) -> UploadOutcome {
     let mut last_error = None;
 
-    // Ingest runs inside the pass too: startup's standalone ingest task and
-    // this load race otherwise, and the uploader would miss fresh files.
     let ingest_backend = backend.clone();
     bg.spawn(async move { ingest_files(&*ingest_backend, &data_dir).await })
         .await;
@@ -558,9 +520,6 @@ async fn run_upload(
     }
 }
 
-/// No-op without an endpoint or backend, and while another pass is running.
-/// Wasm has no report producer (the native panic hook owns that), so it
-/// degrades to a debug log.
 #[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 pub fn upload_pending_reports(cx: &mut App) {
     let snap = snapshot(cx);
@@ -603,8 +562,6 @@ pub fn upload_pending_reports(cx: &mut App) {
     let data_dir = crate::app_state::paths(cx).data_dir.clone();
     let bg = cx.background_executor().clone();
 
-    // Every caller holds &mut App (main thread), so check-then-claim cannot
-    // race; the claim also gives shutdown something bounded to wait on.
     cx.update_global::<CrashReportSnapshot, _>(|snap, _| snap.upload_in_progress = true);
 
     cx.spawn(async move |cx| {
@@ -629,8 +586,6 @@ pub fn upload_pending_reports(_cx: &mut App) {
     );
 }
 
-/// Flush pending uploads and return a task that finishes when the flush
-/// completes or its budget elapses; the quit path awaits it before exit.
 pub fn shutdown(cx: &mut App) -> Task<()> {
     tracing::debug!(
         target: "gpui_starter::crash_report",
@@ -638,8 +593,6 @@ pub fn shutdown(cx: &mut App) -> Task<()> {
     );
     upload_pending_reports(cx);
 
-    // Mirrors tasks::drain_with_timeout: poll the in-flight flag so a slow
-    // POST delays quit by at most UPLOAD_SHUTDOWN_BUDGET.
     let start = crate::platform::clock::Instant::now();
     cx.spawn(async move |cx| {
         loop {

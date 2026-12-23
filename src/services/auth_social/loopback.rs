@@ -11,8 +11,6 @@ const CAPTURED_PAGE: &str = "<!DOCTYPE html><html><body><p>Sign-in captured. You
 
 pub(crate) struct LoopbackServer;
 
-/// Single-shot `127.0.0.1` redirect capture (RFC 8252 §7.3): the port dies
-/// with the task as soon as a redirect (or the 300 s deadline) lands.
 impl LoopbackServer {
     pub(crate) fn spawn(rt: &tokio::runtime::Handle) -> std::io::Result<LoopbackHandle> {
         let std_listener = std::net::TcpListener::bind("127.0.0.1:0")?;
@@ -82,8 +80,6 @@ async fn accept_loop(listener: TcpListener, port: u16, sender: oneshot::Sender<S
     }
 }
 
-/// Redirects are GETs whose payload is the query string; only the request
-/// line matters here. Full header/body parsing lives in the cfg(test) fake IdP.
 async fn read_request(stream: &mut TcpStream) -> Option<(String, String)> {
     let mut buf = Vec::with_capacity(1024);
     let mut chunk = [0u8; 1024];

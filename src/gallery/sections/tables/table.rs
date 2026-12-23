@@ -1,7 +1,3 @@
-//! Table section, ported from the upstream `TableStory`: the declarative,
-//! stateless table with headers, footers, captions, column spans, and striped
-//! rows.
-
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _, Size, StyledExt as _,
     table::{

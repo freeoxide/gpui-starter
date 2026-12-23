@@ -1,6 +1,3 @@
-//! Dialog section, ported from the upstream `DialogStory` and the
-//! `dialog_overlay` example.
-
 use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::component::{
@@ -26,7 +23,6 @@ use crate::gallery::registry::GallerySection;
 
 use super::demo::{ProbeAction, demo_toolbar, section};
 
-// Menu actions for the context-menu area in the selection-isolation demo.
 actions!(gallery_overlays_dialog, [Open, Delete, Export, Info]);
 
 #[derive(Action, Clone, PartialEq, Eq, Deserialize)]

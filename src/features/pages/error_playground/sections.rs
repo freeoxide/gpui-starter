@@ -8,11 +8,8 @@ use super::super::render_error::TriggerRenderError;
 use super::ErrorPlaygroundPage;
 use super::helpers::{ResultMsg, action_row, result_inline, test_card};
 
-/// The fs card's read target; guaranteed absent, so the read must fail.
 pub(super) const FS_CHECK_PATH: &str = "/tmp/gpui-error-playground-nonexistent.txt";
 
-/// Parameters for `render_error_block`; `*_key` fields are catalog keys. Every
-/// field is `Copy`, so one value can be captured by the click closure.
 #[derive(Clone, Copy)]
 struct ErrorBlockCtx {
     id: &'static str,
@@ -43,8 +40,7 @@ impl ErrorPlaygroundPage {
                     .primary()
                     .label(button_label)
                     .on_click(move |_, window, cx| {
-                        // AppRoot swaps in RenderErrorPage. Window-scoped
-                        // dispatch: the App-level one fails on Windows.
+                        // why: App::dispatch_action fails on Windows, so dispatch is window-scoped.
                         window.dispatch_action(
                             Box::new(TriggerRenderError {
                                 message: error_msg.clone(),
@@ -143,8 +139,6 @@ impl ErrorPlaygroundPage {
         )
     }
 
-    /// The read target is world-writable /tmp, so a planted large file must
-    /// never block paint: the read runs off the UI thread.
     pub(super) fn run_fs_check(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -187,8 +181,6 @@ impl ErrorPlaygroundPage {
         )
     }
 
-    /// Unified renderer behind `render_http_error` and `render_async_timeout`;
-    /// the two differ only in URL, timeout, copy, and the result field.
     fn render_error_block(
         ctx: ErrorBlockCtx,
         set_result: impl Fn(&mut Self, Option<ResultMsg>) + Copy + Send + 'static,
@@ -231,15 +223,13 @@ impl ErrorPlaygroundPage {
                                     cx.notify();
                                     return;
                                 };
-                                // The wasm tokio runtime is an undriven shim; only the client is used there.
                                 #[cfg(not(target_family = "wasm"))]
                                 let rt = runtime;
                                 #[cfg(target_family = "wasm")]
                                 let _ = runtime;
 
                                 cx.spawn(async move |this, cx| {
-                                    // Native: reqwest needs the driven tokio runtime, so spawn
-                                    // the request onto it and await the JoinHandle.
+                                    // why: reqwest needs the driven tokio runtime, so spawn onto it and await the JoinHandle.
                                     #[cfg(not(target_family = "wasm"))]
                                     let msg = {
                                         let result = rt
@@ -273,8 +263,7 @@ impl ErrorPlaygroundPage {
                                         }
                                     };
 
-                                    // Wasm: no driven tokio runtime and no `.timeout()` — send from
-                                    // this local executor and race the fetch against a GPUI timer.
+                                    // why: wasm has no driven tokio runtime or `.timeout()`; race the fetch against a GPUI timer.
                                     #[cfg(target_family = "wasm")]
                                     let msg = {
                                         let timeout = ctx.timeout;

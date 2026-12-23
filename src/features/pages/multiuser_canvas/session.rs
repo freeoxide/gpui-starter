@@ -15,8 +15,6 @@ use super::fake;
 
 const TARGET: &str = "gpui_starter::multiuser_canvas";
 const CURSOR_THROTTLE: Duration = Duration::from_millis(50);
-// Below this a decode failure is a log line; at this many in a row the
-// capability turns degraded, since a version-skewed server drops every message.
 const UNDECODABLE_DEGRADE_AFTER: u32 = 3;
 pub(crate) const PEER_PALETTE: [WireColor; 8] = [
     WireColor([0., 0.65, 0.5, 1.]),
@@ -35,7 +33,6 @@ pub(crate) enum Status {
     Offline,
     Connecting,
     Connected,
-    // Wasm never leaves Demo/Offline; only the native net path constructs this.
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     Reconnecting,
 }
@@ -46,15 +43,12 @@ pub(crate) enum Mode {
     Live,
 }
 
-/// One remote (or simulated) collaborator as the view reads it.
 #[derive(Clone)]
 pub(crate) struct PeerCursor {
     pub peer: Peer,
     pub doc: Option<Point<Pixels>>,
 }
 
-// Wasm builds have no net thread to produce these; native net.rs is the
-// sole producer.
 #[cfg_attr(target_family = "wasm", allow(dead_code))]
 pub(crate) enum InboundEvent {
     Connected,
@@ -68,8 +62,6 @@ pub(crate) enum InboundEvent {
     },
 }
 
-/// Cfg-neutral link seam: native `net::NetHandle` implements it; wasm
-/// sessions hold `None`, which makes every send a no-op.
 pub(crate) trait NetLink: Send + Sync {
     fn send(&self, event: &'static str, payload: serde_json::Value);
     fn shutdown(&self);
@@ -488,8 +480,6 @@ impl CollabSession {
         self.by_local.get(&local_id).copied()
     }
 
-    /// Throttles the own cursor to 20 Hz and pushes it over the link when
-    /// one exists. Nothing rendered reads this state, so there is no notify.
     pub(crate) fn set_own_cursor(&mut self, doc: Point<Pixels>) {
         let now = Instant::now();
         let due = self
@@ -617,8 +607,6 @@ impl CollabSession {
     }
 }
 
-/// A decode failure means the server speaks a newer collab-protocol version
-/// than this client; dropping it silently would look like a dead session.
 fn log_undecodable(event: &str, err: &serde_json::Error) {
     tracing::warn!(target: TARGET, event, error = %err, "collab message failed to decode");
 }
@@ -698,8 +686,6 @@ fn wire_shape_to_canvas(shape: &WireShape, text_system: &WindowTextSystem) -> Ca
             text.clone(),
             px(*font_size),
             wire_color_to_hsla(*color),
-            // Measured locally: the wire format carries no bounds, and both
-            // peers shape with the same default font.
             measure_text(text_system, text, px(*font_size)),
         ),
     }

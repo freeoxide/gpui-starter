@@ -24,8 +24,6 @@ fn shortcut_is_written_and_reused() {
     let lnk = programs.join("gpui-starter.lnk");
     assert!(lnk.exists(), "shortcut must exist after ensure");
 
-    // Idempotent: a second run with identical inputs must not rewrite the
-    // file (mtime unchanged).
     let before = std::fs::metadata(&lnk)
         .expect("metadata")
         .modified()
@@ -52,8 +50,6 @@ fn shortcut_is_refreshed_when_exe_moves() {
     ensure_shortcut_at(&programs, "com.example.app", &exe_b).expect("rewrite for exe b");
 
     let (target, aumid) = read_back(&programs);
-    // read_back yields the shell-normalized long form, which never textually
-    // equals the temp_dir-built path when TEMP is the 8.3 short form.
     assert!(
         same_path(&target, &exe_b),
         "shortcut must follow the current exe: {} != {}",
@@ -81,8 +77,6 @@ fn shortcut_is_refreshed_when_aumid_changes() {
     assert_eq!(aumid.as_deref(), Some("com.new.app"));
 }
 
-/// Decode the shortcut again through the shell APIs, independent of the
-/// shortcut_matches fast path, so the assertions observe the persisted file.
 fn read_back(programs: &std::path::Path) -> (PathBuf, Option<String>) {
     use windows::Win32::Storage::FileSystem::WIN32_FIND_DATAW;
     use windows::Win32::System::Com::StructuredStorage::PropVariantClear;

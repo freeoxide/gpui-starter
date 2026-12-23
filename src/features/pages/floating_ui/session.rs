@@ -51,7 +51,6 @@ struct SessionSlot {
 pub struct PaletteSession {
     slots: BTreeMap<PaletteId, SessionSlot>,
     restored: bool,
-    // One live bounds watch per open palette window; dropped with the window.
     #[cfg(not(target_family = "wasm"))]
     origin_watches: BTreeMap<PaletteId, Subscription>,
     _subscriptions: Vec<Subscription>,
@@ -98,8 +97,6 @@ impl PaletteSession {
         self.slots.get(&id).map(|slot| slot.surface)
     }
 
-    /// Native window toggle. Returns Err(reason) on wasm or spawn failure;
-    /// closing an open window always returns Ok.
     pub fn toggle_window(&mut self, id: PaletteId, cx: &mut Context<Self>) -> anyhow::Result<()> {
         let window_open = self.is_open(id) && self.surface(id) == Some(PaletteSurface::Window);
         if window_open {
@@ -126,8 +123,7 @@ impl PaletteSession {
         cx.notify();
     }
 
-    /// Close+respawn a native window at the default anchor (position reset;
-    /// the only move path on Windows, where PopUp windows cannot be dragged).
+    // why: PopUp windows cannot be dragged on Windows, so reset is close and respawn at the anchor.
     pub fn reset_window_position(&mut self, id: PaletteId, cx: &mut Context<Self>) {
         let window_open = self.is_open(id) && self.surface(id) == Some(PaletteSurface::Window);
         if !window_open {
@@ -137,7 +133,6 @@ impl PaletteSession {
         let _ = self.spawn_window(id, None, cx);
     }
 
-    /// Boot restore of persisted `open && Window` slots; runs once.
     pub(crate) fn restore_windows(&mut self, cx: &mut Context<Self>) {
         if self.restored {
             return;
@@ -255,10 +250,6 @@ impl PaletteSession {
         }
     }
 
-    /// Keep one bounds watch per open palette window: spawns attach (the
-    /// registry fires when a deferred spawn finally lands), closes detach.
-    /// The watch writes the dragged origin back so a reopen, in-session or
-    /// after restart, returns to where the user left the window.
     #[cfg(not(target_family = "wasm"))]
     fn reconcile_origin_watches(&mut self, cx: &mut Context<Self>) {
         let windows: Vec<(PaletteId, FloatingHandle)> = floating_snapshot(cx)
@@ -281,10 +272,6 @@ impl PaletteSession {
                 continue;
             };
             let session = cx.entity();
-            // A drag moves the window every frame; the config store
-            // debounces, so hand it the latest origin each time.
-            // The registry observer holds the session lease here; a task
-            // runs after it releases, making the nested update legal.
             cx.spawn(async move |_, cx| {
                 let Ok(subscription) = window.update(cx, |_, window, app| {
                     session.update(app, |_, cx| {
@@ -320,7 +307,7 @@ fn spawn_size(id: PaletteId, cx: &gpui_kit::App) -> Size<Pixels> {
 
 #[cfg(not(target_family = "wasm"))]
 fn root_window_anchor(cx: &App) -> Option<FloatAnchor> {
-    crate::app::window::root_window(cx).map(|window| FloatAnchor::Window {
+    crate::runtime::root_window::root_window(cx).map(|window| FloatAnchor::Window {
         window,
         placement: Placement9::TopRight,
         offset: point(px(16.), px(16.)),

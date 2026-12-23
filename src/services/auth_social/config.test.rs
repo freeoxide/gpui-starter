@@ -169,7 +169,6 @@ async fn env_var_override_points_load_at_the_given_file(cx: &mut gpui_kit::TestA
     let (dir, path) = unique_temp_path();
     write_config(&path, r#"{ "github": { "client_id": "env-id" } }"#);
     let previous = std::env::var_os("GPUI_AUTH_PROVIDERS");
-    // Serialized by ENV_OVERRIDE_LOCK with the flows suite's install test.
     unsafe { std::env::set_var("GPUI_AUTH_PROVIDERS", &path) };
     let config = cx.read(|cx| load(cx));
     unsafe {
@@ -194,8 +193,6 @@ async fn default_path_reads_config_dir_auth_providers_json(cx: &mut gpui_kit::Te
     );
     let previous_auth = std::env::var_os("GPUI_AUTH_PROVIDERS");
     let previous_home = std::env::var_os("GPUI_STARTER_HOME");
-    // paths() without an AppState global resolves via GPUI_STARTER_HOME;
-    // serialized with the other env-swapping tests by ENV_OVERRIDE_LOCK.
     unsafe {
         std::env::remove_var("GPUI_AUTH_PROVIDERS");
         std::env::set_var("GPUI_STARTER_HOME", dir.path());

@@ -102,12 +102,10 @@ fn token_set(
 }
 
 impl DemoBackend {
-    /// 8 MiB / 2 passes / p=1 Argon2id: a real hash, tolerable in dev.
     pub fn new() -> Self {
         Self::with_params(argon_params(8 * 1024, 2, 1))
     }
 
-    /// Custom cost parameters; tests run at the 8 KiB floor for speed.
     pub fn with_params(params: Params) -> Self {
         Self {
             users: Mutex::new(HashMap::new()),
@@ -156,8 +154,6 @@ impl DemoBackend {
             && constant_time_eq(&actual, &expected)
     }
 
-    /// Argon2id is deliberate CPU work; keep it off the async worker. With no
-    /// ambient runtime (tests, GPUI-executor fallback) it runs inline.
     async fn argon2_offload<T>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, AuthError>
     where
         T: Send + 'static,
@@ -220,8 +216,6 @@ impl DemoBackend {
         Ok(token_set(&access, &refresh, access_exp, email, account_id))
     }
 
-    /// Sessions have no other reaper; sweep on insert so abandoned rows
-    /// cannot accumulate for the process lifetime.
     fn sweep_expired_sessions(&self, now: i64) {
         let live: HashSet<String> = {
             let mut sessions = lock(&self.sessions);
@@ -297,8 +291,6 @@ impl AuthBackend for DemoBackend {
     ) -> Result<EmailAccountStatus, AuthError> {
         let email = validate_email(email)?;
         validate_password(password)?;
-        // Hash before taking the lock so concurrent map reads never stall
-        // on Argon2.
         let hash = self.hash_password(password.clone()).await?;
         let mut users = lock(&self.users);
         if users.contains_key(&email) {
@@ -331,7 +323,6 @@ impl AuthBackend for DemoBackend {
             let user = users.get(&email).ok_or(AuthError::InvalidCredentials)?;
             (user.id.clone(), user.password.clone())
         };
-        // Verify against the cloned hash, outside the users lock.
         if !self.verify_password(password.clone(), stored_hash).await? {
             return Err(AuthError::InvalidCredentials);
         }

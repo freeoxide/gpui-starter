@@ -1,11 +1,3 @@
-//! Minimal OBJ parser: `v`/`vn`/`vt`/`f` statements with fan
-//! triangulation. Everything else in the stream (groups, materials,
-//! comments, free-form curves) is skipped. Positions are recentered on the
-//! origin and scaled so the longest axis spans 2.0 units: the viewer's
-//! camera orbits a fixed shell and needs a model-normalized scene.
-
-// The native render loop is the only consumer; wasm compiles the module
-// without it.
 #![cfg_attr(target_family = "wasm", allow(dead_code))]
 
 use crate::features::wgpu::encode_f32_rows;
@@ -18,8 +10,6 @@ pub(in crate::features::pages::model_viewer) struct MeshStats {
 
 #[derive(Debug)]
 pub(in crate::features::pages::model_viewer) struct Mesh {
-    /// Interleaved `[pos3, normal3, uv2]` f32 rows in `MESH_VERTEX_STRIDE`
-    /// layout, ready for a vertex-buffer upload.
     pub(in crate::features::pages::model_viewer) vertices: Vec<u8>,
     pub(in crate::features::pages::model_viewer) indices: Vec<u32>,
     pub(in crate::features::pages::model_viewer) stats: MeshStats,
@@ -58,8 +48,6 @@ pub(in crate::features::pages::model_viewer) fn parse(source: &str) -> Result<Me
                     return Err(format!("line {line_no}: face needs at least 3 vertices"));
                 }
                 let fallback_normal = face_normal(&corners);
-                // Fan from corner 0: every polygon a convex OBJ face claims
-                // to be triangulates correctly this way.
                 for i in 1..corners.len() - 1 {
                     let base = rows.len() / 8;
                     for corner in [&corners[0], &corners[i], &corners[i + 1]] {
@@ -91,15 +79,12 @@ pub(in crate::features::pages::model_viewer) fn parse(source: &str) -> Result<Me
     })
 }
 
-/// Built-in demo mesh: a plain torus (major 1.0, minor 0.4) so the viewer
-/// always has something on screen before a load.
 pub(in crate::features::pages::model_viewer) fn builtin_torus() -> Mesh {
     let (major_segments, minor_segments) = (48usize, 24usize);
     let (major_radius, minor_radius) = (1.0f32, 0.4f32);
     let mut rows: Vec<f32> = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
 
-    // Seam rows/columns duplicate their wrap-around ring so UVs stay clean.
     for major in 0..=major_segments {
         let theta = major as f32 * std::f32::consts::TAU / major_segments as f32;
         for minor in 0..=minor_segments {

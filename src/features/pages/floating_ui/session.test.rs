@@ -166,8 +166,6 @@ async fn reset_window_position_respawns_the_window_open(cx: &mut TestAppContext)
 async fn open_windows_carry_a_bounds_watch_that_persists_the_origin(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
     cx.update(init_floating);
-    // slot()/update_slot() need an installed AppState; the default config
-    // seeds nothing, so every entry the test reads is one it wrote.
     cx.update(|cx| install_for_tests(AppConfig::default(), cx));
     let session = cx.new(PaletteSession::new);
     session
@@ -199,8 +197,6 @@ async fn open_windows_carry_a_bounds_watch_that_persists_the_origin(cx: &mut Tes
             entry.y = -777.;
         });
     });
-    // A window move fires the platform resize callback; bounds_changed is
-    // its observer fan-out, exposed for exactly this kind of test.
     window
         .update(cx, |_, window, cx| {
             window.bounds_changed(cx);

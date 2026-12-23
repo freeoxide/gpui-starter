@@ -1,7 +1,3 @@
-//! Native Menu section, ported from the upstream `NativeMenuStory`: a menu
-//! the operating system renders where the platform provides one, with a drawn
-//! fallback everywhere else.
-
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -15,7 +11,6 @@ use crate::gallery::registry::GallerySection;
 
 use crate::gallery::demo::section;
 
-/// Dispatched by native menu items; "Word Wrap" updates its checked state.
 #[derive(Action, Clone, PartialEq, Eq, Deserialize)]
 #[action(namespace = gallery_menus_native, no_json)]
 struct MenuClick(SharedString);
@@ -26,13 +21,10 @@ struct OpenGitHub;
 
 const CONTEXT: &str = "gallery-native-menu";
 
-/// A menu item dispatching `MenuClick(label)`.
 fn click(label: &str) -> Box<dyn Action> {
     Box::new(MenuClick(label.to_string().into()))
 }
 
-/// Demo menu: normal items, a disabled item, a checked item (reflecting
-/// `word_wrap`, which the section toggles), and nested submenus.
 fn demo_menu(word_wrap: bool) -> NativeMenu {
     NativeMenu::new()
         .menu("Cut", click("Cut"))
@@ -69,7 +61,6 @@ fn demo_menu(word_wrap: bool) -> NativeMenu {
 
 pub struct NativeMenuSection {
     focus_handle: FocusHandle,
-    /// Demo checked state, toggled when the "Word Wrap" item is selected.
     word_wrap: bool,
 }
 
@@ -134,9 +125,7 @@ impl Render for NativeMenuSection {
                     .child(self.trigger("Right-click here", cx).on_mouse_down(
                         MouseButton::Right,
                         cx.listener(|this, ev: &MouseDownEvent, window, cx| {
-                            // Focus the section so the dispatched action reaches `on_click`.
                             this.focus_handle.focus(window, cx);
-                            // Nudge right so the cursor doesn't land on the first item.
                             let position = Point {
                                 x: ev.position.x + px(4.),
                                 y: ev.position.y,
@@ -157,7 +146,6 @@ impl Render for NativeMenuSection {
                                 x: ev.position.x + px(4.),
                                 y: ev.position.y,
                             };
-                            // Reuse a GPUI menu definition (incl. a submenu) directly.
                             NativeMenu::from(gpui_kit::Menu::new("Edit").items([
                                 gpui_kit::MenuItem::action("Copy", MenuClick("Copy".into())),
                                 gpui_kit::MenuItem::action("Paste", MenuClick("Paste".into())),
@@ -179,8 +167,6 @@ impl Render for NativeMenuSection {
                     .description("A native menu can open from any anchored control.")
                     .w(rems(32.5))
                     .child({
-                        // `show` takes any position, so a native menu can open from a
-                        // control too; the captured bounds open it at its bottom-left.
                         let trigger_bounds: Rc<Cell<Bounds<Pixels>>> =
                             Rc::new(Cell::new(Bounds::default()));
                         let bounds_writer = trigger_bounds.clone();
@@ -195,7 +181,6 @@ impl Render for NativeMenuSection {
                                         let bounds = trigger_bounds.get();
                                         let position = Point {
                                             x: bounds.origin.x,
-                                            // Just below the button, with a small gap.
                                             y: bounds.origin.y + bounds.size.height + px(8.),
                                         };
                                         focus_handle.focus(window, cx);

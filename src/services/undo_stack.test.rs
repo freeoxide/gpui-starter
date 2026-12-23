@@ -25,8 +25,6 @@ fn record_clears_redo_history() {
     assert!(model.future.is_empty());
 }
 
-/// `record` during apply is the reentrancy hazard the `applying` guard exists
-/// for: an inverse action must reach neither stack, and nothing may be reset.
 #[test]
 fn record_while_applying_is_ignored() {
     let mut model = UndoModel {
@@ -95,11 +93,10 @@ fn undo_redo_round_trip_restores_the_entry() {
     );
 }
 
-// undo()/redo() re-enter set_theme_mode, which reads the global theme kit init installs.
 #[gpui_kit::test]
 async fn undo_and_redo_replay_a_recorded_theme_change(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    cx.update(|cx| crate::app::set_theme_mode(ThemeMode::Dark, cx));
+    cx.update(|cx| crate::services::theme::set_theme_mode(ThemeMode::Dark, cx));
     assert_eq!(cx.read(|cx| cx.theme().mode), ThemeMode::Dark);
     let recorded = cx.read(|cx| snapshot(cx));
     assert_eq!(recorded.past.len(), 1);

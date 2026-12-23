@@ -50,8 +50,6 @@ pub(crate) fn pick_rate(min: u32, max: u32, src: u32) -> u32 {
     }
 }
 
-/// Channel preference over f32 config ranges: exactly 2, else any >= 2
-/// (clamped to 2 by the caller), else mono. Returns the range index.
 pub(crate) fn pick_channels_index(channels: &[u16]) -> Option<usize> {
     channels
         .iter()
@@ -124,8 +122,6 @@ pub(crate) fn fill_buffer(
     take < frames_out
 }
 
-/// Play/pause surface the engine holds; the native cpal stream is the
-/// production implementation and tests install their own.
 pub(crate) trait SessionSink: Send + Sync {
     fn play(&self) -> Result<(), AudioError>;
     fn pause(&self) -> Result<(), AudioError>;
@@ -149,8 +145,6 @@ impl SessionSink for OutputSession {
     }
 }
 
-/// Resolves the device for `wanted` (a stable id from `enumerate`), else the host
-/// default. Runs the host's device scan; call from a background task.
 pub(crate) fn find_output_device(wanted: Option<&str>) -> Result<cpal::Device, AudioError> {
     let host = cpal::default_host();
     let device = wanted
@@ -188,8 +182,6 @@ pub(crate) fn build_session(
     Ok(Arc::new(OutputSession { stream }))
 }
 
-/// Borrows `src` unchanged when no resample is needed; the render pipeline
-/// relies on that to skip whole-track copies on rate-matched devices.
 pub(crate) fn resample_linear(src: &[f32], channels: usize, from: u32, to: u32) -> Cow<'_, [f32]> {
     if from == to || src.is_empty() {
         return Cow::Borrowed(src);
@@ -213,7 +205,6 @@ pub(crate) fn resample_linear(src: &[f32], channels: usize, from: u32, to: u32) 
     Cow::Owned(out)
 }
 
-/// Borrows `src` unchanged when the channel count already matches.
 pub(crate) fn adapt_to_channels(
     src: &[f32],
     channels: usize,

@@ -1,8 +1,3 @@
-//! System Monitor section, ported from the upstream `system_monitor` example.
-//! The example's sysinfo and battery live feeds are replaced by the story
-//! fixture data: a rolling window slides through the daily-devices series on
-//! the example's own 500 ms loop.
-
 use std::collections::VecDeque;
 use std::time::Duration;
 
@@ -22,8 +17,6 @@ use crate::gallery::registry::GallerySection;
 use super::chart::{DailyDevice, compact, fixture};
 
 const INTERVAL: Duration = Duration::from_millis(500);
-/// The rolling window the charts show. The example kept 120 samples of a live
-/// feed; the fixture has 91 days, so the window slides through those instead.
 const MAX_DATA_POINTS: usize = 40;
 
 const MONITOR_SVG: &[u8] = include_bytes!("assets/monitor.svg");
@@ -46,7 +39,6 @@ impl MonitorTab {
     }
 }
 
-/// Sort field for the devices table
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum DeviceSortField {
     Date,
@@ -57,8 +49,6 @@ enum DeviceSortField {
     Watch,
 }
 
-/// Devices table delegate; each row keeps its fixture index, which is the
-/// only chronological order the display dates ("Apr 10") cannot give.
 struct DeviceTableDelegate {
     rows: Vec<(usize, DailyDevice)>,
     columns: Vec<Column>,
@@ -178,17 +168,12 @@ impl TableDelegate for DeviceTableDelegate {
     }
 }
 
-/// A monitor over fixture data: the charts and gauges read a rolling window of
-/// the daily-devices series, which advances on the example's timer.
 pub struct SystemMonitorSection {
     devices: Vec<DailyDevice>,
     data: VecDeque<DailyDevice>,
-    /// The fixture index the next tick pushes.
     head: usize,
     active_tab: MonitorTab,
     device_table: Entity<TableState<DeviceTableDelegate>>,
-    /// The tick loop only outlives its last render while the section is on
-    /// screen; hidden sections stop waking, and render restarts the loop.
     ticking: bool,
     rendered_since_tick: bool,
 }
@@ -216,8 +201,6 @@ impl SystemMonitorSection {
             active_tab: MonitorTab::default(),
             device_table,
             ticking: true,
-            // A section the gallery never opens must not advance on its
-            // first tick.
             rendered_since_tick: false,
         };
 
@@ -240,8 +223,6 @@ impl SystemMonitorSection {
         .detach();
     }
 
-    /// Returns whether the loop keeps ticking; a tick that lands without a
-    /// render in between means the section is off screen.
     fn tick(&mut self, cx: &mut Context<Self>) -> bool {
         if !self.rendered_since_tick {
             self.ticking = false;
@@ -252,7 +233,6 @@ impl SystemMonitorSection {
         true
     }
 
-    /// Slides the window one day forward, wrapping at the end of the fixture.
     fn advance(&mut self, cx: &mut Context<Self>) {
         let next = self.devices[self.head].clone();
         self.head = (self.head + 1) % self.devices.len();
@@ -406,7 +386,6 @@ impl SystemMonitorSection {
     }
 }
 
-/// The day's visitors across every device class.
 fn device_total(d: &DailyDevice) -> f64 {
     d.desktop + d.mobile + d.tablet + d.watch
 }

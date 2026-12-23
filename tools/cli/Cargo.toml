@@ -1,0 +1,66 @@
+[workspace]
+
+[package]
+name = "gpui-starter"
+version = "0.1.1"
+edition = "2024"
+license = "MIT"
+description = "Generate a GPUI desktop app with the gpui-starter modules you pick"
+repository = "https://github.com/freeoxide/gpui-starter"
+homepage = "https://gpui-starter.freeoxide.com"
+readme = "README.md"
+keywords = ["gpui", "scaffold", "template", "desktop", "gui"]
+categories = ["command-line-utilities", "development-tools", "gui"]
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/cli-v{ version }/gpui-starter-{ target }.tar.gz"
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/cli-v{ version }/gpui-starter-{ target }.zip"
+pkg-fmt = "zip"
+
+[package.metadata.binstall.overrides.aarch64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/cli-v{ version }/gpui-starter-{ target }.zip"
+pkg-fmt = "zip"
+
+[features]
+default = ["tui", "app"]
+app = ["dep:nsh-platform-macos", "dep:nsh-platform-windows", "dep:nsh-platform-linux", "dep:nsh-core", "dep:nsh-base"]
+tui = ["dep:ratatui-core", "dep:ratatui-crossterm", "dep:signal-hook"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+toml = "0.8"
+sha2 = "0.10"
+include_dir = "0.7"
+image = { version = "0.25", default-features = false, features = ["png"] }
+resvg = { version = "0.49", default-features = false }
+nsh-core = { version = "=0.10.1", default-features = false, optional = true }
+nsh-base = { version = "=0.10.1", default-features = false, optional = true }
+ratatui-core = { version = "=0.1.2", optional = true }
+ratatui-crossterm = { version = "=0.1.2", optional = true }
+signal-hook = { version = "0.3", optional = true }
+
+[dev-dependencies]
+nsh-engine = { version = "=0.10.1", default-features = false, features = ["js"] }
+nsh-testing = { version = "=0.10.1", default-features = false, features = ["js"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nsh-platform-linux = { version = "=0.10.1", default-features = false, features = ["js"], optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nsh-platform-macos = { version = "=0.10.1", default-features = false, features = ["js"], optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+nsh-platform-windows = { version = "=0.10.1", default-features = false, features = ["js"], optional = true }
+
+[profile.release]
+strip = true
+opt-level = "z"

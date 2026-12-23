@@ -1,5 +1,3 @@
-//! Spinner section, ported from the upstream `SpinnerStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Sizable as _, Size, spinner::Spinner, v_flex,
 };

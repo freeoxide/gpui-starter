@@ -1,5 +1,3 @@
-// Feature-gated provider: plain `cargo test -p gpui-auth` skips these; the
-// local gate runs them via --all-features.
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
@@ -675,8 +673,6 @@ async fn sign_out_contacts_revoke_and_survives_a_revoke_failure(cx: &mut TestApp
     )));
 }
 
-/// Provider whose `start_flow`/`refresh` futures park on a channel gate so
-/// tests can act while a provider call is in flight.
 struct GatedProvider {
     start_gate: Mutex<Option<tokio::sync::mpsc::Receiver<()>>>,
     refresh_gate: Mutex<Option<tokio::sync::mpsc::Receiver<()>>>,
@@ -698,7 +694,6 @@ impl GatedProvider {
     }
 
     async fn wait_for(gate: &Mutex<Option<tokio::sync::mpsc::Receiver<()>>>) {
-        // Rebind so the MutexGuard drops before the await; the guard is not Send.
         let receiver = gate.lock().expect("gate lock").take();
         if let Some(mut receiver) = receiver {
             let _ = receiver.recv().await;
@@ -937,7 +932,6 @@ impl AuthProvider for ForeignProvider {
 }
 
 impl ForeignProvider {
-    /// Every response carries a provider id other than the controller's own.
     fn minted(access: &str, refresh: &str) -> TokenSet {
         TokenSet {
             provider_id: "other".to_string(),

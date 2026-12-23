@@ -3,20 +3,16 @@ use gpui_kit::{prelude::*, *};
 
 use crate::accessibility::A11yExt as _;
 
-/// Clear the error boundary and retry rendering the active page.
 #[derive(Action, Clone, PartialEq, Eq, serde::Deserialize)]
 #[action(namespace = app, no_json)]
 pub struct ReloadCurrentPage;
 
-/// Activate the error boundary with a custom message. Render panics are
-/// process-fatal in GPUI, so tests exercise the boundary via this action.
 #[derive(Action, Clone, PartialEq, Eq, serde::Deserialize)]
 #[action(namespace = app, no_json)]
 pub struct TriggerRenderError {
     pub message: String,
 }
 
-/// Fallback view shown by the error boundary when a page render panics.
 pub struct RenderErrorPage {
     summary: String,
 }
@@ -68,8 +64,7 @@ impl Render for RenderErrorPage {
                         Button::new("reload-current-page")
                             .label(crate::i18n::localize("render_error_reload"))
                             .on_click(|_, window, cx| {
-                                // Window-scoped: App::dispatch_action is broken on
-                                // Windows (thread-local active-window lookup).
+                                // why: App::dispatch_action is broken on Windows (thread-local active-window lookup).
                                 window.dispatch_action(Box::new(ReloadCurrentPage), cx);
                             }),
                     ),

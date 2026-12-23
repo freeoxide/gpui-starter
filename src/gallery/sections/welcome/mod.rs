@@ -1,6 +1,3 @@
-//! Introduction section, ported from the upstream `WelcomeStory`: a markdown
-//! [`TextView`] as the gallery's landing entry.
-
 use gpui_kit::component::text::TextView;
 use gpui_kit::{prelude::*, *};
 
@@ -43,8 +40,6 @@ A new section owns its files under `src/gallery/sections/<name>/` and registers 
 
 impl Render for WelcomeSection {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        // The gallery page's content pane owns scrolling; no nested scroll
-        // container here.
         TextView::markdown("welcome-intro", INTRO)
             .p_4()
             .selectable(true)

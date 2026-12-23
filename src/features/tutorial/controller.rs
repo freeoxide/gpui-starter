@@ -25,7 +25,6 @@ pub struct TourBack;
 #[action(namespace = tutorial, no_json)]
 pub struct TourDismiss;
 
-/// Bind the tour keys (context-scoped; inert unless the overlay is focused).
 pub fn initialize(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("right", TourNext, Some(TOUR_CONTEXT)),
@@ -139,14 +138,12 @@ pub fn start(cx: &mut App) {
     start_tour(demo_tour(), cx);
 }
 
-/// Start `definition` in the root window; a logged no-op when the root
-/// window or the controller is not up yet.
 fn start_tour(definition: TourDefinition, cx: &mut App) {
     let Some(controller) = cx.try_global::<TourHandle>().map(|handle| handle.0.clone()) else {
         tracing::warn!(target: LOG, "tour requested before the root window exists");
         return;
     };
-    let Some(root) = crate::app::window::root_window(cx) else {
+    let Some(root) = crate::runtime::root_window::root_window(cx) else {
         tracing::warn!(target: LOG, "tour requested without a root window");
         return;
     };
@@ -162,8 +159,6 @@ impl Render for TourController {
         };
         let step = &tour.definition.steps[tour.progress.ix()];
 
-        // Bounds publish at prepaint, one frame behind layout, so an unresolved
-        // target is just the first frame after a route-changing step.
         let Some(viewport) = resolve(TOUR_VIEWPORT, cx) else {
             return self.overlay(cx, waiting_placeholder());
         };
@@ -216,8 +211,7 @@ impl Render for TourController {
 }
 
 impl TourController {
-    // Actions bubble only along the focused handle's ancestors (gpui
-    // key_dispatch.rs), so key context and handlers must sit on the trap node.
+    // why: gpui actions bubble only along the focused handle's ancestors, so context sits on the trap.
     fn overlay(&self, cx: &Context<Self>, child: impl IntoElement) -> AnyElement {
         div()
             .focus_trap("tour", &self.focus_handle)
@@ -238,8 +232,6 @@ impl TourController {
     }
 }
 
-// Transparent input blocker for the frame between a route-changing step and
-// its target's first publish; that publish re-renders the full overlay.
 fn waiting_placeholder() -> impl IntoElement {
     div().id("tour-waiting").size_full().occlude()
 }

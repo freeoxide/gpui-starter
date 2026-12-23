@@ -1,4 +1,5 @@
 pub mod accessibility;
+pub mod actions;
 #[cfg(feature = "audio")]
 pub mod audio;
 #[cfg(feature = "auth-core")]
@@ -14,6 +15,9 @@ pub mod desktop_actions;
 pub mod error_surface;
 pub mod first_run;
 pub mod i18n;
+pub mod keys;
+pub mod lifecycle;
+pub mod locale;
 pub mod logging;
 #[cfg(feature = "microphone")]
 pub mod microphone;
@@ -31,6 +35,7 @@ pub mod streaming;
 pub mod system_controls;
 pub mod tasks;
 pub mod telemetry;
+pub mod theme;
 pub mod tokio_runtime;
 pub mod undo_stack;
 #[cfg(feature = "updater")]

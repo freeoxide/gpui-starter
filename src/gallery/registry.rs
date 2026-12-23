@@ -1,22 +1,15 @@
-//! Gallery section registry; section ids and titles are unique
-//! gallery-wide, and state lives in entities, never render locals.
-
 use gpui_kit::{AnyView, App, SharedString, Window};
 
-/// One independently renderable gallery entry shown in the section navigator.
 pub(crate) struct GallerySection {
     id: SharedString,
     title: SharedString,
     description: SharedString,
-    // Search corpus, lowercased once here so keystroke filtering never reallocates.
     title_lower: String,
     description_lower: String,
     view: AnyView,
 }
 
 impl GallerySection {
-    /// `id` is a stable kebab-case slug (e.g. `"welcome"`); `view` is usually
-    /// `<Section>::view(window, cx)` following the kit constructor idiom.
     pub(crate) fn new(
         id: &'static str,
         title: &'static str,
@@ -54,8 +47,6 @@ impl GallerySection {
     }
 }
 
-/// All gallery sections, built eagerly when `GalleryPage` is constructed
-/// (same lifecycle as the upstream story gallery and the app's own pages).
 pub(crate) fn sections(window: &mut Window, cx: &mut App) -> Vec<GallerySection> {
     let mut sections = Vec::new();
     super::sections::welcome::register(&mut sections, window, cx);

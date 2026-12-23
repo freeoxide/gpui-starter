@@ -16,8 +16,6 @@ use crate::ui::floating::{
 
 type ProbeSlot = Rc<RefCell<Option<Bounds<Pixels>>>>;
 
-/// Records the bounds layout hands it, so tests can assert where the shell
-/// places the body without reading pixels.
 struct BoundsProbe {
     slot: ProbeSlot,
 }
@@ -183,7 +181,6 @@ async fn escape_dismisses_a_chromeless_float_spawned_with_the_flag(cx: &mut Test
             )
         })
         .unwrap();
-    // The float opens its window asynchronously.
     cx.run_until_parked();
     let window = cx
         .read(|cx| handle.native_window(cx))

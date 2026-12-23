@@ -1,6 +1,3 @@
-//! Todo list section, a native port of the upstream `examples/js_todolist`
-//! JavaScript application rebuilt on kit components.
-
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, StyledExt as _,
     WindowExt as _,
@@ -22,14 +19,12 @@ use crate::gallery::registry::GallerySection;
 
 use crate::gallery::demo::section;
 
-/// One todo row. `id` is the stable domain identity, never a position.
 struct Todo {
     id: u32,
     caption: SharedString,
     done: bool,
 }
 
-/// Which rows the list shows; upstream keeps this filter through every mutation.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Filter {
     All,
@@ -72,7 +67,6 @@ impl TodoSection {
 
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let draft = cx.new(|cx| InputState::new(window, cx).placeholder("What needs doing?"));
-        // Enter is the primary path for adding a row; the Add button serves the pointer.
         let subscription = cx.subscribe_in(&draft, window, |this, _, event, window, cx| {
             if matches!(event, InputEvent::PressEnter { .. }) {
                 this.add(window, cx);

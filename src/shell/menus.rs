@@ -6,10 +6,11 @@ use gpui_kit::{App, Entity, Menu, MenuItem, OwnedMenu, OwnedMenuItem, OwnedOsMen
 #[cfg(target_os = "macos")]
 use gpui_kit::{SystemMenuType, actions};
 
-use crate::{
-    app::{About, ExecuteCommand, LocaleState, Quit, SelectLocale, SwitchTheme, SwitchThemeMode},
-    commands::{self, CommandId},
+use crate::commands::{self, CommandId};
+use crate::services::actions::{
+    About, ExecuteCommand, Quit, SelectLocale, SwitchTheme, SwitchThemeMode,
 };
+use crate::services::locale::LocaleState;
 
 #[cfg(target_os = "macos")]
 actions!(menus, [Hide, HideOthers, ShowAll]);
@@ -74,8 +75,6 @@ fn update_app_menu(title: impl Into<SharedString>, app_menu_bar: Entity<AppMenuB
     });
 }
 
-// Menu is not Clone (actions are boxed), so the second menu sink clones the
-// owned form of a single build instead of rebuilding the whole tree.
 fn owned_menus(menus: &[Menu]) -> Vec<OwnedMenu> {
     menus.iter().map(owned_menu).collect()
 }
@@ -156,16 +155,7 @@ fn build_menus(title: impl Into<SharedString>, cx: &App) -> Vec<Menu> {
         },
         Menu {
             name: crate::i18n::localize("menu_window").into(),
-            items: vec![
-                MenuItem::action(
-                    crate::i18n::localize("menu_window_toggle_search"),
-                    crate::app::ToggleSearch,
-                ),
-                MenuItem::action(
-                    crate::i18n::localize("menu_window_diagnostics"),
-                    ExecuteCommand(CommandId::OpenDiagnostics),
-                ),
-            ],
+            items: window_menu_items(),
             disabled: false,
         },
         Menu {
@@ -197,6 +187,20 @@ fn build_menus(title: impl Into<SharedString>, cx: &App) -> Vec<Menu> {
     ]
 }
 
+fn window_menu_items() -> Vec<MenuItem> {
+    let mut items = vec![MenuItem::action(
+        crate::i18n::localize("menu_window_toggle_search"),
+        crate::services::actions::ToggleSearch,
+    )];
+    if commands::is_included(CommandId::OpenDiagnostics) {
+        items.push(MenuItem::action(
+            crate::i18n::localize("menu_window_diagnostics"),
+            ExecuteCommand(CommandId::OpenDiagnostics),
+        ));
+    }
+    items
+}
+
 #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
 fn app_menu_items(title: &SharedString, cx: &App) -> Vec<MenuItem> {
     let mut items = vec![
@@ -221,8 +225,7 @@ fn app_menu_items(title: &SharedString, cx: &App) -> Vec<MenuItem> {
         theme_menu(cx),
         language_menu(),
     ];
-    // Windows' hide_other_apps() is unimplemented!(), so the NSApp
-    // conventions ship on macOS only.
+    // why: Windows' hide_other_apps() is unimplemented!(), so NSApp conventions ship on macOS only.
     #[cfg(target_os = "macos")]
     items.extend([
         MenuItem::Separator,
@@ -239,12 +242,16 @@ fn app_menu_items(title: &SharedString, cx: &App) -> Vec<MenuItem> {
 
 fn language_menu() -> MenuItem {
     let locale = rust_i18n::locale().to_string();
+    let mut items =
+        vec![MenuItem::action("English", SelectLocale("en".into())).checked(locale == "en")];
+    if cfg!(feature = "locale-zh") {
+        items.push(
+            MenuItem::action("简体中文", SelectLocale("zh-CN".into())).checked(locale == "zh-CN"),
+        );
+    }
     MenuItem::Submenu(Menu {
         name: crate::i18n::localize("menu_language").into(),
-        items: vec![
-            MenuItem::action("English", SelectLocale("en".into())).checked(locale == "en"),
-            MenuItem::action("简体中文", SelectLocale("zh-CN".into())).checked(locale == "zh-CN"),
-        ],
+        items,
         disabled: false,
     })
 }
@@ -269,6 +276,7 @@ fn theme_menu(cx: &App) -> MenuItem {
 fn command_menu_items(command_ids: &[CommandId], cx: &App) -> Vec<MenuItem> {
     command_ids
         .iter()
+        .filter(|id| commands::is_included(**id))
         .filter_map(|id| {
             commands::spec(*id).map(|spec| {
                 let availability = commands::availability(*id, cx);

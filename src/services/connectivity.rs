@@ -17,8 +17,6 @@ pub struct ConnectivitySnapshot {
     pub probe_url: String,
     pub interfaces: Vec<String>,
     pub last_error: Option<String>,
-    /// Token of the newest spawned probe; completions carrying an older
-    /// token are stale and must not overwrite a fresher result.
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     probe_generation: u64,
 }
@@ -50,7 +48,6 @@ pub fn snapshot(cx: &App) -> ConnectivitySnapshot {
 #[cfg(not(target_family = "wasm"))]
 pub fn check_now(cx: &mut App) {
     let probe_url = snapshot(cx).probe_url;
-    // Degrade instead of panicking: init order or wasm shouldn't take down the UI.
     let Some((rt, client)) = crate::services::tokio_runtime::runtime_and_client(cx) else {
         cx.update_global::<ConnectivitySnapshot, _>(|next, _cx| {
             next.state = ConnectivityState::Unknown;
@@ -77,13 +74,10 @@ pub fn check_now(cx: &mut App) {
                 .await
         });
 
-        // NetworkInterface::show() performs blocking system calls; run it on a
-        // tokio blocking thread so it never stalls the main GPUI thread.
+        // why: NetworkInterface::show() makes blocking system calls, so run it on a tokio blocking thread.
         let interfaces_handle = rt.spawn_blocking(read_interfaces);
 
-        // Cross-runtime await: a tokio worker's wake can race the executor's
-        // park; poll with a short timer so completion never depends on that
-        // wake alone. A finished handle resolves on first poll.
+        // why: a tokio worker's wake can race the gpui executor's park, so poll on a short timer.
         let (result, interfaces) = loop {
             if probe_handle.is_finished() && interfaces_handle.is_finished() {
                 let result = match probe_handle.await {
@@ -155,8 +149,6 @@ fn read_interfaces() -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Wasm: the browser's reachability signal is `navigator.onLine` (listeners
-/// installed by `platform::web`); no interface enumeration exists on the web.
 #[cfg(target_family = "wasm")]
 pub fn check_now(cx: &mut App) {
     let online = crate::platform::web::connectivity::navigator_online();

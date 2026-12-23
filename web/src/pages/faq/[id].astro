@@ -1,0 +1,66 @@
+---
+import { render } from "astro:content";
+import { breadcrumbList, faqPage } from "@hmziqrs/brand-core/structured-data";
+import DocsPager from "#brand/blocks/content/docs-pager.astro";
+import Prose from "#brand/blocks/site/prose.astro";
+import SitePage from "#brand/blocks/site/site-page.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import Promo from "#src/components/Promo.astro";
+import Site from "#src/layouts/Site.astro";
+import { faqEntries, faqPath } from "#src/lib/faq";
+import { headTitle } from "#src/lib/pages";
+import siteConfig, { repo } from "#src/site";
+
+export async function getStaticPaths() {
+  const sorted = await faqEntries();
+  return sorted.map((entry, i) => ({
+    params: { id: entry.id },
+    props: {
+      entry,
+      prev: i > 0 ? sorted[i - 1] : undefined,
+      next: sorted[i + 1],
+    },
+  }));
+}
+
+const { entry, prev, next } = Astro.props;
+const { Content } = await render(entry);
+const link = (item: typeof prev) => item && { title: item.data.question, href: faqPath(item.id) };
+
+const url = new URL(faqPath(entry.id), siteConfig.url).href;
+const structuredData = [
+  faqPage({
+    name: entry.data.question,
+    url,
+    inLanguage: "en",
+    faqs: [{ question: entry.data.question, answer: entry.data.description }],
+  }),
+  breadcrumbList([
+    { name: siteConfig.name, url: `${siteConfig.url}/` },
+    { name: "FAQ", url: `${siteConfig.url}/faq/` },
+    { name: entry.data.question, url },
+  ]),
+];
+---
+
+<Site
+  head={{
+    title: headTitle(entry.data.question),
+    description: entry.data.description,
+    twins: { md: `/faq/${entry.id}.md`, txt: `/faq/${entry.id}.txt` },
+    structuredData,
+  }}>
+  <SitePage title={entry.data.question} note={`Category: ${entry.data.category}`}>
+    <Prose size="page" class="max-w-[46rem]">
+      <Content />
+    </Prose>
+    <div class="my-12 flex flex-wrap gap-3">
+      <Button href="/faq/" variant="outline">All questions</Button>
+      <Button href="/docs/getting-started/" variant="outline">Documentation</Button>
+      <Button href="/blog/" variant="outline">Blog</Button>
+      <Button href={`${repo}/issues`} target="_blank" rel="noopener" variant="outline">Ask on GitHub</Button>
+    </div>
+    <DocsPager prev={link(prev)} next={link(next)} />
+    <Promo class="mt-16 max-w-[46rem]" />
+  </SitePage>
+</Site>

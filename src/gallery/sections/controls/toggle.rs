@@ -1,5 +1,3 @@
-//! Toggle section, ported from the upstream `ToggleStory`.
-
 use gpui_kit::component::{
     IconName, Sizable as _, Size, StyledExt as _,
     button::{Toggle, ToggleGroup, ToggleVariants as _},

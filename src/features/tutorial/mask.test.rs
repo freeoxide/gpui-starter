@@ -88,8 +88,6 @@ fn cutout_subpath_builds_and_stays_inset_by_the_corner_radius() {
     rounded_rect_path(&mut builder, cutout, px(8.));
     builder.build().expect("the cutout mask path must build");
 
-    // Clockwise from the top edge: the cutout is (92, 92)-(308, 188), and each
-    // point sits the corner radius along an edge from its nearest corner.
     let expected = [
         (100., 92.),
         (300., 92.),
@@ -106,7 +104,6 @@ fn cutout_subpath_builds_and_stays_inset_by_the_corner_radius() {
     }
 }
 
-// The outer subpath paint_spotlight writes before punching the cutout.
 fn viewport_square(builder: &mut PathBuilder, viewport: Bounds<Pixels>) {
     builder.move_to(viewport.origin);
     builder.line_to(point(viewport.right(), viewport.origin.y));

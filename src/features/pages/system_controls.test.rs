@@ -166,7 +166,6 @@ async fn a_dragging_slider_is_not_yanked_by_a_stale_readback(cx: &mut TestAppCon
     cx.update(|cx| cx.set_global(seeded()));
     cx.read(|cx| assert_eq!(volume.read(cx).value().start(), 0.3));
 
-    // Drag: the kit emits Change before notifying, which arms the window.
     cx.update(|cx| {
         handle
             .update(cx, |_, window, cx| {
@@ -186,7 +185,6 @@ async fn a_dragging_slider_is_not_yanked_by_a_stale_readback(cx: &mut TestAppCon
         );
     });
 
-    // Once the window passes, the poll owns the thumb again.
     cx.update(|cx| {
         page.update(cx, |page, _| {
             assert!(
@@ -225,7 +223,6 @@ async fn an_a11y_value_change_commits_and_survives_the_next_sync(cx: &mut TestAp
     cx.update(|cx| cx.set_global(ready));
     cx.read(|cx| assert_eq!(volume.read(cx).value().start(), 0.3));
 
-    // The kit's a11y Increment/Decrement call set_value with no SliderEvent.
     cx.update(|cx| {
         handle
             .update(cx, |_, window, cx| {

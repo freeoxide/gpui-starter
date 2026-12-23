@@ -312,8 +312,6 @@ impl TableDelegate for ChannelTableDelegate {
         let sort_icon = rem * 0.75 + px(4.);
         let header = text_width(col.name.as_ref()) + sort_icon;
         let mut width = cells.max(header);
-        // The numeric columns are p_0 but draw the default cell padding inside
-        // value_cell, so the table's zero-padding fit math needs a top-up.
         if col.paddings.is_some() {
             let padding = self.size.table_cell_padding();
             width += padding.left + padding.right;

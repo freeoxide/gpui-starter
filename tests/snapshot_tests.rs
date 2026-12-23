@@ -1,20 +1,21 @@
-//! Snapshot tests (insta, inline snapshots) for core serialisable structures.
-//! `cargo insta review` rewrites the inline bodies after intentional changes.
-
 #[allow(dead_code)]
 mod common;
 
+#[cfg(feature = "full")]
 use std::collections::HashSet;
 
 use common::{manifest_path, read_file};
 use gpui_starter::app_state::{AppConfig, PersistedWindowBounds, PersistedWindowState};
 use gpui_starter::page::Page;
 use gpui_starter::routes::AppRoute;
+#[cfg(feature = "full")]
 use gpui_starter::services::telemetry::TelemetryMode;
+#[cfg(feature = "updater")]
 use gpui_starter::services::updater::{
     PlatformAsset, UpdateManifest, UpdateSnapshot, UpdateStatus,
 };
 
+#[cfg(feature = "full")]
 #[test]
 fn test_config_default_serialization() {
     let config = AppConfig::default();
@@ -49,6 +50,7 @@ fn test_config_default_serialization() {
         );
 }
 
+#[cfg(feature = "full")]
 #[test]
 fn test_config_roundtrip() {
     let original = AppConfig {
@@ -135,8 +137,6 @@ fn test_config_roundtrip() {
 
 #[test]
 fn test_config_minimal_v1_json_deserializes_with_defaults() {
-    // A v1 file written before any serde(default) field existed; later fields
-    // must fill from their serde defaults instead of quarantining the file.
     let json = r#"{
         "version": 1,
         "theme": "Gruvbox Dark",
@@ -155,6 +155,7 @@ fn test_config_minimal_v1_json_deserializes_with_defaults() {
         locale: Some("en".to_string()),
         active_route: AppRoute::page(Page::Settings),
         sidebar_collapsed: true,
+        #[cfg(feature = "notifications")]
         native_notifications_enabled: false,
         first_run_completed: true,
         ..AppConfig::default()
@@ -180,7 +181,6 @@ fn test_theme_structure() {
     let value: serde_json::Value =
         serde_json::from_str(&raw).expect("theme file must be valid JSON");
 
-    // Names and counts only, so color-value tweaks don't churn the snapshot.
     #[derive(serde::Serialize)]
     struct ThemeSummary {
         name: String,
@@ -255,6 +255,7 @@ fn test_theme_structure() {
         );
 }
 
+#[cfg(feature = "updater")]
 #[test]
 fn test_update_manifest_serialization() {
     let mut platforms = std::collections::HashMap::new();
@@ -280,8 +281,6 @@ fn test_update_manifest_serialization() {
         platforms,
     };
 
-    // HashMap iteration order varies per process; sorted maps keep the
-    // snapshot stable no matter how many platforms the manifest carries.
     insta::with_settings!({sort_maps => true}, {
         insta::assert_yaml_snapshot!(
                 &manifest,
@@ -302,6 +301,7 @@ fn test_update_manifest_serialization() {
     });
 }
 
+#[cfg(feature = "updater")]
 #[test]
 fn test_update_status_serialization() {
     #[derive(serde::Serialize)]
@@ -340,6 +340,7 @@ fn test_update_status_serialization() {
         );
 }
 
+#[cfg(feature = "updater")]
 #[test]
 fn test_update_snapshot_serialization() {
     let snapshot = UpdateSnapshot {

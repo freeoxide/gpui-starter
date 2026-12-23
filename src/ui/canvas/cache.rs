@@ -5,8 +5,6 @@ use gpui_kit::*;
 
 use super::scene::{CanvasShape, ShapeId, ShapeStyle, StrokeStyle};
 
-/// One slot per painted artifact; the boxed line avoids ~3 KB/slot of inline
-/// SmallVec storage (a matching generation reuses the entry unhashed).
 #[derive(Default)]
 pub(crate) struct ShapeCache {
     generation: Option<u64>,
@@ -17,8 +15,6 @@ pub(crate) struct ShapeCache {
 }
 
 impl ShapeCache {
-    /// True when the artifact must rebuild; records the generation either
-    /// way so same-generation paints skip the key closure.
     fn invalidated(&mut self, generation: u64, content_key: impl FnOnce() -> u64) -> bool {
         if self.generation == Some(generation) {
             return false;
@@ -32,8 +28,7 @@ impl ShapeCache {
         changed
     }
 
-    /// Builds `builder` at `origin`. A gpui path is opaque and cannot be moved
-    /// once built, so a changed origin rebuilds without rehashing the content.
+    // why: a gpui path is opaque and cannot be moved once built.
     pub(crate) fn get_path(
         &mut self,
         generation: u64,
@@ -175,14 +170,11 @@ pub(crate) fn shape_key(shape: &CanvasShape, zoom: f32) -> u64 {
             text.hash(&mut hasher);
             hash_hsla(&mut hasher, *color);
         }
-        // Image paints uncached; nothing else contributes to its key.
         _ => {}
     }
     hasher.finish()
 }
 
-/// Key for a cached selection outline: identity plus screen-space size. Panning
-/// moves only the paint origin, so the path rebuilds there without a rekey.
 pub(crate) fn selection_key(id: ShapeId, width: Pixels, height: Pixels) -> u64 {
     #[cfg(test)]
     super::perf_probe::add_key_hash();

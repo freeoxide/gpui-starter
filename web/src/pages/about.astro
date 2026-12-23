@@ -1,0 +1,76 @@
+---
+import { site_about_app_heading } from "$paraglide/messages/site_about_app_heading.js";
+import { site_about_byline_label } from "$paraglide/messages/site_about_byline_label.js";
+import { site_about_cta_clone } from "$paraglide/messages/site_about_cta_clone.js";
+import { site_about_cta_start } from "$paraglide/messages/site_about_cta_start.js";
+import { site_about_cta_title } from "$paraglide/messages/site_about_cta_title.js";
+import { site_about_fact_languages } from "$paraglide/messages/site_about_fact_languages.js";
+import { site_about_fact_pages } from "$paraglide/messages/site_about_fact_pages.js";
+import { site_about_fact_platforms } from "$paraglide/messages/site_about_fact_platforms.js";
+import { site_about_fact_themes } from "$paraglide/messages/site_about_fact_themes.js";
+import { site_about_head_description } from "$paraglide/messages/site_about_head_description.js";
+import { site_about_head_title } from "$paraglide/messages/site_about_head_title.js";
+import AboutPage from "#brand/blocks/content/about-page.astro";
+import Byline from "#brand/blocks/content/byline.astro";
+import Container from "#brand/blocks/site/container.astro";
+import Section from "#brand/blocks/site/section.astro";
+import RingGauge from "#brand/components/ring-gauge.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import PromoPopup from "#src/components/PromoPopup.astro";
+import Site from "#src/layouts/Site.astro";
+import { aboutData } from "#src/lib/about";
+import { appPages } from "#src/lib/home";
+import { siteChrome } from "#src/lib/site-chrome";
+import { repo } from "#src/site";
+import { type } from "@hmziqrs/brand-core/recipes";
+
+const { go } = siteChrome(Astro.locals as { locale?: string }, Astro.url.pathname);
+const about = aboutData(go);
+const themeCount = Object.keys(import.meta.glob("../../../themes/*.json")).length;
+const languageCount = Object.keys(import.meta.glob("../../../locales/*.yml")).length;
+const facts = [
+  [themeCount, site_about_fact_themes()],
+  [appPages.length, site_about_fact_pages()],
+  [languageCount, site_about_fact_languages()],
+  [3, site_about_fact_platforms()],
+] as const;
+---
+
+<Site
+  head={{
+    title: site_about_head_title(),
+    description: site_about_head_description(),
+  }}>
+  <AboutPage data={about}>
+    <Fragment slot="after">
+      <Container size="wide" class="md:mt-4">
+        <section aria-labelledby="about-app" class="flex flex-col gap-6">
+          <h2 id="about-app" class={type.section}>{site_about_app_heading()}</h2>
+          <ul class="grid grid-cols-2 gap-8 md:grid-cols-4">
+            {
+              facts.map(([value, label]) => (
+                <li class="flex flex-col items-center gap-4 text-center">
+                  <div class="relative grid w-full max-w-48 place-items-center">
+                    <RingGauge value={value} class="size-full" />
+                    <span class="absolute text-figure font-medium">{value}</span>
+                  </div>
+                  <span class="text-sm text-muted-foreground">{label}</span>
+                </li>
+              ))
+            }
+          </ul>
+        </section>
+      </Container>
+      <Container size="wide">
+        <Byline label={site_about_byline_label()} socials={false} />
+      </Container>
+      <Section id="start" band="orange" title={site_about_cta_title()} class="md:mt-4">
+        <div class="flex flex-wrap gap-3">
+          <Button href={go("/docs/getting-started/")} size="lg">{site_about_cta_start()}</Button>
+          <Button href={repo} target="_blank" rel="noopener" variant="outline" size="lg">{site_about_cta_clone()}</Button>
+        </div>
+      </Section>
+    </Fragment>
+  </AboutPage>
+  <PromoPopup />
+</Site>

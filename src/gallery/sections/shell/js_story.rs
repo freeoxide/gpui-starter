@@ -1,15 +1,9 @@
-//! JS story punt section: examples/js_story is a JavaScript catalog over the
-//! unpublished component-shell script API, whose Rust equivalents the other
-//! gallery areas already port.
-
 use gpui_kit::component::IconName;
 use gpui_kit::*;
 
 use crate::gallery::demo::punt_page;
 use crate::gallery::registry::GallerySection;
 
-// Quoted verbatim from examples/js_story/catalog.js: the manifest's own point
-// is that nothing is elided, so the quote keeps all eight family imports.
 const CATALOG_SHAPE: &str = "```js
 // Keep every import explicit. A missing family module is a load error instead
 // of a silently incomplete gallery, which makes this the reviewable inventory.

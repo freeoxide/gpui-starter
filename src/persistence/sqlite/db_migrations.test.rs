@@ -78,8 +78,6 @@ fn unreadable_schema_version_is_not_treated_as_a_fresh_database() {
     let dir = tempdir().expect("tempdir");
     let conn = Connection::open(dir.path().join("test.db")).expect("open db");
 
-    // A TEXT version column breaks the u32 read; swallowing that error would
-    // re-run every migration against a database it failed to read.
     conn.execute_batch(
         "CREATE TABLE schema_migrations (
             version TEXT PRIMARY KEY,
@@ -156,8 +154,6 @@ fn error_log_writer_runs_against_the_real_migration() {
         actions: vec![ErrorAction::Dismiss],
     };
 
-    // The trait is async for the wasm backend; the native body resolves on
-    // first poll, so a plain tokio runtime drives it (same as storage tests).
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime for test");
     runtime
         .block_on(backend.persist_error_record(&record))

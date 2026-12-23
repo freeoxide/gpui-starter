@@ -284,8 +284,6 @@ fn missing_userinfo_falls_back_to_id_token_claims() {
         let http = reqwest::Client::new();
         let launch = provider.start_flow(http.clone()).await.expect("start flow");
         let port = provider.pending_port().expect("loopback listener bound");
-        // Play the browser: hitting the authorize URL is how the IdP learns
-        // the nonce it must echo in the id_token.
         reqwest::get(&launch.authorize_url)
             .await
             .expect("authorize request")

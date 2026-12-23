@@ -1,0 +1,101 @@
+---
+import { site_download_cli_description } from "$paraglide/messages/site_download_cli_description.js";
+import { site_download_cli_heading } from "$paraglide/messages/site_download_cli_heading.js";
+import { site_download_cta_guide } from "$paraglide/messages/site_download_cta_guide.js";
+import { site_download_cta_releases } from "$paraglide/messages/site_download_cta_releases.js";
+import { site_download_cta_source } from "$paraglide/messages/site_download_cta_source.js";
+import { site_download_demo_description } from "$paraglide/messages/site_download_demo_description.js";
+import { site_download_demo_heading } from "$paraglide/messages/site_download_demo_heading.js";
+import { site_download_demo_note } from "$paraglide/messages/site_download_demo_note.js";
+import { site_download_head_description } from "$paraglide/messages/site_download_head_description.js";
+import { site_download_head_title } from "$paraglide/messages/site_download_head_title.js";
+import { site_download_modes_title } from "$paraglide/messages/site_download_modes_title.js";
+import { site_download_title } from "$paraglide/messages/site_download_title.js";
+import OutlineCard from "#brand/blocks/site/outline-card.astro";
+import Container from "#brand/blocks/site/container.astro";
+import Section from "#brand/blocks/site/section.astro";
+import SitePage from "#brand/blocks/site/site-page.astro";
+import BrandIcon from "#brand/components/brand-icon.astro";
+import Chip from "#brand/components/chip.astro";
+import ShaderMaterial from "#brand/components/shader-material.astro";
+import TerminalBody from "#brand/components/terminal-body.astro";
+import TerminalWindow from "#brand/components/terminal-window.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import { type } from "@hmziqrs/brand-core/recipes";
+import wizard from "#src/assets/app/wizard.txt?raw";
+import CliInstall from "#src/components/download/CliInstall.astro";
+import CliModes from "#src/components/download/CliModes.astro";
+import AppWindow from "#src/components/home/AppWindow.astro";
+import Promo from "#src/components/Promo.astro";
+import Site from "#src/layouts/Site.astro";
+import { demoBuilds, releasesPage } from "#src/lib/downloads";
+import { siteChrome } from "#src/lib/site-chrome";
+
+const { go } = siteChrome(Astro.locals as { locale?: string }, Astro.url.pathname);
+---
+
+<Site
+  head={{
+    title: site_download_head_title(),
+    description: site_download_head_description(),
+  }}
+>
+  <SitePage title={site_download_title()}>
+    <div class="grid gap-4 lg:grid-cols-2">
+      <OutlineCard id="cli" class="gap-6">
+        <div class="relative isolate -mx-6 -mt-6 h-80 overflow-hidden px-6 pt-8 sm:px-12">
+          <ShaderMaterial preset="copper-sweep" rendering="image" controls={false} loading="eager" sizes="(min-width: 1024px) 50vw, 100vw" class="absolute inset-0 -z-10" />
+          <div dir="ltr">
+            <TerminalWindow title="gpui-starter" class="h-96 shadow-overlay">
+              <TerminalBody><pre>{wizard.trimEnd()}</pre></TerminalBody>
+            </TerminalWindow>
+          </div>
+        </div>
+        <div class="flex flex-col gap-2">
+          <h2 class={type.section}>{site_download_cli_heading()}</h2>
+          <p class="text-base text-muted-foreground">{site_download_cli_description()}</p>
+        </div>
+        <CliInstall />
+      </OutlineCard>
+
+      <OutlineCard id="demo" class="gap-6">
+        <div class="relative isolate -mx-6 -mt-6 h-80 overflow-hidden px-6 pt-8 sm:px-12">
+          <ShaderMaterial preset="copper-sweep" rendering="image" controls={false} loading="eager" sizes="(min-width: 1024px) 50vw, 100vw" class="absolute inset-0 -z-10" />
+          <div dir="ltr">
+            <AppWindow page="home" still class="h-96 shadow-overlay" />
+          </div>
+        </div>
+        <div class="flex flex-col gap-2">
+          <h2 class={type.section}>{site_download_demo_heading()}</h2>
+          <p class="text-base text-muted-foreground">{site_download_demo_description()}</p>
+        </div>
+        <ul class="flex flex-wrap gap-2">
+          {
+            demoBuilds.map(({ os, arch, icon, href }) => (
+              <li dir="ltr">
+                <Chip href={href} class="text-foreground">
+                  <BrandIcon icon={icon} class="size-4" />
+                  {os}
+                  <span class="text-muted-foreground">{arch}</span>
+                </Chip>
+              </li>
+            ))
+          }
+        </ul>
+        <p class="mt-auto text-sm text-muted-foreground">{site_download_demo_note()}</p>
+      </OutlineCard>
+    </div>
+  </SitePage>
+
+  <Section id="modes" title={site_download_modes_title()} class="mt-12">
+    <CliModes />
+    <div class="flex flex-wrap gap-3">
+      <Button href={go("/docs/cli/")} variant="outline">{site_download_cta_guide()}</Button>
+      <Button href={go("/docs/getting-started/")} variant="outline">{site_download_cta_source()}</Button>
+      <Button href={releasesPage} target="_blank" rel="noopener" variant="outline">{site_download_cta_releases()}</Button>
+    </div>
+  </Section>
+  <Container size="wide" class="mt-16 pb-16">
+    <Promo />
+  </Container>
+</Site>

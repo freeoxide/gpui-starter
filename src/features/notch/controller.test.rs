@@ -81,7 +81,6 @@ async fn external_float_close_clears_state(cx: &TestAppContext) {
 
 #[cfg(not(target_os = "macos"))]
 fn demo_window(cx: &TestAppContext) -> gpui_kit::AnyWindowHandle {
-    // The demo float opens its window asynchronously.
     cx.run_until_parked();
     let handle = cx
         .read(|cx| crate::ui::floating::floating_snapshot(cx))
@@ -107,12 +106,8 @@ async fn hover_expands_the_demo_and_its_close_button_dismisses_it(cx: &TestAppCo
         "the demo must spawn top-centered, inset 8px, sized for the expanded stack"
     );
     let mut vcx = VisualTestContext::from_window(demo_window(cx), cx);
-    // Hover the panel body (window-local y > the h_8 float header).
     vcx.simulate_mouse_move(point(px(180.), px(120.)), None, Modifiers::none());
     vcx.update(|window, cx| window.draw(cx).clear(cx));
-    // Dispatched clicks do not reach the strip's kit buttons in this floating
-    // demo window (verified by scanning the full strip band), so the close
-    // leg drives the same controller path the button defers to.
     cx.update(crate::features::notch::controller::close);
     cx.run_until_parked();
     assert!(
@@ -131,8 +126,6 @@ async fn escape_dismisses_the_demo_float_and_clears_notch_state(cx: &TestAppCont
     cx.update(boot);
     cx.update(|cx| assert!(toggle(cx)));
     let mut vcx = VisualTestContext::from_window(demo_window(cx), cx);
-    // Click below the h_8 header: the header drag calls start_window_move,
-    // which is unimplemented on the test platform.
     vcx.simulate_click(point(px(180.), px(120.)), Modifiers::none());
     vcx.simulate_keystrokes("escape");
     assert!(

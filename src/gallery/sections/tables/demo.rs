@@ -1,8 +1,3 @@
-//! Shared scaffolding for the table-family sections: the area's shared
-//! action set, the size switcher built on it, and the deterministic
-//! stand-in for the `fake`/`rand` crates the upstream stories generated
-//! their demo data with.
-
 use std::sync::{LazyLock, Mutex};
 
 use gpui_kit::component::{Size, button::DropdownButton};
@@ -13,8 +8,6 @@ use crate::gallery::demo::{self, SizeToggle};
 
 pub(crate) use crate::gallery::demo::{demo_toolbar, section, size_label};
 
-/// Size knob shared by the Table and DataTable toolbars; the data table also
-/// offers the 48px custom size its context menu sets.
 #[derive(Action, Clone, PartialEq, Eq, Deserialize)]
 #[action(namespace = gallery_tables, no_json)]
 pub(crate) enum DemoToggle {
@@ -26,7 +19,6 @@ pub(crate) enum DemoToggle {
 }
 
 impl DemoToggle {
-    /// The size this toggle selects.
     pub(crate) fn size(&self) -> Option<Size> {
         match self {
             DemoToggle::Size48Px => Some(Size::Size(px(48.))),
@@ -53,13 +45,10 @@ impl SizeToggle for DemoToggle {
     }
 }
 
-/// The size switcher over this area's toggle namespace.
 pub(crate) fn size_dropdown(id: &'static str, size: Size) -> DropdownButton {
     demo::size_dropdown::<DemoToggle>(id, size)
 }
 
-// Neither `fake` nor `rand` is an app dependency, so the demo data comes from
-// one shared deterministic sequence instead of those crates.
 static RNG: LazyLock<Mutex<Lcg>> = LazyLock::new(|| Mutex::new(Lcg(0x4D59_5F53_4545_4401)));
 
 struct Lcg(u64);
@@ -74,7 +63,6 @@ impl Lcg {
         min + (max - min) * unit
     }
 
-    // The unit draw is strictly below 1.0, so the truncation stays in range.
     fn next_usize(&mut self, min: usize, max: usize) -> usize {
         if max <= min {
             return min;
@@ -83,18 +71,14 @@ impl Lcg {
     }
 }
 
-/// A deterministic value in `min..max`, standing in for the `fake` crate's
-/// ranged draws.
 pub(crate) fn rng_f64(min: f64, max: f64) -> f64 {
     RNG.lock().unwrap().next_f64(min, max)
 }
 
-/// A deterministic value in `min..max`, standing in for `rand::random::<usize>()`.
 pub(crate) fn rng_usize(min: usize, max: usize) -> usize {
     RNG.lock().unwrap().next_usize(min, max)
 }
 
-/// A deterministic pick from `items`, standing in for `SliceRandom::choose`.
 pub(crate) fn rng_pick<T>(items: &[T]) -> Option<&T> {
     if items.is_empty() {
         None

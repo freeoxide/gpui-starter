@@ -1,6 +1,3 @@
-//! Wasm notification backend: the browser Web Notifications API behind the
-//! shared [`NotificationBackend`] trait (Send-safe via `flume` of `String`s).
-
 use async_trait::async_trait;
 use js_sys::Reflect;
 use wasm_bindgen::{JsValue, prelude::Closure};
@@ -13,15 +10,11 @@ use crate::notifications::{
 
 const LOG: &str = "gpui_starter::notifications::web";
 
-/// Notification icon served by the wasm harness; if the file is missing the
-/// browser silently falls back to its default icon — never an error.
 const NOTIFICATION_ICON_URL: &str = "/icons/icon-192.png";
 
 pub struct WebNotificationBackend;
 
 impl WebNotificationBackend {
-    /// Construct after probing that the browser exposes the API; `Err(reason)`
-    /// becomes the service's degrade reason (very old browsers land here).
     pub fn new() -> Result<Self, String> {
         if notification_constructor().is_some() {
             tracing::info!(target: LOG, "Web Notification API available");
@@ -42,8 +35,6 @@ impl NotificationBackend for WebNotificationBackend {
     }
 
     fn capabilities(&self) -> NotificationCapabilities {
-        // Permission is readable/requestable and a granted constructor shows an
-        // OS banner; interactive actions and real push are not advertised.
         NotificationCapabilities {
             can_request_permission: true,
             can_read_permission_state: true,
@@ -73,8 +64,6 @@ impl NotificationBackend for WebNotificationBackend {
             Ok(Err(err)) => {
                 NotificationPermissionState::Unavailable(format!("requestPermission: {err}"))
             }
-            // Unreachable in practice: the leaked senders keep the channel
-            // alive for the page lifetime; mapped defensively anyway.
             Err(_) => NotificationPermissionState::Unknown,
         }
     }
@@ -83,8 +72,7 @@ impl NotificationBackend for WebNotificationBackend {
         if notification_constructor().is_none() {
             anyhow::bail!("Web Notification API unavailable (window.Notification undefined)");
         }
-        // Fail fast when unauthorized: constructing a Notification without
-        // permission throws a bare TypeError that explains nothing.
+        // why: constructing a Notification without permission throws a bare TypeError.
         let permission = permission_string()
             .ok_or_else(|| anyhow::anyhow!("web notification permission could not be read"))?;
         if permission != "granted" {
@@ -101,15 +89,12 @@ impl NotificationBackend for WebNotificationBackend {
         if let Some(tag) = web_tag_for_request(request) {
             web_sys::NotificationOptions::set_tag(&options, &tag);
         }
-        // Browsers play their default sound unless `silent` is set; forcing a
-        // custom sound is not possible on the web.
         if !request.play_sound {
             web_sys::NotificationOptions::set_silent(&options, Some(true));
         }
 
         match web_sys::Notification::new_with_options(&request.title, &options) {
-            // The Rust handle may drop freely: dropping is not `close()` —
-            // the banner stays up until the user dismisses it.
+            // why: dropping the Rust handle is not close(); the banner stays until the user dismisses it.
             Ok(_notification) => {
                 tracing::info!(target: LOG, "web notification shown");
                 Ok(())
@@ -123,8 +108,6 @@ impl NotificationBackend for WebNotificationBackend {
     }
 }
 
-/// The global `Notification` constructor, or `None` without the API (also
-/// covers a missing `window`). `Reflect::get` keeps this a pure existence probe.
 fn notification_constructor() -> Option<JsValue> {
     let window = web_sys::window()?;
     let constructor =
@@ -136,8 +119,6 @@ fn notification_constructor() -> Option<JsValue> {
     }
 }
 
-/// Read `Notification.permission` via `Reflect::get` — the typed getter is
-/// gated behind a web-sys feature not in this crate's enabled union.
 fn permission_string() -> Option<String> {
     let constructor = notification_constructor()?;
     Reflect::get(&constructor, &JsValue::from_str("permission"))
@@ -168,8 +149,6 @@ fn spawn_permission_request() -> Option<flume::Receiver<Result<String, String>>>
         let _ = tx.send(Err(js_value_message(&err)));
     });
     let _ = promise.then2(&on_resolve, &on_reject);
-    // Leaked (house pattern) to outlive the frame; the leaked senders also
-    // keep the channel alive so the receiver never sees a disconnect.
     on_resolve.forget();
     on_reject.forget();
     Some(rx)

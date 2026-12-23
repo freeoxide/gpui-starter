@@ -6,7 +6,8 @@ use gpui_kit::{
 };
 
 use super::*;
-use crate::app::window::{RootWindow, install_close_tracker, root_window};
+use crate::app::window::install_close_tracker;
+use crate::runtime::root_window::{RootWindow, root_window};
 use crate::ui::floating::{FloatSurface, LayerShellSpec, Placement9, init, is_open};
 
 struct Blank;
@@ -21,8 +22,6 @@ fn blank_view(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| Blank).into()
 }
 
-/// Lets a spawn's window open and returns it. A native float hands back its
-/// id until the open task resolves; one that opens no window fails here.
 fn opened_window(handle: &FloatingHandle, cx: &mut TestAppContext) -> AnyWindowHandle {
     cx.run_until_parked();
     cx.read(|cx| handle.native_window(cx))
@@ -288,8 +287,6 @@ async fn a_window_anchored_float_spawned_from_a_click_inside_the_anchor_window_o
                 gpui_kit::component::button::Button::new("spawn-float")
                     .label("Spawn float")
                     .on_click(cx.listener(|_, _, window, cx| {
-                        // The anchor window is mid-dispatch here: its update
-                        // lease is held, the field failure mode.
                         let spec = FloatingSpec::new(
                             FloatingWindowId("click-anchored".into()),
                             size(px(100.), px(80.)),
@@ -643,7 +640,6 @@ async fn runtime_toggles_return_false_on_the_test_platform(cx: &mut TestAppConte
             )
         })
         .unwrap();
-    // The toggles need an open window: a float still opening has none.
     let _ = opened_window(&handle, cx);
     let click_through = cx.update(|cx| set_floating_click_through(&handle, true, cx));
     assert!(!click_through);

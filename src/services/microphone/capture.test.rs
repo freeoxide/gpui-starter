@@ -70,8 +70,6 @@ async fn convert_chunk_downmixes_the_first_two_device_channels(cx: &mut TestAppC
     let meter = LevelMeter::new();
     let gain_q8 = AtomicI32::new(0);
 
-    // 600 frames x 2 output samples crosses the 1024-sample buffer wrap; the
-    // ch2/ch3 bait amplitudes make any wrong mapping shift rms and peak.
     let frames = 600;
     let mut buffer = Vec::with_capacity(frames * 4);
     for _ in 0..frames {
@@ -111,7 +109,6 @@ async fn convert_chunk_zero_fills_the_missing_output_channel(cx: &mut TestAppCon
 
     state.update(cx, |state, cx| state.refresh(cx));
     cx.update(|cx| assert!(state.read(cx).spectrum().is_some()));
-    // Duplicating the mono channel into the right slot would raise rms to 0.25.
     let (rms, peak) = meter.read();
     assert!((peak - 0.25).abs() < 1e-4);
     let expected = (0.25f32 * 0.25 / 2.).sqrt();

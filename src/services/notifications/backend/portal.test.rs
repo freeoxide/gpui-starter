@@ -6,8 +6,7 @@ fn portal_notification_carries_the_themed_icon_name() {
 
     let notification = portal_notification(&request);
 
-    // ashpd serializes the portal vardict through serde; each field rides a
-    // {signature, value} pair, so the strings sit under ["value"].
+    // why: ashpd serializes the vardict as {signature, value} pairs, so strings sit under ["value"].
     let json = serde_json::to_value(&notification).expect("portal notification serializes");
     assert_eq!(json["title"]["value"], "title");
     assert_eq!(json["body"]["value"], "body");

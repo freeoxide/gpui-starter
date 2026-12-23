@@ -1,5 +1,3 @@
-//! Attachment section, ported from the upstream `AttachmentStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, WindowExt as _,
     attachment::{

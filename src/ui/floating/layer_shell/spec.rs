@@ -1,18 +1,12 @@
-/// Which z-order band a layer surface occupies; converted to gpui's
-/// Wayland `Layer` on Linux only.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WidgetLayer {
     Background,
     Bottom,
-    /// Above app windows, below docks/overlays. Default for widgets; gpui's
-    /// own default is Overlay, this diverges deliberately.
     #[default]
     Top,
     Overlay,
 }
 
-/// Which surface kind actually backs a float: a plain OS window or a
-/// Wayland layer-shell surface.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FloatSurface {
     #[default]
@@ -20,8 +14,6 @@ pub enum FloatSurface {
     LayerShell,
 }
 
-/// Caller's request for a Wayland layer-shell surface. Compiles everywhere; off
-/// Wayland sessions it is ignored with one info log per process.
 #[derive(Clone, Debug, Default)]
 pub struct LayerShellSpec {
     layer: WidgetLayer,

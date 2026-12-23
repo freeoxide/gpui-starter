@@ -93,7 +93,6 @@ fn status_key(status: PlaybackStatus) -> &'static str {
     }
 }
 
-/// Transport controls (play/pause, stop) stay unusable until a load lands.
 fn transport_idle(status: Option<PlaybackStatus>) -> bool {
     matches!(status, None | Some(PlaybackStatus::Loading))
 }
@@ -187,7 +186,6 @@ impl AudioPage {
     }
 
     fn reconcile_devices(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // The engine notifies ~30x/s while playing; compare without cloning.
         let devices = self.engine.read(cx).devices();
         let unchanged = devices.len() == self.device_names.len()
             && devices
@@ -233,8 +231,7 @@ impl AudioPage {
                     .label(crate::i18n::localize("audio_open_file"))
                     .disabled(loading)
                     .on_click(move |_, _, cx| {
-                        // The platform prompt must resolve on a GPUI task turn:
-                        // dialog callbacks that re-enter the app mid-turn panic.
+                        // why: a dialog callback that re-enters the app mid-turn panics, so the prompt resolves here.
                         let open_engine = open_engine.clone();
                         cx.spawn(async move |cx| {
                             let Some(path) = crate::desktop_actions::pick_file(cx).await else {
@@ -265,8 +262,6 @@ impl AudioPage {
             )
     }
 
-    /// Generates `seconds` of demo audio off-thread, then loads it; the
-    /// generators run hundreds of thousands of sin/powf evaluations.
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     fn load_demo(
         &mut self,

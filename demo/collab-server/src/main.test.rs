@@ -182,8 +182,7 @@ async fn deleted_shapes_reach_new_joiners_as_tombstones() {
     assert!(snapshot.tombstones.is_empty());
 
     let (client_b, mut relay_b) = client(&url, &peer(22, "B")).await;
-    // Sequence on the join event: emitting before the server finishes the
-    // connect handshake drops the op on some interleavings.
+    // why: emitting before the server finishes the connect handshake drops the op on some interleavings.
     relay_a.next("peer_join").await;
     let add = WireOp::Add {
         key: ShapeKey { origin: 22, seq: 1 },
@@ -251,7 +250,6 @@ async fn reconnect_with_same_peer_keeps_presence() {
     let snapshot: SnapshotMsg = serde_json::from_value(relay_a2.next("snapshot").await).unwrap();
     assert_eq!(peer_ids(&snapshot), vec![11]);
 
-    // The old socket's late disconnect must not evict the reconnected peer.
     client_a.disconnect().await.unwrap();
     relay_a2.assert_no("peer_leave").await;
 

@@ -1,0 +1,21 @@
+---
+import LegalDocument from "#brand/blocks/content/legal-document.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import PromoPopup from "#src/components/PromoPopup.astro";
+import Site from "#src/layouts/Site.astro";
+import { terms } from "#src/lib/legal";
+---
+
+<Site
+  head={{
+    title: "Terms of use · gpui-starter",
+    description: "Terms of use for the gpui-starter open-source desktop app boilerplate. MIT license, no warranty, third-party dependency notices, and trademark information.",
+  }}
+>
+  <LegalDocument doc={terms}>
+    <Fragment slot="aside">
+      <Button href="/privacy/" variant="secondary">Read the privacy policy</Button>
+    </Fragment>
+  </LegalDocument>
+  <PromoPopup />
+</Site>

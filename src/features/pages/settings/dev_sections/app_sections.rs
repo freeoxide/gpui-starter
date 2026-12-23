@@ -81,9 +81,6 @@ pub fn render_storage_section(cx: &mut Context<super::super::SettingsPage>) -> i
         )
 }
 
-/// Warning row for a config load or save failure. The message names the
-/// state-file path; after a parse failure that file was quarantined as
-/// its `.json.bad` sibling.
 fn state_error_banner(
     id: &'static str,
     message: &str,

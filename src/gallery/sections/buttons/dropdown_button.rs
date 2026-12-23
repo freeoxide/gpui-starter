@@ -1,5 +1,3 @@
-//! DropdownButton section, ported from the upstream `DropdownButtonStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _, DropdownButton},

@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-    /// Smoke test for the init sequence minus the GPUI event loop.
     #[test]
     fn test_app_initializes() {
         gpui_starter::lifecycle::install_panic_hook();
@@ -19,15 +18,10 @@ mod tests {
         );
     }
 
-    /// First preflight allows startup; a second preflight against its live
-    /// lock does not.
     #[test]
     fn test_single_instance_enforcement() {
-        // Mirrors pub(crate) RUNTIME_DIR_ENV (src/platform/process/single_instance.rs),
-        // which integration tests cannot import.
         const SEAM_ENV: &str = "GPUI_STARTER_SINGLE_INSTANCE_DIR";
 
-        // Removes the var on drop so a panic cannot leak the seam into other tests.
         struct SeamGuard;
         impl Drop for SeamGuard {
             fn drop(&mut self) {
@@ -49,7 +43,6 @@ mod tests {
             "the first instance must hold the lock, or the second is not refused"
         );
 
-        // The second preflight must hit the Busy path while the first holds the lock.
         let second = gpui_starter::single_instance::preflight();
         assert!(
             !second.should_start,
@@ -57,8 +50,6 @@ mod tests {
         );
     }
 
-    /// The argv scan must pick the URL out of Explorer's quoted launch
-    /// shape and never mistake argv[0] (the exe path) for a link.
     #[test]
     fn test_preflight_argv_accepts_quoted_command_line() {
         let args = vec![
@@ -79,8 +70,6 @@ mod tests {
         );
     }
 
-    /// `normalized()` preserves valid defaults; the defaults themselves are
-    /// pinned field-by-field by snapshot_tests::test_config_default_serialization.
     #[test]
     fn test_config_loads() {
         use gpui_starter::app_state::AppConfig;
@@ -92,7 +81,7 @@ mod tests {
         assert_eq!(config, normalized);
     }
 
-    /// SQLite opens, migrates, and answers queries outside the GPUI runtime.
+    #[cfg(feature = "storage-sqlite")]
     #[test]
     fn test_storage_initializes() {
         let dir = tempfile::tempdir().expect("tempdir");

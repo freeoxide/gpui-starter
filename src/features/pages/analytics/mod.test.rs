@@ -62,8 +62,6 @@ async fn page_constructs_and_commits_the_first_reload(cx: &TestAppContext) {
     });
 }
 
-/// The production load path: the spawned reload timer — never a hand-called
-/// commit — must carry the page to Ready with its rows.
 #[gpui_kit::test]
 async fn the_spawned_reload_timer_carries_the_page_to_ready(cx: &TestAppContext) {
     let (_, page) = open_page(cx);
@@ -183,8 +181,6 @@ async fn double_click_opens_the_detail_sheet(cx: &TestAppContext) {
 async fn open_detail_is_a_no_op_while_a_sheet_is_open(cx: &TestAppContext) {
     let (handle, page) = open_page(cx);
     commit_first_reload(cx, &page);
-    // Titles come from the sorted table, not fixture order; rows sharing a
-    // page yield equal titles, so the second row must sit on another page.
     let titles: Vec<String> = cx.read(|cx| {
         let analytics = page.read(cx);
         let delegate = analytics.table.read(cx).delegate();
@@ -248,8 +244,6 @@ async fn preview_toggle_maps_onto_the_preview_state(cx: &TestAppContext) {
     }
 }
 
-/// Pins `region_view` precedence: preview states override committed data
-/// (Loading skeletons a committed page); Live renders the committed content.
 #[gpui_kit::test]
 async fn committed_page_renders_each_region_state_shape(cx: &TestAppContext) {
     let (handle, page) = open_page_sized(cx, 1512., 982.);
@@ -343,7 +337,6 @@ async fn fitted_column_width_survives_a_reload(cx: &TestAppContext) {
     });
 }
 
-/// Opens the page in a window of an exact logical size, for bounds tests.
 fn open_page_sized(cx: &TestAppContext, width: f32, height: f32) -> Page {
     let options = WindowOptions {
         window_bounds: Some(gpui_kit::WindowBounds::Windowed(Bounds {
@@ -361,7 +354,6 @@ fn open_page_sized(cx: &TestAppContext, width: f32, height: f32) -> Page {
     opened.expect("test window must open")
 }
 
-/// Paints one frame and returns the recorded region bounds.
 fn paint_regions(
     cx: &TestAppContext,
     handle: &AnyWindowHandle,
@@ -393,16 +385,12 @@ fn distinct(bounds: &[Bounds<Pixels>]) -> Vec<Bounds<Pixels>> {
     seen
 }
 
-/// Key regions resolve to definite bounds, the KPI cards form one row of equal
-/// cards, and the paired chart cards share top and bottom lines above sessions.
 #[gpui_kit::test]
 async fn layout_keeps_regions_definite_and_columns_aligned(cx: &TestAppContext) {
     let (handle, page) = open_page_sized(cx, 1512., 982.);
     commit_first_reload(cx, &page);
     let regions = paint_regions(cx, &handle);
 
-    // The toolbar carries no probe (see render_toolbar), so the kpis offset
-    // pins its height: 24 padding + toolbar + 24 gap.
     let kpis = all(&regions, "kpis");
     assert!(!kpis.is_empty(), "kpis section must render");
     let kpis_y = kpis[kpis.len() - 1].origin.y;
@@ -463,8 +451,6 @@ async fn layout_keeps_regions_definite_and_columns_aligned(cx: &TestAppContext) 
     assert!((table_box.size.width - px(1464.)).abs() <= px(1.));
 }
 
-/// At a width where the KPI row cannot fit four cards they must wrap onto
-/// two shared lines instead of collapsing or drifting mid-band.
 #[gpui_kit::test]
 async fn layout_wraps_kpi_cards_onto_aligned_lines(cx: &TestAppContext) {
     let (handle, page) = open_page_sized(cx, 650., 800.);
@@ -491,8 +477,6 @@ async fn layout_wraps_kpi_cards_onto_aligned_lines(cx: &TestAppContext) {
     }
 }
 
-/// The skeleton phase must occupy the same regions as the committed page so
-/// the load never paints a collapse.
 #[gpui_kit::test]
 async fn layout_skeleton_regions_keep_definite_bounds(cx: &TestAppContext) {
     let (handle, _page) = open_page_sized(cx, 1512., 982.);
@@ -524,8 +508,6 @@ async fn layout_skeleton_regions_keep_definite_bounds(cx: &TestAppContext) {
     }
 }
 
-/// Empty and error preview states must own the full region width instead of
-/// shrinking to their content inside a wrap row.
 #[gpui_kit::test]
 async fn layout_empty_state_spans_the_region(cx: &TestAppContext) {
     for toggle in [
@@ -563,8 +545,6 @@ async fn layout_empty_state_spans_the_region(cx: &TestAppContext) {
     }
 }
 
-/// Narrow windows must wrap the chart cards to full-width lines instead of
-/// compressing them below the 24rem floor the wide-layout test relies on.
 #[gpui_kit::test]
 async fn layout_narrow_window_stacks_chart_cards_full_width(cx: &TestAppContext) {
     let (handle, page) = open_page_sized(cx, 684., 982.);
@@ -575,7 +555,6 @@ async fn layout_narrow_window_stacks_chart_cards_full_width(cx: &TestAppContext)
     assert_eq!(cards.len(), 3, "three chart cards, got {cards:?}");
     cards.sort_by_key(|b| b.origin.y.as_f32() as i32);
     for (ix, card) in cards.iter().enumerate() {
-        // The probe reads the padding box: 2px inside the card's border.
         assert!(
             (card.size.width - px(634.)).abs() <= px(2.),
             "card {ix} must span the 636px content width, got {card:?}"

@@ -1,65 +1,58 @@
-//! End-to-end tests for navigation: sidebar page registration, deep-link
-//! route parsing, and view construction.
-
 use gpui_starter::page::Page;
 use gpui_starter::routes::AppRoute;
 
 #[test]
 fn test_sidebar_pages_exist() {
-    // Every page variant that AppRoot::active_page_view matches on must be
-    // present in the canonical list.
-    let mut expected = vec![
+    let expected = [
         Page::Home,
         Page::Settings,
         Page::ErrorPlayground,
         Page::About,
+        #[cfg(feature = "form")]
+        Page::Form,
+        #[cfg(feature = "notifications")]
+        Page::Notifications,
+        #[cfg(feature = "diagnostics")]
+        Page::Diagnostics,
+        #[cfg(feature = "query")]
+        Page::QueryPlayground,
+        #[cfg(feature = "query-devtools")]
+        Page::QueryDevToolsV2,
+        #[cfg(feature = "system-controls")]
+        Page::SystemControls,
+        #[cfg(feature = "gallery")]
+        Page::Gallery,
+        #[cfg(feature = "canvas-showcase")]
+        Page::CanvasShowcase,
+        #[cfg(feature = "infinite-canvas")]
+        Page::InfiniteCanvas,
+        #[cfg(feature = "collab-canvas")]
+        Page::MultiuserCanvas,
+        #[cfg(feature = "floating-ui")]
+        Page::FloatingUi,
+        #[cfg(feature = "image-editor")]
+        Page::ImageEditor,
+        #[cfg(feature = "microphone")]
+        Page::Microphone,
+        #[cfg(feature = "audio")]
+        Page::Audio,
+        #[cfg(feature = "analytics")]
+        Page::Analytics,
+        #[cfg(feature = "music")]
+        Page::Music,
+        #[cfg(feature = "sign-in")]
+        Page::SignIn,
+        #[cfg(feature = "desktop-widgets")]
+        Page::DesktopWidgets,
+        #[cfg(feature = "wgpu")]
+        Page::Wgpu,
+        #[cfg(feature = "shader-canvas")]
+        Page::ShaderCanvas,
+        #[cfg(feature = "model-viewer")]
+        Page::ModelViewer,
     ];
-    #[cfg(feature = "form")]
-    expected.push(Page::Form);
-    #[cfg(feature = "notifications")]
-    expected.push(Page::Notifications);
-    #[cfg(feature = "diagnostics")]
-    expected.push(Page::Diagnostics);
-    #[cfg(feature = "query")]
-    expected.push(Page::QueryPlayground);
-    #[cfg(feature = "query-devtools")]
-    expected.push(Page::QueryDevToolsV2);
-    #[cfg(feature = "system-controls")]
-    expected.push(Page::SystemControls);
-    #[cfg(feature = "gallery")]
-    expected.push(Page::Gallery);
-    #[cfg(feature = "canvas-showcase")]
-    expected.push(Page::CanvasShowcase);
-    #[cfg(feature = "infinite-canvas")]
-    expected.push(Page::InfiniteCanvas);
-    #[cfg(feature = "collab-canvas")]
-    expected.push(Page::MultiuserCanvas);
-    #[cfg(feature = "floating-ui")]
-    expected.push(Page::FloatingUi);
-    #[cfg(feature = "image-editor")]
-    expected.push(Page::ImageEditor);
-    #[cfg(feature = "microphone")]
-    expected.push(Page::Microphone);
-    #[cfg(feature = "audio")]
-    expected.push(Page::Audio);
-    #[cfg(feature = "analytics")]
-    expected.push(Page::Analytics);
-    #[cfg(feature = "music")]
-    expected.push(Page::Music);
-    #[cfg(feature = "sign-in")]
-    expected.push(Page::SignIn);
-    #[cfg(feature = "desktop-widgets")]
-    expected.push(Page::DesktopWidgets);
-    #[cfg(feature = "wgpu")]
-    expected.push(Page::Wgpu);
-    #[cfg(feature = "shader-canvas")]
-    expected.push(Page::ShaderCanvas);
-    #[cfg(feature = "model-viewer")]
-    expected.push(Page::ModelViewer);
 
     let all = Page::all();
-    // Length equality plus membership: dropping a variant from Page::all()
-    // cannot pass silently.
     assert_eq!(
         all.len(),
         expected.len(),
@@ -85,7 +78,6 @@ fn test_sidebar_pages_exist() {
 
 #[test]
 fn test_route_parsing() {
-    // Top-level page routes
     let cases = &[
         ("gpui-starter://home", AppRoute::Page(Page::Home)),
         ("gpui-starter://form", AppRoute::Page(Page::Form)),
@@ -125,12 +117,10 @@ fn test_route_parsing() {
             "gpui-starter://desktop-widgets",
             AppRoute::Page(Page::DesktopWidgets),
         ),
-        // Sub-route
         (
             "gpui-starter://settings/notifications",
             AppRoute::SettingsNotifications,
         ),
-        // Query parameters never select a route.
         (
             "gpui-starter://home?ref=test&source=menu",
             AppRoute::Page(Page::Home),
@@ -154,7 +144,6 @@ fn test_route_parsing() {
         );
     }
 
-    // Round-trip: parse → to_url → parse
     for (url, _expected) in &cases {
         let route = AppRoute::parse_deep_link(url).unwrap();
         let serialized = route.to_url();
@@ -165,7 +154,6 @@ fn test_route_parsing() {
         );
     }
 
-    // Invalid inputs
     let bad = &[
         "https://example.com",
         "gpui-starter://missing-page",
@@ -183,8 +171,6 @@ fn test_route_parsing() {
     }
 }
 
-/// SettingsPage is exported with the expected constructor; full construction
-/// needs GPUI globals this test deliberately avoids.
 #[test]
 fn test_settings_page_route_and_constructor() {
     let route = AppRoute::parse_deep_link("gpui-starter://settings").unwrap();
@@ -198,7 +184,6 @@ fn test_settings_page_route_and_constructor() {
         gpui_starter::features::pages::SettingsPage::new;
 }
 
-/// AboutPage is a zero-argument struct, instantiable without GPUI context.
 #[test]
 fn test_about_page_loads() {
     let _page = gpui_starter::features::pages::AboutPage::new();

@@ -1,5 +1,3 @@
-//! DatePicker section, ported from the upstream `DatePickerStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _, Size, calendar,
     date_picker::{DatePicker, DatePickerEvent, DatePickerState, DateRangePreset},
@@ -14,12 +12,10 @@ use crate::gallery::registry::GallerySection;
 
 use super::demo::{DemoToggle, demo_toolbar, section, size_dropdown};
 
-/// Today's date in the local time zone.
 fn today() -> Date {
     ZonedDateTime::now().date()
 }
 
-/// The local date `days` from today; negative counts back.
 fn days_from_today(days: i64) -> Date {
     today()
         .checked_add(Span::new().days(days))
@@ -114,8 +110,6 @@ impl DatePickerSection {
                 .default_time(Time::constant(9, 0, 0, 0))
         });
 
-        // Preset dates are fixed at construction; rebuilding them per render
-        // would drift the labels' dates across repaints.
         let presets = vec![
             DateRangePreset::single("Yesterday", days_from_today(-1)),
             DateRangePreset::single("Last Week", days_from_today(-7)),

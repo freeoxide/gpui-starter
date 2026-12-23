@@ -1,30 +1,20 @@
-//! Telemetry service: opt-in telemetry with local-only and remote (OTLP) modes.
-
 mod sink;
 
 use std::sync::Arc;
 
 use gpui_kit::{App, BorrowAppContext as _, Global};
 use opentelemetry::global;
-use serde::{Deserialize, Serialize};
 
 use sink::{DisabledSink, LocalSink, RemoteSink};
 
-/// OpenTelemetry Collector default for HTTP/Protobuf transport (port 4318).
+pub use crate::state::records::TelemetryMode;
+
 const DEFAULT_OTLP_ENDPOINT: &str = "http://localhost:4318";
 
 const ENV_OTLP_ENDPOINT: &str = "OTEL_EXPORTER_OTLP_ENDPOINT";
 
 #[cfg(feature = "otlp")]
 const SERVICE_NAME: &str = "gpui-starter";
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TelemetryMode {
-    #[default]
-    Disabled,
-    LocalOnly,
-    Remote,
-}
 
 #[derive(Clone, Debug)]
 pub struct TelemetrySnapshot {
@@ -83,8 +73,6 @@ pub fn initialize(cx: &mut App) {
     set_capability(&snapshot, cx);
     cx.set_global(snapshot);
     cx.set_global(runtime);
-    // Consent is persisted; re-apply it so an opt-in survives restarts.
-    // with_config falls back to Disabled (the opt-in default) without a store.
     let persisted = crate::app_state::with_config(cx, |config| config.telemetry_mode.clone());
     if persisted != TelemetryMode::Disabled {
         set_mode(persisted, true, None, cx);
@@ -97,22 +85,24 @@ pub fn snapshot(cx: &App) -> TelemetrySnapshot {
         .unwrap_or_default()
 }
 
-/// Without `endpoint`, `OTEL_EXPORTER_OTLP_ENDPOINT` (or the built-in
-/// default) is used. Only `Remote` + consent installs the OTLP exporter.
 pub fn set_mode(mode: TelemetryMode, consented: bool, endpoint: Option<&str>, cx: &mut App) {
     let resolved = resolve_otlp_endpoint(endpoint);
     let endpoint_redacted = redact_endpoint(&resolved);
     let enabled = consented && mode != TelemetryMode::Disabled;
     let compiled = cfg!(feature = "otlp");
 
-    crate::app_state::update_config(cx, |config| config.telemetry_mode = mode.clone());
+    let persisted = if enabled {
+        mode.clone()
+    } else {
+        TelemetryMode::Disabled
+    };
+    crate::app_state::update_config(cx, |config| config.telemetry_mode = persisted);
 
     let (sink, install_error): (Arc<dyn TelemetrySink>, Option<String>) = match (&mode, consented) {
         (TelemetryMode::Disabled, _) | (_, false) => (Arc::new(DisabledSink), None),
         (TelemetryMode::LocalOnly, true) => (Arc::new(LocalSink), None),
         (TelemetryMode::Remote, true) => {
-            // install_batch spawns its batching task on the ambient tokio
-            // runtime; GPUI threads run outside any, so hand it the shared one.
+            // why: install_batch spawns on the ambient tokio runtime, which GPUI threads lack.
             let shared = crate::services::tokio_runtime::handle(cx);
             let sink = RemoteSink::new(&resolved, shared.map(|rt| rt.handle().clone()));
             let err = if sink.provider_installed {
@@ -175,8 +165,6 @@ pub fn set_user_property(key: &str, value: &str, cx: &mut App) {
     });
 }
 
-/// Flush off the UI thread: the OTLP force_flush blocks on the collector, so
-/// the outcome is written back to the snapshot when the background work ends.
 pub fn flush(cx: &mut App) {
     with_runtime(cx, |runtime, cx| {
         let sink = runtime.sink.clone();
@@ -196,9 +184,6 @@ pub fn flush(cx: &mut App) {
     });
 }
 
-/// Flush pending telemetry and permanently shut down the global tracer
-/// provider. Safe to call repeatedly; later calls are no-ops. The flush is
-/// fire-and-forget: quit never waits on the collector.
 pub fn shutdown(cx: &mut App) {
     let state = snapshot(cx);
     tracing::debug!(
@@ -211,11 +196,9 @@ pub fn shutdown(cx: &mut App) {
     flush(cx);
     #[cfg(feature = "otlp")]
     sink::shutdown_pipeline();
-    // The only place shutdown_tracer_provider() may be called.
     global::shutdown_tracer_provider();
 }
 
-/// Explicit endpoint wins, then `OTEL_EXPORTER_OTLP_ENDPOINT`, then the default.
 fn resolve_otlp_endpoint(explicit: Option<&str>) -> String {
     if let Some(ep) = explicit
         && !ep.trim().is_empty()
@@ -263,7 +246,6 @@ fn set_capability(snapshot: &TelemetrySnapshot, cx: &mut App) {
     );
 }
 
-/// Host plus a trailing ellipsis — enough to identify the collector, never the path.
 fn redact_endpoint(endpoint: &str) -> Option<String> {
     let endpoint = endpoint.trim();
     if endpoint.is_empty() {

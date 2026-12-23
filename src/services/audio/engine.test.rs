@@ -138,7 +138,6 @@ fn newer_load_wins_the_generation_race(cx: &mut TestAppContext) {
         });
     });
     cx.run_until_parked();
-    // Deliver the stale decode after the newer load already committed.
     cx.update(|cx| {
         engine.update(cx, |engine, cx| {
             engine.finish_load(1, Err(super::AudioError::Decode("stale".into())), cx);
@@ -151,8 +150,6 @@ fn newer_load_wins_the_generation_race(cx: &mut TestAppContext) {
             Some("sweep.wav")
         );
     });
-    // The unload path bumps the generation too: a late decode error must not
-    // surface on an engine with nothing loaded.
     cx.update(|cx| engine.update(cx, |engine, cx| engine.unload(cx)));
     cx.update(|cx| {
         engine.update(cx, |engine, cx| {
@@ -193,8 +190,6 @@ fn refresh_devices_and_unknown_select_are_safe(cx: &mut TestAppContext) {
     });
 }
 
-// The cpal host scan is synchronous and slow: it must never run on the
-// caller's turn, only inside the task that delivers the result (RCA §5.2.3).
 #[cfg(not(target_family = "wasm"))]
 #[gpui_kit::test]
 fn refresh_devices_scans_off_the_caller_and_commits_from_a_task(cx: &mut TestAppContext) {
@@ -225,8 +220,6 @@ fn meter_pushes_from_a_foreign_thread_only_land_via_the_timer_drain(cx: &mut Tes
             [s, s]
         })
         .collect();
-    // The cpal data callback runs off the GPUI thread; pushing is its only
-    // legal effect. Nothing may observe the samples until the drain tick.
     std::thread::spawn(move || producer.push_interleaved(&samples))
         .join()
         .unwrap();
@@ -248,13 +241,9 @@ fn usable_output_device() -> bool {
     let Some(device) = cpal::default_host().default_output_device() else {
         return false;
     };
-    // A default device object can exist on a headless host while the device
-    // itself cannot be opened; planning is the cheap probe that catches it.
     super::super::output::plan_stream(&device, 44_100).is_ok()
 }
 
-// In-process stand-in for the cpal stream: counts play/pause calls so the
-// lifecycle tests assert what actually reached the output device.
 #[cfg(not(target_family = "wasm"))]
 struct FakeSession {
     plays: AtomicUsize,
@@ -317,8 +306,6 @@ fn fake_loaded_engine(
     engine
 }
 
-// The session seam replaces cpal and fill_buffer replaces the audio
-// callback, so the lifecycle runs the same on every host.
 #[cfg(not(target_family = "wasm"))]
 #[gpui_kit::test]
 fn playback_runs_without_a_meter_and_pauses_and_stops(cx: &mut TestAppContext) {
@@ -359,7 +346,6 @@ fn playback_runs_without_a_meter_and_pauses_and_stops(cx: &mut TestAppContext) {
     cx.update(|cx| engine.update(cx, |engine, cx| engine.toggle_play(cx)));
     cx.update(|cx| assert_eq!(engine.read(cx).status(), Some(PlaybackStatus::Paused)));
     assert_eq!(fake.pauses(), 1);
-    // Paused streams stop calling back: the cursor freezes exactly.
     assert_eq!(cx.update(|cx| engine.read(cx).position()), position);
 
     cx.update(|cx| {
@@ -395,7 +381,6 @@ fn stop_cancels_a_session_build_queued_by_toggle(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update(|cx| assert!(engine.read(cx).session.is_none()));
 
-    // toggle_play queues a build; stop() must retire it before it lands.
     cx.update(|cx| {
         engine.update(cx, |engine, cx| engine.toggle_play(cx));
         engine.update(cx, |engine, cx| engine.stop(cx));
@@ -418,7 +403,6 @@ fn eof_pauses_the_session_and_stops(cx: &mut TestAppContext) {
     cx.update(|cx| engine.update(cx, |engine, cx| engine.toggle_play(cx)));
     cx.update(|cx| {
         engine.update(cx, |engine, cx| {
-            // Mirror the real callback: it clears playing and arms eof together.
             let load = engine.load.as_ref().expect("load landed");
             load.transport.set_playing(false);
             load.transport.set_eof();
@@ -482,7 +466,6 @@ fn wait_for(deadline: Duration, mut check: impl FnMut() -> bool) -> bool {
     }
 }
 
-/// Live-hardware variant; the seam tests above cover the logic everywhere.
 #[cfg(not(target_family = "wasm"))]
 #[gpui_kit::test]
 #[ignore = "needs an openable output device; run explicitly with --ignored"]
@@ -494,8 +477,7 @@ fn live_playback_advances_pauses_and_stops(cx: &mut TestAppContext) {
     cx.update(|cx| engine.update(cx, |engine, cx| engine.toggle_play(cx)));
     cx.run_until_parked();
     cx.update(|cx| assert_eq!(engine.read(cx).status(), Some(PlaybackStatus::Playing)));
-    // The cpal callback thread runs on wall clock; the fake test clock cannot
-    // drive it, so poll the playhead against a real deadline.
+    // why: the cpal callback thread runs on wall clock, which the fake test clock cannot drive.
     let advanced = wait_for(Duration::from_secs(2), || {
         cx.update(|cx| engine.read(cx).position()) > Duration::ZERO
     });
@@ -515,8 +497,6 @@ fn live_playback_advances_pauses_and_stops(cx: &mut TestAppContext) {
     });
 }
 
-/// Runs only where the output device cannot open: the resume path fails and
-/// the error must stay visible instead of being cleared by toggle_play.
 #[cfg(not(target_family = "wasm"))]
 #[gpui_kit::test]
 fn failed_play_keeps_the_error_visible(cx: &mut TestAppContext) {

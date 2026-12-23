@@ -1,27 +1,3 @@
-//! User-authored provider credentials (`auth-providers.json` in the config
-//! directory, or `$GPUI_AUTH_PROVIDERS`). The app reads this file and never
-//! writes it. Template:
-//!
-//! ```json
-//! {
-//!   "google": { "client_id": "…", "redirect": "loopback" },
-//!   "github": { "client_id": "…", "client_secret": "…", "scopes": ["read:user"] },
-//!   "oidc": {
-//!     "issuer": "https://issuer.example.com",
-//!     "revoke_url": "https://issuer.example.com/revoke",
-//!     "client_id": "…"
-//!   }
-//! }
-//! ```
-//!
-//! Register redirect URIs with the provider verbatim, trailing slash
-//! included: loopback mode sends `http://127.0.0.1:{port}/`. The default
-//! redirect mode is `loopback` on every platform; `"redirect": "scheme"`
-//! opts into `gpui-starter://auth/callback` and requires a registered OS
-//! handler for the scheme (Windows boot registration, packaged Linux
-//! installs, a bundled macOS app). `chmod 600` the file: it holds client
-//! secrets.
-
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -29,7 +5,6 @@ use serde::Deserialize;
 use super::{ProviderKind, RedirectMode};
 use gpui_kit::App;
 
-/// Larger files are treated as unreadable rather than parsed.
 const MAX_CONFIG_BYTES: u64 = 64 * 1024;
 
 const CONFIG_FILE: &str = "auth-providers.json";

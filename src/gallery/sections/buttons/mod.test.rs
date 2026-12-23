@@ -20,9 +20,6 @@ impl Render for SectionHost {
     }
 }
 
-// Sections read kit globals and per-window Root plugin state, so every
-// window opens through gpui_kit::open_window, never the raw context one.
-// The kit opens windows asynchronously; block_test sees the open through.
 fn open_sized<V: Render>(
     cx: &mut TestAppContext,
     width: f32,
@@ -43,8 +40,6 @@ fn open_sized<V: Render>(
     handle
 }
 
-/// A first frame per entity is the cheapest guard that the family's
-/// construction and render stay panic-free.
 #[gpui_kit::test]
 fn every_section_renders_a_frame(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
@@ -59,9 +54,7 @@ fn every_section_renders_a_frame(cx: &mut TestAppContext) {
     assert!(!sections.is_empty());
 
     for section in sections {
-        // Draw through AnyWindowHandle: a typed handle holds a lease on the
-        // root entity, and window.draw leases it again while rendering.
-        // The window builder must own its section: the open outlives it.
+        // why: a typed window handle leases the root entity, and window.draw leases it again.
         let host = open_sized(cx, 900., 700., move |_, cx| {
             cx.new(|_| SectionHost(section.view()))
         });

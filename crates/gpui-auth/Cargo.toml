@@ -25,7 +25,6 @@ reqwest = { version = "0.12", default-features = false, features = ["json"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tokio = { workspace = true }
-# DemoBackend native-only Argon2id password hashing (RFC 9106).
 argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]

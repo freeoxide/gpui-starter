@@ -2,8 +2,6 @@ use std::sync::Arc;
 
 use gpui_kit::{App, Global};
 
-/// Dedicated tokio runtime for I/O-bound work: GPUI's executor is not a tokio
-/// runtime, so tokio-dependent code must run via `runtime.spawn(...)` here.
 pub struct TokioRuntime {
     pub runtime: Arc<tokio::runtime::Runtime>,
     pub http_client: reqwest::Client,
@@ -24,8 +22,7 @@ impl TokioRuntime {
                     error = %err,
                     "multi-thread runtime unavailable; falling back to a current-thread runtime"
                 );
-                // An undriven current-thread runtime would strand every
-                // spawned task, so park one named thread on block_on.
+                // why: an undriven current-thread runtime never runs spawned tasks, so one thread parks in block_on.
                 let fallback = Arc::new(
                     tokio::runtime::Builder::new_current_thread()
                         .enable_all()
@@ -42,8 +39,7 @@ impl TokioRuntime {
         };
         tracing::info!(target: "gpui_starter::tokio_runtime", "tokio runtime created");
 
-        // Build the reqwest client inside the runtime context so the connector
-        // can resolve DNS via tokio.
+        // why: reqwest's connector resolves DNS through tokio, so build the client inside the runtime.
         let _guard = runtime.enter();
         let http_client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(15))
@@ -59,8 +55,6 @@ impl TokioRuntime {
     }
 }
 
-/// Wasm shim: an undriven current-thread runtime (no `enable_all()` — its clock
-/// setup panics on wasm) plus a plain reqwest client. Use GPUI's executor.
 #[cfg(target_family = "wasm")]
 impl TokioRuntime {
     pub fn new() -> Self {
@@ -93,13 +87,11 @@ pub struct TokioRuntimeGlobal(pub TokioRuntime);
 
 impl Global for TokioRuntimeGlobal {}
 
-/// Callers should degrade gracefully when this returns `None`.
 pub fn handle(cx: &App) -> Option<Arc<tokio::runtime::Runtime>> {
     cx.try_global::<TokioRuntimeGlobal>()
         .map(|g| g.0.runtime.clone())
 }
 
-/// Callers should degrade gracefully when this returns `None`.
 pub fn runtime_and_client(cx: &App) -> Option<(Arc<tokio::runtime::Runtime>, reqwest::Client)> {
     cx.try_global::<TokioRuntimeGlobal>()
         .map(|g| (g.0.runtime.clone(), g.0.http_client.clone()))

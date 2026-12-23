@@ -1,8 +1,3 @@
-//! Overlay-family sections, ported from the upstream stories: Alert,
-//! AlertDialog, Dialog, HoverCard, Notification, Popover, Sheet, and Tooltip
-//! (Dialog also carries the `dialog_overlay` example, Tooltip the
-//! `tooltip_top_edge` one).
-
 mod alert;
 mod alert_dialog;
 mod demo;

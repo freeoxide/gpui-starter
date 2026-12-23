@@ -33,7 +33,6 @@ pub(crate) fn snap_origin(
     point(x, clamped.y)
 }
 
-// Wasm never spawns native windows, so the anchor math has no caller there.
 #[cfg(not(target_family = "wasm"))]
 pub(crate) fn restore_anchor(origin: Point<Pixels>, screen_visible: Bounds<Pixels>) -> FloatAnchor {
     FloatAnchor::Screen {

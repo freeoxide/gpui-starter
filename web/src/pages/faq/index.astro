@@ -1,0 +1,49 @@
+---
+import type { FaqPageProps } from "@hmziqrs/brand-core/props";
+import { faqPage } from "@hmziqrs/brand-core/structured-data";
+import FaqPage from "#brand/blocks/content/faq-page.astro";
+import Container from "#brand/blocks/site/container.astro";
+import Promo from "#src/components/Promo.astro";
+import Site from "#src/layouts/Site.astro";
+import { faqEntries, faqPath } from "#src/lib/faq";
+import site, { repo } from "#src/site";
+
+const entries = await faqEntries();
+const data: FaqPageProps["data"] = {
+  intro: {
+    title: ["Questions we get ", "asked a lot."],
+    reviewed: "2026-12-22",
+    close: {
+      title: "Still have questions?",
+      primary: { label: "Open an issue", href: `${repo}/issues` },
+      secondary: { label: "Read the docs", href: "/docs/" },
+    },
+  },
+  entries: entries.map(({ id, data: { question, description, category } }) => ({
+    id,
+    topic: category,
+    q: question,
+    blocks: [["p", `${description} [Read the full answer](${faqPath(id)})`]],
+  })),
+};
+const structuredData = faqPage({
+  name: "gpui-starter FAQ",
+  url: `${site.url}/faq/`,
+  inLanguage: "en",
+  faqs: entries.map((entry) => ({ question: entry.data.question, answer: entry.data.description })),
+});
+---
+
+<Site
+  head={{
+    title: "gpui-starter FAQ: GPUI desktop app template questions",
+    description: `${entries.length} questions about gpui-starter answered: installing it, supported platforms, themes, i18n, forms, shortcuts, storage and notifications.`,
+    structuredData,
+  }}
+  rhythm="flush"
+>
+  <Container size="wide" class="pt-12 md:pt-16">
+    <Promo />
+  </Container>
+  <FaqPage data={data} />
+</Site>

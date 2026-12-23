@@ -196,8 +196,6 @@ fn select_drag_publishes_one_update_on_release(cx: &mut TestAppContext) {
     assert_eq!(board_lamport(&session, cx), seeded_lamport);
     assert_eq!(op_count(&link), seeded_ops);
 
-    // A second move pins the snapshot-restore semantics: translating the
-    // current shape instead would land at 220, not 180.
     dispatch(&canvas, cx, Some(rect), event(200., 120.), "move");
     let moved_again = cx.read(|cx| {
         canvas
@@ -251,8 +249,6 @@ fn pointer_move_reports_own_cursor(cx: &mut TestAppContext) {
         state.set_tool(Box::new(PenTool::new(session.clone(), cx)), cx)
     });
 
-    // No preceding down: pointer_down sends unthrottled, so it must not be
-    // able to satisfy this assertion on pointer_move's behalf.
     dispatch(&canvas, cx, None, event(150., 120.), "move");
 
     let cursors: Vec<serde_json::Value> = link

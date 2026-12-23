@@ -1,7 +1,3 @@
-//! Oklab Color Mix section, ported from the upstream `color_mix_oklab`
-//! example: Oklab and HSL mixing of one theme color with transparent black,
-//! compared side by side.
-
 use gpui_kit::component::{ActiveTheme as _, Colorize as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::{
     App, AppContext, Context, Entity, FontWeight, Hsla, IntoElement, ParentElement, Render, Styled,
@@ -27,7 +23,6 @@ impl Render for ColorMixSection {
         let muted_foreground = cx.theme().muted_foreground;
         let transparent = transparent_black();
 
-        // Mirrors CSS color-mix(in oklab, var(--danger) 20%, transparent).
         let mixed_20 = danger.mix_oklab(transparent, 0.2);
         let mixed_50 = danger.mix_oklab(transparent, 0.5);
         let mixed_80 = danger.mix_oklab(transparent, 0.8);

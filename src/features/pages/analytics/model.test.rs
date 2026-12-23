@@ -62,7 +62,6 @@ fn visitors_delta_is_computed_from_the_two_window_sums() {
     let kpis = data.kpis(DateRange::Last30);
     assert_eq!(kpis[0].label_key, "analytics_kpi_visitors");
     let delta = kpis[0].delta.expect("Last30 has a previous stretch");
-    // Visitors over the two fixture stretches: 331125 vs 334873.
     assert!((delta - (331125. - 334873.) / 334873. * 100.).abs() < 1e-9);
 }
 

@@ -1,7 +1,3 @@
-//! Theme Colors section, ported from the upstream `ThemeColorsStory`: a
-//! theme picker plus a two-pane color browser (category tree and swatch
-//! list over a transparency checkerboard).
-
 use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 
@@ -62,7 +58,6 @@ impl ThemeItem {
     }
 }
 
-/// Select items for every registered theme, checkmark on the active one.
 fn theme_items(cx: &App) -> Vec<ThemeItem> {
     let active_theme_name = cx.theme().theme_name().clone();
     let mut items: Vec<ThemeItem> = ThemeRegistry::global(cx)
@@ -168,8 +163,6 @@ impl ThemeColorsSection {
         })
         .detach();
 
-        // The themes-dir watcher clears and repopulates the registry behind
-        // this section's back, so the cache and the item list must follow.
         cx.observe_global_in::<ThemeRegistry>(window, |this, window, cx| {
             Rc::make_mut(&mut this.all_categories).clear();
             this.select_state
@@ -662,7 +655,6 @@ fn hsla_to_hex(color: Hsla) -> String {
     }
 }
 
-/// Compares two HSLA colors for equality at 8-bit precision.
 fn colors_equal_u8(c1: Hsla, c2: Hsla) -> bool {
     let rgb1 = c1.to_rgb();
     let rgb2 = c2.to_rgb();
@@ -670,7 +662,6 @@ fn colors_equal_u8(c1: Hsla, c2: Hsla) -> bool {
     eq(rgb1.r, rgb2.r) && eq(rgb1.g, rgb2.g) && eq(rgb1.b, rgb2.b) && eq(c1.a, c2.a)
 }
 
-/// Filters categories by a predicate on color entries, removing empty ones.
 fn filter_categories(
     categories: &[ColorCategory],
     predicate: impl Fn(&ColorEntry) -> bool,
@@ -743,8 +734,6 @@ impl Render for ThemeColorsSection {
                                                 theme.apply_config(&theme_config)
                                             });
 
-                                            // The select items carry the active checkmark,
-                                            // so they must be rebuilt after the switch.
                                             this.select_state.update(cx, |state, cx| {
                                                 state.set_items(theme_items(cx), window, cx)
                                             });

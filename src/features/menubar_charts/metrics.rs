@@ -3,8 +3,7 @@ use std::time::Duration;
 
 use gpui_kit::{App, Context, Entity};
 
-/// Clears sysinfo's MINIMUM_CPU_UPDATE_INTERVAL (200 ms) on every native
-/// platform while keeping the refresh bounded at the spec's 1 Hz.
+// why: sysinfo's MINIMUM_CPU_UPDATE_INTERVAL is 200 ms; refreshing faster reads 0% CPU.
 const INTERVAL: Duration = Duration::from_millis(1000);
 const MAX_SAMPLES: usize = 120;
 #[cfg(any(test, target_family = "wasm"))]
@@ -34,8 +33,6 @@ impl Sampler {
     #[cfg(not(target_family = "wasm"))]
     fn system() -> Self {
         let mut system = sysinfo::System::new();
-        // Prime usage accounting: the first read after construction is 0 until
-        // two refreshes clear MINIMUM_CPU_UPDATE_INTERVAL.
         system.refresh_cpu_usage();
         Self {
             seq: 0,
@@ -86,7 +83,6 @@ impl Sampler {
 
 pub(crate) struct MetricsState {
     samples: VecDeque<Sample>,
-    // None while the background task owns the sampler mid-tick.
     sampler: Option<Sampler>,
     paused: bool,
 }
@@ -104,16 +100,12 @@ impl MetricsState {
         }
     }
 
-    /// Spawn the 1 Hz sampling loop. It exits when the entity is released, so
-    /// closing the popover or sheet stops all sampling.
     pub(crate) fn start(this: &Entity<Self>, cx: &mut App) {
         let this = this.downgrade();
         cx.spawn(async move |cx| {
             let executor = cx.background_executor().clone();
             loop {
                 executor.timer(INTERVAL).await;
-                // Sampling reads /proc, so it never runs on the main thread;
-                // the sampler moves in and out of the task to keep its state.
                 let taken = this.update(cx, |this, _| {
                     if this.paused {
                         None
@@ -147,8 +139,6 @@ impl MetricsState {
         .detach();
     }
 
-    /// Samples synchronously; tests drive the ring directly instead of
-    /// waiting on the 1 Hz timer.
     #[cfg(test)]
     pub(crate) fn tick(&mut self, cx: &mut Context<Self>) {
         if self.paused {

@@ -1,5 +1,3 @@
-// The native render loop is the only consumer; wasm compiles the module
-// without it.
 #![cfg_attr(target_family = "wasm", allow(dead_code))]
 
 use std::sync::Arc;
@@ -20,14 +18,10 @@ const PITCH_LIMIT: f32 = 1.45;
 const MIN_DISTANCE: f32 = 1.6;
 const MAX_DISTANCE: f32 = 16.0;
 const SPIN_RATE: f32 = 0.5;
-/// Viewport reconfigure quantum: smaller viewport churn (scrollbars,
-/// fractional resizes) must not rebuild render targets per frame.
 const VIEWPORT_STEP: u32 = 8;
 const VIEWPORT_MIN: u32 = 64;
 const VIEWPORT_MAX: u32 = 4096;
 
-/// Everything one frame needs; `swap_mesh` installs a newly loaded model
-/// inside the fenced render (buffer creation is queue work).
 pub(in crate::features::pages::model_viewer) struct RenderJob {
     pub(in crate::features::pages::model_viewer) width: u32,
     pub(in crate::features::pages::model_viewer) height: u32,
@@ -44,12 +38,9 @@ pub(in crate::features::pages::model_viewer) struct ViewerState {
     pitch: f32,
     distance: f32,
     spin: f32,
-    /// Currently installed mesh; the renderer restart path re-reads it.
     mesh: Arc<Mesh>,
     mesh_name: String,
     mesh_stats: MeshStats,
-    /// Set until a frame carrying the new mesh has landed; the renderer
-    /// swaps its buffers from the job, and a failed render retries it.
     pending_mesh: Option<Arc<Mesh>>,
     viewport: (u32, u32),
     frame_in_flight: bool,
@@ -60,7 +51,6 @@ pub(in crate::features::pages::model_viewer) struct ViewerState {
     stale_frames: Vec<Arc<RenderImage>>,
     runtime_error: Option<String>,
     frames_rendered: u64,
-    /// On-demand kick while paused: camera or model changed.
     needs_render: bool,
     loading: bool,
 }
@@ -170,8 +160,6 @@ impl ViewerState {
         cx.notify();
     }
 
-    /// The mesh the renderer rebuild starts from (a runtime restart after a
-    /// GPU failure re-uploads the model the user last loaded).
     pub(in crate::features::pages::model_viewer) fn mesh_for_restart(&self) -> Arc<Mesh> {
         self.mesh.clone()
     }
@@ -188,8 +176,6 @@ impl ViewerState {
         !self.mesh_name.is_empty()
     }
 
-    /// Reports the physical viewport size; true when the quantized size
-    /// changed and the next frame must rebuild render targets.
     pub(in crate::features::pages::model_viewer) fn viewport_changed(
         &mut self,
         (width, height): (u32, u32),
@@ -241,8 +227,6 @@ impl ViewerState {
         }
     }
 
-    /// On-demand frames (paused orbit/zoom) must land, so unlike the shader
-    /// canvas there is no playing gate here.
     pub(in crate::features::pages::model_viewer) fn frame_done(
         &mut self,
         now: Instant,
@@ -267,8 +251,6 @@ impl ViewerState {
         self.fps.push(now);
         self.frames_rendered += 1;
         self.frame_in_flight = false;
-        // The deadline advances from the previous deadline, not now, so
-        // render time overlaps the sleep; the clamp drops missed-slot debt.
         self.next_frame_at = Some(match self.next_frame_at {
             Some(previous) => (previous + FRAME_INTERVAL).max(now),
             None => now + FRAME_INTERVAL,

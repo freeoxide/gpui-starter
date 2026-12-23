@@ -1,5 +1,3 @@
-//! Toolbar section, ported from the upstream `ToolbarStory`.
-
 use gpui_kit::assets::IconName as AssetIconName;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, IconName, IndexPath, Sizable as _, Size,

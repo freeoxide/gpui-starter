@@ -1,5 +1,3 @@
-//! Textarea section, ported from the upstream `TextareaStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, Size,
     attachment::{
@@ -69,8 +67,6 @@ pub struct TextareaSection {
     chat_messages: Vec<String>,
     composer: Entity<TextareaState>,
     attachments: Vec<ComposerAttachment>,
-    /// Counter for attachment ids; `Image::id` is a content hash, so pasting
-    /// the same image twice would collide.
     next_attachment_id: u64,
     size: Size,
     _subscriptions: Vec<Subscription>,
@@ -337,8 +333,6 @@ impl Render for TextareaSection {
                                 Textarea::new(&self.composer)
                                     .with_size(size)
                                     .on_paste(move |item, _, cx| {
-                                        // Only the metadata is displayed, so the
-                                        // screenshot bytes are never cloned.
                                         let images: Vec<_> = item
                                             .entries()
                                             .iter()

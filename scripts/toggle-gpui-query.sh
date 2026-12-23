@@ -7,8 +7,6 @@ GPUI_QUERY_PATH="${GPUI_QUERY_PATH:-/Users/hmziq/fo/gpui-query}"
 
 MARKER_START="# >>> gpui-query-local >>>"
 MARKER_END="# <<< gpui-query-local <<<"
-# DEFAULT: branch gpui-0.3 @fc622eb = v0.3.1 plus a one-line workspace bump to
-# gpui 0.3 (see Cargo.toml [patch.crates-io] comment).
 DEFAULT_LINE='gpui-query = { git = "https://github.com/hmziqagent/gpui-query", rev = "fc622eb9b43339217dad71462173aba58e736bdd" }'
 LOCAL_LINE="gpui-query = { path = \"$GPUI_QUERY_PATH/crates/gpui-query\" }"
 
@@ -47,10 +45,6 @@ if ! grep -qF "$MARKER_START" "$CARGO_TOML"; then
   exit 1
 fi
 
-# Rewrites the marker block so exactly one of the two patch lines is active.
-# The git line is identified by its github.com URL; any other
-# `gpui-query = { path = ... }` line is treated as the standalone-checkout
-# line and regenerated with the current GPUI_QUERY_PATH.
 toggle() {
   local mode="$1"
   awk -v mode="$mode" -v start="$MARKER_START" -v end="$MARKER_END" \

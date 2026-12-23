@@ -13,8 +13,7 @@ use crate::system_controls::{
 };
 
 const INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
-// Half of the 0.01 step: PulseAudio's 1/65536 quantization leaves readback
-// ~5e-6 off any grid value, which f32::EPSILON would treat as drift.
+// why: PulseAudio's 1/65536 quantization leaves readback ~5e-6 off the grid; EPSILON misreads it.
 const SYNC_TOLERANCE: f32 = 0.005;
 
 fn should_sync(now: Instant, suppress_until: Option<Instant>) -> bool {
@@ -95,8 +94,6 @@ impl SystemControlsPage {
             }),
         ];
 
-        // Periodic refresh is owned by the system_controls service loop; the
-        // page only reacts to snapshot changes.
         Self {
             volume,
             brightness,
@@ -123,8 +120,7 @@ impl SystemControlsPage {
         }
     }
 
-    /// The kit's a11y Increment/Decrement call `set_value` without emitting
-    /// any SliderEvent, so a value drifted from the snapshot commits here.
+    // why: the kit's a11y Increment/Decrement call set_value without emitting a SliderEvent.
     fn commit_if_drifted(
         &mut self,
         target: SliderTarget,
@@ -397,8 +393,6 @@ fn reason_row<T>(state: &ControlState<T>, cx: &App) -> Div {
         .child(detail)
 }
 
-/// What the Bluetooth section renders for a gate state. Branch on the
-/// `BluetoothAccess` enum, never on the Denied reason text.
 #[derive(Clone, Debug, PartialEq)]
 enum BluetoothPanel {
     Enable { busy: bool },
@@ -429,7 +423,6 @@ fn hint_text(text: SharedString, cx: &App) -> Div {
 }
 
 fn enable_body(busy: bool, cx: &App) -> Div {
-    // A loading button is inert, so the handshake cannot be double-fired.
     let enable = Button::new("bluetooth-enable")
         .label(crate::i18n::localize("system_controls_bluetooth_enable"))
         .when(busy, |button| {
@@ -476,7 +469,6 @@ fn denied_body(reason: SharedString, cx: &App) -> Div {
             h_flex().child(
                 Button::new("bluetooth-retry")
                     .label(crate::i18n::localize("system_controls_bluetooth_retry"))
-                    // Manual only: the service never re-polls a denied gate.
                     .on_click(|_, _, cx| crate::system_controls::enable_bluetooth(cx)),
             ),
         )

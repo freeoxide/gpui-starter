@@ -15,8 +15,6 @@ use super::types::{
 };
 
 pub fn initialize(cx: &mut App) {
-    // Seed from the persisted flag so startup never re-runs the user-toggle
-    // API, which would record a phantom inbox attempt per launch.
     let enabled_by_user =
         crate::app_state::with_config(cx, |config| config.native_notifications_enabled);
     let service = Arc::new(NotificationService::new(native_runtime(cx)));
@@ -35,8 +33,6 @@ pub fn initialize(cx: &mut App) {
     refresh_daemon_state(cx);
 }
 
-/// The wasm tokio shim is undriven, so only a native runtime can host the
-/// send and permission deadlines.
 fn native_runtime(cx: &App) -> Option<Arc<tokio::runtime::Runtime>> {
     #[cfg(not(target_family = "wasm"))]
     {
@@ -49,8 +45,6 @@ fn native_runtime(cx: &App) -> Option<Arc<tokio::runtime::Runtime>> {
     }
 }
 
-/// Single publisher: every snapshot mutation re-publishes, so the capability
-/// registry and the runtime snapshot never disagree (diagnostics shows both).
 fn publish_capability(cx: &mut App) {
     let snapshot = cx.global::<NativeNotificationState>().snapshot.clone();
     crate::capabilities::set(
@@ -99,8 +93,7 @@ pub fn refresh_permission_state(cx: &mut App) {
     let runtime = native_runtime(cx);
     tracing::debug!(target: LOG, "scheduling async permission refresh");
     cx.spawn(async move |cx| {
-        // Apple may never invoke the settings handler, so bound the probe; the
-        // interactive request prompt stays unbounded by design.
+        // why: Apple may never invoke the settings handler, so the probe is bounded.
         let probe = async move { service.refresh_permission_state().await };
         let permission = match bounded(runtime.as_ref(), probe).await {
             Ok(permission) => permission,
@@ -116,10 +109,7 @@ pub fn refresh_permission_state(cx: &mut App) {
     .detach();
 }
 
-/// Probe the FreeDesktop notification daemon at startup so Settings can show
-/// "no daemon" immediately; the notify-rust probes park, so run off-thread.
 pub fn refresh_daemon_state(cx: &mut App) {
-    // Linux-only: macOS uses UNUserNotificationCenter and has no D-Bus daemon.
     #[cfg(target_os = "linux")]
     {
         let Some(runtime) = crate::services::tokio_runtime::handle(cx) else {
@@ -164,7 +154,6 @@ pub fn refresh_daemon_state(cx: &mut App) {
 
     #[cfg(not(target_os = "linux"))]
     {
-        // No D-Bus notification daemon on macOS/Windows — nothing to probe.
         let _ = cx;
         tracing::debug!(target: LOG, "notification-daemon probe is Linux-only; skipped");
     }
@@ -210,7 +199,6 @@ pub fn send_from_window(request: NotificationRequest, window: &mut Window, cx: &
     let fallback_message = request.body.clone();
     let inbox_title = request.title.to_string();
     let inbox_body = request.body.to_string();
-    // Capture before `request` is moved into service.send().
     let force_in_app_feedback = request.force_in_app_feedback;
     tracing::debug!(
         target: LOG,
@@ -229,8 +217,7 @@ pub fn send_from_window(request: NotificationRequest, window: &mut Window, cx: &
             error_summary = ?result.error_summary,
             "notification send completed"
         );
-        // A native Ok is not proof a banner was shown (DND/mute/busy/fullscreen
-        // suppress silently), so test affordances force in-app feedback.
+        // why: DND, mute, busy and fullscreen suppress native banners silently even when send returns Ok.
         let should_show_in_app = force_in_app_feedback
             || (!result.delivered_natively
                 && result.importance == NotificationImportance::ForegroundOnly);
@@ -247,8 +234,6 @@ pub fn send_from_window(request: NotificationRequest, window: &mut Window, cx: &
             );
             if should_show_in_app {
                 let feedback: SharedString = if force_in_app_feedback && result.delivered_natively {
-                    // The daemon accepted the call but display is not guaranteed —
-                    // name the common silent-suppression causes, don't feign success.
                     format!(
                         "Sent to the {} notification daemon. If no banner appeared, \
                          check Do Not Disturb and the per-app setting for \"{}\".",
@@ -257,8 +242,6 @@ pub fn send_from_window(request: NotificationRequest, window: &mut Window, cx: &
                     )
                     .into()
                 } else {
-                    // Native delivery failed for a known reason — surface that
-                    // instead of silently re-showing the body.
                     result
                         .error_summary
                         .as_ref()
@@ -296,7 +279,6 @@ pub fn open_system_settings(cx: &mut App) {
 
     #[cfg(target_os = "linux")]
     {
-        // Best-effort: a missing binary just logs.
         tracing::info!(target: LOG, "opening Linux notification settings");
         if std::process::Command::new("gnome-control-center")
             .arg("notifications")
@@ -356,11 +338,8 @@ fn apply_send_result(result: &NotificationSendResult, cx: &mut App) {
     mutate_snapshot(cx, |snapshot| {
         snapshot.active_backend = result.backend_used;
         if result.delivered_natively {
-            // A delivered send proves a daemon answered the bus name.
             snapshot.daemon_present = true;
         }
-        // A policy skip (native off / not preferred) is not a backend failure;
-        // leave the durable reason untouched so it cannot flip per send.
         if result.delivered_natively || result.degraded {
             snapshot.last_backend_error = result.error_summary.clone();
         }

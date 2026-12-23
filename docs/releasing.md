@@ -1,66 +1,26 @@
 # Releasing
 
-What a gpui-starter release contains, how to cut one, per-format notes, and
-the decisions the release work left open. The underlying research lives in
-[research/release-matrix.md](research/release-matrix.md) (the full format and
-channel landscape), [research/linux-packages.md](research/linux-packages.md)
-(deb, rpm, AppImage, Flatpak, snap, AUR, nix decisions),
-[research/icons-and-windows.md](research/icons-and-windows.md) (icon
-pipeline and Windows packaging), and
-[research/icon-surfaces.md](research/icon-surfaces.md) (runtime icon
-surfaces).
+What the release workflow builds, how to cut a release, and what the update manifest contains. Local packaging recipes are in [Per-format notes](#per-format-notes).
 
-## The counted answer
-
-There are 15 desktop artifact formats and 14 distribution channels in
-practice, 29 delivery paths total ([research/release-matrix.md](research/release-matrix.md)).
-No project ships all of them; Zed, the largest GPUI app, builds only 3 itself.
-
-This repo ships 10 of the 15 formats as 18 release assets per release:
-
-- Linux (6): tarball, deb, rpm, PKGBUILD (the pacman path, generated inside
-  the tarball rather than shipped as a built package), Flatpak bundle,
-  AppImage.
-- macOS (1): DMG, universal plus per-arch.
-- Windows (3): portable zip, bare exe, Inno Setup exe.
-
-Skipped: snap, macOS `.app`-in-zip (stable channel; the debug `latest`
-channel ships one), macOS `.pkg`, Windows `.msi`, `.msix`.
-Rationale in [research/release-matrix.md](research/release-matrix.md).
-
-Of the 14 channels the project hosts none itself: GitHub Releases carries the
-artifacts, a gh-pages manifest feeds the in-app updater, the nix flake builds
-from any commit, and AUR and winget entries are documented follow-ups.
+The latest published release is [v0.2.0](https://github.com/freeoxide/gpui-starter/releases/tag/v0.2.0), with one asset: `GPUI-Starter-0.2.0.dmg` for Apple Silicon. The other formats below are built by `release.yml` for the next release and cannot be downloaded yet.
 
 ## Package layout
 
-Release identity did not change in 0.3. The shipped binary is still
-`gpui-starter` from the root package, built with default features (the
-standard starter, 9 pages). App id `com.gpui-starter.app`, scheme
-`gpui-starter://`, and the 18 assets below are unchanged. Do not rename
-the release package to a demo wrapper.
+The release binary is `gpui-starter` from the root package, built with default features (the `standard` selection, see [features.md](features.md)). That selection has no tray (`platform-pack`) and no updater (`updater`). The binary keeps the app id `com.gpui-starter.app` and the URL scheme `gpui-starter://`.
 
-Every build job and packaging script names the package explicitly:
+Do not point a release at a demo wrapper. The showcase (`--all-features`, `demo/full`) and `demo/simple` are not shipped.
+Release-path builds name the package explicitly:
 
-- macOS, Linux, and Windows jobs in `release.yml` run
-  `cargo build --release -p gpui-starter` (plus their `--target`).
-- `scripts/build-deb.sh`, `build-rpm.sh`, `build-appimage.sh`,
-  `build-windows-portable.sh`, and `macos-dev-app.sh` do the same.
-- Flatpak adds `--features notifications-portal` on top of the default
-  selection in `packaging/flatpak/com.gpui-starter.app.yml`.
-- PR builds in `pr-builds.yml` run
-  `cargo build -p gpui-starter --features artifact`.
-
-The showcase is not shipped. It is the root package with `--all-features`
-or the `demo/full` wrapper (`gpui-starter-full`, 25 pages). `demo/simple`
-wraps the minimal selection. See `docs/demo-matrix.md`.
+- `release.yml` runs `cargo build --release -p gpui-starter` in each platform job, with `--target` where needed.
+- `scripts/build-deb.sh`, `build-rpm.sh` and `build-windows-portable.sh` run the same command.
+- The Flatpak manifest, `packaging/flatpak/com.gpui-starter.app.yml`, adds `--features notifications-portal`.
+- `pr-builds.yml` builds debug binaries with `cargo build -p gpui-starter --features artifact`.
 
 ## The 18 release assets
 
-`<ver>` is the release version, for example `0.2.1`. macOS, AppImage, Flatpak
-and Windows names use the `GPUI-Starter-` prefix; tarball, deb and rpm use
-lowercase `gpui-starter` (deb with underscores, rpm with dashes and a `-1`
-release tag).
+A run of the current `release.yml` uploads these files.
+
+`<ver>` is the release version, for example `0.2.1`. macOS, AppImage, Flatpak and Windows names use the `GPUI-Starter-` prefix. Tarball, deb and rpm names use lowercase `gpui-starter`.
 
 | Asset | Platform | Installs via | Install |
 |---|---|---|---|
@@ -78,412 +38,257 @@ release tag).
 | `GPUI-Starter-<ver>-aarch64.AppImage` | Linux aarch64 | self-contained | `chmod +x <file> && ./<file>` |
 | `GPUI-Starter-<ver>-aarch64.AppImage.zsync` | delta index | AppImageUpdate | not installed manually |
 | `GPUI-Starter-<ver>-x86_64.flatpak` | Linux x86_64 | flatpak (the bundle embeds the runtime repo) | `flatpak install --user ./GPUI-Starter-<ver>-x86_64.flatpak` |
-| `GPUI-Starter-<ver>-x86_64-windows.exe` | Windows x86_64 | nothing; run directly | download and run (also the updater's swap target) |
-| `GPUI-Starter-<ver>-x86_64-windows.zip` | Windows x86_64 portable | unzip | `Expand-Archive <file>` then run `gpui-starter.exe` |
+| `GPUI-Starter-<ver>-x86_64-windows.exe` | Windows x86_64 | nothing; run directly | download and run (also the `windows-x86_64` entry in the update manifest) |
+| `GPUI-Starter-<ver>-x86_64-windows.zip` | Windows x86_64 portable | unzip | `Expand-Archive <file>`, then run `gpui-starter.exe` |
 | `GPUI-Starter-<ver>-x86_64-windows-setup.exe` | Windows x86_64 | Inno Setup, per-user, no admin | run the installer |
 | `SHA256SUMS.txt` | all | checksums for the 17 files above | `sha256sum -c SHA256SUMS.txt` |
 
-`install-linux.sh` registers the desktop entry and the app icon per-user
-(XDG dirs). The tarball ships the full hicolor set as `hicolor/` next to
-the binary, and that directory is the script's first probe, so tarball
-installs get every size; the binary itself runs from wherever the tarball
-was extracted, so symlink it into `~/.local/bin` yourself. CI
-also produces `.sha256` sidecars, but the release ships only
-`SHA256SUMS.txt`.
+`install-linux.sh` installs the desktop entry and icons for the current user under the XDG data directory. It does not link the binary, so link it into `~/.local/bin` yourself if you want it on `PATH`. The tarball ships the hicolor icon set as `hicolor/` beside the binary, and the script uses that first, so every icon size is installed.
 
-## The debug channel (`latest` release)
+The build jobs also write `.sha256` sidecars. The release uploads only `SHA256SUMS.txt`.
 
-Every push to master makes the `publish-latest` job of
-`.github/workflows/pr-builds.yml` replace three assets on the rolling
-`latest` prerelease: `gpui-starter-macos-arm64-debug-app.zip` (an ad-hoc
-signed `GPUI Starter.app` whose Info.plist carries the bundle identifier,
-the icns reference, and `NSMicrophoneUsageDescription`),
-`gpui-starter-linux-x86_64-debug.tar.gz` (same staging as the release
-tarball: desktop entry, full hicolor set, `install-linux.sh`), and
-`gpui-starter-windows-x64-debug.exe` (the debug exe with the
-`build.rs`-embedded icon). Each lane smoke-verifies its own artifact
-before upload. The download page's `latest` cards and the DownloadCta
-button map to exactly these names via `web/util/downloads.ts`.
+## Debug builds (`latest` release)
+
+Each push to master runs the `publish-latest` job in `.github/workflows/pr-builds.yml`. It moves the `latest` tag and replaces three assets on the `latest` prerelease:
+
+- `gpui-starter-macos-arm64-debug-app.zip`: an ad-hoc signed `GPUI Starter.app` with `NSMicrophoneUsageDescription` in its Info.plist.
+- `gpui-starter-linux-x86_64-debug.tar.gz`: the same layout as the release tarball.
+- `gpui-starter-windows-x64-debug.exe`: the debug exe with the icon embedded by `build.rs`.
+
+`web/src/lib/downloads.ts` maps the download buttons to these names. Rename them only together with that file.
 
 ## Cutting a release
 
 ### Trigger
 
-`.github/workflows/release.yml` fires on a pushed `v*` tag or on
-`workflow_dispatch` with a `version` input. The justfile release ops target
-the fork `hmziqagent/gpui-starter` (git remote `fork`); the update URL baked
-into binaries derives from whichever repository actually runs the workflow.
+Give the new version its `CHANGELOG.md` heading in the commit you tag, not earlier. The website reads its version from the newest heading, so an early heading names a release that does not exist yet.
 
-Version discipline: `scripts/normalize-version.sh` strips one leading `v` and
-validates `X.Y.Z` in every job. The deb and rpm filenames embed the
-Cargo.toml version (neither cargo-deb nor cargo-generate-rpm can override
-it), so a dispatch version that differs from Cargo.toml fails the SHA256SUMS
-step loudly instead of publishing a partial release.
+`release.yml` runs on a pushed `v*` tag or on `workflow_dispatch` with a `version` input. Each job runs the version through `scripts/normalize-version.sh`, which strips one leading `v` and requires `X.Y.Z`. It then compares the result with `version` in `Cargo.toml` and fails on a mismatch. Bump `Cargo.toml` before tagging, because the deb and rpm filenames embed that version.
 
-### justfile release ops
+The justfile release recipes target the fork `hmziqagent/gpui-starter` through the `fork` remote. The update URL baked into a binary comes from the repository that runs the workflow.
+
+### justfile release recipes
 
 | Recipe | What it does |
 |---|---|
-| `just force-release [version]` | Moves the tag (default: latest `v*` tag) to HEAD, deletes and re-pushes it to the fork, the reliable way to fire a fresh tag-push event. Commit first: the tag marks a commit, not your working tree. |
-| `just dispatch-release [version] [ref]` | Runs the workflow via `gh workflow run` on a ref (default `feat/linux-infra`) without moving any tag. For rebuilding from a branch tip. |
-| `just watch-release [runid]` | `gh run watch` on the latest (or the given) Release run; exits non-zero if the run fails. |
+| `just force-release [version]` | Moves the tag (default: latest `v*` tag) to HEAD, then deletes and re-pushes it to the fork to start a tag-push run. Commit first: the tag points at a commit, not at your working tree. |
+| `just dispatch-release [version] [ref]` | Runs the workflow with `gh workflow run` on `ref` (default `feat/linux-infra`) without moving a tag. |
+| `just watch-release [runid]` | Watches the latest Release run, or `runid`. Exits non-zero if the run fails. |
 | `just release-runs [limit]` | Lists recent Release runs on the fork. |
 
-Re-publishing is an upsert: `softprops/action-gh-release` replaces assets and
-regenerates notes on the existing release, so no manual release deletion is
-needed.
+`publish-release` needs `ci-passed`, which runs only on a tag push. A dispatched run therefore builds the artifacts and skips publishing. Only `just force-release` publishes.
+
+Re-publishing a tag is an upsert. `softprops/action-gh-release` replaces the assets and regenerates the notes on the existing release, so delete nothing by hand.
 
 ### Pipeline
 
-build-macos, build-linux and build-windows build the root `gpui-starter`
-package with default features (the standard starter) with the nightly
-toolchain and share kache plus rust-cache caching. build-flatpak compiles inside the
-sandbox with the runtime's rust-stable extension and caches only its flatpak
-user installation (actions/cache); publish-release builds nothing.
-
 | Job | Runner | Produces |
 |---|---|---|
-| build-macos | macos-latest, both arches | universal + aarch64 + x86_64 `.app`, three DMGs |
-| build-linux | matrix: ubuntu-24.04 (x86_64), ubuntu-24.04-arm (aarch64) | tarball + generated PKGBUILD, AppImage + `.zsync`, deb, rpm |
-| build-windows | windows-2025 | bare exe, portable zip, Inno setup exe |
-| build-flatpak | ubuntu-24.04 inside `ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08` (`--privileged` container) | x86_64 `.flatpak` bundle |
-| publish-release | ubuntu-24.04, needs all four | `SHA256SUMS.txt`, the GitHub Release with the 18 files, `manifest.json` pushed to gh-pages |
+| build-macos | macos-latest, both arches | universal, aarch64 and x86_64 `.app`; three DMGs |
+| build-linux | matrix: ubuntu-24.04 (x86_64), ubuntu-24.04-arm (aarch64) | tarball with generated PKGBUILD, AppImage and `.zsync`, deb, rpm |
+| build-windows | windows-2025 | bare exe, portable zip, Inno Setup installer |
+| build-flatpak | ubuntu-24.04, container `ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08` with `--privileged` | x86_64 `.flatpak` bundle |
+| publish-release | ubuntu-24.04; needs the four build jobs and `ci-passed` | `SHA256SUMS.txt`, the GitHub Release, `manifest.json` pushed to gh-pages |
 
-Two Windows constraints are documented in the workflow itself. The cargo
-build runs in a pwsh step because Git Bash puts its own `link.exe` (coreutils)
-ahead of the MSVC linker; the bash packaging scripts then only hit the build
-cache. Job-level `CARGO_HOME: C:\cargo` keeps the longest checkout path under
-MAX_PATH (the default cargo home would exceed it by 6 characters).
-
-Update URL policy: `GPUI_UPDATE_MANIFEST_URL` is baked in at compile time
-(`option_env!` in `src/services/updater/types.rs`). It is set for tarball,
-AppImage and Windows builds, and unset (`env -u`) for deb, rpm and flatpak
-builds where the system package manager owns updates. Every build script
-hard-fails if the policy is violated in its direction. Inside build-linux the
-AppImage step runs before deb and rpm so the URL flip costs one relink
-instead of three (`option_env!` is dep-info tracked).
+Link steps on Windows run in pwsh, not Git Bash (see the note in the build-windows job). That job sets `CARGO_HOME` to `C:\cargo` to keep build paths under MAX_PATH.
 
 ### Secrets
 
-| Secret | Consumed by | Behavior when absent |
+| Secret | Used for | When absent |
 |---|---|---|
-| `APPLE_DEV_CERT_P12` + `APPLE_CERT_PASSWORD` | certificate import, codesign | DMG apps get ad-hoc signatures (`codesign --sign -`) |
-| `APPLE_SIGNING_IDENTITY` | codesign identity name | falls back to `Developer ID Application` |
-| `APPLE_ID` + `APPLE_APP_PASSWORD` + `APPLE_TEAM_ID` | notarytool + stapler | notarization step is skipped unless the cert and `APPLE_ID` are both present |
-| `UPDATE_SIGNING_KEY` | Ed25519 signing in `scripts/generate-manifest.sh` | manifest ships with empty signature fields; the release still publishes. A set-but-broken key hard-fails |
-| `GITHUB_TOKEN` | release API, gh-pages push | automatic, never configured by hand |
+| `APPLE_DEV_CERT_P12` + `APPLE_DEV_CERT_PASSWORD` | importing the certificate and signing | the app is ad-hoc signed (`codesign --sign -`) |
+| `APPLE_SIGNING_IDENTITY` | codesign identity | `Developer ID Application` |
+| `APPLE_ID` + `APPLE_APP_PASSWORD` + `APPLE_TEAM_ID` | notarization and stapling | notarization is skipped unless `APPLE_DEV_CERT_P12` and `APPLE_ID` are both set |
+| `UPDATE_SIGNING_KEY` | Ed25519 signing in `scripts/generate-manifest.sh` | required. The script refuses to run, so `publish-release` fails at the manifest step, after the assets are uploaded |
+| `GITHUB_TOKEN` | release API and gh-pages push | automatic |
 
-One-time manual step: enable GitHub Pages on the `gh-pages` branch, otherwise
-the baked manifest URL never resolves.
+The release workflow has no Windows signing step. Windows builds are unsigned.
 
-### Auto-update coverage
+One-time manual step: enable GitHub Pages on the `gh-pages` branch. Until then the manifest URL does not resolve.
 
-`manifest.json` on gh-pages carries three platform rows, keyed like
-`platform_key()` in `src/services/updater/types.rs`:
+### Update URL policy
 
-- `macos-aarch64` and `macos-x86_64` both point at the universal DMG (one
-  file, one shared signature).
-- `windows-x86_64` points at the bare exe, because the updater swaps single
-  files, not archives.
-- No Linux row, by policy. deb, rpm and flatpak binaries compile the URL out;
-  the AppImage carries embedded `gh-releases-zsync` information instead. The
-  tarball and AppImage binaries do query the manifest and then report "no
-  asset for platform linux-x86_64"; that error is expected and pre-existing.
+`GPUI_UPDATE_MANIFEST_URL` is read at compile time by `option_env!` in `src/services/updater/types.rs`, which compiles only with the `updater` feature. Release builds do not enable that feature, so the URL currently has no effect in them. The build scripts still enforce this policy:
 
-### Update server
+- Set: the macOS build job, the AppImage, and the Windows builds. `build-appimage.sh` and `build-windows-portable.sh` refuse to run without it.
+- Unset: the tarball, deb, rpm and Flatpak builds. `build-deb.sh`, `build-rpm.sh` and `build-flatpak.sh` refuse to run with it set. The workflow runs them under `env -u`.
 
-Client side of the manifest above (`src/services/updater/`). The app checks
-for updates 5 seconds after startup, every 4 hours, and on user trigger:
-it fetches `manifest.json`, compares strict semver (pre-release tags
-respected; equal or older never updates), and if newer streams the platform
-asset to the app-owned `updates/` directory under the user's data dir. The
-asset's Ed25519 signature over its SHA-256 is verified against the public
-key embedded at `src/services/updater_public_key.bin`; an invalid or
-missing signature means the download is deleted and refused. On macOS,
-`codesign --verify --deep --strict` runs on the download as well. Apply
-writes a pending-swap marker; the next launch swaps the binary in place.
+### Update manifest
 
-Manifest schema (the generator is `scripts/generate-manifest.sh`):
+`manifest.json` on gh-pages has three rows, keyed like `platform_key()` in `src/services/updater/types.rs`:
+
+- `macos-aarch64` and `macos-x86_64` both point at the universal DMG, which has one signature.
+- `windows-x86_64` points at the bare exe, because the swap code replaces a single file, not an archive.
+
+There is no Linux row. The AppImage embeds zsync update information for AppImageUpdate instead.
+
+What the in-app updater does with the manifest, and what it does not do, is in [security.md](security.md#updates). Any HTTPS URL can serve the manifest. gh-pages is the default host.
+
+`scripts/generate-manifest.sh` builds the manifest from the GitHub Release assets, and `publish-release` pushes it to gh-pages:
 
 ```jsonc
 {
-  "version": "0.3.0",              // semver; strictly newer triggers update
-  "release_notes": "...",          // optional, shown to the user
+  "version": "0.2.1",              // semver of the release
+  "release_notes": "...",          // shown to the user
   "platforms": {
-    "<os>-<arch>": {               // platform_key(), src/services/updater/types.rs
-      "url": "https://.../asset",  // HTTPS download URL
+    "<os>-<arch>": {               // see platform_key()
+      "url": "https://.../asset",
       "signature": "<base64>",     // Ed25519 over the asset's SHA-256
-      "size": 0                    // optional, logging only
+      "size": 0                    // bytes
     }
   }
 }
 ```
 
-The manifest URL is baked at compile time: set
-`GPUI_UPDATE_MANIFEST_URL` before building (`option_env!` in
-`src/services/updater/types.rs`; the default is a placeholder). gh-pages is
-the default host; any static HTTPS file server works, no CORS or auth
-needed. Rotating the trust anchor means replacing the embedded key file and
-setting a matching `UPDATE_SIGNING_KEY` in CI.
+Rotating the trust anchor means replacing `src/services/updater_public_key.bin` and setting a matching `UPDATE_SIGNING_KEY` in CI.
 
-### First CI run watch list
+## The generator CLI
 
-The pipeline has never executed end to end; everything was validated against
-tool sources and stand-in runs on a Linux box. Watch these on the first run
-(a `workflow_dispatch` on the fork):
+The CLI is the crate `gpui-starter`, the same name as the app in this repo, which is never published. It has its own version in `tools/cli/Cargo.toml` and its own `cli-v*` tags. `.github/workflows/cli-release.yml` builds it for macOS, Linux and Windows on arm64 and x86_64, each on a runner of that system and CPU. Each archive holds one binary with the CLI, the wizard and the desktop app. The Linux one links to the system GTK 4.14 and glibc 2.39, as NSH's own Linux packages do. On a tag push it uploads the archives and their `.sha256` files to two GitHub releases: `cli-v<version>`, and `cli-latest`, which always holds the newest build. Neither is marked as the repository's latest release.
 
-1. build-linux apt step: zsync, desktop-file-utils and appstream install, and
-   both validators pass on the real desktop + metainfo pair.
-2. cargo-deb 3.8.0 and cargo-generate-rpm 0.21.0 install from source (~1-3
-   minutes each), then the first real `cargo deb --no-build` and
-   `cargo generate-rpm` over the release binary; check the emitted filenames
-   against the asset table.
-3. AppImage: first real-binary linuxdeploy run and zsyncmake `.zsync` output.
-4. build-flatpak: container pull, `--privileged` bwrap, pip availability
-   (`--break-system-packages` fallback), `flatpak --user` as root in the
-   container, flatpak-builder resolving the system-preinstalled 25.08 SDK
-   against the `--user` rust-stable extension download, cache hit on
-   `/root/.local/share/flatpak` from run 2 onward.
-5. build-windows: first kache-wrapped Windows build, winresource rc.exe icon
-   embed, ISCC probe (PATH then `C:\Program Files (x86)\Inno Setup 6`) and
-   `MSYS2_ARG_CONV_EXCL` flag passing, runner disk headroom, the System32
-   bsdtar zip path, and the claim that the bash cargo build is a pure cache
-   hit (a fingerprint divergence would rerun the link under bash and fail at
-   the documented spot).
-6. publish-release: the 18-file list matches the downloads exactly (the
-   SHA256SUMS step hard-fails on any name drift, for example a dispatch
-   version that differs from the Cargo.toml version), and manifest generation
-   finds the DMG and bare exe on the just-created release.
-7. gen-icons.sh is not exercised by this workflow at all (releases consume
-   committed artifacts); its real-tool path stays unverified until someone
-   runs it (see open decisions).
+The install commands work once these are published. npm and crates.io need [trusted publishing](#first-publish), and Homebrew needs the [tap setup](#homebrew-tap).
+
+| Install | Served by |
+|---|---|
+| `curl -fsSL https://gpui-starter.freeoxide.com/install.sh \| sh` | `web/public/install.sh`, downloads from `cli-latest` |
+| `irm https://gpui-starter.freeoxide.com/install.ps1 \| iex` | `web/public/install.ps1`, same |
+| `cargo install gpui-starter` | crates.io |
+| `cargo binstall gpui-starter` | crates.io metadata; binaries from `cli-v<version>` |
+| `npx gpui-starter@latest new my-app` | npm: one package with a launcher and the binary for every platform |
+| `brew install freeoxide/tap/gpui-starter` | `freeoxide/homebrew-tap`; binaries from `cli-v<version>`, macOS and Linux |
+
+To release, set the new version in `tools/cli/Cargo.toml` and `Cargo.lock`, merge, then push a matching tag:
+
+```sh
+git tag cli-v0.1.1
+git push origin cli-v0.1.1
+```
+
+The workflow rejects a tag that does not match the crate version or is not on `master`. Pull requests and `master` pushes that touch the CLI build and package all six targets without publishing. The `master` runs also save the Cargo caches, because a tag run can read only its own caches and those of the default branch.
+
+### First publish
+
+npm and crates.io accept trusted publishing only for packages that already exist, so the first version of each went up by hand. Later versions are published by the workflow, without stored tokens.
+
+Both registries need a trusted publisher for `gpui-starter`, set in the package's settings:
+
+| Field | npm | crates.io |
+|---|---|---|
+| Repository | `freeoxide/gpui-starter` | `freeoxide/gpui-starter` |
+| Workflow | `cli-release.yml` | `cli-release.yml` |
+| Environment | `npm` | `crates-io` |
+
+The two GitHub environments accept only `cli-v*` tags:
+
+```sh
+for env in npm crates-io; do
+  gh api -X PUT "repos/freeoxide/gpui-starter/environments/$env" --input - <<'EOF'
+{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}
+EOF
+  gh api -X POST "repos/freeoxide/gpui-starter/environments/$env/deployment-branch-policies" -f name='cli-v*' -f type=tag
+done
+```
+
+The publish jobs skip versions that a registry already has, so a failed run can be retried with `gh run rerun <run-id> --failed`.
+
+The crate cannot be published from `tools/cli` directly, because it embeds starter source from outside its folder. `scripts/stage-cli-crate.sh` copies that source in.
+
+### Homebrew tap
+
+The `homebrew` job runs after the GitHub release. It builds the formula with `packaging/homebrew/formula.sh` and commits `Formula/gpui-starter.rb` to `freeoxide/homebrew-tap` when the content changes. An owner of the `freeoxide` organization sets it up once, before the first tag:
+
+1. Create the public repository `freeoxide/homebrew-tap` with a README, so it has a default branch.
+2. Create a fine-grained personal access token with `freeoxide` as resource owner, access to `freeoxide/homebrew-tap` only, and the repository permission Contents: read and write. Replace it before it expires.
+3. Add it to `freeoxide/gpui-starter` as the Actions secret `HOMEBREW_TAP_TOKEN`.
+4. Set the repository variable `CLI_PUBLISH_HOMEBREW` to `true`.
+
+If the tag was pushed before this setup, write the formula by hand: check out that tag, download its assets with `gh release download cli-v<version> --dir dist`, run `./packaging/homebrew/formula.sh dist > gpui-starter.rb` and commit the file to `Formula/` in the tap.
 
 ## Per-format notes
 
+Recipes that build one format locally:
+
+| Recipe | What it does | Prerequisites |
+|---|---|---|
+| `deb` | Builds the `.deb` with `./scripts/build-deb.sh`. | `cargo-deb`, `patchelf`. `GPUI_UPDATE_MANIFEST_URL` must be unset. |
+| `rpm` | Builds the `.rpm` with `./scripts/build-rpm.sh`. | `cargo-generate-rpm`, `patchelf`. `GPUI_UPDATE_MANIFEST_URL` must be unset. |
+| `appimage` | Builds the AppImage with `./scripts/build-appimage.sh`. | `patchelf`, `curl`, `file`, `desktop-file-utils`, `zsync`. `GPUI_UPDATE_MANIFEST_URL` must be set. |
+| `flatpak` | Builds the local `.flatpak` bundle with `./scripts/build-flatpak.sh`. | `flatpak`, `flatpak-builder`, `flatpak-cargo-generator`. `GPUI_UPDATE_MANIFEST_URL` must be unset. |
+| `win-portable` | Builds the portable `.exe` and `.zip` with `./scripts/build-windows-portable.sh`. | Git Bash on Windows. `GPUI_UPDATE_MANIFEST_URL` must be set. |
+| `win-installer` | Builds the Inno Setup installer with `./scripts/build-windows-installer.sh`. | Run `win-portable` first. `ISCC` must be on `PATH`. |
+
 ### Linux tarball
 
-Binary plus a `lib/` directory of bundled non-glibc shared libraries
-(Wayland, XCB, the Vulkan loader and friends), rpath `$ORIGIN/lib`, glibc
-left to the host. The glibc floor is the build host: ubuntu-24.04, so glibc
-2.39. `install-linux.sh` ships inside and registers the desktop entry and
-the icons per-user, never needing root; the workflow stages
-`assets/app-icon/hicolor/` into the tarball as `hicolor/` next to the
-binary (the script's first probe), so tarball installs carry the full set.
-Un-installed tarball runs also get branded notification icons: the runtime
-probe reads the same `hicolor/` tree (see [Runtime icon
-behavior](#runtime-icon-behavior)). The deb, rpm and flatpak carry the
-same hicolor set; the AppImage carries the 512px png as its icon.
+The tarball holds the binary and a `lib/` directory of bundled non-glibc shared libraries (Wayland, XCB, the Vulkan loader). The rpath is `$ORIGIN/lib`, and glibc comes from the host. The build runs on ubuntu-24.04, so the glibc floor is 2.39.
 
-### AUR / pacman
-
-Every tarball contains a generated PKGBUILD for manual `makepkg` use. Its
-`package()` step re-rpaths the binary to `$ORIGIN/../lib/gpui-starter` to
-match the `/usr/bin` + `/usr/lib/gpui-starter` install layout, so makepkg
-needs `patchelf` (listed in makedepends). An AUR `gpui-starter-bin` entry is
-a later community step: it needs the real sha256 (SKIP is not allowed for
-tarball sources) plus a `.SRCINFO`.
+The tarball also contains a generated `PKGBUILD` (`scripts/gen-pkgbuild.sh`). Its `package()` step rewrites the rpath to `$ORIGIN/../lib/gpui-starter` for the `/usr/bin` and `/usr/lib/gpui-starter` layout, so `makepkg` needs `patchelf`. This repo does not publish an AUR package.
 
 ### deb
 
-Built by cargo-deb 3.8.0 from `[package.metadata.deb]` in Cargo.toml:
-`/usr/bin/gpui-starter` plus bundled libs under `/usr/lib/gpui-starter`,
-rpath `$ORIGIN/../lib/gpui-starter`. `Depends: $auto` with
-`Suggests: mesa-vulkan-drivers`: every non-glibc NEEDED library is bundled
-and resolved via rpath, and the Suggests documents the one piece that cannot
-be bundled, the Vulkan installable client driver. No maintainer scripts; dpkg
-triggers refresh the desktop and icon caches on their own. lintian reports
-custom-library-search-path and embedded-library, the accepted cost of the
-bundling strategy for a third-party deb. The updater URL is compiled out.
+cargo-deb 3.8.0 builds the deb from `[package.metadata.deb]` in `Cargo.toml`. It installs `/usr/bin/gpui-starter` and the bundled libraries under `/usr/lib/gpui-starter`, with rpath `$ORIGIN/../lib/gpui-starter`. `Depends` is `$auto`, and `Suggests` is `mesa-vulkan-drivers`, the one driver that is not bundled. The deb has no maintainer scripts.
 
 ### rpm
 
-Built by cargo-generate-rpm 0.21.0 from `[package.metadata.generate-rpm]`,
-same file layout as the deb. Requires stay auto-detected (rpm auto-req over
-the binary's NEEDED entries and GLIBC symbols). Unsigned; rpmsign only
-matters for gpgcheck-enabled repos.
+cargo-generate-rpm 0.21.0 builds the rpm from `[package.metadata.generate-rpm]`, with the same file layout as the deb. Requires come from the tool's auto-detection. The rpm is not signed.
 
 ### AppImage
 
-Built by `scripts/build-appimage.sh` with sha256-pinned linuxdeploy and
-plugin-appimage over the tarball layout, with a custom AppRun. The updater
-URL stays set: update information is embedded as
-`gh-releases-zsync|hmziqagent|gpui-starter|latest|GPUI-Starter-*-<arch>.AppImage.zsync`
-(override with `APPIMAGE_UPDATE_INFORMATION`). Users need FUSE 2: Ubuntu
-22.04 and later stopped preinstalling it (`sudo apt install libfuse2` or
-`libfuse2t64`), or run with `--appimage-extract-and-run`. The `.zsync`
-sidecar enables delta updates in AppImageUpdate. CI builds with
-`APPIMAGE_EXTRACT_AND_RUN=1` because hosted runners lack `/dev/fuse`.
+`scripts/build-appimage.sh` wraps the tarball layout with linuxdeploy and its AppImage plugin. Both are pinned by SHA-256. The AppRun script is `packaging/appimage/AppRun`. The script refuses to run unless `GPUI_UPDATE_MANIFEST_URL` is set.
+
+Update information defaults to `gh-releases-zsync|hmziqagent|gpui-starter|latest|GPUI-Starter-*-<arch>.AppImage.zsync`. Override it with `APPIMAGE_UPDATE_INFORMATION`. The `.zsync` file enables delta updates in AppImageUpdate.
+
+Running the AppImage needs FUSE 2. Ubuntu 22.04 and later do not install it by default. Install `libfuse2` (`libfuse2t64` on 24.04), or run the file with `--appimage-extract-and-run`.
 
 ### Flatpak
 
-A local bundle, not Flathub, because the app id `com.gpui-starter.app`
-violates three Flathub ID rules: `.app` is a banned generic suffix, a dash is
-only allowed in the last component, and the project does not control
-`gpui-starter.com`. Flathub requires `io.github.<owner>.<Product>`; renaming
-is a project-level decision (see open decisions). The manifest lives at
-`packaging/flatpak/com.gpui-starter.app.yml`, runtime org.freedesktop 25.08,
-and the build enables `--features notifications-portal` (the ashpd XDG portal
-notification backend, the correct notification path inside a sandbox). The
-bundle embeds the Flathub runtime repo, so a plain
-`flatpak install --user ./bundle` can fetch the Platform. x86_64 only for
-now: the ~2GB rust-stable extension installs per `--user` cache, and aarch64
-is a matrix duplicate on ubuntu-24.04-arm once this lane proves out. Bundles
-are unsigned (no GPG key), so installs take the untrusted-bundle prompt.
+The Flatpak is a local bundle, not a Flathub package. Publishing to Flathub would need a different app id (see open decisions).
+
+The manifest is `packaging/flatpak/com.gpui-starter.app.yml`. It uses runtime `org.freedesktop.Platform` 25.08 and builds with `--features notifications-portal`, so notifications go through the XDG portal. The bundle embeds the Flathub runtime repo, so `flatpak install --user` can fetch the runtime. The build is x86_64 only, and the bundle is unsigned.
 
 ### macOS
 
-One universal DMG (lipo of the aarch64 and x86_64 builds, the default
-download) plus two slim per-arch DMGs. The icns ships committed at
-`assets/app-icon/gpui-starter.icns`, so CI needs no icon tooling. Developer
-ID codesign and notarization are conditional on the `APPLE_*` secrets;
-without them the apps are ad-hoc signed and Gatekeeper shows the
-click-through. Every shipped `Info.plist` also carries
-`NSMicrophoneUsageDescription` for the microphone page's capture prompt;
-the notification permission prompt itself has no plist usage key, so its
-text is system-generated.
+The universal DMG is built with `lipo` from the aarch64 and x86_64 apps. Per-architecture DMGs ship alongside it. The icon, `assets/app-icon/gpui-starter.icns`, is committed, so CI needs no icon tools.
+
+With no `APPLE_*` secrets, the apps are ad-hoc signed. With the certificate set, they are Developer ID signed. With the Apple ID set as well, they are notarized. Every release `Info.plist` contains `NSMicrophoneUsageDescription`, which the microphone page needs.
 
 ### Windows
 
-The Inno Setup installer (`packaging/windows/gpui-starter.iss`) installs
-per-user into `%LOCALAPPDATA%\Programs\GPUI-Starter`
-(`PrivilegesRequired=lowest`, `{autopf}`), needs no admin, and deliberately
-registers no protocols or file associations: the app registers
-`gpui-starter://` under HKCU and writes its own Start Menu shortcut on every
-startup, and that shortcut carries
-`System.AppUserModelID = com.gpui-starter.app`, without which Windows
-silently drops every toast. Installer and app converge on the same files.
-Per-user install is also what keeps the updater's destination writable. The
-portable zip holds the exe, LICENSE and README; the bare exe exists as its
-own asset because the updater swaps single files. The exe icon is embedded at
-build time by `build.rs` via winresource. Signing is off by default: unsigned
-exes show the SmartScreen click-through until download reputation builds,
-and the Azure Artifact Signing upgrade path is documented in
-`packaging/windows/README.md`. The installer's AppId GUID is
-`uuid5(DNS, "com.gpui-starter.app")` and must never change: a new GUID means
-a new app to Inno, so upgrades would install side by side.
+The installer is `packaging/windows/gpui-starter.iss`. It installs per user (`PrivilegesRequired=lowest`) and needs no admin rights. It registers no protocol or file association. The app writes its own Start Menu shortcut. That shortcut carries the AppUserModelID `com.gpui-starter.app`, and Windows drops toasts without it. The app registers `gpui-starter://` under HKCU only when built with `platform-pack`, so release builds do not.
+
+The installer AppId is `uuid5(DNS, "com.gpui-starter.app")`, which is `0DCC0A2C-DA4B-5462-97E5-882EB5929259`. Never change it. A new GUID makes Inno treat the install as a different app, so upgrades would install side by side.
+
+The portable zip holds `gpui-starter.exe`, `LICENSE` and `README.md`. The bare exe is its own asset because the update manifest points at it. `build.rs` embeds the exe icon through winresource.
+
+The known updater gap on Windows, and the Azure Artifact Signing path, are described in [packaging/windows/README.md](../packaging/windows/README.md).
 
 ### Nix
 
-`flake.nix` builds from source on any commit (buildRustPackage, with a
-postFixup patchelf adding the nix store's vulkan-loader and wayland to the
-RUNPATH). No lockfile ships, so run `nix flake lock` once. Nix needs no
-release artifact; inclusion in nixpkgs proper would be a community PR.
+`flake.nix` builds from source at any commit. Its `postFixup` adds the Vulkan loader and Wayland to the RUNPATH. The repo has no `flake.lock`, so run `nix flake lock` once before building.
 
 ## Runtime icon behavior
 
-How the shipped binaries resolve icons at runtime. The per-surface
-research and decisions live in
-[research/icon-surfaces.md](research/icon-surfaces.md).
+The icon sources are `assets/app-icon/` (the hicolor set, `.icns` and `.ico`), `resources/gpui-starter.png` and `wasm/icons/`.
 
-- Linux notifications, native runs: each notification carries the
-  `desktop-entry` hint plus an explicit icon from an exe-relative probe,
-  first existing file wins:
-  `../share/icons/hicolor/<s>x<s>/apps/gpui-starter.png` (deb, rpm and
-  AppImage layouts), `hicolor/<s>x<s>/apps/gpui-starter.png` next to the
-  binary (the tarball's staged `hicolor/` tree), then
-  `resources/gpui-starter.png`; `<s>` runs 48, 64, 128, 256, 512. When no
-  file matches (a bare `cargo run` checkout), the theme name
-  `gpui-starter` is sent, resolving once the icon is installed.
-- Linux notifications, Flatpak: the `notifications-portal` feature routes
-  through the XDG portal with the themed name `gpui-starter`, resolved via
-  the sandbox's export of `/app/share/icons`.
-- Linux tray: none. tray-icon 0.24 needs a GTK event loop gpui does not
-  run; the ksni (D-Bus StatusNotifierItem) candidate and the GNOME host
-  situation are assessed in the research doc, and the in-code gap note
-  sits at the tray module's cfg gate.
-- Linux window icon: X11 windows get `_NET_WM_ICON` from the embedded 48px
-  brand PNG via `WindowOptions.icon`, so un-installed runs are branded
-  too. Wayland has no icon path in gpui 0.3.0; compositors resolve
-  the icon from the desktop entry through the `gpui-starter` app_id.
-- macOS tray: the brand-G silhouette drawn in code as a 36px template
-  image, so macOS recolors it for light, dark and highlight states.
-  Notification icons come from the bundle icns automatically.
-- Windows tray and toasts: the tray shows the embedded 16px brand PNG.
-  Toasts need no icon code; they resolve through the AUMID identity chain
-  the Windows notes above describe.
-- Web harness: the files under `wasm/icons/` hold branded renders (the SVG
-  master, 192, 512, maskable 512, apple-touch 180); the static `<link rel="icon">`
-  serves first paint, then the canvas favicon draws the embedded 64px
-  brand PNG under the connectivity dot and unread badge. The canvas path
-  required adding `HtmlImageElement` to the wasm web-sys feature list,
-  and the icon files share the gen-icons.sh stand-in caveat (open
-  decisions, item 2).
+- Linux notifications: the notify-rust backend sends the `desktop-entry` hint and an icon path. It uses the first existing file from `../share/icons/hicolor` (deb, rpm and AppImage layouts), `hicolor/` beside the binary (tarball), then `resources/gpui-starter.png`.
+- Flatpak notifications: the `notifications-portal` feature sends them through the XDG portal.
+- Linux tray: none. `src/shell/tray/` has macOS and Windows modules only.
+- Linux windows: the window `app_id` is `gpui-starter`. It matches `StartupWMClass` and `Icon` in the desktop file.
+- macOS tray (`platform-pack` builds): a template image, so macOS recolors it for light, dark and highlighted states.
+- Windows tray (`platform-pack` builds): the embedded hicolor PNG. Toasts use the AppUserModelID shortcut described above.
+- Web: `wasm/icons/` holds the branded SVG, 192, 512, maskable 512 and apple-touch renders.
 
-## Open decisions and deferred items
+## Open decisions
 
-Everything the release work deliberately left for a maintainer, one line
-each.
-
-### Functional gaps (src/ changes, outside release infrastructure)
-
-1. Windows updater swap: `src/services/updater/apply.rs` performs the swap
-   with a single `fs::rename` onto the running exe, which Windows refuses.
-   The fix is a two-step rename dance (running exe to `.old`, new exe into
-   place, delete `.old` next launch) behind a windows cfg branch. Until it
-   lands, Windows auto-update is download-verify-only. Recipe:
-   `packaging/windows/README.md`.
-2. gen-icons.sh real-tool path (rsvg-convert, png2icns, ImageMagick) has
-   never executed: the dev box lacks the tools and the committed artifacts
-   came from an offline stand-in chain. The run-6 wasm icon set
-   (the `wasm/icons/` set) is the same story: a pure-python PNG codec and
-   resample produced it. First real run must confirm the png2icns output
-   via the in-script `icns2png -l` self-check. Releases are unaffected
-   (CI consumes committed artifacts).
-
-### Packaging decisions still open
-
-3. Flathub app id: renaming to `io.github.<owner>.<Product>` diverges from
-   the desktop id used by notify-rust's DesktopEntry hint and from the update
-   manifest, so it is a project-level call, not a packaging detail. Detail:
-   [research/linux-packages.md](research/linux-packages.md).
-4. Metainfo screenshots and branding elements are absent (Flathub expects
-   them, appstreamcli does not require them); add them alongside the app-id
-   decision.
-5. Keyring inside the flatpak sandbox: the `linux-native` backend uses
-   kernel keyutils (no Secret Service daemon or D-Bus talk-name needed),
-   but whether keyutils works inside the sandbox still needs verification
-   on a real install; portals cover notifications, not the keyring.
-6. Snap stays skipped. Reviving it needs a store account, manual-review name
-   registration, live gpu-2404 driver testing, and LXD in CI. Detail:
-   [research/linux-packages.md](research/linux-packages.md).
-7. winget entry: a community PR to microsoft/winget-pkgs after the first
-   tagged release, portable-zip flavor, byte-exact sha256. Detail:
-   `packaging/windows/README.md`.
-8. AppImage update channel: the embedded zsync information targets the
-   fork's `latest` release; override `APPIMAGE_UPDATE_INFORMATION` if
-   releases move to another repository or a stable channel is preferred.
-9. glibc floor: the deb and rpm floors equal the build host (2.39). Widening
-   via a debian:bookworm container lane is possible and so far unprompted.
-10. Closed in b452118: bun.lock, package.json and .zcodeignore are on the
-    flatpak skip list, so the dir source carries no untracked residuals.
-11. CHANGELOG.md has no 0.2.1 section (it jumps from 0.2.0 to 0.3.0), and
-    the git tags run ahead of Cargo.toml: v0.2.2 and v0.2.3 exist, both
-    pointing at the same commit, while Cargo.toml sits at 0.2.1; the
-    metainfo release notes currently derive from git log. Reconcile.
-12. Windows code signing stays off. Azure Artifact Signing (Basic at USD
-    9.99 per month, individual onboarding limited to the USA and Canada) is
-    the documented upgrade path. Detail: `packaging/windows/README.md`.
-13. The Inno publisher URLs point at the origin (freeoxide/gpui-starter)
-    while releases dispatch from the fork (hmziqagent); revisit when winget
-    publisher consistency matters.
-14. flatpak-cargo-generator is installed unpinned in CI (0.1.4 was current
-    during research); pin it if the lane drifts.
-15. Closed in b452118: the workflow stages `assets/app-icon/hicolor/` into
-    the tarball (`hicolor/` next to the binary), so tarball installs get
-    the full set the deb, rpm and flatpak carry.
-
-### Accepted nits (recorded, no action expected)
-
-16. Closed in b452118: the explicit deb LICENSE asset is gone; cargo-deb's
-    auto-generated `usr/share/doc/gpui-starter/copyright` is the single
-    copy.
-17. Style nits kept for local convention: gen-icons.sh's 4-line header,
-    install-linux.sh exiting half-installed on a malformed tarball this repo
-    never produces, the 3-line justfile flatpak recipe comment.
-18. Research-doc data nits: the Azure Premium price figure is unsourced (the
-    Basic USD 9.99 figure is sourced); the Inno-versus-NSIS question was open
-    in research and is now settled (Inno shipped); the libvulkan.so.1
-    in-Platform claim is inferred from the runtime's dependency tree rather
-    than shown on the cited page.
-19. Closed in b452118: the justfile release-ops comment says @v3, matching
-    the release.yml pin.
+- Release builds bake in an update URL but do not enable `updater`. Either enable the feature in the release build or drop the URL.
+- On Windows an update swap would fail. `rename_binary` in `src/services/updater/apply.rs` renames onto the running exe, which Windows refuses. The fix plan is in [packaging/windows/README.md](../packaging/windows/README.md).
+- CI never runs `scripts/gen-icons.sh`, and its real-tool path is untested. Releases use the committed icon files.
+- Flathub needs a different app id. Renaming `com.gpui-starter.app` is a project decision, not a packaging detail.
+- `resources/com.gpui-starter.app.metainfo.xml` has no screenshots. Flathub expects them.
+- The `linux-native` keyring backend (kernel keyutils) has not been checked inside the Flatpak sandbox.
+- Snap is not built.
+- winget is not submitted. The steps are in [packaging/windows/README.md](../packaging/windows/README.md).
+- The AppImage update information points at the `hmziqagent` fork's latest release. Override `APPIMAGE_UPDATE_INFORMATION` if releases move.
+- The glibc floor is the ubuntu-24.04 host's glibc 2.39. Lowering it needs a different build host.
+- The version is out of step. `Cargo.toml` and the metainfo say 0.2.1, and `CHANGELOG.md` goes from 0.2.0 to Unreleased, with no 0.2.1 entry. Reconcile before tagging.
+- The Inno `AppPublisherURL` and support URL point at `freeoxide/gpui-starter`, but releases run from the fork.
+- `flatpak-cargo-generator` is installed unpinned, in the release workflow and in `scripts/build-flatpak.sh`.

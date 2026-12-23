@@ -40,8 +40,6 @@ pub(crate) mod minimap_probe {
     }
 }
 
-/// Dot raster retained across frames (field/palette/geometry keyed). Held
-/// as page scratch: an entity created mid-paint re-measures on pass two.
 #[derive(Default)]
 pub(crate) struct MinimapDots {
     key: Option<u64>,
@@ -96,8 +94,6 @@ fn dots_key(
     hasher.finish()
 }
 
-/// Paints every anchor as a solid square into a transparent BGRA buffer; the
-/// border-box-relative projection keeps dots aligned with the viewport rect.
 pub(crate) fn rasterize_dots(
     field: &NoteField,
     palette: &[Hsla; PALETTE_LEN],
@@ -116,7 +112,7 @@ pub(crate) fn rasterize_dots(
     for anchor in field.anchors().step_by(dot_step) {
         let center = (project_doc_to_minimap(anchor.center, pr) - origin) * scale;
         let rgba = palette[anchor.palette_ix].to_rgb();
-        // RenderImage data is BGRA, not the Rgba type's RGBA order.
+        // why: gpui RenderImage data is BGRA, not the Rgba type's RGBA order.
         let pixel = image::Rgba([
             (rgba.b * 255.).round() as u8,
             (rgba.g * 255.).round() as u8,

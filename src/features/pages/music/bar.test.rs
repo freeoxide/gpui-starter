@@ -39,8 +39,6 @@ impl Render for BarHost {
     }
 }
 
-/// Mounts the bar in a drawable window so the sliders carry real bounds and
-/// the bar's render-side seek writes are observable on the slider entity.
 fn open_bar_window(
     cx: &mut TestAppContext,
     engine: Entity<PlayerEngine>,
@@ -136,8 +134,6 @@ fn paused_ticks_leave_the_seek_slider_at_zero(cx: &mut TestAppContext) {
     });
 }
 
-/// Drives the real SliderState entities, so the bar's subscriptions — not the
-/// forwarder methods — are the code under test.
 #[gpui_kit::test]
 fn seek_drag_scrubs_and_release_commits_the_position(cx: &mut TestAppContext) {
     let engine = two_track_engine(cx);

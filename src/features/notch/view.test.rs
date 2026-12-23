@@ -18,9 +18,6 @@ fn demo_view(cx: &mut Context<NotchFloaterView>) -> NotchFloaterView {
     )
 }
 
-// 360x232 mirrors the demo float: big enough that the expanded stack and its
-// action buttons layout inside the window. The kit opens windows
-// asynchronously; block_test sees the open through.
 fn open_demo(cx: &TestAppContext) -> (AnyWindowHandle, Entity<NotchFloaterView>) {
     cx.foreground_executor()
         .block_test(cx.update(|cx| {
@@ -116,8 +113,6 @@ async fn pressing_the_action_buttons_does_not_flip_the_pin(cx: &TestAppContext) 
     let mut vcx = VisualTestContext::from_window(window, cx);
     vcx.simulate_mouse_move(point(px(180.), px(120.)), None, Modifiers::none());
     vcx.update(|window, cx| window.draw(cx).clear(cx));
-    // The expanded action row sits under the widget stack, right-aligned;
-    // a press anywhere in it (buttons or their container) must not flip the pin.
     vcx.simulate_mouse_down(
         point(px(330.), px(130.)),
         MouseButton::Left,

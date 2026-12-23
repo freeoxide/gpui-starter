@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-#
-# Build the gpui-starter AppImage: stages the tarball layout (binary at the
-# AppDir root, bundled non-glibc libs in lib/, rpath $ORIGIN/lib) behind a
-# custom packaging/appimage/AppRun, then linuxdeploy + plugin-appimage wrap
-# it into GPUI-Starter-<version>-<arch>.AppImage (+ .zsync + .sha256).
-# Decision record: docs/research/linux-packages.md.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,8 +10,6 @@ need() {
     exit 1
 }
 
-# Opposite gate from build-deb.sh: AppImage is on the updater-compatible
-# list, so the manifest URL must be baked in, not stripped.
 if [ -z "${GPUI_UPDATE_MANIFEST_URL:-}" ]; then
     echo "Error: GPUI_UPDATE_MANIFEST_URL is unset; AppImage builds keep the in-app updater:" >&2
     echo "  GPUI_UPDATE_MANIFEST_URL=https://<owner>.github.io/<repo>/manifest.json ./scripts/build-appimage.sh" >&2
@@ -26,13 +18,11 @@ fi
 
 command -v patchelf >/dev/null 2>&1 || need patchelf "apt install patchelf | brew install patchelf"
 command -v curl >/dev/null 2>&1 || need curl "apt install curl"
-# The plugin bundles appimagetool, which hard-fails without file and
-# desktop-file-validate and silently skips the .zsync without zsyncmake.
+# why: appimagetool hard-fails without file and desktop-file-validate, and skips the .zsync without zsyncmake.
 command -v file >/dev/null 2>&1 || need file "apt install file"
 command -v desktop-file-validate >/dev/null 2>&1 || need desktop-file-utils "apt install desktop-file-utils"
 command -v zsyncmake >/dev/null 2>&1 || need zsync "apt install zsync"
 
-# CI passes the workflow version; locally default to Cargo.toml's.
 VERSION="${1:-}"
 if [ -z "$VERSION" ]; then
     VERSION="$(cargo pkgid)"
@@ -49,8 +39,7 @@ case "$ARCH" in
         ;;
 esac
 
-# Dated release tags, not `continuous`: their assets are immutable, so the
-# sha256 pins below hold. linuxdeploy and the plugin are themselves AppImages.
+# why: dated release tags have immutable assets, so the sha256 pins hold; `continuous` does not.
 LINUXDEPLOY_TAG="1-alpha-20251107-1"
 PLUGIN_TAG="1-alpha-20250213-1"
 case "$ARCH" in
@@ -79,8 +68,7 @@ fetch_pinned() {
 
 TOOLS="$ROOT_DIR/target/appimage-tools"
 mkdir -p "$TOOLS"
-# Only one arch's plugin may sit in $TOOLS: linuxdeploy resolves plugins
-# by name there, and with two name-matching files the winner is unspecified.
+# why: linuxdeploy resolves plugins by name in $TOOLS, so two name-matching files make the winner unspecified.
 fetch_pinned "linuxdeploy-$ARCH.AppImage" \
     "https://github.com/linuxdeploy/linuxdeploy/releases/download/$LINUXDEPLOY_TAG/linuxdeploy-$ARCH.AppImage" \
     "$LINUXDEPLOY_SHA256"
@@ -95,13 +83,9 @@ rm -rf "$ROOT_DIR/target/appimage-stage"
 mkdir -p "$APPDIR/lib"
 cp target/release/gpui-starter "$APPDIR/gpui-starter"
 
-# Same rpath as the tarball: binary at the AppDir root, libs in lib/ beside
-# it; AppRun execs this binary directly (linuxdeploy's own AppRun is skipped).
 patchelf --set-rpath '$ORIGIN/lib' "$APPDIR/gpui-starter"
 
-# Same non-glibc bundling walk as build-deb.sh / the release workflow's
-# Relink step: glibc/ld-linux must stay host-owned (bundling breaks across
-# distros).
+# why: bundling glibc/ld-linux breaks across distros.
 for lib in $(ldd "$APPDIR/gpui-starter" | awk '/=> \// {print $3}'); do
     base="$(basename "$lib")"
     case "$base" in
@@ -118,8 +102,7 @@ OUT_DIR="$ROOT_DIR/target/release"
 OUT="$OUT_DIR/GPUI-Starter-${VERSION}-${ARCH}.AppImage"
 UPDATE_INFORMATION="${APPIMAGE_UPDATE_INFORMATION:-gh-releases-zsync|hmziqagent|gpui-starter|latest|GPUI-Starter-*-${ARCH}.AppImage.zsync}"
 
-# Tools are AppImages and CI runners lack /dev/fuse, so extract-and-run;
-# zsyncmake writes <basename>.zsync into the CWD, hence the cd to OUT_DIR.
+# why: CI runners lack /dev/fuse, and zsyncmake writes the .zsync into the CWD.
 cd "$OUT_DIR"
 APPIMAGE_EXTRACT_AND_RUN=1 \
 LDAI_OUTPUT="$OUT" \

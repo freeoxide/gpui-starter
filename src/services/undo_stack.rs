@@ -70,8 +70,6 @@ pub fn record_theme_mode_change(before: ThemeMode, after: ThemeMode, cx: &mut Ap
 }
 
 pub fn undo(cx: &mut App) -> bool {
-    // The intermediate store publishes `applying = true` so a reentrant
-    // `record` during apply is suppressed; the apply itself clears it.
     let state = cx.default_global::<UndoState>();
     let mut model = UndoModel::from_state(std::mem::take(state));
     let Some(entry) = model.pop_undo() else {
@@ -110,7 +108,7 @@ pub fn redo(cx: &mut App) -> bool {
 fn apply_inverse(kind: &UndoKind, cx: &mut App) {
     match kind {
         UndoKind::ThemeMode { before, .. } => {
-            crate::app::set_theme_mode_with_record(*before, false, cx)
+            crate::services::theme::set_theme_mode_with_record(*before, false, cx)
         }
     }
 }
@@ -118,7 +116,7 @@ fn apply_inverse(kind: &UndoKind, cx: &mut App) {
 fn apply_forward(kind: &UndoKind, cx: &mut App) {
     match kind {
         UndoKind::ThemeMode { after, .. } => {
-            crate::app::set_theme_mode_with_record(*after, false, cx)
+            crate::services::theme::set_theme_mode_with_record(*after, false, cx)
         }
     }
 }

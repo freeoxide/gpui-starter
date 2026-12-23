@@ -31,13 +31,11 @@ impl TestBackend {
         self.refresh_rejected.store(true, Ordering::SeqCst);
     }
 
-    /// Next refresh response carries no `refresh_token`.
     pub(crate) fn omit_refresh_token_once(&self) {
         self.refresh_omits_refresh_token
             .store(true, Ordering::SeqCst);
     }
 
-    /// Next revoke call fails; sign-out must still complete.
     pub(crate) fn fail_revoke_once(&self) {
         self.revoke_fails.store(true, Ordering::SeqCst);
     }

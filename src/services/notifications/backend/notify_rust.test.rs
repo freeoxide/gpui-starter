@@ -96,8 +96,6 @@ fn background_worthy_maps_to_critical_urgency_and_entry_hint() {
 
     let notification = notify_rust_notification(&request);
 
-    // Swapped urgency arms ship silently otherwise: only Critical pierces
-    // GNOME's DND/mute/fullscreen gates.
     let critical = notify_rust::Hint::Urgency(notify_rust::Urgency::Critical);
     assert!(notification.hints.contains(&critical));
     let entry = notify_rust::Hint::DesktopEntry(DESKTOP_ENTRY_ID.to_string());

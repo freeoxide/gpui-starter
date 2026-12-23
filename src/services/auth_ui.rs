@@ -1,11 +1,3 @@
-//! Read-side auth status mirror for the UI. Removal = delete this file and
-//! auth_ui.test.rs, then revert the seam touches: the `pub mod auth_ui;` line
-//! in services/mod.rs, the `auth_ui` re-export in lib.rs, the initialize line
-//! in app/init.rs, the observers and rows in features/pages/diagnostics, the
-//! session section observer in features/pages/settings, the SignOut command
-//! availability arm in services/commands.rs, and the account menu + sign-in
-//! page reads (see their own headers).
-
 use gpui_auth::{AuthEvent, AuthState};
 use gpui_kit::{App, BorrowAppContext as _, Entity, Global, Subscription};
 
@@ -13,9 +5,6 @@ pub const STORE_BACKEND_KEYRING: &str = "OS keyring (gpui-starter.auth)";
 pub const STORE_BACKEND_MEMORY: &str = "in-memory (session only)";
 const MOCK_AUTHORIZER_PREFIX: &str = "urn:gpui-auth:mock:";
 
-/// Read-only clone of the auth state plus derived account facts. The
-/// `demo_authorize_url` carries the mock flow's `state`, so it is memory-only
-/// and never appears in a log macro.
 #[derive(Clone, Debug)]
 pub struct AuthUiSnapshot {
     pub state: AuthState,
@@ -56,8 +45,6 @@ pub struct AuthUiState {
 
 impl Global for AuthUiState {}
 
-/// Boot wiring; must run after `services::auth::install` so the controller
-/// entity exists. Idempotent and safe when the controller is absent.
 pub fn initialize(cx: &mut App) {
     let mut subscriptions = Vec::new();
     match crate::services::auth::controller(cx) {
@@ -94,15 +81,12 @@ pub fn snapshot(cx: &App) -> AuthUiSnapshot {
         .unwrap_or_default()
 }
 
-/// RFC3339 (UTC) for an expiry, or None; callers localize the None case.
 pub fn format_expiry(expires_at: Option<i64>) -> Option<String> {
     expires_at
         .and_then(|secs| chrono::DateTime::from_timestamp(secs, 0))
         .map(|datetime| datetime.to_rfc3339())
 }
 
-/// Route the captured mock authorize URL back through
-/// `auth::handle_callback_link`; false when no mock flow is pending.
 pub fn complete_demo_sign_in(cx: &mut App) -> bool {
     let Some(url) = snapshot(cx).demo_authorize_url else {
         return false;
@@ -112,7 +96,7 @@ pub fn complete_demo_sign_in(cx: &mut App) -> bool {
     };
     let link = format!(
         "{}://auth/callback?code=demo&state={state}",
-        crate::routes::APP_URL_SCHEME
+        crate::foundation::identity::APP_URL_SCHEME
     );
     crate::services::auth::handle_callback_link(&link, cx)
 }
@@ -165,8 +149,6 @@ fn next_snapshot(cx: &mut App) -> Option<AuthUiSnapshot> {
     })
 }
 
-/// Account facts come from the controller's cached token set: reading the
-/// keyring here would put OS round trips back on the UI thread.
 fn read_account_facts(
     controller: &Entity<gpui_auth::AuthController>,
     cx: &App,

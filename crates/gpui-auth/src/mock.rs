@@ -5,13 +5,8 @@ use crate::pkce::{PkcePair, random_state};
 use crate::provider::{AuthProvider, FlowLaunch, RedirectParams};
 use crate::token::{AccountInfo, RefreshPolicy, SecretString, TokenSet};
 
-/// Provider id for the scripted demo provider; also the store key.
 pub const MOCK_PROVIDER_ID: &str = "mock";
 
-/// Scripted provider (id [`MOCK_PROVIDER_ID`]) for demos and tests: real
-/// random state and PKCE, deterministic tokens, no HTTP anywhere. Its `urn:`
-/// authorize URL is deliberately not http(s) so nothing can trip the OS
-/// browser.
 pub struct MockProvider {
     counter: AtomicU64,
 }

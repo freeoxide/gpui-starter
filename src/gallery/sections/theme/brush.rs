@@ -1,6 +1,3 @@
-//! Brush section, ported from the upstream brush example: a freehand drawing
-//! canvas driven by brush size, opacity, and color controls.
-
 use std::rc::Rc;
 
 use gpui_kit::component::{
@@ -29,8 +26,6 @@ struct Stroke {
     size: f32,
 }
 
-/// The palette is the demo's data, like the checkerboard greys: swatch colors
-/// stay literal so the brush does not follow the app theme.
 const PALETTE: [Hsla; 8] = [
     black(),
     white(),
@@ -46,8 +41,6 @@ pub struct BrushSection {
     brush_size: Entity<SliderState>,
     brush_opacity: Entity<SliderState>,
     brush_color: Hsla,
-    /// Stored as points, not built paths: a gpui path is opaque and cannot be
-    /// moved once built, so every paint strokes them at the canvas origin.
     strokes: Rc<Vec<Stroke>>,
     current_stroke: Option<Stroke>,
     is_drawing: bool,
@@ -128,7 +121,6 @@ impl BrushSection {
         if !self.is_drawing {
             return;
         }
-        // Releasing the button outside the canvas never delivers mouse-up.
         if !event.dragging() {
             self.finish_stroke(cx);
             return;
@@ -162,15 +154,12 @@ impl BrushSection {
         self.finish_stroke(cx);
     }
 
-    // Also reached from mouse-move when no button is held, so a release
-    // outside the canvas cannot leave a stroke dangling.
     fn finish_stroke(&mut self, cx: &mut Context<Self>) {
         if !self.is_drawing {
             return;
         }
         self.is_drawing = false;
         if let Some(stroke) = self.current_stroke.take() {
-            // Even a one-point stroke is a mark: a click leaves a dot.
             let mut new_strokes = (*self.strokes).clone();
             new_strokes.push(stroke);
             self.strokes = Rc::new(new_strokes);
@@ -225,8 +214,7 @@ impl BrushSection {
         div()
             .id("brush-canvas")
             .w_full()
-            // The GroupBox content area auto-sizes, so a percentage height
-            // collapses to zero; the canvas needs an explicit frame.
+            // why: a GroupBox content area auto-sizes, so a percentage height collapses to zero.
             .h(rems(24.))
             .bg(theme.background)
             .cursor_crosshair()
@@ -234,8 +222,7 @@ impl BrushSection {
             .on_mouse_down(MouseButton::Left, cx.listener(Self::handle_mouse_down))
             .on_mouse_move(cx.listener(Self::handle_mouse_move))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::handle_mouse_up))
-            // on_mouse_up fires only while hovered, so a release outside the
-            // canvas needs its own binding to end and commit the stroke.
+            // why: on_mouse_up fires only while hovered, so a release outside the canvas needs its own binding.
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::handle_mouse_up))
             .on_prepaint(move |bounds, _window, cx| {
                 state_entity.update(cx, |state, _| {
@@ -261,8 +248,6 @@ impl BrushSection {
                             let grid_color = theme.border.opacity(0.2);
                             let grid_size = 40.0;
 
-                            // One subpath per line, so the whole grid builds
-                            // into a single painted path.
                             let mut builder = PathBuilder::stroke(px(1.0));
                             let mut x = 0.0;
                             while px(x) <= size.width {
@@ -308,7 +293,6 @@ fn build_stroke_path(stroke: &Stroke, origin: Point<Pixels>) -> Option<Path> {
 
     let mut builder = PathBuilder::stroke(px(stroke.size));
 
-    // A lone point strokes as a short centered segment, which renders as a dot.
     if stroke.points.len() == 1 {
         let radius = stroke.size / 2.0;
         builder.move_to(Point::new(

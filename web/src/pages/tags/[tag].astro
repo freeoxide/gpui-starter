@@ -1,0 +1,29 @@
+---
+import PostList from "#brand/blocks/content/post-list.astro";
+import SitePage from "#brand/blocks/site/site-page.astro";
+import Promo from "#src/components/Promo.astro";
+import Site from "#src/layouts/Site.astro";
+import { countBy, postItems } from "#src/lib/posts";
+import { slugOf } from "#src/lib/topics";
+
+export async function getStaticPaths() {
+  const labels = countBy(await postItems(), (post) => post.tags ?? []);
+  return labels.map(([label]) => ({ params: { tag: slugOf(label) }, props: { label } }));
+}
+
+const { label } = Astro.props;
+const posts = (await postItems()).filter((post) => post.tags?.includes(label));
+---
+
+<Site
+  head={{
+    title: `${label} · gpui-starter blog`,
+    description: `gpui-starter blog articles tagged ${label}.`,
+    noindex: true,
+  }}
+>
+  <SitePage title={label} back={{ label: "All tags", href: "/tags/" }}>
+    <PostList posts={posts} />
+    <Promo class="mt-16" />
+  </SitePage>
+</Site>

@@ -1,6 +1,3 @@
-//! Menu-family sections, ported from the upstream stories: Menu, Native Menu,
-//! and Command.
-
 mod command;
 mod menu;
 mod native_menu;

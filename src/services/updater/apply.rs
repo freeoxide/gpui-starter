@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use super::types::*;
 use gpui_kit::App;
 
-/// Wasm: no filesystem — a pending-swap marker can never exist. No-op.
 #[cfg(target_family = "wasm")]
 pub fn check_pending_swap(_cx: &mut App) {}
 
@@ -24,8 +23,6 @@ pub fn check_pending_swap(cx: &mut App) {
         "pending swap marker found, attempting binary swap"
     );
 
-    // Hash + Ed25519 verify plus the swap itself block for seconds; init.rs
-    // calls this during startup, so none of it may run on the UI thread.
     cx.spawn(async move |cx| {
         let outcome = cx
             .background_executor()
@@ -40,8 +37,6 @@ pub fn check_pending_swap(cx: &mut App) {
     .detach();
 }
 
-/// Runs on a background executor. `Some(status)` is applied on the UI thread
-/// once the swap settles; `None` leaves the current status untouched.
 #[cfg(not(target_family = "wasm"))]
 pub(super) fn run_pending_swap(marker_path: PathBuf) -> Option<UpdateStatus> {
     let data = match std::fs::read_to_string(&marker_path) {
@@ -64,7 +59,6 @@ pub(super) fn run_pending_swap(marker_path: PathBuf) -> Option<UpdateStatus> {
                 error = %err,
                 "failed to parse pending swap marker"
             );
-            // Corrupt marker: drop it so we don't retry indefinitely.
             let _ = std::fs::remove_file(&marker_path);
             return None;
         }
@@ -87,8 +81,6 @@ pub(super) fn run_pending_swap(marker_path: PathBuf) -> Option<UpdateStatus> {
         .and_then(|v| v.as_str())
         .unwrap_or("unknown");
 
-    // Downgrade protection: a validly-signed marker for anything but a
-    // strictly newer version must never swap in.
     let running_version = current_app_version();
     let marker_is_newer = matches!(
         (
@@ -108,8 +100,6 @@ pub(super) fn run_pending_swap(marker_path: PathBuf) -> Option<UpdateStatus> {
         return None;
     }
 
-    // Fail closed: the swap re-verifies the manifest signature, so a tampered
-    // file can never replace the executable; unsigned markers are refused.
     let signature = pending
         .get("signature")
         .and_then(|v| v.as_str())
@@ -163,7 +153,6 @@ pub(super) fn run_pending_swap(marker_path: PathBuf) -> Option<UpdateStatus> {
                 error = %err,
                 "pending swap failed"
             );
-            // Marker stays so the user/admin can investigate.
             Some(UpdateStatus::Error(format!("swap failed: {err}")))
         }
     }
@@ -171,8 +160,6 @@ pub(super) fn run_pending_swap(marker_path: PathBuf) -> Option<UpdateStatus> {
 
 #[cfg(all(not(target_family = "wasm"), target_os = "macos"))]
 fn swap_installed_app(source_path: &Path, current_exe: &Path) -> Result<(), String> {
-    // Inside a .app bundle: swap the whole bundle when the source is one,
-    // else move the staged binary over the executable in place.
     if let Some(bundle_path) = current_exe
         .ancestors()
         .find(|a| a.extension().is_some_and(|ext| ext == "app"))
@@ -197,8 +184,6 @@ fn rename_binary(source_path: &Path, dest: &Path) -> Result<(), String> {
     std::fs::rename(source_path, dest).map_err(|e| format!("failed to rename binary: {e}"))
 }
 
-/// Stage aside-then-move so a failed `mv` never uninstalls the app; the
-/// `.old` copy is cleared by the next swap, not here.
 #[cfg(target_os = "macos")]
 fn swap_bundle(source_bundle: &Path, bundle_path: &Path) -> Result<(), String> {
     tracing::info!(
@@ -230,8 +215,6 @@ fn swap_bundle(source_bundle: &Path, bundle_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// `mv` instead of fs::rename because the staged bundle can sit on another
-/// volume; `.output()` is required because `.status()` is Ok for any exit code.
 #[cfg(target_os = "macos")]
 fn mv(source: &Path, dest: &Path) -> Result<(), String> {
     let output = std::process::Command::new("mv")
@@ -253,9 +236,6 @@ fn mv(source: &Path, dest: &Path) -> Result<(), String> {
     }
 }
 
-/// Verify the base64 Ed25519 `signature_b64` over the SHA-256 of the file at
-/// `file_path` against `public_key`. Synchronous; dispatch on a background
-/// executor for large files (see `check_pending_swap`).
 #[cfg(not(target_family = "wasm"))]
 pub(super) fn verify_ed25519_signature(
     file_path: &Path,
@@ -263,7 +243,7 @@ pub(super) fn verify_ed25519_signature(
     public_key: &[u8; 32],
 ) -> Result<(), String> {
     use base64::Engine as _;
-    use ed25519_dalek::{Signature, Verifier as _, VerifyingKey};
+    use ed25519_dalek::{Signature, VerifyingKey};
     use sha2::Digest;
     use std::io::Read as _;
 
@@ -295,7 +275,7 @@ pub(super) fn verify_ed25519_signature(
     let hash = hasher.finalize();
 
     verifying_key
-        .verify(&hash, &signature)
+        .verify_strict(&hash, &signature)
         .map_err(|e| format!("Ed25519 signature verification failed: {e}"))?;
 
     Ok(())

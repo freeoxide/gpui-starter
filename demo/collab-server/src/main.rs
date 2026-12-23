@@ -1,7 +1,3 @@
-//! Socket.io relay for the shared-canvas demo: presence, snapshot on join,
-//! op/cursor broadcast. The board it holds is truth-ish: ops integrate with
-//! the same last-write-wins rule the clients apply.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -30,8 +26,6 @@ pub(crate) fn build_router() -> Router {
         async move {
             let snapshot = {
                 let mut guard = shared.lock().unwrap();
-                // Reconnecting clients re-send their session Peer verbatim;
-                // any other Peer on a taken id is a spoof, not an overwrite.
                 if guard
                     .peers
                     .get(&hello.id)
@@ -62,8 +56,6 @@ pub(crate) fn build_router() -> Router {
                         }
                         WireOp::Delete { .. } => Change::Remove,
                     };
-                    // Rejected ops stop here: relaying one would resurrect a
-                    // deleted shape on any peer whose snapshot lacked the tombstone.
                     let accepted = {
                         let mut guard = shared.lock().unwrap();
                         guard.board.observe(op.version());
@@ -91,8 +83,7 @@ pub(crate) fn build_router() -> Router {
                         let Some(origin) = guard.sockets.remove(&s.id.to_string()) else {
                             return;
                         };
-                        // A reconnect registers its replacement socket before the
-                        // dead one disconnects; evict only with the last socket.
+                        // why: a reconnect registers its new socket before the old one disconnects; evict on the last.
                         if guard.sockets.values().any(|&id| id == origin) {
                             return;
                         }
@@ -125,7 +116,6 @@ async fn main() {
         .init();
 
     let port = std::env::var("COLLAB_PORT").unwrap_or_else(|_| "3001".into());
-    // Loopback by default; set COLLAB_HOST=0.0.0.0 to expose the relay.
     let host = std::env::var("COLLAB_HOST").unwrap_or_else(|_| "127.0.0.1".into());
     let listener = tokio::net::TcpListener::bind(format!("{host}:{port}"))
         .await

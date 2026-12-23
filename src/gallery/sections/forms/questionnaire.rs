@@ -1,5 +1,3 @@
-//! Questionnaire section, ported from the upstream `QuestionnaireStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _, Size, StyledExt as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
@@ -211,8 +209,6 @@ impl QuestionnaireSection {
             choice_parts = choice_parts.child(choice);
         }
 
-        // Keep the freeform answer in the same answer group as fixed choices,
-        // matching the ReUI questionnaire composition and spacing.
         choice_parts = choice_parts.child(QuestionnaireInput::new(state, item));
 
         result
@@ -225,7 +221,6 @@ impl QuestionnaireSection {
         size: Size,
         items: &[(&'static str, &'static [&'static str])],
     ) -> Questionnaire {
-        // The root is the only place the scale is named; every part follows it.
         let mut questionnaire = Questionnaire::new(state)
             .with_size(size)
             .child(QuestionnaireProgress::new(state));

@@ -11,28 +11,20 @@ use super::{StorageBackend, StorageError};
 
 use crate::error_surface::MAX_RECORDS;
 
-/// Uploaded crash reports older than this are pruned by maintenance.
 const CRASH_REPORT_RETENTION_DAYS: i64 = 30;
 
-/// SQLite-backed storage sharing one connection. `Connection` is `Send` but
-/// not `Sync`, so all calls serialise behind a mutex; the async bodies have
-/// no await points, so the `MutexGuard` never crosses a yield.
 #[derive(Clone, Debug)]
 pub(crate) struct SqliteStorage {
     conn: Arc<Mutex<Connection>>,
 }
 
 impl SqliteStorage {
-    /// Wrap the connection `runtime::init_db` opened, configured, and
-    /// migrated; every later query answers on that same connection.
     pub(crate) fn new(conn: Connection) -> Self {
         Self {
             conn: Arc::new(Mutex::new(conn)),
         }
     }
 
-    /// Test-only: open a pragma-configured connection without migrations;
-    /// callers build their own tables.
     #[cfg(test)]
     pub fn new_for_test(path: PathBuf) -> Self {
         let conn = super::runtime::open_storage_db(&path).expect("open test db");
@@ -40,16 +32,12 @@ impl SqliteStorage {
     }
 
     fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
-        // A poisoned lock means an earlier query panicked; this one should
-        // still proceed (same policy as crash_report::write_crash_report).
         self.conn
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
-/// Unit-variant enums serialize to a bare JSON string; the TEXT columns
-/// store exactly that text, without the JSON quotes.
 fn enum_text<'a>(value: &'a serde_json::Value, op: &'static str) -> Result<&'a str, StorageError> {
     value.as_str().ok_or_else(|| {
         StorageError::sqlite(
@@ -88,8 +76,6 @@ impl StorageBackend for SqliteStorage {
         let conn = self.conn();
         conn.execute_batch("PRAGMA optimize;")
             .map_err(|err| StorageError::sqlite("maintenance", err))?;
-        // The in-memory store truncates to MAX_RECORDS; without this the
-        // database is the one unbounded copy of the error log.
         conn.execute(
             &format!(
                 "DELETE FROM error_log WHERE id NOT IN (

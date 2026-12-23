@@ -1,0 +1,11 @@
+{
+  "name": "GPUI Starter",
+  "id": "com.freeoxide.gpui-starter-cli",
+  "rust": "..",
+  "dependencies": {
+    "nsh-form": {
+      "github": "SuperNSH/form",
+      "version": "^0.3.1"
+    }
+  }
+}

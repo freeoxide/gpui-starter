@@ -1,0 +1,24 @@
+---
+import { changelogPage } from "@hmziqrs/brand-core/changelog";
+import ReleaseTimelinePage from "#brand/blocks/content/release-timeline-page.astro";
+import Container from "#brand/blocks/site/container.astro";
+import SitePage from "#brand/blocks/site/site-page.astro";
+import Promo from "#src/components/Promo.astro";
+import Site from "#src/layouts/Site.astro";
+import { headTitle } from "#src/lib/pages";
+import { changelog } from "#src/lib/release";
+---
+
+<Site
+  head={{
+    title: headTitle("Changelog"),
+    description:
+      "Release history for gpui-starter, a GPUI template for Rust desktop apps: added features, changes and fixes in each version, with dates.",
+  }}>
+  <SitePage title="Changelog">
+    <ReleaseTimelinePage {...changelogPage(changelog)} bare anchors />
+  </SitePage>
+  <Container size="wide" class="mt-16 pb-16">
+    <Promo />
+  </Container>
+</Site>

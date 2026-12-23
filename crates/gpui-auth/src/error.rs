@@ -1,5 +1,3 @@
-/// Failures surfaced by the auth foundation: flow lifecycle, provider
-/// responses, storage, network, entropy, and redirect parsing.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub enum AuthError {
     #[error("no pending authorization flow")]

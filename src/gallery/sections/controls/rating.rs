@@ -1,5 +1,3 @@
-//! Rating section, ported from the upstream `RatingStory`.
-
 use gpui_kit::component::{ActiveTheme as _, Size, rating::Rating, v_flex};
 use gpui_kit::{
     App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,

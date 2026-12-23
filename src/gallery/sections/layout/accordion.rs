@@ -1,5 +1,3 @@
-//! Accordion section, ported from the upstream `AccordionStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, Size, StyledExt as _,
     accordion::{Accordion, AccordionItem},
@@ -16,7 +14,6 @@ use serde::Deserialize;
 use crate::gallery::demo::{self, SizeToggle, demo_toolbar, section};
 use crate::gallery::registry::GallerySection;
 
-/// Knobs of the upstream options toolbar plus the size switcher.
 #[derive(Action, Clone, PartialEq, Eq, Deserialize)]
 #[action(namespace = gallery_layout, no_json)]
 enum DemoToggle {
@@ -31,7 +28,6 @@ enum DemoToggle {
 }
 
 impl DemoToggle {
-    /// The size this toggle selects.
     fn size(&self) -> Option<Size> {
         match self {
             Self::SizeXSmall => Some(Size::XSmall),
@@ -58,8 +54,6 @@ impl SizeToggle for DemoToggle {
     }
 }
 
-/// The theme-derived values a settings row draws with, read once so the row
-/// builder itself needs no app context.
 #[derive(Clone, Copy)]
 struct SettingsItemStyle {
     icon_bg: Hsla,
@@ -67,8 +61,6 @@ struct SettingsItemStyle {
     icon_radius: Pixels,
 }
 
-/// A settings row: the icon sits in a rounded square, and the content lines up
-/// with the title rather than with the icon.
 fn settings_item(
     item: AccordionItem,
     icon: IconName,
@@ -109,7 +101,6 @@ fn settings_item(
     .content_style({
         let mut style = StyleRefinement::default();
         style.text.color = Some(muted);
-        // Past the icon square, so the text starts under the title.
         style.padding.left = Some(rems(3.25).into());
         style.padding.top = Some(px(0.).into());
         style.padding.bottom = Some(rems(0.75).into());

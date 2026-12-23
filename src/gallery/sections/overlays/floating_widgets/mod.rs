@@ -1,11 +1,3 @@
-//! Chromeless interactive float examples: a dictation HUD with a live
-//! waveform, a quick-sketch canvas pad, a launcher menu card, and the two
-//! screen-anchor variant demos (no main window, off-window bounds); the
-//! dictation HUD is Alt+Shift+D-toggleable via the shortcuts service.
-//! Removal = delete this directory and revert the `mod floating_widgets;`
-//! and `floating_widgets::register` lines in
-//! src/gallery/sections/overlays/mod.rs.
-
 mod dictation;
 mod menu_card;
 mod quick_float;
@@ -31,7 +23,6 @@ pub use menu_card::spawn_menu_card;
 pub use quick_float::{install_quick_float, toggle_quick_float};
 pub use sketch::spawn_sketch;
 
-/// Every example float id starts with this prefix.
 pub const ID_PREFIX: &str = "chromeless-";
 
 pub(crate) fn entry_handle(id: &str, cx: &App) -> Option<FloatingHandle> {
@@ -41,7 +32,6 @@ pub(crate) fn entry_handle(id: &str, cx: &App) -> Option<FloatingHandle> {
         .map(|entry| entry.handle)
 }
 
-/// Spawn a float unless one with this id is open, in which case return its handle.
 pub(crate) fn spawn_idempotent(
     id: &str,
     spec: FloatingSpec,
@@ -54,7 +44,6 @@ pub(crate) fn spawn_idempotent(
     spawn_screen_floating(spec, build, cx)
 }
 
-/// Close every example float this section spawned; returns how many closed.
 pub fn close_all_examples(cx: &mut App) -> usize {
     let handles: Vec<FloatingHandle> = floating_snapshot(cx)
         .into_iter()
@@ -131,7 +120,6 @@ pub(crate) fn off_window_spec() -> FloatingSpec {
     .movable(true)
 }
 
-/// Open the no-main-window demo as a screen float; idempotent per id.
 pub fn spawn_independent(cx: &mut App) -> anyhow::Result<FloatingHandle> {
     spawn_idempotent(
         INDEPENDENT_ID,
@@ -147,7 +135,6 @@ pub fn spawn_independent(cx: &mut App) -> anyhow::Result<FloatingHandle> {
     )
 }
 
-/// Open the not-window-scoped demo as a screen float; idempotent per id.
 pub fn spawn_off_window(cx: &mut App) -> anyhow::Result<FloatingHandle> {
     spawn_idempotent(
         OFF_WINDOW_ID,
@@ -298,8 +285,6 @@ impl Render for FloatingWidgetsSection {
 }
 
 pub fn register(sections: &mut Vec<GallerySection>, window: &mut Window, cx: &mut App) {
-    // Startup wiring (GalleryPage builds eagerly): route the quick-float
-    // accelerator without touching app/init.rs.
     if let Err(err) = install_quick_float(cx) {
         tracing::warn!(
             target: "gpui_starter::gallery",

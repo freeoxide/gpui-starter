@@ -1,5 +1,3 @@
-//! OTP Input section, ported from the upstream `OtpInputStory`.
-
 use gpui_kit::component::{
     Disableable as _, Sizable as _, Size, StyledExt as _,
     input::{OtpEvent, OtpInput, OtpState},

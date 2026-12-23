@@ -13,7 +13,6 @@ pub struct ShapeId(pub u64);
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct StrokeStyle {
-    /// Document-space stroke width; scales with zoom.
     pub width: Pixels,
     pub color: Hsla,
     pub dash: Option<Vec<Pixels>>,
@@ -29,7 +28,6 @@ impl Default for StrokeStyle {
     }
 }
 
-/// Fill and/or stroke. Private fields; use the constructors.
 #[derive(Clone, Debug, Default)]
 #[non_exhaustive]
 pub struct ShapeStyle {
@@ -79,8 +77,6 @@ pub enum CanvasShape {
         bounds: Bounds<Pixels>,
         style: ShapeStyle,
     },
-    /// Isosceles triangle inside `bounds`: one apex at top-center, two
-    /// corners at the bottom-left/bottom-right.
     Triangle {
         bounds: Bounds<Pixels>,
         style: ShapeStyle,
@@ -94,8 +90,6 @@ pub enum CanvasShape {
         text: SharedString,
         font_size: Pixels,
         color: Hsla,
-        /// Doc-space size measured by [`measure_text`] at creation; bounds
-        /// and hit tests derive from it.
         measured: Size<Pixels>,
     },
     Image {
@@ -104,8 +98,6 @@ pub enum CanvasShape {
     },
 }
 
-/// Measures `text` in the default-font run text shapes paint with, so bounds match
-/// the glyphs. Any `WindowTextSystem` over the app's `TextSystem` measures alike.
 pub fn measure_text(text_system: &WindowTextSystem, text: &str, font_size: Pixels) -> Size<Pixels> {
     let run = TextRun {
         len: text.len(),
@@ -119,13 +111,10 @@ pub fn measure_text(text_system: &WindowTextSystem, text: &str, font_size: Pixel
     size(shaped.width, shaped.ascent + shaped.descent)
 }
 
-/// Wraps RGBA pixels for [`CanvasShape::Image`]. RenderImage data is BGRA,
-/// so the swizzle happens here and nowhere else.
+// why: RenderImage data is BGRA, so RGBA pixels are swizzled here.
 pub fn rgba_to_render(img: image::RgbaImage) -> Arc<RenderImage> {
     let (width, height) = img.dimensions();
     let bgra = img.into_raw_bgra();
-    // into_raw_bgra swaps channels in place, so the container length is a
-    // from_raw invariant that cannot fail here.
     let buffer = image::RgbaImage::from_raw(width, height, bgra)
         .expect("into_raw_bgra preserves the container length");
     Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]))
@@ -138,7 +127,6 @@ fn expanded(bounds: &Bounds<Pixels>, by: Pixels) -> Bounds<Pixels> {
     }
 }
 
-/// Document-space corners of a triangle: apex, bottom-left, bottom-right.
 fn triangle_vertices(bounds: &Bounds<Pixels>) -> [Point<Pixels>; 3] {
     let left = bounds.origin.x;
     let right = left + bounds.size.width;
@@ -168,8 +156,6 @@ impl CanvasShape {
         Self::Path { points, style }
     }
 
-    /// `measured` is the doc-space size from [`measure_text`] with this text
-    /// and font size; doc_bounds and hit_test read it.
     pub fn text(
         position: Point<Pixels>,
         text: impl Into<SharedString>,
@@ -190,8 +176,6 @@ impl CanvasShape {
         Self::Image { bounds, image }
     }
 
-    /// Conservative document-space bounds, including half the stroke width on
-    /// stroked shapes; text uses the size measured at creation.
     pub fn doc_bounds(&self) -> Bounds<Pixels> {
         match self {
             Self::Rect { bounds, style }
@@ -284,8 +268,6 @@ impl CanvasShape {
                     let dy = delta.y.as_f32() / radius;
                     dx * dx + dy * dy <= 1.
                 } else {
-                    // The hit corridor must cover the painted stroke, not
-                    // just its centerline, like the single-point branch above.
                     let corridor = tolerance + style.width * 0.5;
                     points
                         .windows(2)
@@ -306,7 +288,6 @@ impl CanvasShape {
     }
 }
 
-/// A paint order: layers[0] paints first (bottom). Private fields.
 #[derive(Clone, Debug, Default)]
 #[non_exhaustive]
 pub struct CanvasLayer {
@@ -360,7 +341,6 @@ impl CanvasDocument {
             .map(|(_, shape)| shape)
     }
 
-    /// Bottom-to-top iterator across visible and hidden layers.
     pub fn shapes(&self) -> impl Iterator<Item = (LayerId, ShapeId, &CanvasShape)> + '_ {
         self.layers.iter().flat_map(|layer| {
             layer

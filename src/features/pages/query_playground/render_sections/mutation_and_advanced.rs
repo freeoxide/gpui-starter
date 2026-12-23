@@ -176,8 +176,7 @@ impl QueryPlaygroundPage {
             });
         let loading = inf_status.is_loading();
 
-        // Derive button state from the actual loaded page range: the crate's
-        // has_next/has_previous flags only track the last-fetched direction.
+        // why: gpui-query's has_next/has_previous flags only track the last-fetched direction.
         let (first_pg, last_pg) = self
             .infinite_entity
             .as_ref()
@@ -198,7 +197,6 @@ impl QueryPlaygroundPage {
             .map(|(e, _)| {
                 let mut result = Vec::new();
                 e.read_with(cx, |r, _| {
-                    // gpui-query stores pages as Arc<T>; cloning yields the shared Arc.
                     for (i, page) in r.pages().iter().enumerate() {
                         result.push((i, page.clone()));
                     }

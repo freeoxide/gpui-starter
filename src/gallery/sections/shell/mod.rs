@@ -1,5 +1,3 @@
-//! Shell sections: the native todo-list port and the script-surface punts.
-
 mod js_story;
 mod shell_story;
 mod todo_list;

@@ -47,7 +47,7 @@ fn error_record_serializes_with_category() {
     assert_eq!(deserialized.category, ErrorCategory::Network);
 }
 
-#[cfg(feature = "sqlite")]
+#[cfg(feature = "storage-sqlite")]
 #[test]
 fn persist_and_load_roundtrip() {
     use crate::storage::{SqliteStorage, StorageBackend as _, init_db};
@@ -55,7 +55,6 @@ fn persist_and_load_roundtrip() {
     let dir = tempfile::tempdir().expect("tempdir");
     let db_path = dir.path().join("test_errors.db");
 
-    // init_db runs the real migrations; hand-copied DDL here would drift.
     let (conn, _) = init_db(&db_path).expect("init db");
     let backend = SqliteStorage::new(conn);
 
@@ -68,8 +67,6 @@ fn persist_and_load_roundtrip() {
         actions: vec![ErrorAction::Dismiss],
     };
 
-    // persist_error/load_error_history are async (the wasm backend answers
-    // via worker round-trips); the native body resolves on first poll.
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime for test");
     runtime
         .block_on(persist_error(&backend, &record))
@@ -83,7 +80,7 @@ fn persist_and_load_roundtrip() {
     assert_eq!(loaded[0].severity, crate::errors::AppErrorSeverity::Error);
 }
 
-#[cfg(feature = "sqlite")]
+#[cfg(feature = "storage-sqlite")]
 #[test]
 fn load_error_history_respects_limit() {
     use crate::storage::{SqliteStorage, StorageBackend as _, init_db};
@@ -95,8 +92,6 @@ fn load_error_history_respects_limit() {
     let backend = SqliteStorage::new(conn);
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime for test");
 
-    // Fixed, strictly increasing timestamps: `now()` in a tight loop can tie,
-    // and ties would leave the DESC order unpinned.
     let base = chrono::DateTime::parse_from_rfc3339("2024-01-01T00:00:00Z").expect("base time");
     for i in 0..5 {
         let record = ErrorRecord {

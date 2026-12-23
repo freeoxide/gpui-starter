@@ -6,8 +6,7 @@ sdk: org.freedesktop.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
 command: gpui-starter
-# No --talk-name=org.freedesktop.portal.*: the sandbox session-bus filter
-# always passes portal names (docs/research/linux-packages.md).
+# why: no --talk-name=org.freedesktop.portal.*; the sandbox session-bus filter always passes portal names.
 finish-args:
   - --device=dri
   - --socket=wayland
@@ -23,8 +22,6 @@ modules:
         CARGO_HOME: /run/build/gpui-starter/cargo
         CARGO_NET_OFFLINE: "true"
     build-commands:
-      # notifications-portal routes notifications via the ashpd portal backend;
-      # native builds keep the feature off (Cargo.toml Linux target table).
       - cargo build --offline --locked --release -p gpui-starter --features notifications-portal
       - install -Dm755 target/release/gpui-starter /app/bin/gpui-starter
       - install -Dm644 resources/com.gpui-starter.app.desktop /app/share/applications/com.gpui-starter.app.desktop
@@ -32,8 +29,6 @@ modules:
       - install -Dm644 assets/app-icon/hicolor/scalable/apps/gpui-starter.svg /app/share/icons/hicolor/scalable/apps/gpui-starter.svg
       - for s in 16 22 24 32 48 64 128 256 512; do install -Dm644 "assets/app-icon/hicolor/${s}x${s}/apps/gpui-starter.png" "/app/share/icons/hicolor/${s}x${s}/apps/gpui-starter.png"; done
     sources:
-      # locales/, themes/, and assets/ are compile-time embedded; skip only
-      # tooling and output directories.
       - type: dir
         path: ../..
         skip:

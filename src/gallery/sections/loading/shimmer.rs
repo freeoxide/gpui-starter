@@ -1,5 +1,3 @@
-//! Shimmer section, ported from the upstream `ShimmerStory`.
-
 use std::time::Duration;
 
 use gpui_kit::component::{

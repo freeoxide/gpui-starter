@@ -1,5 +1,3 @@
-//! Speech section, ported from the upstream `SpeechStory`.
-
 use std::time::Duration;
 
 use gpui_kit::component::{
@@ -99,8 +97,6 @@ impl RecognitionSession for DemoSession {
     }
 }
 
-// The app builds without the kit's `speech` feature, so no target has a
-// default microphone; synthetic tone audio drives the demo everywhere.
 struct GeneratedInput;
 
 impl AudioInput for GeneratedInput {

@@ -1,11 +1,3 @@
-//! Removable analytics workspace page; `AnalyticsPage` is its only public
-//! item. Removal = delete this directory and revert its seam touches: the
-//! `mod analytics;`/`pub use` lines in features/pages/mod.rs, the
-//! Page::Analytics arms and all() entry in shell/page.rs, the AppRoot wiring
-//! in shell/root/app_root/state.rs, the Page::Analytics entries in
-//! tests/e2e_navigation.rs, and the nav_analytics + analytics_* keys in
-//! locales/en.yml and locales/zh-CN.yml.
-
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -43,16 +35,12 @@ pub(crate) mod table;
 
 #[cfg(test)]
 thread_local! {
-    /// Layout bounds recorded by `mark` during a paint pass, in paint order.
     pub(crate) static LAYOUT_PROBE: std::cell::RefCell<Vec<(&'static str, Bounds<Pixels>)>> =
         const { std::cell::RefCell::new(Vec::new()) };
-    /// Title of the detail sheet opened by the last `open_detail` call.
     pub(crate) static LAST_SHEET_TITLE: std::cell::RefCell<Option<String>> =
         const { std::cell::RefCell::new(None) };
 }
 
-/// Test-only: attaches an absolute measuring canvas so bounds tests can read
-/// this element's resolved frame. Production builds compile the identity.
 #[cfg(test)]
 fn mark<E>(name: &'static str, el: E) -> E
 where
@@ -136,8 +124,6 @@ pub struct AnalyticsPage {
 }
 
 impl AnalyticsPage {
-    /// Builds the workspace in its Initial skeleton phase and kicks the first
-    /// reload. Panics on a malformed fixture, like the gallery `fixture()` helper.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let data = Rc::new(WorkspaceData::load());
 
@@ -276,8 +262,6 @@ impl AnalyticsPage {
         cx.notify();
     }
 
-    /// Aggregates depend only on range/segment, so they are rebuilt at commit
-    /// time; every table notify re-renders the page without re-aggregating.
     fn recompute_aggregates(&mut self) {
         self.kpis = self.data.kpis(self.range);
         self.top_pages = self.data.top_pages(self.segment, TOP_PAGES_COUNT);
@@ -293,8 +277,7 @@ impl AnalyticsPage {
                 self.selected_key = self.table.read(cx).delegate().key_at(*row_ix);
                 self.open_detail(window, cx);
             }
-            // refresh() rebuilds col groups from the delegate's Column specs,
-            // so user-fitted widths must live there to survive a reload.
+            // why: gpui-component's refresh() rebuilds col groups from Column specs, so fitted widths live there.
             TableEvent::ColumnWidthsChanged(widths) => {
                 self.table
                     .update(cx, |table, _| table.delegate_mut().set_col_widths(widths));
@@ -379,8 +362,6 @@ impl AnalyticsPage {
                 .title(EmptyTitle::new().child(localize("analytics_error_title")))
                 .description(EmptyDescription::new().child(localize("analytics_error_description")))
         };
-        // States own the whole region width; as a wrap-row flex item they
-        // would shrink to their content instead of centering in the section.
         let empty_view = if empty {
             Empty::new().header(header)
         } else {
@@ -468,15 +449,13 @@ impl AnalyticsPage {
             .flex_wrap()
             .items_center()
             .gap_3()
-            // BaseSelect roots are size_full; two of them alone in a wrap row
-            // measure stacked under taffy 0.15, so keep them content-boxed.
+            // why: BaseSelect roots are size_full; two in a wrap row measure stacked under taffy 0.15.
             .child(div().child(range))
             .child(div().child(segment))
             .child(refresh)
             .child(density)
             .child(preview_btn);
-        // No mark here: the absolute measuring child changes how taffy 0.15
-        // resolves this wrap row's height. The kpis offset pins it instead.
+        // why: an absolute measuring child changes how taffy 0.15 resolves this wrap row's height.
         toolbar
     }
 
@@ -496,8 +475,6 @@ impl AnalyticsPage {
         let view = self.region_view();
         let compact = matches!(self.density, Density::Compact);
         let refreshing = self.phase == Phase::Refreshing;
-        // Stretch keeps wrapped card rows sharing one top and bottom line;
-        // h_flex's cross-axis center would stack unequal cards mid-band.
         let kpi_row =
             mark("kpi-row", h_flex().flex_wrap().gap_3().items_stretch()).map(|row| match view {
                 RegionView::Skeleton => row.children((0..4).map(|_| self.render_kpi_skeleton(cx))),
@@ -541,8 +518,6 @@ impl AnalyticsPage {
         compact: bool,
         cx: &Context<Self>,
     ) -> impl IntoElement {
-        // A flat delta is neither up nor down: no arrow, no status color.
-        // 0.05 is half the last digit percent(_, 1) can show.
         let delta_row = match kpi.delta {
             Some(delta) if delta.abs() >= 0.05 => {
                 let up = delta >= 0.;
@@ -599,8 +574,6 @@ impl AnalyticsPage {
                 .child("-")
                 .into_any_element(),
         };
-        // 13rem keeps four cards up at the shell's content width and wraps
-        // them 2+2 below ~700px, the line the wrap layout test pins.
         let card = v_flex()
             .flex_1()
             .min_w(rems(13.))
@@ -715,8 +688,6 @@ impl AnalyticsPage {
         mark("chart-skeleton", card)
     }
 
-    /// One legend entry per series: a fixed swatch slot keeps every label on
-    /// the same lane whatever its color.
     fn render_legend(&self, series: &[(Hsla, String)], cx: &Context<Self>) -> Div {
         h_flex()
             .flex_wrap()
@@ -753,8 +724,6 @@ impl AnalyticsPage {
         if matches!(view, RegionView::Empty | RegionView::Error) {
             return self.render_state(view == RegionView::Empty, cx);
         }
-        // Stretch keeps the paired cards' tops and bottoms on shared lines;
-        // h_flex centers its cross-axis, which would stagger them.
         let row = mark("charts-row", h_flex().flex_wrap().gap_3().items_stretch());
         let row = match view {
             RegionView::Skeleton => row
@@ -818,8 +787,6 @@ impl AnalyticsPage {
                     .x_tick_count(4)
                     .id("analytics-revenue");
 
-                // ScaleBand keys bands by page, so rows sharing a page would
-                // overpaint one band; top_pages holds one aggregated row per page.
                 let top_pages = self.top_pages.clone();
                 let sessions_total: f64 = self.top_pages.iter().map(|row| row.sessions).sum();
                 let sessions_fill = theme.chart_2;

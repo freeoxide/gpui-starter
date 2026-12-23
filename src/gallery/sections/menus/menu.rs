@@ -1,6 +1,3 @@
-//! Menu section, ported from the upstream `MenuStory`: dropdown popup menus
-//! with every item kind, per-region context menus, and scrollable menus.
-
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Side, StyledExt as _,
     button::Button,
@@ -11,8 +8,8 @@ use gpui_kit::component::{
 use gpui_kit::*;
 use serde::Deserialize;
 
-use crate::app::keys::binding;
 use crate::gallery::registry::GallerySection;
+use crate::services::keys::binding;
 
 use crate::gallery::demo::section;
 
@@ -247,8 +244,6 @@ impl Render for MenuSection {
                                             Box::new(ToggleCheck),
                                         )
                                         .separator()
-                                        // Deeply nested submenus verify each level
-                                        // paints above the shallower ones and the background.
                                         .submenu("Settings", window, cx, move |menu, window, cx| {
                                             menu.menu("Info 0", Box::new(Info(0)))
                                                 .separator()
@@ -379,8 +374,6 @@ impl Render for MenuSection {
                                             this = this.separator();
                                         }
 
-                                        // Every tenth item is a submenu, so the
-                                        // scrolled list exercises them at every scroll position.
                                         this = if i % 10 == 9 {
                                             this.submenu(
                                                 SharedString::from(format!("More {}", i)),

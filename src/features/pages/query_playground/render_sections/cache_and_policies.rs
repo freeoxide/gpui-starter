@@ -127,7 +127,6 @@ impl QueryPlaygroundPage {
         let status = query_status(self.retry_query.as_ref(), cx);
         let error = query_error(self.retry_query.as_ref(), cx);
         let loading = status.is_loading();
-        // Read the actual policy off the entity so the chips stay truthful.
         let policy = self
             .retry_query
             .as_ref()

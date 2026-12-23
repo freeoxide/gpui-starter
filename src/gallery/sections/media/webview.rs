@@ -1,6 +1,3 @@
-//! WebView punt section: the upstream webview example embeds a native Wry
-//! web view through the gpui-webview crate, which this app does not depend on.
-
 use gpui_kit::component::IconName;
 use gpui_kit::*;
 

@@ -1,5 +1,3 @@
-//! Radio section, ported from the upstream `RadioStory`.
-
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _, Size,
     radio::{Radio, RadioGroup},

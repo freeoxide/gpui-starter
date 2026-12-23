@@ -1,5 +1,3 @@
-// The native runtime is the only consumer of the encode/upload halves; wasm
-// compiles the module without them.
 #![cfg_attr(target_family = "wasm", allow(dead_code))]
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -103,8 +101,7 @@ pub(in crate::features::pages::shaders) struct ShaderParams {
 }
 
 impl ShaderParams {
-    /// Little-endian 32-byte uniform matching the WGSL `Params` struct: the
-    /// vec2 members sit at 8-byte-aligned offsets 16 and 24.
+    // why: the WGSL Params struct is 32 bytes with vec2 members at offsets 16 and 24.
     pub(in crate::features::pages::shaders) fn to_bytes(self) -> [u8; 32] {
         let mut out = [0u8; 32];
         out[0..4].copy_from_slice(&self.time.to_le_bytes());
@@ -121,8 +118,6 @@ impl ShaderParams {
 
 pub(in crate::features::pages::shaders) const WARP_SOURCE_SIZE: u32 = 512;
 
-/// 512x512 RGBA source for the warp demo: a 32-px checker whose even tiles
-/// carry a radial gradient and odd tiles a linear one.
 pub(in crate::features::pages::shaders) fn warp_source_bytes() -> Vec<u8> {
     const TILE: u32 = 32;
     let mut out = Vec::with_capacity((WARP_SOURCE_SIZE * WARP_SOURCE_SIZE * 4) as usize);

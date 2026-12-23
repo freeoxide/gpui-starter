@@ -1,7 +1,3 @@
-//! Social login over `gpui-auth`: Google, GitHub, and any discovered OIDC
-//! issuer. Configure via `auth-providers.json` in the config directory
-//! (`$GPUI_AUTH_PROVIDERS` overrides); there is no wasm build of this module.
-
 pub(crate) mod config;
 pub(crate) mod flows;
 pub(crate) mod loopback;
@@ -17,7 +13,6 @@ pub use providers::oidc::OidcProvider;
 #[cfg(test)]
 pub(crate) static ENV_OVERRIDE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// The three social providers; `Ord` order is config iteration order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ProviderKind {
     Google,
@@ -28,7 +23,6 @@ pub enum ProviderKind {
 impl ProviderKind {
     pub const ALL: [ProviderKind; 3] = [Self::Google, Self::GitHub, Self::Oidc];
 
-    /// Stable provider identity; also the token-store key.
     pub fn id(&self) -> &'static str {
         match self {
             Self::Google => "google",
@@ -55,9 +49,6 @@ impl ProviderKind {
     }
 }
 
-/// How the authorization response reaches the app: an ephemeral
-/// `127.0.0.1` listener (default, RFC 8252 first choice) or the
-/// `gpui-starter://` deep link (requires a registered OS handler).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RedirectMode {
     #[default]
@@ -65,7 +56,6 @@ pub enum RedirectMode {
     Scheme,
 }
 
-/// Per-provider state for diagnostics and the auth UI.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SocialProviderStatus {
     pub configured: bool,
@@ -85,7 +75,6 @@ impl Default for SocialProviderStatus {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SocialAuthSnapshot {
-    /// In `ProviderKind` order.
     pub providers: Vec<(ProviderKind, SocialProviderStatus)>,
     owner: Option<ProviderKind>,
 }
@@ -95,7 +84,6 @@ impl SocialAuthSnapshot {
         self.providers.iter().any(|(_, status)| status.configured)
     }
 
-    /// The provider whose sign-in owns the session row, if any.
     pub fn session_owner(&self) -> Option<ProviderKind> {
         self.owner
     }
@@ -112,10 +100,6 @@ pub(crate) fn config_for_kind(
     }
 }
 
-/// Boot wiring: reads auth-providers.json, builds one `AuthController` per
-/// configured provider, restores tokens, registers capability entries, and
-/// subscribes browser-open + session sync. Idempotent; call after
-/// `services::auth::install` (it needs that module's `KeyringStore`).
 pub fn install(cx: &mut App) {
     let (config, warnings) = config::load(cx);
     for warning in &warnings {
@@ -131,12 +115,10 @@ pub fn install(cx: &mut App) {
     flows::install_with(config, warnings, None, Some(io), cx);
 }
 
-/// Begin a browser flow for one provider; a logged no-op when unconfigured.
 pub fn start(kind: ProviderKind, cx: &mut App) {
     let _ = with_flows(cx, |flows, cx| flows.start(kind, cx));
 }
 
-/// Best-effort revoke + token delete for one provider.
 pub fn sign_out(kind: ProviderKind, cx: &mut App) {
     let _ = with_flows(cx, |flows, cx| flows.sign_out(kind, cx));
 }
@@ -152,13 +134,12 @@ pub fn snapshot(cx: &App) -> SocialAuthSnapshot {
         .unwrap_or_default()
 }
 
-/// Route `gpui-starter://auth/callback` links. True when the link reached
-/// the active-flow controller (the caller skips the mock fallback).
 pub fn route_callback(link: &str, cx: &mut App) -> bool {
     let Ok(url) = url::Url::parse(link) else {
         return false;
     };
-    if url.scheme() != crate::routes::APP_URL_SCHEME || url.host_str() != Some("auth") {
+    if url.scheme() != crate::foundation::identity::APP_URL_SCHEME || url.host_str() != Some("auth")
+    {
         return false;
     }
     let is_callback = url

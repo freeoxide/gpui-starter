@@ -14,7 +14,7 @@ pub struct LoggingRuntime {
 
 pub struct LoggingState {
     pub runtime: LoggingRuntime,
-    // Must stay held: dropping the WorkerGuard stops the non-blocking writer.
+    // why: dropping the WorkerGuard stops the non-blocking writer.
     #[cfg(not(target_family = "wasm"))]
     #[allow(dead_code)]
     guard: Option<WorkerGuard>,
@@ -44,8 +44,6 @@ pub fn initialize(cx: &mut App) {
     initialize_state(cx, log_dir, file_prefix, init_result, Some(guard));
 }
 
-/// Wasm: stderr-only layer (no file appender; browser console logging comes
-/// from the web platform init's panic hook instead).
 #[cfg(target_family = "wasm")]
 pub fn initialize(cx: &mut App) {
     let paths = crate::app_state::paths(cx);
@@ -53,8 +51,7 @@ pub fn initialize(cx: &mut App) {
     let file_prefix = "gpui-starter.log".to_string();
 
     let init_result = tracing_subscriber::registry()
-        // without_time: the default timer reads std::time::SystemTime, which
-        // panics on wasm32-unknown-unknown; the console already timestamps.
+        // why: the default timer reads SystemTime, which panics on wasm32-unknown-unknown.
         .with(tracing_subscriber::fmt::layer().without_time())
         .with(env_filter())
         .try_init();
@@ -70,7 +67,6 @@ const DEFAULT_DIRECTIVES: [&str; 5] = [
     "notify_rust=debug",
 ];
 
-/// RUST_LOG wins where set; these directives are the floor.
 fn env_filter() -> tracing_subscriber::EnvFilter {
     let mut filter = tracing_subscriber::EnvFilter::from_default_env();
     for directive in DEFAULT_DIRECTIVES {

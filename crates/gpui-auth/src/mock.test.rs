@@ -1,5 +1,3 @@
-// Feature-gated module: plain `cargo test -p gpui-auth` skips these; the
-// local gate runs them via --all-features.
 use super::*;
 
 #[gpui::test]

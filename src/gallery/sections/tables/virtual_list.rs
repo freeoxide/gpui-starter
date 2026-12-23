@@ -1,7 +1,3 @@
-//! Virtual List section, ported from the upstream `VirtualListStory`: a
-//! large dataset rendered through `v_virtual_list` with configurable axis
-//! scrollbars and programmatic scrolling.
-
 use std::{ops::Range, rc::Rc};
 
 use gpui_kit::component::{
@@ -45,7 +41,6 @@ impl VirtualListAxis {
     }
 }
 
-// The virtualized cell geometry; the render closure sizes every row from it.
 const ITEM_SIZE: Size<Pixels> = size(px(100.), px(30.));
 
 pub struct VirtualListSection {
@@ -61,7 +56,6 @@ pub struct VirtualListSection {
     _load_task: Task<()>,
 }
 
-/// Rows and columns each dataset mode carries, in menu order.
 fn dataset_shape(mode: usize) -> (usize, usize) {
     match mode {
         1 => (100, 100),
@@ -98,9 +92,6 @@ impl VirtualListSection {
         self.loading = true;
         cx.notify();
 
-        // The stress set allocates half a million Strings; build it off the
-        // UI thread, then swap the rows in. Replacing _load_task drops any
-        // in-flight build so it cannot land against a newer choice.
         self._load_task = cx.spawn(async move |this, cx| {
             let (items, sizes) = cx
                 .background_spawn(async move {

@@ -48,10 +48,6 @@ impl NetLink for NetHandle {
     }
 }
 
-/// Spawn the dedicated socket thread. The receiver carries every inbound
-/// socket event as an `InboundEvent`; the returned link queues sends. The
-/// thread is detached: the `Shutdown` command and a dropped `cmd` sender
-/// both terminate its loop.
 pub(crate) fn connect_link(
     url: String,
     hello: Peer,
@@ -100,8 +96,7 @@ async fn socket_loop(
     let _ = client.disconnect().await;
 }
 
-/// Initial-connect retry loop: rust_socketio only auto-retries established
-/// connections, so a server that is down at connect time is on us.
+// why: rust_socketio only auto-retries established connections, not a failed first connect.
 async fn connect_with_retry(
     url: &str,
     hello: &Peer,

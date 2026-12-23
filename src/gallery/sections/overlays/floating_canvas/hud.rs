@@ -46,8 +46,6 @@ impl HudMetrics {
         }
     }
 
-    // The ticker idles while no HUD consumes the samples; the owning section
-    // keeps this count current from the floating registry.
     pub(crate) fn set_open_huds(&mut self, open_huds: usize) {
         self.open_huds = open_huds;
     }

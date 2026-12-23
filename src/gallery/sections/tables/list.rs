@@ -1,6 +1,3 @@
-//! List section, ported from the upstream `ListStory`: a searchable,
-//! sectioned, virtualized list with lazy loading and drag-to-reorder.
-
 use std::{rc::Rc, time::Duration};
 
 use gpui_kit::component::{
@@ -39,8 +36,6 @@ enum ListGoTo {
     Bottom,
 }
 
-// Word lists the deterministic generator composes company names from, in
-// place of the `fake` crate the upstream story drew them from.
 const COMPANY_PREFIXES: &[&str] = &[
     "Apex",
     "Beacon",
@@ -93,7 +88,6 @@ struct Company {
     change_percent_str: SharedString,
     last_done_str: SharedString,
     prev_close_str: SharedString,
-    /// Cached by `prepare()` so each keystroke's filter needs no allocation.
     name_lower: String,
 }
 
@@ -108,7 +102,6 @@ impl Company {
     }
 }
 
-/// Where the dragged item will be inserted relative to the drop target row.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum DropPosition {
     Before,
@@ -116,7 +109,6 @@ enum DropPosition {
 }
 
 impl DropPosition {
-    /// The insertion gap index (0..=len) this position resolves to for `row`.
     fn gap(self, row: usize) -> usize {
         match self {
             DropPosition::Before => row,
@@ -163,8 +155,6 @@ impl CompanyListItem {
         }
     }
 
-    /// Make this item draggable for reordering, by using the
-    /// `InteractiveElement` methods on the inner [`ListItem`].
     pub fn draggable(
         mut self,
         ix: IndexPath,
@@ -331,7 +321,6 @@ impl CompanyListDelegate {
             .cloned()
     }
 
-    /// Record the pending drop target row, returns true if it changed.
     fn update_drop_target(&mut self, ix: IndexPath, position: Option<DropPosition>) -> bool {
         match position {
             Some(position) => {
@@ -353,8 +342,6 @@ impl CompanyListDelegate {
         }
     }
 
-    /// Move the company at `from` to before or after the company at `to`,
-    /// returning its landing index, or `None` when the move is a no-op.
     fn move_company(
         &mut self,
         from: IndexPath,
@@ -380,8 +367,6 @@ impl CompanyListDelegate {
         let target = self.matched_companies.get_mut(to.section)?;
         let row = row.min(target.len());
 
-        // A cross-section move re-groups the company under the target
-        // industry, or the next prepare() pulls it back to its old section.
         let company = if from.section != to.section {
             let industry = self.industries[to.section].clone();
             let mut moved = (*original).clone();
@@ -393,9 +378,6 @@ impl CompanyListDelegate {
 
         target.insert(row, company.clone());
 
-        // Mirror the move into the source vec, or the next prepare() rebuilds
-        // the old order. Keyed by Rc identity; the insert lands next to the
-        // neighbor the dropped row took in the matched view.
         if let Some(pos) = self.companies.iter().position(|c| Rc::ptr_eq(c, &original)) {
             self.companies.remove(pos);
         }
@@ -512,8 +494,6 @@ impl ListDelegate for CompanyListDelegate {
         if let Some(company) = self.matched_companies[ix.section].get(ix.row) {
             let item =
                 CompanyListItem::new(ix, company.clone(), selected).when(self.draggable, |this| {
-                    // Normalize the drop target to an insertion gap, so the
-                    // indicator renders at the same edge of the gap either way.
                     let count = self.matched_companies[ix.section].len();
                     let drop_position = self.drop_target.and_then(|(target, position)| {
                         if target.section != ix.section {
@@ -534,8 +514,6 @@ impl ListDelegate for CompanyListDelegate {
                     this.draggable(
                         ix,
                         drop_position,
-                        // A drag may end without a drop (e.g. released outside the
-                        // list), clear the stale drop target when a new one starts.
                         move |cx| {
                             _ = state.update(cx, |this, cx| {
                                 if this.delegate_mut().drop_target.take().is_some() {
@@ -553,7 +531,6 @@ impl ListDelegate for CompanyListDelegate {
                                     DropPosition::After
                                 };
 
-                                // Gaps adjacent to the dragged row are no-op moves.
                                 let gap = position.gap(ix.row);
                                 if from.section == ix.section
                                     && (gap == from.row || gap == from.row + 1)
@@ -581,8 +558,6 @@ impl ListDelegate for CompanyListDelegate {
                             };
 
                             let moved_to = this.delegate_mut().move_company(drag.ix, ix, position);
-                            // Select through the list state so its copy and the
-                            // delegate's stay in agreement.
                             this.set_selected_index(moved_to, window, cx);
                             cx.notify();
                         }),
@@ -620,7 +595,6 @@ impl ListDelegate for CompanyListDelegate {
         cx.notify();
 
         cx.spawn_in(window, async move |view, window| {
-            // Stands in for a network fetch; the delay makes the loading state visible.
             window
                 .background_executor()
                 .timer(Duration::from_secs(1))
@@ -633,7 +607,6 @@ impl ListDelegate for CompanyListDelegate {
                     cx.notify();
                     return;
                 }
-                // extend_more re-prepares the filtered view itself.
                 delegate.extend_more(200);
                 delegate.eof = delegate.companies.len() >= 6000;
                 delegate.loading = false;
@@ -693,7 +666,6 @@ impl ListSection {
 
         let company_list = cx.new(|cx| ListState::new(delegate, window, cx).searchable(true));
 
-        // One refresh pass, as if the quotes had just streamed in.
         cx.spawn(async move |this, cx| {
             this.update(cx, |this, cx| {
                 this.company_list.update(cx, |picker, _| {

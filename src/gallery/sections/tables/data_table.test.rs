@@ -1,23 +1,15 @@
-// No glob `use gpui_kit::*` here: it would import gpui's `test` proc-macro and
-// shadow `#[gpui_kit::test]`. Import only what is needed.
+// why: a glob `use gpui_kit::*` imports gpui's `test` proc-macro and shadows `#[gpui_kit::test]`.
 use gpui_kit::component::table::{ColumnSort, TableSelection};
 use gpui_kit::{Modifiers, TestAppContext, VisualTestContext, point, px, size};
 
 use super::{DataTableSection, Row, TableGoTo, sort_multi_sort_rows};
 
-/// Columns `StockTableDelegate::new` pins to the left; the table's visible
-/// column range counts only the columns that scroll.
 const PINNED_LEFT_COLUMNS: usize = 4;
 
-/// `TableState::set_selected_cell` stopped scrolling in kit 0.11, so the
-/// Go-to actions scroll on their own; without that they select a cell the
-/// user cannot see. Row 10 is inside the stock table's 30rem viewport from
-/// the start, so the column scroll is the observable half here.
 #[gpui_kit::test]
 fn go_to_cell_scrolls_the_table_to_the_selected_cell(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::theme::init);
     let volume_column = 7 - PINNED_LEFT_COLUMNS;
-    // Narrow enough that column 7 starts off-screen.
     let handle = cx.open_window(size(px(480.), px(420.)), |window, cx| {
         DataTableSection::new(window, cx)
     });
@@ -38,7 +30,6 @@ fn go_to_cell_scrolls_the_table_to_the_selected_cell(cx: &mut TestAppContext) {
         })
     };
 
-    // The action bubbles from the focused element, so click into the table.
     cx.simulate_click(point(px(240.), px(300.)), Modifiers::none());
     assert!(
         matches!(selection(&mut cx), TableSelection::Row(_)),

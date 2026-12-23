@@ -1,5 +1,3 @@
-//! Alert section, ported from the upstream `AlertStory`.
-
 use gpui_kit::component::{IconName, Sizable as _, Size, alert::Alert, text::markdown, v_flex};
 use gpui_kit::*;
 

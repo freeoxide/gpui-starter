@@ -1,5 +1,3 @@
-//! NotchFloaterView: hover/pin state machine, clock tick, and render.
-
 use std::time::Duration;
 
 use gpui_kit::component::{
@@ -27,8 +25,6 @@ pub(crate) struct NotchFloaterView {
 }
 
 impl NotchFloaterView {
-    /// `resizable` is true only for the macOS notch panel; the fallback float
-    /// swaps content at a fixed window size.
     pub(crate) fn new(layout: NotchLayout, resizable: bool, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             hovered: false,
@@ -104,8 +100,6 @@ impl NotchFloaterView {
     }
 
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // The click runs inside this window's dispatch lease; the controller
-        // re-leases the window to close it, so defer past the dispatch.
         window.defer(cx, |_, cx| super::controller::close(cx));
     }
 
@@ -132,7 +126,6 @@ impl NotchFloaterView {
                 h_flex()
                     .justify_end()
                     .gap_2()
-                    // Pressing collapse/close must not flip the pin state.
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(
                         Button::new("notch-collapse")

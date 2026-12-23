@@ -1,7 +1,3 @@
-//! Form-area sections, ported from the upstream `FormStory`,
-//! `SettingsStory`, `QuestionnaireStory`, and the tested consumer recipes in
-//! the `ai_recipes` example: Form, Settings, Questionnaire, and Recipes.
-
 mod demo;
 mod form;
 mod questionnaire;

@@ -1,5 +1,3 @@
-//! Separator section, ported from the upstream `SeparatorStory`.
-
 use gpui_kit::component::{ActiveTheme as _, h_flex, label::Label, separator::Separator, v_flex};
 use gpui_kit::*;
 

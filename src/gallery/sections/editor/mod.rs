@@ -1,9 +1,3 @@
-//! Editor sections, ported from the upstream sources: the `EditorStory`
-//! (code and decorations tabs), the `editor` example (file tree and option
-//! row), the `html` example (live HTML preview), and the `large-text`
-//! example. The `fixtures/` directory holds the language samples those ports
-//! embed; `fixtures/editor_preview.rs` is demo content, never compiled.
-
 mod editor_story;
 mod html_render;
 mod large_text;
@@ -14,8 +8,6 @@ use gpui_kit::{App, Window};
 
 use crate::gallery::registry::GallerySection;
 
-/// Parses the go-to-line query `line[:column]`, both 1-based like the dialog
-/// hints, into the 0-based position the input states take.
 fn parse_go_to_line(query: &str) -> Option<input::Position> {
     let mut parts = query
         .split(':')

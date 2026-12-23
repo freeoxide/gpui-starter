@@ -1,7 +1,3 @@
-//! Dock Workspace section, ported from the upstream `dock` example: edge
-//! docks around a tabbed center, runtime panel commands, keyboard zoom and
-//! close, and a layout snapshot kept in memory.
-
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -25,23 +21,18 @@ use crate::gallery::registry::GallerySection;
 use super::demo::{DemoPanel, PanelInfo, PanelSpec};
 use crate::gallery::demo::section;
 
-/// Payload of the add-panel menu, carried by the placement it lands at.
 #[derive(Action, Clone, PartialEq, Eq, Deserialize)]
 #[action(namespace = gallery_dock, no_json)]
 pub(crate) struct AddPanel(DockPlacement);
 
-/// Payload of the panel-visibility checks, carrying the panel name.
 #[derive(Action, Clone, PartialEq, Eq, Deserialize)]
 #[action(namespace = gallery_dock, no_json)]
 pub(crate) struct TogglePanelVisible(SharedString);
 
 actions!(gallery_dock, [ToggleDockToggleButton]);
 
-/// The dock subtree that owns focus while the keybindings are live; the kit's
-/// own dock actions handle them from there.
 const CONTEXT: &str = "gallery-dock-workspace";
 
-/// Layout edits batch into one snapshot this long after the last change.
 const SAVE_DEBOUNCE: Duration = Duration::from_secs(1);
 
 const WORKSPACE_DOCK: DockAreaTab = DockAreaTab {
@@ -99,12 +90,8 @@ const PANELS: &[PanelSpec] = &[
     EDITOR, PREVIEW, EXPLORER, SEARCH, TERMINAL, PROBLEMS, OUTLINE, INSPECTOR,
 ];
 
-/// The four panels the visibility checks toggle; hiding every panel of a dock
-/// gives up its slot until one is shown again.
 const TOGGLE_PANELS: [&PanelSpec; 4] = [&EXPLORER, &SEARCH, &OUTLINE, &INSPECTOR];
 
-/// Panels hidden through the workspace menu. A global because a registry-built
-/// panel has no other route back to the section.
 struct HiddenPanels(Entity<Vec<SharedString>>);
 
 impl Global for HiddenPanels {}
@@ -239,8 +226,7 @@ impl WorkspaceSection {
 
     fn save_layout_later(&mut self, cx: &mut Context<Self>) {
         let dock_area = self.dock_area.clone();
-        // Replacing the pending task cancels its timer, so only the last edit
-        // of a burst reaches the snapshot.
+        // why: replacing the pending task cancels its timer, so only the last edit of a burst snapshots.
         self._save_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SAVE_DEBOUNCE).await;
             let _ = this.update(cx, |this, cx| this.save_layout(&dock_area, cx));
@@ -252,8 +238,6 @@ impl WorkspaceSection {
         if Some(&state) == self.last_layout_state.as_ref() {
             return;
         }
-        // DockAreaState has no non-string map keys, so serialization cannot
-        // fail; the binding keeps the flow total.
         let Ok(json) = serde_json::to_string_pretty(&state) else {
             return;
         };
@@ -290,7 +274,6 @@ impl WorkspaceSection {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // A rotation over the catalog keeps the demo deterministic.
         let spec = &PANELS[self.next_panel_ix % PANELS.len()];
         self.next_panel_ix += 1;
         let panel = panel_handle(DemoPanel::with_toolbar(spec, self.hidden.clone(), cx));
@@ -323,8 +306,6 @@ impl WorkspaceSection {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // The skin redraws the area; the section renders nothing from this
-        // state.
         let visible = !self.skin.is_toggle_button_visible();
         self.skin.set_toggle_button_visible(visible, cx);
     }
@@ -453,14 +434,7 @@ impl Render for WorkspaceSection {
                         v_flex()
                             .w_full()
                             .gap_2()
-                            .child(
-                                div()
-                                    .w_full()
-                                    .h(rems(37.5))
-                                    // The gallery pane is an unbounded scrolling
-                                    // column; a dock needs a definite height to split.
-                                    .child(self.dock_area.clone()),
-                            )
+                            .child(div().w_full().h(rems(37.5)).child(self.dock_area.clone()))
                             .child(
                                 StatusBar::new()
                                     .left(self.dock_toggle(

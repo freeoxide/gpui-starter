@@ -1,5 +1,3 @@
-//! Collapsed pill and expanded widget rows; pure composition, no listeners.
-
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::*;
 

@@ -1,0 +1,36 @@
+---
+import OutlineCard from "#brand/blocks/site/outline-card.astro";
+import SitePage from "#brand/blocks/site/site-page.astro";
+import { type } from "@hmziqrs/brand-core/recipes";
+import Promo from "#src/components/Promo.astro";
+import Site from "#src/layouts/Site.astro";
+import { countBy, postItems } from "#src/lib/posts";
+import { topicPath } from "#src/lib/topics";
+
+const posts = await postItems();
+const items = countBy(posts, (post) => (post.topic ? [post.topic] : [])).map(([label, count]) => ({
+  label,
+  count,
+  href: topicPath(label),
+  latest: posts.find((post) => post.topic === label)?.title,
+}));
+---
+
+<Site head={{ title: "Categories · gpui-starter", description: "Every category on the gpui-starter blog, with the number of articles in each." }}>
+  <SitePage title="Categories" back={{ label: "All posts", href: "/blog/" }}>
+    <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {
+        items.map(({ label, count, href, latest }) => (
+          <li class="flex">
+            <OutlineCard href={href} class="w-full">
+              <h2 class={type.item}>{label}</h2>
+              <p class="text-muted-foreground">{count} articles</p>
+              <p class="mt-auto pt-4">Latest: {latest}</p>
+            </OutlineCard>
+          </li>
+        ))
+      }
+    </ul>
+    <Promo class="mt-16" />
+  </SitePage>
+</Site>

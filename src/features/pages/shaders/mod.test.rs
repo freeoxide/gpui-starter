@@ -19,9 +19,6 @@ fn open_page(cx: &mut TestAppContext) -> (gpui_kit::Entity<ShaderCanvasPage>, Vi
     (page, cx)
 }
 
-/// Engine init is environment-dependent (a headless CI runner has no wgpu
-/// adapter), so the GPU-free tests below drive `switch_demo` directly: the
-/// install path itself must never need the engine.
 fn switch_demo(page: &gpui_kit::Entity<ShaderCanvasPage>, cx: &mut VisualTestContext, ix: usize) {
     page.update(cx, |page, cx| page.switch_demo(ix, cx));
 }
@@ -42,8 +39,6 @@ fn installed_image(
     })
 }
 
-/// Pins the init seam for the test's lifetime; resets to Real on drop,
-/// including on panic.
 struct SeamGuard;
 
 impl SeamGuard {
@@ -59,8 +54,6 @@ impl Drop for SeamGuard {
     }
 }
 
-/// Pins the frame seam for the test's lifetime; resets to Real on drop,
-/// including on panic.
 struct FrameSeamGuard;
 
 impl FrameSeamGuard {
@@ -76,8 +69,6 @@ impl Drop for FrameSeamGuard {
     }
 }
 
-/// Mounts the page the way AppRoot does: constructed at window open, but
-/// rendered only once `visited` flips, so construction stays GPU-free.
 struct PageHost {
     page: gpui_kit::Entity<ShaderCanvasPage>,
     visited: bool,
@@ -100,8 +91,6 @@ fn open_hosted_page(
     gpui_kit::Entity<PageHost>,
     VisualTestContext,
 ) {
-    // gpui_kit::init installs the base globals the click path needs (e.g.
-    // text-selection suppression); theme::init is what render_native reads.
     cx.update(gpui_kit::init);
     cx.update(gpui_kit::component::theme::init);
     let mut page_slot = None;
@@ -123,7 +112,6 @@ fn open_hosted_page(
 async fn engine_init_waits_for_the_first_render(cx: &mut TestAppContext) {
     let (page, host, mut cx) = open_hosted_page(cx);
     cx.run_until_parked();
-    // Constructed but never rendered: no attempt started, no outcome landed.
     cx.read(|cx| {
         let page_view = page.read(cx);
         assert!(
@@ -160,7 +148,6 @@ async fn hung_init_times_out_into_the_error_panel_and_retry_re_enters(cx: &mut T
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.run_until_parked();
 
-    // Pre-deadline: the watchdog stays silent and the page keeps waiting.
     cx.executor().advance_clock(Duration::from_secs(14));
     cx.run_until_parked();
     assert!(
@@ -168,7 +155,6 @@ async fn hung_init_times_out_into_the_error_panel_and_retry_re_enters(cx: &mut T
         "the watchdog must not fire before the deadline"
     );
 
-    // Later frames must not re-arm the watchdog (init is once per visit).
     for _ in 0..3 {
         cx.update(|window, cx| window.draw(cx).clear(cx));
     }
@@ -189,8 +175,6 @@ async fn hung_init_times_out_into_the_error_panel_and_retry_re_enters(cx: &mut T
         "the hung init must land in the error panel with the timeout message"
     );
 
-    // The panel's Retry button is the only interactive element in the
-    // centered column; scanning it proves the click path re-enters init.
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let mut retried = false;
     for y in (240..560usize).step_by(8) {
@@ -221,8 +205,6 @@ async fn hung_init_times_out_into_the_error_panel_and_retry_re_enters(cx: &mut T
 
 #[gpui_kit::test]
 async fn success_after_the_timeout_clears_the_error_panel(cx: &mut TestAppContext) {
-    // Late Ok must clear the timeout panel; a late Err (adapter-less hosts)
-    // replaces it with the real cause.
     let _seam = SeamGuard::arm(super::InitSeam::Delay(
         super::INIT_TIMEOUT + Duration::from_secs(5),
     ));
@@ -282,8 +264,6 @@ async fn success_after_the_timeout_clears_the_error_panel(cx: &mut TestAppContex
 async fn every_demo_installs_its_document_and_tool_without_a_gpu(cx: &mut TestAppContext) {
     let (page, mut cx) = open_page(cx);
     cx.run_until_parked();
-    // An adapter-less runner boots the engine into its error state, and
-    // switch_demo then keeps the error panel (with its Retry) on screen.
     if cx.read(|cx| {
         let page_view = page.read(cx);
         page_view.runtime.is_none() && page_view.shader.read(cx).runtime_error().is_some()
@@ -291,8 +271,6 @@ async fn every_demo_installs_its_document_and_tool_without_a_gpu(cx: &mut TestAp
         eprintln!("skipping: no wgpu adapter (engine errored at boot)");
         return;
     }
-    // 0 last: the page boots on Gradient, and a re-click of the active demo
-    // is a no-op, so Gradient needs a real switch to install.
     for ix in [1, 2, 3, 0] {
         let spec = &DEMOS[ix];
         switch_demo(&page, &mut cx, ix);
@@ -331,8 +309,6 @@ async fn every_demo_installs_its_document_and_tool_without_a_gpu(cx: &mut TestAp
     }
 }
 
-/// A failed init must keep its error panel across demo switches: the panel
-/// holds the page's only Retry button, and nothing else restarts init.
 #[gpui_kit::test]
 async fn demo_switch_keeps_the_error_panel_when_init_failed(cx: &mut TestAppContext) {
     let _seam = SeamGuard::arm(super::InitSeam::Park);
@@ -364,13 +340,10 @@ async fn demo_switch_keeps_the_error_panel_when_init_failed(cx: &mut TestAppCont
     });
 }
 
-/// install_demo reuses the slider entity: the knob must track
-/// `shader.slider` on every path that re-installs the active demo.
 #[gpui_kit::test]
 async fn install_demo_reuses_the_slider_entity_in_sync_with_the_shader(cx: &mut TestAppContext) {
     let (page, mut cx) = open_page(cx);
     cx.run_until_parked();
-    // Same adapter-less boot as above: nothing re-installs without a GPU.
     if cx.read(|cx| {
         let page_view = page.read(cx);
         page_view.runtime.is_none() && page_view.shader.read(cx).runtime_error().is_some()
@@ -380,8 +353,6 @@ async fn install_demo_reuses_the_slider_entity_in_sync_with_the_shader(cx: &mut 
     }
     let slider_entity = cx.read(|cx| page.read(cx).slider.clone());
 
-    // Init lands after the user moved the slider: the knob must keep the
-    // user's value instead of snapping back to the spec default.
     page.update(&mut cx, |page, cx| {
         page.shader.update(cx, |s, cx| s.set_slider(1.75, cx));
     });
@@ -396,7 +367,6 @@ async fn install_demo_reuses_the_slider_entity_in_sync_with_the_shader(cx: &mut 
         );
     });
 
-    // Re-clicking the active demo changes nothing.
     switch_demo(&page, &mut cx, 0);
     cx.read(|cx| {
         let page_view = page.read(cx);
@@ -407,7 +377,6 @@ async fn install_demo_reuses_the_slider_entity_in_sync_with_the_shader(cx: &mut 
         );
     });
 
-    // A real switch resets knob and shader to the new spec on the same entity.
     switch_demo(&page, &mut cx, 1);
     cx.read(|cx| {
         let page_view = page.read(cx);
@@ -425,7 +394,6 @@ async fn install_demo_reuses_the_slider_entity_in_sync_with_the_shader(cx: &mut 
 #[ignore = "needs a working wgpu adapter (GPU or lavapipe); run with --ignored locally"]
 async fn the_page_loop_lands_sustained_frames_for_every_demo(cx: &mut TestAppContext) {
     let (page, mut cx) = open_page(cx);
-    // Engine init is lazy: the first render (not construction) kicks it.
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.run_until_parked();
 
@@ -498,7 +466,6 @@ async fn a_wedged_frame_poisons_the_engine_and_retry_builds_a_fresh_one(cx: &mut
     });
     assert!(!first_engine.poisoned());
 
-    // One kicked frame parks inside the fence until the deadline trips.
     cx.update(|window, cx| {
         window.draw(cx).clear(cx);
         window.simulate_next_frame(cx);
@@ -523,7 +490,6 @@ async fn a_wedged_frame_poisons_the_engine_and_retry_builds_a_fresh_one(cx: &mut
         "the missed deadline must poison the engine"
     );
 
-    // Retry must build a fresh engine; a poisoned one is never reused.
     super::set_frame_seam(super::FrameSeam::Real);
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let mut retried = false;
@@ -590,8 +556,6 @@ async fn a_wedged_runtime_build_deadlines_into_the_error_panel_and_retry_rebuild
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.run_until_parked();
 
-    // The engine init succeeds, then the fenced pipeline build parks until
-    // the deadline trips; the Err must land through the init error arm.
     let error = cx.read(|cx| {
         page.read(cx)
             .shader
@@ -613,8 +577,6 @@ async fn a_wedged_runtime_build_deadlines_into_the_error_panel_and_retry_rebuild
         "a failed build must not land an engine or runtime on the page"
     );
 
-    // Retry must build a fresh engine and runtime; the wedged one is
-    // never reused.
     super::set_init_seam(super::InitSeam::Real);
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let mut retried = false;

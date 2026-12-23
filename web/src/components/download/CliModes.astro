@@ -1,0 +1,66 @@
+---
+import { site_download_mode_app } from "$paraglide/messages/site_download_mode_app.js";
+import { site_download_mode_app_requirements } from "$paraglide/messages/site_download_mode_app_requirements.js";
+import { site_download_mode_cli } from "$paraglide/messages/site_download_mode_cli.js";
+import { site_download_mode_tui } from "$paraglide/messages/site_download_mode_tui.js";
+import { site_download_modes_label } from "$paraglide/messages/site_download_modes_label.js";
+import { AppWindow, ListChecks, Terminal } from "@lucide/astro";
+import CopyRow from "#brand/components/copy-row.astro";
+import ShaderMaterial from "#brand/components/shader-material.astro";
+import TabStrip from "#brand/components/tab-strip.astro";
+import TerminalBody from "#brand/components/terminal-body.astro";
+import TerminalLine from "#brand/components/terminal-line.astro";
+import TerminalWindow from "#brand/components/terminal-window.astro";
+import generated from "#src/assets/app/generate.txt?raw";
+import wizard from "#src/assets/app/wizard.txt?raw";
+import GeneratorWindow from "./GeneratorWindow.astro";
+
+const command = "gpui-starter new my-app --preset minimal --features music";
+const modes = [
+  { value: "app", label: site_download_mode_app(), icon: AppWindow },
+  { value: "tui", label: site_download_mode_tui(), icon: ListChecks },
+  { value: "cli", label: site_download_mode_cli(), icon: Terminal },
+];
+---
+
+<TabStrip driver="panel" variant="segmented" label={site_download_modes_label()} items={modes} value="app">
+  <div slot="panel-app" class="flex flex-col gap-4">
+    <div dir="ltr">
+      <CopyRow value="gpui-starter app" class="w-full" />
+    </div>
+    <div class="relative isolate overflow-hidden rounded-card px-4 py-8 sm:py-12">
+      <ShaderMaterial preset="copper-sweep" rendering="image" controls={false} sizes="(min-width: 1280px) 1216px, 100vw" class="absolute inset-0 -z-10" />
+      <GeneratorWindow class="mx-auto max-w-[57.5rem]" />
+    </div>
+    <p class="text-sm text-muted-foreground">{site_download_mode_app_requirements()}</p>
+  </div>
+  <div slot="panel-tui" class="flex flex-col gap-4">
+    <div dir="ltr">
+      <CopyRow value="gpui-starter" class="w-full" />
+    </div>
+    <div class="relative isolate overflow-hidden rounded-card px-4 py-8 sm:py-12">
+      <ShaderMaterial preset="copper-sweep" rendering="image" controls={false} sizes="(min-width: 1280px) 1216px, 100vw" class="absolute inset-0 -z-10" />
+      <div dir="ltr">
+        <TerminalWindow title="gpui-starter" class="mx-auto h-[40rem] max-w-[42.5rem] shadow-overlay">
+          <TerminalBody><pre>{wizard.trimEnd()}</pre></TerminalBody>
+        </TerminalWindow>
+      </div>
+    </div>
+  </div>
+  <div slot="panel-cli" class="flex flex-col gap-4">
+    <div dir="ltr">
+      <CopyRow value={command} class="w-full" />
+    </div>
+    <div class="relative isolate overflow-hidden rounded-card px-4 py-8 sm:py-12">
+      <ShaderMaterial preset="copper-sweep" rendering="image" controls={false} sizes="(min-width: 1280px) 1216px, 100vw" class="absolute inset-0 -z-10" />
+      <div dir="ltr">
+        <TerminalWindow title="zsh" class="mx-auto h-[40rem] max-w-[42.5rem] shadow-overlay">
+          <TerminalBody>
+            <TerminalLine line={["cmd", command]} />
+            <pre class="whitespace-pre-wrap text-muted-foreground">{generated.trimEnd()}</pre>
+          </TerminalBody>
+        </TerminalWindow>
+      </div>
+    </div>
+  </div>
+</TabStrip>

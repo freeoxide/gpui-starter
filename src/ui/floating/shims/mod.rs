@@ -1,7 +1,3 @@
-//! Platform shims over raw window handles: runtime click-through and
-//! always-on-top on live floats. Removal: delete this directory, `mod shims;`
-//! in `src/ui/floating/mod.rs`, and the `shims::` uses in `spawn.rs`.
-
 use gpui_kit::Window;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 

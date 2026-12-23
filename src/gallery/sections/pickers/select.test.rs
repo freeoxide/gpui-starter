@@ -3,8 +3,6 @@ use gpui_kit::component::{IndexPath, select::SelectDelegate as _};
 
 use super::{COUNTRIES, country_groups};
 
-/// Åland Islands splits the A run, so consecutive-prefix grouping opens
-/// with groups sized 1, 1, 14 — not one group per distinct prefix.
 #[gpui_kit::test]
 fn country_groups_merge_only_consecutive_equal_prefixes(cx: &mut TestAppContext) {
     cx.update(|cx| {

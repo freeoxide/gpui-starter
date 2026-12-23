@@ -1,11 +1,10 @@
-// No `use super::*`: gpui's `test` proc-macro glob would make bare `#[test]`
-// recurse infinitely. Import the items under test explicitly.
-use super::super::frame_time::is_slow_frame;
+// why: `use super::*` makes gpui's test proc-macro glob recurse infinitely on bare #[test].
 use super::{flush_window_bounds, persisted_bounds};
-use crate::app::window::RootWindow;
 use crate::app_state::{
     AppConfig, PersistedWindowBounds, PersistedWindowState, config, install_for_tests,
 };
+use crate::runtime::frame_time::is_slow_frame;
+use crate::runtime::root_window::RootWindow;
 use gpui_kit::{
     AnyWindowHandle, Bounds, Context, IntoElement, Render, TestAppContext, Window, WindowBounds,
     div, point, px, size,
@@ -76,7 +75,6 @@ async fn flush_window_bounds_persists_the_recorded_root_not_the_active_palette(
     let root_handle: AnyWindowHandle = root.into();
     let palette_handle: AnyWindowHandle = palette.into();
     cx.update(|cx| cx.set_global(RootWindow(root_handle)));
-    // Quit can fire while the palette is the active window; it must not win.
     cx.update(|cx| {
         palette
             .update(cx, |_, window, _| window.activate_window())

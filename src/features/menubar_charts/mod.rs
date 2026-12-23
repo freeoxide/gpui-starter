@@ -1,13 +1,3 @@
-//! Removable menu-bar charts. Removal: delete this directory, the
-//! `pub mod menubar_charts;` line in `src/features/mod.rs`, the
-//! `menubar_charts::init(cx)` boot hook in `src/app/init.rs`, the command arms
-//! in `src/services/commands.rs`, the tray routing in
-//! `src/platform/desktop_shell/tray/{macos,windows}.rs` and its Windows tests,
-//! and the `menubar_charts_*` / `command_menubar_charts*` locale keys
-//! (re-adding the launcher tooltip key the macOS tray read before this
-//! feature), plus the `sysinfo` line in `Cargo.toml` (regenerate `Cargo.lock`
-//! with it).
-
 pub(crate) mod metrics;
 mod panel;
 mod sheet;
@@ -26,8 +16,6 @@ use crate::capabilities::Capability;
 
 pub(crate) const LOG: &str = "gpui_starter::menubar_charts";
 
-/// Register capability rows. Call once from `app::init` after
-/// `capabilities::initialize`. Idempotent; no key bindings.
 pub fn init(cx: &mut App) {
     #[cfg(not(target_family = "wasm"))]
     crate::capabilities::set(

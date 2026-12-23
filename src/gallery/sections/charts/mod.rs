@@ -1,7 +1,3 @@
-//! Chart-family sections: the `ChartStory` card gallery (with its custom
-//! stacked-bar `Plot`), the `system_monitor` example on fixture data, and the
-//! `fps_monitor` example's Hilbert-curve scene.
-
 mod chart;
 mod fps;
 mod stacked_bar_chart;

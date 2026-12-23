@@ -1,0 +1,10 @@
+---
+import RootPage from "#src/pages/about.astro";
+import { localePaths } from "#src/lib/locale-paths";
+
+export async function getStaticPaths() {
+  return localePaths(() => [{}]);
+}
+---
+
+<RootPage />

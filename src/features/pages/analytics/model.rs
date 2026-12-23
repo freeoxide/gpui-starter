@@ -26,8 +26,6 @@ pub(crate) struct ChannelRow {
     pub(crate) avg_session_secs: f64,
 }
 
-/// Sessions summed over every channel of one page: the unit a per-page chart
-/// bands on, where a raw row would collide with its sibling channels.
 #[derive(Clone)]
 pub(crate) struct PageSessions {
     pub(crate) page: SharedString,
@@ -230,8 +228,6 @@ impl WorkspaceData {
             .collect()
     }
 
-    /// The `count` pages with the most sessions in `segment`, one aggregated
-    /// entry per page so every band key is unique.
     pub(crate) fn top_pages(&self, segment: Segment, count: usize) -> Vec<PageSessions> {
         let mut totals: Vec<PageSessions> = Vec::new();
         for row in self.channels(segment) {

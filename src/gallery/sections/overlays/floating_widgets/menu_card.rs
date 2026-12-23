@@ -127,7 +127,6 @@ pub(crate) fn menu_spec() -> FloatingSpec {
         .movable(true)
 }
 
-/// Open the menu card as a screen float; idempotent per id.
 pub fn spawn_menu_card(cx: &mut App) -> anyhow::Result<FloatingHandle> {
     super::spawn_idempotent(MENU_ID, menu_spec(), MenuCard::new_view, cx)
 }

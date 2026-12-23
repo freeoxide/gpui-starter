@@ -14,8 +14,6 @@ pub(crate) const SKETCH_ID: &str = "chromeless-sketch";
 
 pub(crate) fn new_sketch_canvas(cx: &mut App) -> Entity<CanvasState> {
     cx.new(|cx| {
-        // Ink is document data (the paint is the content); resolved from the
-        // theme once so it stays readable on light and dark surfaces.
         let mut state = CanvasState::new();
         state.set_grid(
             CanvasGrid {
@@ -117,7 +115,6 @@ pub(crate) fn sketch_spec() -> FloatingSpec {
         .min_size(size(px(280.), px(200.)))
 }
 
-/// Open the sketch pad as a screen float; idempotent per id.
 pub fn spawn_sketch(cx: &mut App) -> anyhow::Result<FloatingHandle> {
     super::spawn_idempotent(SKETCH_ID, sketch_spec(), SketchPad::new_view, cx)
 }

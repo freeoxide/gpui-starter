@@ -1,0 +1,84 @@
+---
+import { render } from "astro:content";
+import { docsTocFromMarkdown } from "@hmziqrs/brand-core/docs-reference";
+import { ogPathFor } from "@hmziqrs/brand-core/og";
+import { blogPosting, breadcrumbList } from "@hmziqrs/brand-core/structured-data";
+import PostArticle from "#brand/blocks/content/post-article.astro";
+import Container from "#brand/blocks/site/container.astro";
+import Promo from "#src/components/Promo.astro";
+import Site from "#src/layouts/Site.astro";
+import { postItems, publishedPosts } from "#src/lib/posts";
+import { headTitle } from "#src/lib/pages";
+import { tagPath, topicPath } from "#src/lib/topics";
+import siteConfig from "#src/site";
+
+export async function getStaticPaths() {
+  const [entries, items] = await Promise.all([publishedPosts(), postItems()]);
+  return entries.flatMap((entry, at) => {
+    const item = items[at];
+    if (!item) return [];
+    const related = items.filter((other) => other.topic === item.topic && other.href !== item.href).slice(0, 3);
+    return [{ params: { id: entry.id }, props: { entry, item, related, prev: items[at + 1], next: items[at - 1] } }];
+  });
+}
+
+const { entry, item, related, prev, next } = Astro.props;
+const { Content } = await render(entry);
+const tags = entry.data.tags.join(",");
+const url = new URL(Astro.url.pathname, siteConfig.url).href;
+const link = (post: typeof prev) => (post?.href ? { title: post.title, href: post.href } : undefined);
+---
+
+<Site
+  head={{
+    title: headTitle(entry.data.title),
+    description: entry.data.description,
+    type: "article",
+    published: entry.data.date,
+    modified: entry.data.updated,
+    tags: entry.data.tags,
+    twins: { md: `/blog/${entry.id}.md`, txt: `/blog/${entry.id}.txt` },
+    structuredData: [
+      blogPosting({
+      headline: entry.data.title,
+      url,
+      description: entry.data.description,
+      image: new URL(ogPathFor(Astro.url.pathname), siteConfig.url).href,
+      datePublished: entry.data.date,
+      dateModified: entry.data.updated,
+      author: { name: "hmziqrs", url: "https://hmziq.rs" },
+      publisher: { name: siteConfig.name, url: siteConfig.url },
+      publisherType: "organization",
+      keywords: entry.data.tags,
+      inLanguage: "en",
+      }),
+      breadcrumbList([
+        { name: siteConfig.name, url: `${siteConfig.url}/` },
+        { name: "Blog", url: `${siteConfig.url}/blog/` },
+        { name: entry.data.title, url },
+      ]),
+    ],
+  }}
+  rhythm="flush"
+>
+  <PostArticle
+    post={item}
+    url={url}
+    toc={docsTocFromMarkdown(entry.body ?? "")}
+    author={siteConfig.author}
+    back={{ label: "All posts", href: "/blog/" }}
+    related={related}
+    prev={link(prev)}
+    next={link(next)}
+    tagHref={tagPath}
+    topicHref={topicPath}
+  >
+    <Content />
+    <div slot="aside" class="hidden xl:block">
+      <Promo variant="sidebar" tags={tags} />
+    </div>
+    <Container slot="before-newsletter" size="wide" class="mt-24 has-[hmziq-promo[hidden]]:hidden md:mt-32">
+      <Promo tags={tags} />
+    </Container>
+  </PostArticle>
+</Site>

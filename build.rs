@@ -1,6 +1,5 @@
 fn main() {
-    // #[cfg(windows)] sees the host and pairs with the target-gated build-dep
-    // (icons-and-windows.md A2); a Windows target still needs rc.exe/windres.
+    // why: #[cfg(windows)] in a build script tests the host, not the target.
     #[cfg(windows)]
     if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows") {
         let mut res = winresource::WindowsResource::new();

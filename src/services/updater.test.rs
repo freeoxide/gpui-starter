@@ -106,8 +106,6 @@ async fn initialize_runs_no_auto_check_under_default_config(cx: &TestAppContext)
 
 #[gpui_kit::test]
 async fn placeholder_build_runs_no_auto_check_even_when_opted_in(cx: &TestAppContext) {
-    // This test pins placeholder-build behavior; the test binary bakes the
-    // placeholder URL because CI never sets GPUI_UPDATE_MANIFEST_URL.
     assert_eq!(DEFAULT_MANIFEST_URL, PLACEHOLDER_MANIFEST_URL);
     cx.update(|cx| {
         install_for_tests(
@@ -139,8 +137,6 @@ async fn direct_check_runs_under_default_config(cx: &TestAppContext) {
 
     cx.update(|cx| super::check::check_for_updates(cx));
 
-    // No connectivity global is installed, so the deterministic outcome of
-    // a direct check is the offline short-circuit error.
     let status = cx.update(|cx| snapshot(cx).status);
     match &status {
         UpdateStatus::Error(err) => assert!(
@@ -156,8 +152,6 @@ async fn direct_check_runs_under_default_config(cx: &TestAppContext) {
     );
 }
 
-/// Installs what check_for_updates needs to reach its decision branch:
-/// online connectivity, a tokio runtime global, and the updater snapshot.
 fn install_online_check_fixture(cx: &mut gpui_kit::App) {
     install_for_tests(AppConfig::default(), cx);
     let runtime = std::sync::Arc::new(
@@ -179,8 +173,6 @@ fn install_online_check_fixture(cx: &mut gpui_kit::App) {
     initialize(cx);
 }
 
-/// Seeds a cache hit fresh enough that check_for_updates skips the fetch and
-/// runs only the version comparison — the decision branch stays offline.
 fn prime_cached_manifest(json: &str, cx: &mut gpui_kit::App) {
     let manifest: UpdateManifest = serde_json::from_str(json).expect("parse cached manifest");
     UpdateSnapshot::update_global(cx, |snap, _| {
@@ -269,7 +261,6 @@ async fn failed_checks_back_off_until_retries_are_exhausted(cx: &TestAppContext)
     cx.update(|cx| install_for_tests(AppConfig::default(), cx));
     cx.update(|cx| initialize(cx));
 
-    // No connectivity global is installed, so every check fails offline.
     cx.update(|cx| super::check::check_for_updates(cx));
     assert_eq!(cx.update(|cx| snapshot(cx)).check_retry_count, 1);
 
@@ -319,8 +310,6 @@ async fn failed_checks_back_off_until_retries_are_exhausted(cx: &TestAppContext)
     );
 }
 
-/// Writes `bytes` to a temp dir and returns (path, base64 Ed25519 signature
-/// over the SHA-256 of `bytes`, matching public key) — the swap's scheme.
 fn write_signed_update(
     dir_name: &str,
     bytes: &[u8],
@@ -416,8 +405,6 @@ fn signature_verify_fails_closed_on_empty_signature() {
     );
 }
 
-/// Every marker test must refuse before swap_installed_app: the accepted
-/// path renames the source over the running test binary.
 fn write_marker(dir_name: &str, marker_json: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(dir_name);
     std::fs::create_dir_all(&dir).expect("create marker dir");
@@ -504,5 +491,21 @@ fn pending_swap_removes_markers_not_strictly_newer() {
             "a marker at version {version} must never swap in"
         );
         assert!(!marker.exists(), "a non-newer marker is removed at startup");
+    }
+}
+
+#[test]
+fn verify_rejects_signatures_forged_against_an_all_zero_public_key() {
+    use base64::Engine as _;
+
+    let mut forged = [0u8; 64];
+    forged[0] = 1;
+    let forged = base64::engine::general_purpose::STANDARD.encode(forged);
+    let dir = tempfile::tempdir().unwrap();
+    let staged = dir.path().join("staged");
+
+    for attempt in 0..64u8 {
+        std::fs::write(&staged, [attempt]).unwrap();
+        assert!(super::apply::verify_ed25519_signature(&staged, &forged, &[0; 32]).is_err());
     }
 }

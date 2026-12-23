@@ -15,8 +15,6 @@ type BoxedProviderFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 #[cfg(target_family = "wasm")]
 type BoxedProviderFuture<T> = Pin<Box<dyn Future<Output = T>>>;
 
-/// Sign-in state machine; `Error(AuthError)` is developer text, not
-/// localized product copy.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AuthState {
     SignedOut,
@@ -26,7 +24,6 @@ pub enum AuthState {
     Error(AuthError),
 }
 
-/// Transient flow outcomes; steady-state changes ride `cx.notify` instead.
 #[derive(Clone, Debug)]
 pub enum AuthEvent {
     AuthorizationRequested { url: String },
@@ -54,7 +51,6 @@ pub struct AuthController {
 impl EventEmitter<AuthEvent> for AuthController {}
 
 impl AuthController {
-    /// Starts `SignedOut`; performs no I/O.
     pub fn new(
         provider: Arc<dyn AuthProvider>,
         store: Arc<dyn TokenStore>,
@@ -90,15 +86,11 @@ impl AuthController {
         self.pending.is_some()
     }
 
-    /// Bumped whenever flow state resets; completions stamped with an older
-    /// generation are dropped so they cannot overwrite the new state.
     fn invalidate_in_flight(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.refreshing = false;
     }
 
-    /// Cache-first read so steady state never touches the store; misses
-    /// load in a spawned task (keyring I/O must stay off the UI thread).
     fn with_stored_tokens(
         &mut self,
         cx: &mut Context<Self>,
@@ -151,7 +143,6 @@ impl AuthController {
         .detach();
     }
 
-    /// Replace any pending flow and start a new one (`SigningIn`).
     pub fn start_sign_in(&mut self, cx: &mut Context<Self>) {
         self.invalidate_in_flight();
         self.pending = None;
@@ -171,8 +162,6 @@ impl AuthController {
         });
     }
 
-    /// Route a raw redirect URL: parse, state-match, exchange, persist.
-    /// Consumes the pending flow whether it succeeds or fails.
     pub fn complete_callback(&mut self, raw_redirect: &str, cx: &mut Context<Self>) {
         let Some(launch) = self.pending.take() else {
             self.on_flow_failed(AuthError::NoPendingFlow, cx);
@@ -209,8 +198,6 @@ impl AuthController {
         });
     }
 
-    /// Drop the pending flow without contacting the provider. Any provider
-    /// call already in flight is discarded on completion.
     pub fn cancel(&mut self, cx: &mut Context<Self>) {
         self.invalidate_in_flight();
         self.pending = None;
@@ -218,7 +205,6 @@ impl AuthController {
         cx.notify();
     }
 
-    /// Load persisted tokens; `SignedIn` when the store has them.
     pub fn restore(&mut self, cx: &mut Context<Self>) {
         self.with_stored_tokens(cx, |controller, loaded, cx| match loaded {
             Ok(Some(tokens)) => {
@@ -245,13 +231,10 @@ impl AuthController {
         });
     }
 
-    /// Unconditional refresh; callers gate on `TokenSet::needs_refresh`.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         self.do_refresh(cx);
     }
 
-    /// Refresh only when the stored set expires within `margin_secs`.
-    /// Without a clock it warns once and no-ops; no stored row is a no-op.
     pub fn refresh_if_needed(&mut self, margin_secs: i64, cx: &mut Context<Self>) {
         let Some(clock) = self.clock.clone() else {
             if !self.warned_no_clock {
@@ -280,7 +263,6 @@ impl AuthController {
             return;
         }
         self.with_stored_tokens(cx, |controller, stored, cx| {
-            // The load hop can race a second do_refresh; only one refresh.
             if controller.refreshing {
                 return;
             }
@@ -305,8 +287,6 @@ impl AuthController {
             }
             let provider = Arc::clone(&controller.provider);
             let http = controller.io.http.clone();
-            // The secret moves into the future as a SecretString so the copy
-            // wipes on drop instead of living on as a plain String.
             let future =
                 Box::pin(async move { provider.refresh(http, refresh_token.expose()).await });
             controller.refreshing = true;
@@ -320,8 +300,6 @@ impl AuthController {
         });
     }
 
-    /// Best-effort revoke, then delete stored tokens, then `SignedOut`.
-    /// Any provider call already in flight is discarded on completion.
     pub fn sign_out(&mut self, cx: &mut Context<Self>) {
         self.invalidate_in_flight();
         self.with_stored_tokens(cx, |controller, stored, cx| {
@@ -347,14 +325,10 @@ impl AuthController {
         });
     }
 
-    /// Register the credential seam; without it every password method
-    /// errors with `PasswordAuthUnavailable`. A second call replaces.
     pub fn enable_password(&mut self, auth: Arc<dyn PasswordAuth>) {
         self.password = Some(auth);
     }
 
-    /// Unix-seconds clock for expiry checks; `refresh_if_needed` no-ops
-    /// without it.
     pub fn set_clock(&mut self, clock: Arc<dyn Fn() -> i64 + Send + Sync>) {
         self.clock = Some(clock);
     }
@@ -363,9 +337,6 @@ impl AuthController {
         self.email_status.as_ref()
     }
 
-    /// Non-secret account facts (email, token expiry) from the cached
-    /// token set; never touches the store, so UI mirrors can call it
-    /// freely. `None` while signed out.
     pub fn account_facts(&self) -> (Option<String>, Option<i64>) {
         self.cached_tokens
             .as_ref()
@@ -390,8 +361,6 @@ impl AuthController {
         Some(auth)
     }
 
-    /// Create the account, then back to `SignedOut` with `AccountCreated`.
-    /// A no-op (warn log) while `SignedIn`.
     pub fn sign_up_with_password(
         &mut self,
         email: String,
@@ -428,7 +397,6 @@ impl AuthController {
         });
     }
 
-    /// Password sign-in: straight to `SignedIn`.
     pub fn sign_in_with_password(
         &mut self,
         email: String,
@@ -481,8 +449,6 @@ impl AuthController {
         cx.emit(AuthEvent::FlowFailed { error });
     }
 
-    /// Shared persistence path: provider check, store save in a spawned
-    /// task, `SignedIn` once the save lands.
     fn on_tokens(&mut self, tokens: TokenSet, cx: &mut Context<Self>) {
         if tokens.provider_id != self.provider_id() {
             self.on_flow_failed(

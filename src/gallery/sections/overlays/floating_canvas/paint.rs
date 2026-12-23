@@ -27,8 +27,6 @@ fn default_brush() -> BrushConfig {
     }
 }
 
-// Palette values are document data (the paint is the content), not chrome;
-// same data exemption as the fps scene palette (charts/fps.rs).
 fn palette(cx: &App) -> [Hsla; 4] {
     [
         black(),

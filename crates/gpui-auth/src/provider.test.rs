@@ -47,8 +47,7 @@ async fn drive_runs_on_a_real_runtime_and_propagates_task_panics(_cx: &mut gpui:
         http: reqwest::Client::new(),
         runtime: Some(std::sync::Arc::clone(&runtime)),
     };
-    // drive() parks on the spawned JoinHandle, so its own cold runtime must
-    // drive it; the deterministic test executor forbids that park.
+    // why: drive() parks on a JoinHandle, which the deterministic test executor forbids.
     assert_eq!(runtime.block_on(io.drive(std::future::ready(7))), 7);
 
     let previous_hook = std::panic::take_hook();

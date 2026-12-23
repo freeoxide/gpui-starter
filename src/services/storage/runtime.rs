@@ -10,9 +10,6 @@ use super::StorageError;
 #[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 use std::path::{Path, PathBuf};
 
-/// Native: the SQLite backend (`backend::SqliteStorage`). Wasm: the
-/// OPFS-worker backend (`web::WebSqliteStorage`). Both sit behind the same
-/// target-neutral trait, so the global (and every consumer) is un-gated.
 #[derive(Clone)]
 pub struct StorageRuntime {
     pub(crate) backend: Arc<dyn StorageBackend>,
@@ -34,8 +31,6 @@ pub fn initialize(cx: &mut App) {
     set_capabilities(true, &snapshot, cx);
     cx.set_global(snapshot);
 
-    // Open, pragma, and the migration pass are synchronous sqlite I/O, so
-    // they run on the background executor and land via cx.update.
     let bg = cx.background_executor().clone();
     cx.spawn(async move |cx| {
         let result = bg.spawn(async move { init_db(&path) }).await;
@@ -56,8 +51,6 @@ pub fn initialize(cx: &mut App) {
                         record_health_result(snap, health);
                         snap.clone()
                     });
-                    // Re-derive the capability from the final snapshot; the
-                    // registry has no observers to refresh itself.
                     set_capabilities(true, &updated, cx);
                     tracing::info!(
                         target: "gpui_starter::storage",
@@ -106,11 +99,6 @@ pub fn initialize(cx: &mut App) {
     });
 }
 
-/// Wasm: boot the OPFS sqlite worker backend (`wasm/sqlite/worker.js`).
-/// Worker spawn + engine init are asynchronous, so the snapshot starts in a
-/// provisional "worker starting" state and the spawned boot task upgrades it.
-/// Without the Worker API or OPFS the app keeps booting on the
-/// unavailable-snapshot behavior — storage is never load-bearing for boot.
 #[cfg(target_family = "wasm")]
 pub fn initialize(cx: &mut App) {
     let boot = super::web::boot_storage_worker();
@@ -149,8 +137,6 @@ pub fn initialize(cx: &mut App) {
 
     if let Some(backend) = runtime {
         cx.spawn(async move |cx| {
-            // The worker queues requests until its engine is ready, so the
-            // first health/version round-trip doubles as the readiness probe.
             let health = backend.health_check().await;
             let version = backend.schema_version().await;
 
@@ -192,10 +178,6 @@ pub fn initialize(cx: &mut App) {
     }
 }
 
-/// Re-derive the capability-registry status from a snapshot. Backends settle
-/// asynchronously after the synchronous boot, and the registry has no
-/// observers — every snapshot update must call this again or a healthy boot
-/// freezes in as `degraded: true`.
 fn set_capabilities(supported: bool, snapshot: &StorageSnapshot, cx: &mut App) {
     crate::capabilities::set(
         crate::capabilities::Capability::STORAGE,
@@ -204,8 +186,6 @@ fn set_capabilities(supported: bool, snapshot: &StorageSnapshot, cx: &mut App) {
     );
 }
 
-/// Pure snapshot → capability-status derivation, unit-tested in storage.test.rs
-/// (the full boot ordering needs a GPUI app context tests can't construct).
 pub(super) fn capability_status(
     supported: bool,
     snapshot: &StorageSnapshot,
@@ -222,8 +202,6 @@ pub(super) fn capability_status(
     }
 }
 
-/// Fold a health-check outcome into a snapshot (native boot task; the wasm
-/// boot task folds health + schema version together instead).
 #[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 pub(super) fn record_health_result(
     snapshot: &mut StorageSnapshot,
@@ -244,9 +222,6 @@ pub fn snapshot(cx: &App) -> StorageSnapshot {
         .unwrap_or_default()
 }
 
-/// Health check off the UI thread; the outcome lands in [`StorageSnapshot`]
-/// when it completes. Native uses a background thread (synchronous sqlite
-/// I/O); wasm awaits the worker reply on the foreground executor.
 pub fn run_health_check(cx: &mut App) {
     let Some(runtime) = cx.try_global::<StorageRuntime>().cloned() else {
         return;
@@ -292,9 +267,6 @@ pub fn run_health_check(cx: &mut App) {
     .detach();
 }
 
-/// Maintenance (e.g. `PRAGMA optimize`) off the UI thread; the outcome lands
-/// in [`StorageSnapshot`] when it completes. Threading matches
-/// [`run_health_check`].
 pub fn run_maintenance(cx: &mut App) {
     let Some(runtime) = cx.try_global::<StorageRuntime>().cloned() else {
         return;
@@ -343,9 +315,6 @@ fn db_path(cx: &App) -> PathBuf {
     crate::app_state::paths(cx).data_dir.join("app.db")
 }
 
-/// Open (or create) the database and apply migrations from `persistence` —
-/// the single source of truth for the schema. The returned connection is the
-/// long-lived one the storage backend answers on.
 #[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 pub(crate) fn init_db(path: &Path) -> anyhow::Result<(rusqlite::Connection, i64)> {
     let conn = open_storage_db(path)?;
@@ -353,9 +322,6 @@ pub(crate) fn init_db(path: &Path) -> anyhow::Result<(rusqlite::Connection, i64)
     Ok((conn, version))
 }
 
-/// WAL persists in the database file; `busy_timeout` is per-connection, so a
-/// second app instance on the same data dir queues instead of failing every
-/// write with SQLITE_BUSY.
 #[cfg(all(not(target_family = "wasm"), feature = "storage-sqlite"))]
 pub(crate) fn open_storage_db(path: &Path) -> anyhow::Result<rusqlite::Connection> {
     let conn = rusqlite::Connection::open(path)?;

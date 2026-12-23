@@ -1,0 +1,265 @@
+---
+import { CircleUserRound, Eye, Globe } from "@lucide/astro";
+import { siGithub } from "@hmziqrs/brand-core/brand-icons";
+import { cn } from "#brand/brand-utils.ts";
+import BrandIcon from "#brand/components/brand-icon.astro";
+import { appSettings, type AppLocale, type AppPage } from "#src/lib/app-window";
+import { latestVersion } from "#src/lib/release";
+
+interface Props {
+  page: AppPage;
+  locale?: AppLocale;
+  errors?: boolean;
+}
+
+const { page, locale = "en", errors = false } = Astro.props;
+const t = appSettings[locale];
+
+const base = "inline-flex h-8 shrink-0 items-center justify-center gap-2 rounded-button border px-3 text-sm whitespace-nowrap";
+const outline = cn(base, "bg-foreground/5");
+const solid = cn(base, "border-transparent bg-primary text-primary-foreground");
+const box = "rounded-control border";
+const heading = "text-lg font-semibold";
+const field = "flex h-8 items-center justify-end rounded-button border bg-foreground/5 px-3 text-muted-foreground";
+const track = "flex h-6 w-11 shrink-0 items-center rounded-pill p-1";
+const thumb = "size-4 rounded-full bg-background";
+
+const fields = [
+  { label: "Full Name", hint: "Enter your full name.", required: true },
+  { label: "Email", hint: "We'll never share your email with anyone else.", required: true },
+  { label: "Password", hint: "Choose a strong password.", required: true, secret: true },
+  { label: "Phone", hint: "Format: +1 415 555 2671", required: true },
+  { label: "Website", hint: "Optional. Your personal or company site." },
+];
+
+const diagnosticActions = ["Refresh", "Reset First-Run", "Copy Diagnostics", "Open Logs Folder", "Dismiss Latest Error", "Retry Crash Upload", "Trigger Test Panic"];
+
+const diagnostics = [
+  ["App", "gpui-starter"],
+  ["Version", latestVersion],
+  ["Lifecycle", "Running"],
+  ["Lifecycle Startup Step", "running"],
+  ["Lifecycle Shutdown Step", "None"],
+  ["Lifecycle Startup Error", "None"],
+  ["Lifecycle Panic Summary", "None"],
+  ["Notification Backend", "user-notify"],
+];
+
+const failures = [
+  { title: "Simulated Render Error", text: "Dispatches TriggerRenderError to activate the error boundary directly. The fallback page appears with a summary and Reload button.", action: "Trigger Render Error" },
+  { title: "Simulated Division by Zero", text: "Activates the error boundary as if a division-by-zero occurred during render.", action: "Trigger Div Zero Error" },
+];
+---
+
+{
+  page === "home" && (
+    <div class="my-auto flex flex-col items-center gap-6 text-center">
+      <p class="text-section font-semibold">Welcome to GPUI Starter</p>
+      <p class="text-muted-foreground">A boilerplate for building desktop apps with GPUI</p>
+      <span class={solid}>Get Started</span>
+      <span class={outline}>Start Demo Task</span>
+      <span class={outline}>Take a tour</span>
+    </div>
+  )
+}
+{
+  page === "form" && (
+    <div class="flex flex-col gap-4 text-sm">
+      <p class={heading}>Create Account</p>
+      <p class="text-muted-foreground">Powered by gpui-form + koruma validation</p>
+      {fields.map(({ label, hint, required, secret }) => (
+        <div class="flex flex-col gap-2">
+          <p>
+            {label} {required && <span class="text-destructive">*</span>}
+          </p>
+          <span class={field}>{secret && <Eye class="size-4" />}</span>
+          <p class="text-xs text-muted-foreground">{hint}</p>
+          {errors && required && <p class="text-xs text-destructive">This field is required.</p>}
+        </div>
+      ))}
+      <p class="flex items-center gap-2">
+        <span class="size-4 rounded-chip border border-muted-foreground" />I agree to the Terms and Conditions
+      </p>
+      <div class="flex gap-2">
+        <span class={solid}>Create Account</span>
+        <span class={cn(base, "border-transparent")}>Reset</span>
+      </div>
+    </div>
+  )
+}
+{
+  page === "settings" && (
+    <div class="flex flex-col gap-6 text-sm">
+      <p class={heading}>{t.title}</p>
+      <div class="flex items-center justify-between gap-4">
+        {t.darkMode}
+        <span class={cn(track, "bg-foreground/20 dark:justify-end dark:bg-primary")}>
+          <span class={thumb} />
+        </span>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        {t.language}
+        <span class="flex gap-2">
+          <span class={cn(base, locale === "en" ? "bg-foreground/15" : "bg-foreground/5")}>English</span>
+          <span class={cn(base, locale === "zh" ? "bg-foreground/15" : "bg-foreground/5")}>简体中文</span>
+        </span>
+      </div>
+      <div class={cn(box, "flex flex-col gap-4 p-4")}>
+        <p>{t.account}</p>
+        <p class="flex items-center gap-3 text-muted-foreground">
+          {t.signedOut}
+          <span class={cn(outline, "text-foreground")}>{t.signIn}</span>
+        </p>
+        {t.accountRows.map(([label, value]) => (
+          <p class="flex flex-wrap justify-between gap-x-4 gap-y-1">
+            <span>{label}</span>
+            <span>{value}</span>
+          </p>
+        ))}
+      </div>
+      <div class={cn(box, "flex flex-col gap-4 p-4")}>
+        <div class="flex items-center justify-between gap-4">
+          {t.notifications}
+          <span class={cn(track, "justify-end bg-primary")}>
+            <span class={thumb} />
+          </span>
+        </div>
+        {t.notificationRows.map(([label, value]) => (
+          <p class="flex justify-between gap-4">
+            <span>{label}</span>
+            <span>{value}</span>
+          </p>
+        ))}
+        {locale === "en" && (
+          <div class="flex flex-wrap gap-2">
+            <span class={solid}>Test Native Notification</span>
+            <span class={outline}>Request Permission</span>
+            <span class={outline}>Test Action Buttons</span>
+            <span class={outline}>Test Reply</span>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+{
+  page === "notifications" && (
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <p class={heading}>Notifications (0 unread)</p>
+      <span class="flex gap-2">
+        <span class={outline}>Mark all read</span>
+        <span class={outline}>Clear all</span>
+      </span>
+    </div>
+  )
+}
+{
+  page === "diagnostics" && (
+    <div class="flex flex-col gap-3 text-sm">
+      <p class={heading}>Diagnostics</p>
+      {diagnosticActions.map((action) => (
+        <span class={outline}>{action}</span>
+      ))}
+      <dl class="flex flex-col gap-2">
+        {diagnostics.map(([label, value]) => (
+          <div class="flex gap-2">
+            <dt class="font-semibold">{label}:</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+{
+  page === "query" && (
+    <div class="flex flex-col gap-4 text-sm">
+      <div class={cn(box, "bg-foreground/10 p-6")}>
+        <p class="text-xl font-semibold">Query V2 Playground</p>
+        <p class="mt-3 text-muted-foreground">
+          Interactive demo of every gpui-query-v2 feature: queries, cache policies, request policies, retry, mutations, infinite queries, select transforms, and imperative fetch with signal cancellation.
+        </p>
+      </div>
+      <div class={cn(box, "overflow-hidden")}>
+        <div class="bg-foreground/10 p-4">
+          <p class="text-base font-semibold">Simple Query</p>
+          <p class="mt-1 text-xs text-muted-foreground">Basic fetch with NoCache + LatestWins. Simulates 1s async work.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 p-4">
+          <span class={solid}>Fetch</span>
+          <span class={cn(outline, "opacity-50")}>Cancel</span>
+          <span class={outline}>Reset</span>
+          <span class={cn(base, "border-muted-foreground text-muted-foreground")}>Idle</span>
+        </div>
+      </div>
+      <div class={cn(box, "overflow-hidden")}>
+        <div class="bg-foreground/10 p-4">
+          <p class="text-base font-semibold">Cache Policies</p>
+          <p class="mt-1 text-xs text-muted-foreground">Compare NoCache, TTL 5s, and StaleWhileRevalidate 3s/7s.</p>
+        </div>
+        <div class="grid gap-4 p-4 @2xl:grid-cols-3">
+          {["NoCache", "TTL 5s", "SWR 3s/7s"].map((policy) => (
+            <div class={cn(box, "flex flex-col gap-2 p-3")}>
+              <p class="font-semibold">{policy}</p>
+              <span class={cn(base, "justify-start border-muted-foreground text-muted-foreground")}>Idle</span>
+              <span class={solid}>Fetch</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+{
+  page === "error" && (
+    <div class="flex flex-col gap-4 text-sm">
+      <div class={cn(box, "bg-foreground/10 p-6")}>
+        <p class="text-xl font-semibold">Error Boundary Playground</p>
+        <p class="mt-3 text-muted-foreground">
+          Test different failure modes. Red-bordered cards activate the error boundary via action dispatch (a real render panic is process-fatal in GPUI, so the recovery flow is simulated without crashing). Green-bordered cards handle errors gracefully inline.
+        </p>
+      </div>
+      {failures.map(({ title, text, action }) => (
+        <div class={cn(box, "overflow-hidden")}>
+          <div class="bg-foreground/10 p-4">
+            <p class="text-base font-semibold">{title}</p>
+            <p class="mt-1 text-xs text-muted-foreground">{text}</p>
+          </div>
+          <div class="border-s-4 border-s-destructive p-4">
+            <span class={solid}>{action}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+{
+  page === "about" && (
+    <div class="my-auto flex flex-col items-center gap-4 text-center">
+      <p class="text-xl">About</p>
+      <p class="text-muted-foreground">GPUI Starter v{latestVersion}</p>
+    </div>
+  )
+}
+{
+  page === "sign-in" && (
+    <div class="flex flex-col gap-4 text-sm">
+      <p class={heading}>Sign In</p>
+      <p class="text-muted-foreground">Use email or a provider to continue.</p>
+      <p class="text-base">Continue with a provider</p>
+      <span class={outline}>
+        <CircleUserRound class="size-4" />
+        Continue with email
+      </span>
+      <span class={cn(outline, "opacity-50")}>
+        <Globe class="size-4" />
+        Continue with Google
+      </span>
+      <span class={cn(outline, "opacity-50")}>
+        <BrandIcon icon={siGithub} class="size-4" />
+        Continue with GitHub
+      </span>
+      <p class="text-muted-foreground">Not configured in this build.</p>
+    </div>
+  )
+}

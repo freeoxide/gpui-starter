@@ -1,12 +1,10 @@
-use serde::{Deserialize, Serialize};
-
 use gpui_kit::{App, Pixels, Point, Size, point, px, size};
 
 use crate::app_state;
 use crate::ui::floating::Placement9;
 
-/// Built-in widget kinds. `System` is the brightness/volume quick-sliders
-/// widget. Stable string forms are the persistence keys.
+pub use crate::state::records::PersistedWidget;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum WidgetKind {
     Clock,
@@ -36,7 +34,6 @@ impl WidgetKind {
         }
     }
 
-    /// i18n key for the display title (also the float title).
     pub fn title_key(&self) -> &'static str {
         match self {
             WidgetKind::Clock => "widgets_kind_clock",
@@ -47,7 +44,6 @@ impl WidgetKind {
     }
 }
 
-/// Kinds this build offers.
 pub fn available_kinds() -> Vec<WidgetKind> {
     vec![
         WidgetKind::Clock,
@@ -112,8 +108,6 @@ pub(crate) fn placement_from_str(s: &str) -> Option<Placement9> {
     }
 }
 
-/// Push the widget away from its anchor edge by the inset; 02 clamps into
-/// visible bounds after applying it.
 pub(crate) fn placement_offset(placement: Placement9) -> Point<Pixels> {
     let inset = px(16.);
     let x = match placement {
@@ -127,18 +121,6 @@ pub(crate) fn placement_offset(placement: Placement9) -> Point<Pixels> {
         Placement9::Left | Placement9::Center | Placement9::Right => px(0.),
     };
     point(x, y)
-}
-
-/// Desired layout for one widget, persisted in AppConfig.widgets_layout.
-/// Fields are pub because this is a serialized record (schema-pinned).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct PersistedWidget {
-    pub kind: String,
-    pub enabled: bool,
-    pub placement: String,
-    pub always_on_top: bool,
-    pub click_through: bool,
-    pub layer: String,
 }
 
 pub(crate) fn sanitize(raw: &[PersistedWidget]) -> Vec<PersistedWidget> {
@@ -167,8 +149,6 @@ pub(crate) fn sanitize(raw: &[PersistedWidget]) -> Vec<PersistedWidget> {
     out
 }
 
-/// Sanitized desired layout from config (sanitize: known kinds only, one
-/// entry per kind with first-wins, placement/layer normalized, cap 8).
 pub fn widget_layout(cx: &App) -> Vec<PersistedWidget> {
     app_state::with_config(cx, |c| sanitize(&c.widgets_layout))
 }

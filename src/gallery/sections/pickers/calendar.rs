@@ -1,5 +1,3 @@
-//! Calendar section, ported from the upstream `CalendarStory`.
-
 use gpui_kit::component::{
     calendar::{Calendar, CalendarState},
     v_flex,

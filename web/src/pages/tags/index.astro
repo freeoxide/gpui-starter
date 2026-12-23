@@ -1,0 +1,19 @@
+---
+import SitePage from "#brand/blocks/site/site-page.astro";
+import Chip from "#brand/components/chip.astro";
+import Promo from "#src/components/Promo.astro";
+import Site from "#src/layouts/Site.astro";
+import { countBy, postItems } from "#src/lib/posts";
+import { tagPath } from "#src/lib/topics";
+
+const items = countBy(await postItems(), (post) => post.tags ?? []).map(([label, count]) => ({ label, count, href: tagPath(label) }));
+---
+
+<Site head={{ title: "Tags · gpui-starter", description: "Every tag used on the gpui-starter blog, with the number of articles under each.", noindex: true }}>
+  <SitePage title="Tags" back={{ label: "All posts", href: "/blog/" }}>
+    <ul class="flex flex-wrap gap-2">
+      {items.map(({ label, count, href }) => <li><Chip href={href} count={count}>{label}</Chip></li>)}
+    </ul>
+    <Promo class="mt-16" />
+  </SitePage>
+</Site>

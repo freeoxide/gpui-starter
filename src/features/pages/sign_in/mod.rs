@@ -1,15 +1,3 @@
-//! Removable sign-in page over the plan-21 auth controller. `SignInPage` is
-//! the only public surface; the provider registry and form stay private.
-//! Removal = delete this directory and revert the seam touches: the
-//! Page::SignIn arms and all() entry in shell/page.rs, the Page::host
-//! entry in shell/page.rs, the AppRoot wiring in shell/root/app_root/
-//! state.rs, the mod/pub use lines in features/pages/mod.rs, the auth_ui
-//! service (services/mod.rs, lib.rs, app/init.rs install line), the account
-//! menu (shell/mod.rs, title_bar field/child), the settings session section
-//! and the restored demo buttons, the diagnostics observer and rows, the
-//! command arms, the locale keys, and the page count in
-//! tests/e2e_navigation.rs.
-
 use gpui_auth::{AuthError, AuthState, EMAIL_PROVIDER_ID, MOCK_PROVIDER_ID, SecretString};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Sizable as _, Size,
@@ -161,8 +149,6 @@ impl SignInPage {
         self.dirty = false;
     }
 
-    /// Secrets live only in the token store: the form holder and both input
-    /// buffers drop their text once a session boundary is crossed.
     fn clear_credentials(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.current_data = SignInFormFormValueHolder::default();
         self.cached_errors = Default::default();
@@ -177,7 +163,6 @@ impl SignInPage {
     }
 
     fn try_submit(&mut self, cx: &mut Context<Self>) {
-        // Enter must respect the same in-flight guard the submit button has.
         if matches!(crate::auth_ui::snapshot(cx).state, AuthState::SigningIn) {
             return;
         }
@@ -188,8 +173,6 @@ impl SignInPage {
             cx.notify();
             return;
         }
-        // The installed provider owns the flow: the email provider takes the
-        // password path; every other provider starts its own (browser/demo).
         let email = self.current_data.email.clone().unwrap_or_default();
         let password = self.current_data.password.clone().unwrap_or_default();
         match crate::services::auth::controller(cx) {
@@ -516,8 +499,6 @@ impl SignInPage {
     }
 }
 
-/// Locale key for errors the product copy calls out; everything else falls
-/// back to the generic banner with the Display text.
 fn error_detail_key(error: &AuthError) -> Option<&'static str> {
     match error {
         AuthError::InvalidCredentials => Some("sign_in_err_invalid_credentials"),

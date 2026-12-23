@@ -1,14 +1,3 @@
-//! Removable image editor page. `ImageEditorPage` is the only public surface
-//! via `views::ImageEditorPage`; everything else stays private to the module.
-//! Removal = delete this directory and revert its seam touches: the `image`
-//! dependency in Cargo.toml (+ Cargo.lock), the `mod image_editor;`/`pub use`
-//! lines in features/pages/mod.rs, the Page::ImageEditor arms and all() entry
-//! in shell/page.rs, the Page::host entry in shell/page.rs, the AppRoot
-//! wiring in shell/root/app_root/state.rs, the page count in
-//! tests/e2e_navigation.rs, the image_editor capability in app/init.rs, and
-//! the nav_image_editor + image_editor_* keys in locales/en.yml and
-//! locales/zh-CN.yml.
-
 mod bake;
 mod document;
 mod history;
@@ -216,8 +205,6 @@ impl ImageEditorPage {
 
     fn sync_filter_controls(&mut self, cx: &mut Context<Self>) {
         let filters = self.doc.read(cx).filters();
-        // Most history ops don't touch filters; skip the rebuild when the
-        // controls already match the document.
         if self.gray == filters.grayscale
             && self.blur.read(cx).value().start() == filters.blur_sigma
             && self.brightness.read(cx).value().start() == filters.brightness as f32
@@ -254,8 +241,6 @@ impl ImageEditorPage {
     }
 
     fn select_tool(&mut self, tool: EditorTool, cx: &mut Context<Self>) {
-        // The overlay dies with the tool switch; drop the stored rect too or
-        // Apply would crop to an invisible rect.
         if self.tool == EditorTool::Crop && tool != EditorTool::Crop {
             self.doc.update(cx, |doc, cx| doc.set_crop_rect(None, cx));
         }
@@ -376,8 +361,7 @@ impl ImageEditorPage {
         self.save_state = SaveState::Idle;
         let canvas = self.canvas.clone();
         self._open_task = Some(cx.spawn(async move |this, cx| {
-            // The prompt must resolve inside this task; a dialog callback that
-            // re-enters the app mid-turn panics (RCA §5.2.1).
+            // why: a dialog callback that re-enters the app mid-turn panics, so the prompt resolves here.
             let Some(path) = crate::desktop_actions::pick_file(cx).await else {
                 return;
             };
@@ -404,8 +388,6 @@ impl ImageEditorPage {
         if matches!(self.save_state, SaveState::Busy) || !self.doc.read(cx).has_image() {
             return;
         }
-        // Busy before the dialog: a second click must not cancel the pending
-        // prompt task, and the export snapshot is re-read after it resolves.
         self.save_state = SaveState::Busy;
         cx.notify();
         self._save_task = Some(cx.spawn(async move |this, cx| {
@@ -703,8 +685,7 @@ impl Render for ImageEditorPage {
             .relative()
             .flex_1()
             .min_w_0()
-            // h_flex centers on the cross axis; a percent-height child of the
-            // auto-height row measures zero under taffy 0.15.
+            // why: taffy 0.15 measures a percent-height child of an auto-height row as zero.
             .self_stretch()
             .on_prepaint({
                 let page = page.clone();

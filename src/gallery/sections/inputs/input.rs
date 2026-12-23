@@ -1,6 +1,3 @@
-//! Input section, ported from the upstream `InputStory` with the standalone
-//! `input` example folded in as its opening subsection.
-
 use std::{ops::Range, time::Duration};
 
 use gpui_kit::component::{
@@ -24,7 +21,6 @@ use super::tokens::{TokenComposer, TokenHover};
 
 const DEMO_TEXT: &str = "Hello 世界，this is GPUI Kit, this is a long text.";
 
-/// One row of the content-type demo: a fixed label lane and the input.
 struct ContentTypeInput {
     label: &'static str,
     content_type: InputContentType,
@@ -275,8 +271,6 @@ impl InputSection {
             ),
         ];
 
-        // Typing in the plain field drives the disabled field, the story's
-        // one visible demonstration of `set_value`.
         let _subscriptions = vec![
             cx.subscribe_in(&name_input, window, |this, state, event, _, cx| {
                 if matches!(event, InputEvent::Change) {

@@ -1,18 +1,4 @@
 #!/usr/bin/env bash
-#
-# Generate a PKGBUILD for the gpui-starter Linux release tarball.
-#
-# Arch Linux users (and AUR packagers) consume the prebuilt linux tarball
-# produced by the release workflow via this PKGBUILD. It downloads the
-# architecture-appropriate tarball from the GitHub Release, installs the
-# binary + bundled libs into /usr, and writes a .desktop entry + icon.
-#
-# Usage:
-#   scripts/gen-pkgbuild.sh <version> <arch-tarball-name>
-#     <version>            bare X.Y.Z (e.g. 0.2.0)
-#     <arch-tarball-name>  e.g. gpui-starter-0.2.0-x86_64-linux.tar.gz
-#
-# Writes the PKGBUILD to stdout (redirect to a file in the release step).
 set -euo pipefail
 
 if [ "$#" -lt 2 ]; then
@@ -23,20 +9,13 @@ fi
 VERSION="$1"
 TARBALL="$2"
 
-# Repo that hosts the Release assets. The workflow passes REPO (github.repository)
-# at generation time; it becomes the DEFAULT of the literal ${REPO:-...} below so
-# an AUR packager can still override it at makepkg time, while the out-of-the-box
-# URL points at the repo that actually cut the release (a fork's assets would
-# otherwise 404 against a hard-coded upstream path).
 REPO="${REPO:-freeoxide/gpui-starter}"
 
-# Validate X.Y.Z (reuse the shared normalizer's regex shape).
 if ! printf '%s' "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
   echo "Error: invalid version '$VERSION' (expected X.Y.Z)" >&2
   exit 1
 fi
 
-# Derive the pkgarch from the tarball name (x86_64 -> x86_64, aarch64 -> aarch64).
 if printf '%s' "$TARBALL" | grep -q 'x86_64'; then
   PKGARCH="x86_64"
 elif printf '%s' "$TARBALL" | grep -q 'aarch64'; then

@@ -81,7 +81,6 @@ async fn an_external_snapshot_cannot_stomp_a_drag_in_progress(cx: &mut TestAppCo
         assert_eq!(widget.brightness.read(cx).value().start(), 40.);
     });
 
-    // WindowHandle::update already leases the widget; use its root directly.
     handle
         .update(cx, |widget, window, cx| {
             widget
@@ -106,7 +105,6 @@ async fn an_external_snapshot_cannot_stomp_a_drag_in_progress(cx: &mut TestAppCo
         assert_eq!(widget.brightness.read(cx).value().start(), 40.);
     });
 
-    // The 2s suppression window has elapsed; the next external change syncs.
     cx.update(|cx| {
         widget.update(cx, |widget, _| widget.suppress_until = None);
     });

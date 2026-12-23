@@ -1,6 +1,3 @@
-//! Layout-container sections, ported from the upstream stories: Accordion,
-//! Collapsible, GroupBox, Breadcrumb, and Separator.
-
 mod accordion;
 mod breadcrumb;
 mod collapsible;

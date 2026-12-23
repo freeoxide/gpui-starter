@@ -23,14 +23,10 @@ fn setup(cx: &mut TestAppContext) -> MicConfigGuard {
         crate::app_state::initialize(cx);
         initialize(cx);
     });
-    // initialize's detached device enumeration parks; drain it here, before
-    // any test statement arms the config debounce.
     cx.executor().run_until_parked();
     capture_guard(cx)
 }
 
-/// Restores the guarded settings and flushes them in one step, so no debounce
-/// timer is left armed.
 fn complete_config_cycle(cx: &mut App, guard: &MicConfigGuard) {
     crate::app_state::update_config(cx, |c| {
         c.mic_device_id = guard.device_id.clone();
@@ -61,8 +57,6 @@ fn gain_multiplier_hits_the_anchored_decibels() {
 fn initialize_loads_persisted_gain_and_registers_capability(cx: &mut TestAppContext) {
     cx.update(|cx| crate::app_state::initialize(cx));
     let guard = capture_guard(cx);
-    // One closure: the arm, the assertions, and the clear all run before the
-    // closure exit can park initialize's spawned enumeration task.
     cx.update(|cx| {
         crate::app_state::update_config(cx, |config| config.mic_gain_db = 6.0);
         initialize(cx);
@@ -205,8 +199,6 @@ fn spawn_session_re_persists_a_resolved_stale_device_id(cx: &mut TestAppContext)
         complete_config_cycle(cx, &guard);
     });
     cx.executor().run_until_parked();
-    // The seeded ids never match a real enumerated device, so the session
-    // must land in Error rather than leave a half-open Starting state.
     cx.update(|cx| {
         assert!(matches!(snapshot(cx).status, CaptureStatus::Error(_)));
         assert!(!snapshot(cx).waveform.read(cx).has_source());

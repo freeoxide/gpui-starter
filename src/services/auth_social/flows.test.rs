@@ -21,8 +21,7 @@ fn scratch_runtime() -> Arc<tokio::runtime::Runtime> {
 }
 
 fn base(cx: &mut TestAppContext) {
-    // The real providers finish on tokio worker threads; the deterministic
-    // scheduler otherwise rejects those wakes (gpui executor.rs allow_parking).
+    // why: real providers finish on tokio threads, and gpui's deterministic scheduler rejects those wakes.
     cx.executor().allow_parking();
     cx.update(|cx| {
         crate::capabilities::initialize(cx);
@@ -280,8 +279,6 @@ async fn full_loopback_flow_through_the_real_controller(cx: &mut TestAppContext)
     assert!(oidc_row.supported && oidc_row.enabled && !oidc_row.degraded);
 
     cx.update(|cx| super::super::sign_out(ProviderKind::Oidc, cx));
-    // The owner can clear on the state-flip notify before the row is
-    // deleted; poll the store so the delete is what the test waits for.
     for _ in 0..300 {
         cx.run_until_parked();
         if store.load("oidc").await.unwrap().is_none() {
@@ -461,8 +458,6 @@ async fn start_without_a_runtime_refuses_loopback_flows(cx: &mut TestAppContext)
     base(cx);
     let config = oidc_config_for("http://127.0.0.1:9", None);
     let store: Arc<dyn TokenStore> = Arc::new(InMemoryStore::new());
-    // io None -> fallback_io: no runtime, so a loopback start_flow would
-    // panic on the gpui executor instead of failing gracefully.
     cx.update(|cx| super::install_with(config, Vec::new(), Some(store), None, cx));
     let controller = cx
         .update(|cx| super::super::controller(ProviderKind::Oidc, cx))
@@ -567,8 +562,6 @@ async fn production_install_resolves_the_shared_tokio_runtime(cx: &mut TestAppCo
     assert_eq!(opened.len(), 1, "the authorize URL opens exactly once");
     assert_eq!(opened[0], authorize_url);
 
-    // A bogus state stops at the controller: the exchange never runs, so the
-    // default KeyringStore is never written on this host.
     let redirect_base = loopback_redirect_url(&authorize_url);
     let response = sync_http_get(&format!("{redirect_base}?code=fake-code&state=bogus"))
         .expect("loopback capture through the shared runtime");

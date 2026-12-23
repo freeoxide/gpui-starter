@@ -1,6 +1,3 @@
-//! Unit tests for [`super::validate_config`]: each test mutates one field of
-//! an otherwise-default [`AppConfig`] and asserts the matching lint fires.
-
 use std::collections::HashSet;
 
 use super::*;
@@ -70,7 +67,6 @@ fn empty_locale_fires_a_locale_lint() {
 
 #[test]
 fn system_locale_sentinel_is_clean() {
-    // None means "follow the OS locale"; it is a valid state, not a gap.
     let cfg = AppConfig::default();
     let lints = validate_config(&cfg);
     assert!(!has_lint_for(&lints, "locale"));
@@ -96,6 +92,7 @@ fn known_locale_zh_cn_is_clean() {
     assert!(!has_lint_for(&lints, "locale"));
 }
 
+#[cfg(feature = "updater")]
 #[test]
 fn unknown_update_channel_fires_a_channel_lint() {
     let cfg = AppConfig {
@@ -111,6 +108,7 @@ fn unknown_update_channel_fires_a_channel_lint() {
     );
 }
 
+#[cfg(feature = "updater")]
 #[test]
 fn empty_update_channel_fires_a_channel_lint() {
     let cfg = AppConfig {
@@ -121,6 +119,7 @@ fn empty_update_channel_fires_a_channel_lint() {
     assert!(has_lint_for(&lints, "update_channel"));
 }
 
+#[cfg(feature = "updater")]
 #[test]
 fn stable_update_channel_is_clean() {
     let cfg = AppConfig {
@@ -131,6 +130,7 @@ fn stable_update_channel_is_clean() {
     assert!(!has_lint_for(&lints, "update_channel"));
 }
 
+#[cfg(feature = "updater")]
 #[test]
 fn beta_update_channel_is_clean() {
     let cfg = AppConfig {
@@ -309,14 +309,16 @@ fn multiple_bad_fields_stack_into_one_vec() {
     let cfg = AppConfig {
         theme: String::new(),
         locale: Some("klingon".to_string()),
+        #[cfg(feature = "updater")]
         update_channel: "weird".to_string(),
         ..AppConfig::default()
     };
     let lints = validate_config(&cfg);
     assert!(has_lint_for(&lints, "theme"));
     assert!(has_lint_for(&lints, "locale"));
+    #[cfg(feature = "updater")]
     assert!(has_lint_for(&lints, "update_channel"));
-    assert!(lints.len() >= 3);
+    assert!(lints.len() >= if cfg!(feature = "updater") { 3 } else { 2 });
 }
 
 #[test]

@@ -35,23 +35,21 @@ impl Render for QuitProbe {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .track_focus(&self.focus_handle)
-            .on_action(cx.listener(|this, _: &crate::app::Quit, _, _| this.hits += 1))
+            .on_action(cx.listener(|this, _: &crate::services::actions::Quit, _, _| this.hits += 1))
     }
 }
 
-/// App-level Quit listener counting dispatches, so the last-window-close
-/// hand-off is observable without a real platform quit.
 fn quit_dispatch_counter(cx: &mut TestAppContext) -> Rc<Cell<usize>> {
     let hits = Rc::new(Cell::new(0));
     let counter = hits.clone();
     cx.update(|cx| {
-        cx.on_action(move |_: &crate::app::Quit, _| counter.set(counter.get() + 1));
+        cx.on_action(move |_: &crate::services::actions::Quit, _| counter.set(counter.get() + 1));
     });
     hits
 }
 
 #[gpui_kit::test]
-// The macOS test platform does not implement window removal.
+// why: the macOS test platform does not implement window removal.
 #[cfg(not(target_os = "macos"))]
 async fn closing_the_recorded_root_clears_the_global(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
@@ -175,7 +173,7 @@ async fn dispatch_quit_lands_at_the_recorded_root_not_the_active_window(cx: &mut
         Some(float),
         "the float must be active for the root routing to be observable"
     );
-    cx.update(dispatch_quit);
+    cx.update(crate::services::actions::dispatch_quit);
     assert_eq!(
         cx.read(|cx| (root_probe.read(cx).hits, float_probe.read(cx).hits)),
         (1, 0),
@@ -226,7 +224,6 @@ async fn restored_bounds_centers_on_the_primary_when_the_saved_display_is_gone(
 async fn restored_bounds_keeps_the_saved_display_and_open_state(cx: &mut TestAppContext) {
     let uuid = cx.update(|cx| cx.displays().first().unwrap().uuid().unwrap().to_string());
     let persisted = PersistedWindowBounds {
-        // Plausible per the corruption ceiling, but off every live display.
         x: 40_000.0,
         y: 40_000.0,
         width: 900.0,
@@ -262,7 +259,6 @@ async fn restored_bounds_reuses_the_saved_origin_only_where_the_wm_allows_it(
     let (window_bounds, _) = cx.update(|cx| restored_bounds(&persisted, cx));
     #[cfg(target_os = "linux")]
     {
-        // Linux WMs reposition self-placed windows, so restore centers.
         let id = cx.update(|cx| cx.displays().first().unwrap().id());
         let expected = cx.update(|cx| Bounds::centered(Some(id), size(px(800.0), px(600.0)), cx));
         assert_eq!(window_bounds, WindowBounds::Windowed(expected));
@@ -276,7 +272,6 @@ async fn restored_bounds_reuses_the_saved_origin_only_where_the_wm_allows_it(
 }
 
 #[gpui_kit::test]
-// The macOS test platform does not implement window removal.
 #[cfg(not(target_os = "macos"))]
 async fn os_close_requests_on_the_root_are_allowed_off_macos(cx: &mut TestAppContext) {
     let allowed = cx.update(|cx| should_close_root_window(cx));
