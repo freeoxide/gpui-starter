@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::error::{GenError, GenResult};
+use crate::icon::AppIcon;
 use crate::manifest::{Manifest, Tier};
-use crate::paths::derive_names;
+use crate::paths::{derive_names, validate_app_id, validate_app_name};
 use crate::render::{ProjectMeta, RenderedFile, render_all};
 use crate::resolve::{
     Resolution, canonicalize, preset_requested, resolve, resolve_add, resolve_remove,
@@ -93,6 +94,7 @@ impl Wizard {
             slug: names.slug,
             crate_name: names.crate_name,
             app_id: names.app_id,
+            icon: None,
             preset: preset.to_string(),
         };
         let mut requested = preset_requested(&manifest, preset)?;
@@ -124,6 +126,7 @@ impl Wizard {
             slug: names.slug,
             crate_name: names.crate_name,
             app_id: names.app_id,
+            icon: None,
             preset: preset.to_string(),
         };
         Ok(Self {
@@ -144,11 +147,21 @@ impl Wizard {
         project_dir: PathBuf,
     ) -> GenResult<Self> {
         let state = ProjectState::load(&project_dir)?;
+        validate_app_name(&state.name)?;
+        validate_app_id(&state.app_id)?;
+        let icon = state
+            .icon
+            .as_deref()
+            .map(|icon| {
+                AppIcon::load(&project_dir.join(crate::paths::validate_relative_path(icon)?))
+            })
+            .transpose()?;
         let meta = ProjectMeta {
             name: state.name.clone(),
             slug: state.slug.clone(),
             crate_name: state.crate_name.clone(),
             app_id: state.app_id.clone(),
+            icon,
             preset: state.preset.clone(),
         };
         let initial_requested = state.requested_modules.iter().cloned().collect();
@@ -161,6 +174,17 @@ impl Wizard {
             current: Some(state),
             initial_requested,
         })
+    }
+
+    pub fn with_identity(mut self, app_id: Option<&str>, icon: Option<&Path>) -> GenResult<Self> {
+        if let Some(app_id) = app_id {
+            validate_app_id(app_id)?;
+            self.meta.app_id = app_id.to_string();
+        }
+        if let Some(icon) = icon {
+            self.meta.icon = Some(AppIcon::load(icon)?);
+        }
+        Ok(self)
     }
 
     pub fn add_initial_requested(&mut self, extra_ids: &[String]) -> GenResult<()> {
@@ -433,6 +457,11 @@ impl Wizard {
             slug: self.meta.slug.clone(),
             crate_name: self.meta.crate_name.clone(),
             app_id: self.meta.app_id.clone(),
+            icon: self
+                .meta
+                .icon
+                .as_ref()
+                .map(|icon| icon.source_path().to_string()),
             preset: self.meta.preset.clone(),
             requested_modules: resolution.requested.iter().cloned().collect(),
             resolved_modules: resolution.resolved.iter().cloned().collect(),

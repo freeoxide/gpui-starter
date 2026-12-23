@@ -181,14 +181,44 @@ pub struct ProjectNames {
     pub app_id: String,
 }
 
+pub fn validate_app_name(name: &str) -> GenResult<()> {
+    if name
+        .chars()
+        .all(|ch| ch.is_alphanumeric() || " -_.'".contains(ch))
+    {
+        return Ok(());
+    }
+    Err(GenError::usage(format!(
+        "app name may hold letters, digits, spaces and - _ . ' only: {name}"
+    )))
+}
+
+pub fn validate_app_id(app_id: &str) -> GenResult<()> {
+    let is_label = |label: &str| {
+        label.starts_with(|ch: char| ch.is_ascii_alphabetic())
+            && !label.ends_with('-')
+            && label
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+    };
+    let labels: Vec<&str> = app_id.split('.').collect();
+    if labels.len() >= 2 && labels.iter().all(|label| is_label(label)) {
+        return Ok(());
+    }
+    Err(GenError::usage(format!(
+        "bundle ID must look like org.example.app, using letters, digits and hyphens: {app_id}"
+    )))
+}
+
 pub fn derive_names(name: &str) -> GenResult<ProjectNames> {
     let slug = slugify(name)?;
+    validate_app_name(name)?;
     let crate_name = if slug.chars().next().is_some_and(|c| c.is_ascii_digit()) {
         format!("app-{slug}")
     } else {
         slug.clone()
     };
-    let app_id = format!("com.gpui-starter.{slug}");
+    let app_id = format!("com.example.{crate_name}");
     Ok(ProjectNames {
         slug,
         crate_name,

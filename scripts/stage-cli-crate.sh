@@ -14,6 +14,8 @@ fi
 
 crate="$root/tools/cli"
 cp -R "$crate/src" "$crate/build.rs" "$crate/Cargo.toml" "$crate/Cargo.lock" "$crate/README.md" "$root/LICENSE" "$out/"
+mkdir "$out/ui"
+cp "$crate/ui/bundle.js" "$out/ui/"
 
 (
   cd "$root"

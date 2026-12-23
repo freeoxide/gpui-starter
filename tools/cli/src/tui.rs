@@ -1,341 +1,585 @@
 use std::collections::BTreeSet;
 use std::io;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::path::PathBuf;
+#[cfg(unix)]
+use std::sync::Arc;
+#[cfg(unix)]
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use nsh_core::prelude::*;
-use nsh_platform_tui::{App, AppOptions, AppView, Input, Modifiers, Root, RunEvent, run_app};
+use ratatui_core::style::{Color, Modifier, Style};
 use ratatui_core::terminal::Terminal;
+use ratatui_core::text::{Line, Span, Text};
 use ratatui_crossterm::CrosstermBackend;
 use ratatui_crossterm::crossterm::event::{
     self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers,
 };
-use ratatui_crossterm::crossterm::{execute, terminal};
+use ratatui_crossterm::crossterm::{cursor, execute, terminal};
 
 use crate::error::{GenError, GenResult};
+use crate::icon::AppIcon;
 use crate::manifest::Manifest;
 use crate::plan::Wizard;
 
+const POLL_INTERVAL: Duration = Duration::from_millis(250);
+const MAX_WIDTH: usize = 88;
+const LABEL_WIDTH: usize = 36;
+const FULL_LAYOUT_MIN_HEIGHT: usize = 14;
+
+const ACCENT: Style = Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD);
+const STRONG: Style = Style::new().add_modifier(Modifier::BOLD);
+const DIM: Style = Style::new().fg(Color::DarkGray);
+const SELECTED: Style = Style::new().fg(Color::Green);
+const AUTOMATIC: Style = Style::new().fg(Color::Yellow);
+const FAILURE: Style = Style::new().fg(Color::Red);
+const FOCUSED: Style = ACCENT.add_modifier(Modifier::REVERSED);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    Apply(BTreeSet<String>),
+    Apply {
+        modules: BTreeSet<String>,
+        project: Option<NewProject>,
+    },
     Quit,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewProject {
+    pub name: String,
+    pub app_id: Option<String>,
+    pub icon: Option<PathBuf>,
+    pub dir: PathBuf,
+}
+
+pub enum Destination {
+    Folder(PathBuf),
+    ParentFolder(PathBuf),
+}
+
+pub struct Details {
+    name: String,
+    app_id: String,
+    icon: String,
+    destination: Destination,
+    focus: Field,
+    error: Option<(Field, String)>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Action {
-    Apply,
-    Quit,
+enum Field {
+    Name,
+    AppId,
+    Icon,
+}
+
+const FIELDS: [Field; 3] = [Field::Name, Field::AppId, Field::Icon];
+
+impl Details {
+    pub fn new(
+        name: &str,
+        app_id: Option<&str>,
+        icon: Option<PathBuf>,
+        destination: Destination,
+    ) -> Self {
+        Self {
+            name: name.to_string(),
+            app_id: app_id.unwrap_or_default().to_string(),
+            icon: icon.map_or_else(String::new, |path| path.display().to_string()),
+            destination,
+            focus: Field::Name,
+            error: None,
+        }
+    }
+
+    pub fn project_dir(&self) -> GenResult<PathBuf> {
+        match &self.destination {
+            Destination::Folder(dir) => Ok(dir.clone()),
+            Destination::ParentFolder(parent) => {
+                Ok(parent.join(crate::paths::slugify(self.name.trim())?))
+            }
+        }
+    }
+
+    fn check(&self) -> Result<NewProject, (Field, String)> {
+        let at = |field: Field| move |error: GenError| (field, error.message);
+        let name = self.name.trim().to_string();
+        crate::paths::derive_names(&name).map_err(at(Field::Name))?;
+        let app_id = Some(self.app_id.trim().to_string()).filter(|app_id| !app_id.is_empty());
+        if let Some(app_id) = &app_id {
+            crate::paths::validate_app_id(app_id).map_err(at(Field::AppId))?;
+        }
+        let icon = typed_path(&self.icon);
+        if let Some(icon) = &icon {
+            AppIcon::load(icon).map_err(at(Field::Icon))?;
+        }
+        let dir = self.project_dir().map_err(at(Field::Name))?;
+        crate::cli::check_target_is_free(&dir).map_err(at(Field::Name))?;
+        Ok(NewProject {
+            name,
+            app_id,
+            icon,
+            dir,
+        })
+    }
+
+    fn value(&self, field: Field) -> &str {
+        match field {
+            Field::Name => &self.name,
+            Field::AppId => &self.app_id,
+            Field::Icon => &self.icon,
+        }
+    }
+
+    fn focused_value(&mut self) -> &mut String {
+        self.error = None;
+        match self.focus {
+            Field::Name => &mut self.name,
+            Field::AppId => &mut self.app_id,
+            Field::Icon => &mut self.icon,
+        }
+    }
+
+    fn fail(&mut self, error: (Field, String)) {
+        self.focus = error.0;
+        self.error = Some(error);
+    }
+
+    fn placeholder(&self, field: Field) -> String {
+        match field {
+            Field::Name => "my-app".to_string(),
+            Field::AppId => crate::paths::derive_names(self.name.trim())
+                .map_or_else(|_| "com.example.my-app".to_string(), |names| names.app_id),
+            Field::Icon => "path to a square SVG or PNG".to_string(),
+        }
+    }
+
+    fn move_focus(&mut self, step: usize) {
+        let index = FIELDS
+            .iter()
+            .position(|field| *field == self.focus)
+            .unwrap_or_default();
+        self.focus = FIELDS[(index + step) % FIELDS.len()];
+    }
+}
+
+impl Field {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Name => "App name",
+            Self::AppId => "Bundle ID (optional)",
+            Self::Icon => "App icon (optional)",
+        }
+    }
+
+    fn help(self) -> &'static str {
+        match self {
+            Self::Name => "Shown to people. The folder and crate names come from it.",
+            Self::AppId => "Like org.example.app. Leave it empty to use the one shown.",
+            Self::Icon => {
+                "One file makes the macOS, Windows and Linux icons. Empty keeps the default."
+            }
+        }
+    }
+}
+
+fn typed_path(text: &str) -> Option<PathBuf> {
+    let text = text.trim();
+    let unquoted = ['\'', '"']
+        .iter()
+        .find_map(|quote| text.strip_prefix(*quote)?.strip_suffix(*quote));
+    let path = match unquoted {
+        Some(path) => path.to_string(),
+        None if cfg!(windows) => text.to_string(),
+        None => without_shell_escapes(text),
+    };
+    if path.is_empty() {
+        return None;
+    }
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+    match (path.strip_prefix("~/"), home) {
+        (Some(rest), Some(home)) => Some(PathBuf::from(home).join(rest)),
+        _ => Some(PathBuf::from(path)),
+    }
+}
+
+fn without_shell_escapes(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars();
+    while let Some(ch) = chars.next() {
+        out.push(if ch == '\\' {
+            chars.next().unwrap_or(ch)
+        } else {
+            ch
+        });
+    }
+    out
 }
 
 struct Row {
     id: String,
     label: String,
-    tier: String,
-    locked: bool,
+    group: String,
     experimental: bool,
 }
 
-struct Shared {
-    title: String,
+struct Picker {
+    heading: String,
+    location: String,
+    preset: String,
+    details: Option<Details>,
+    editing_details: bool,
     manifest: Manifest,
     rows: Vec<Row>,
     desired: BTreeSet<String>,
-    applied: Option<BTreeSet<String>>,
     cursor: usize,
-    viewport_rows: usize,
-    focused: bool,
-    refresh_pending: bool,
-    action: Option<Action>,
 }
 
-static SHARED: Mutex<Option<Arc<Mutex<Shared>>>> = Mutex::new(None);
-
-struct SharedGuard;
-
-impl Drop for SharedGuard {
-    fn drop(&mut self) {
-        *lock_mutex(&SHARED) = None;
-    }
+fn rows_of(manifest: &Manifest) -> Vec<Row> {
+    manifest
+        .groups()
+        .into_iter()
+        .flat_map(|group| group.modules)
+        .map(|module| Row {
+            id: module.id.clone(),
+            label: module.label.clone(),
+            group: module.group.clone(),
+            experimental: module.is_experimental(),
+        })
+        .collect()
 }
 
-fn lock_mutex<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-fn install_shared(shared: Arc<Mutex<Shared>>) -> GenResult<()> {
-    let mut slot = lock_mutex(&SHARED);
-    if slot.is_some() {
-        return Err(GenError::usage("wizard already running"));
-    }
-    *slot = Some(shared);
-    Ok(())
-}
-
-fn current_shared() -> Option<Arc<Mutex<Shared>>> {
-    lock_mutex(&SHARED).as_ref().cloned()
-}
-
-fn update_shared(shared: &Arc<Mutex<Shared>>, update: impl FnOnce(&mut Shared)) {
-    update(&mut lock_mutex(shared));
-}
-
-fn request_action(guard: &mut Shared, action: Action) {
-    if guard.action.is_none() {
-        guard.action = Some(action);
-    }
-}
-
-fn render_lines(shared: &Shared) -> String {
-    let (resolved, error) = match crate::resolve::resolve(&shared.manifest, &shared.desired) {
-        Ok(resolution) => (resolution.resolved, None),
-        Err(error) => (BTreeSet::new(), Some(error.to_string())),
-    };
-    let height = shared.viewport_rows.max(1);
-    let compact = height < 10;
-    if height == 1 {
-        return shared.title.clone();
-    }
-    let visible = if height < 3 {
-        0
-    } else if compact {
-        height.saturating_sub(if error.is_some() { 3 } else { 2 })
+fn row_line(picker: &Picker, index: usize, resolved: &BTreeSet<String>) -> Line<'static> {
+    let row = &picker.rows[index];
+    let (mark, mark_style) = if picker.desired.contains(&row.id) {
+        ("[✓]", SELECTED)
+    } else if resolved.contains(&row.id) {
+        ("[+]", AUTOMATIC)
     } else {
-        height.saturating_sub(8).max(1)
+        ("[ ]", DIM)
     };
-    let mut lines: Vec<String> = Vec::new();
-    lines.push(shared.title.clone());
-    if !compact {
-        lines.push("up/down move, space toggle, enter apply, q/esc quit".to_string());
-        match &error {
-            Some(error) => lines.push(format!("error: {error}")),
-            None => lines.push(String::new()),
-        }
-        lines.push(String::new());
-    } else if height >= 3
-        && let Some(error) = &error
-    {
-        lines.push(format!("error: {error}"));
+    let note = if mark == "[+]" {
+        let needed_by = picker.manifest.dependents(resolved, &row.id);
+        format!("needed by {}", picker.manifest.labels(&needed_by))
+    } else if row.experimental {
+        "experimental".to_string()
+    } else {
+        String::new()
+    };
+    let label = format!(" {:<LABEL_WIDTH$} ", row.label);
+    if index == picker.cursor {
+        Line::styled(format!(" > {mark}{label}{note}"), FOCUSED)
+    } else {
+        Line::from(vec![
+            Span::raw("   "),
+            Span::styled(mark, mark_style),
+            Span::raw(label),
+            Span::styled(note, DIM),
+        ])
     }
-    let total = shared.rows.len();
-    let cursor = shared.cursor.min(total.saturating_sub(1));
-    let start = if total <= visible {
+}
+
+fn list_lines(picker: &Picker, resolved: &BTreeSet<String>) -> (Vec<Line<'static>>, usize) {
+    let mut lines = Vec::new();
+    let mut focused_line = 0;
+    let mut group = "";
+    for (index, row) in picker.rows.iter().enumerate() {
+        if row.group != group {
+            group = &row.group;
+            if !lines.is_empty() {
+                lines.push(Line::default());
+            }
+            lines.push(Line::styled(format!(" {}", group.to_uppercase()), ACCENT));
+        }
+        if index == picker.cursor {
+            focused_line = lines.len();
+        }
+        lines.push(row_line(picker, index, resolved));
+    }
+    (lines, focused_line)
+}
+
+fn scrolled(
+    lines: Vec<Line<'static>>,
+    focused_line: usize,
+    width: usize,
+    height: usize,
+) -> Vec<Line<'static>> {
+    let total = lines.len();
+    let overflows = total > height;
+    let start = if focused_line <= height / 2 {
         0
     } else {
-        let centered = cursor.saturating_sub(visible / 2);
-        centered.min(total - visible)
+        (focused_line - height / 2).min(total.saturating_sub(height))
     };
-    let end = (start + visible).min(total);
-    if start > 0 && !compact {
-        lines.push(format!("... {start} more above"));
-    }
-    for (offset, row) in shared.rows[start..end].iter().enumerate() {
-        let index = start + offset;
-        let cursor_mark = if index == cursor { ">" } else { " " };
-        let requested = shared.desired.contains(&row.id);
-        let auto = !requested && resolved.contains(&row.id);
-        let mark = if requested {
-            "[x]"
-        } else if auto {
-            "[+]"
-        } else {
-            "[ ]"
-        };
-        let lock = if row.locked { " locked" } else { "" };
-        let exp = if row.experimental && row.tier != "experimental" {
-            " experimental"
-        } else {
-            ""
-        };
-        let auto_tag = if auto { " auto" } else { "" };
-        lines.push(format!(
-            "{cursor_mark} {mark} {} {} ({}{}{}{})",
-            row.id, row.label, row.tier, lock, exp, auto_tag
-        ));
-    }
-    if end < total && !compact {
-        lines.push(format!("... {} more below", total - end));
-    }
-    if !compact {
-        lines.push(String::new());
-    }
-    if error.is_some() {
-        lines.push("resolve the error before applying".to_string());
+    let thumb_height = (height * height / total.max(1)).max(1);
+    let thumb_start = if overflows {
+        start * height.saturating_sub(thumb_height) / (total - height)
     } else {
-        lines.push(format!(
-            "requested {} resolved {} modules",
-            shared.desired.len(),
-            resolved.len()
-        ));
+        0
+    };
+    let text_width = width.saturating_sub(2);
+    lines
+        .into_iter()
+        .skip(start)
+        .take(height)
+        .enumerate()
+        .map(|(offset, line)| {
+            let mut line = fit(line, text_width);
+            if overflows {
+                let in_thumb = (thumb_start..thumb_start + thumb_height).contains(&offset);
+                let (bar, style) = if in_thumb {
+                    ("┃", ACCENT)
+                } else {
+                    ("│", DIM)
+                };
+                line.spans.push(Span::styled(" ", Style::reset()));
+                line.spans
+                    .push(Span::styled(bar, Style::reset().patch(style)));
+            }
+            line
+        })
+        .collect()
+}
+
+fn fit(line: Line<'static>, width: usize) -> Line<'static> {
+    let style = line.style;
+    let mut remaining = width;
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    for span in line.spans {
+        let text: String = span.content.chars().take(remaining).collect();
+        remaining -= text.chars().count();
+        spans.push(Span::styled(text, style.patch(span.style)));
     }
-    lines.join("\n")
+    spans.push(Span::styled(" ".repeat(remaining), style));
+    Line::from(spans)
 }
 
-#[component]
-fn WizardPage() -> impl IntoElement {
-    let shared = current_shared();
-    let tick = signal(0u32);
-    let down_shared = shared.clone();
-    on_key("Down", move |_| {
-        if let Some(shared) = &down_shared {
-            update_shared(shared, move_cursor_down);
-        }
-        tick.update(|value| *value += 1);
-    });
-    let up_shared = shared.clone();
-    on_key("Up", move |_| {
-        if let Some(shared) = &up_shared {
-            update_shared(shared, move_cursor_up);
-        }
-        tick.update(|value| *value += 1);
-    });
-    let toggle_shared = shared.clone();
-    on_key("space", move |_| {
-        if let Some(shared) = &toggle_shared {
-            update_shared(shared, |guard| {
-                if guard.action.is_some() {
-                    return;
-                }
-                let selected = guard
-                    .rows
-                    .get(guard.cursor)
-                    .map(|row| (row.id.clone(), row.locked));
-                if let Some((id, false)) = selected
-                    && !guard.desired.remove(&id)
-                {
-                    guard.desired.insert(id);
-                }
-            });
-        }
-        tick.update(|value| *value += 1);
-    });
-    let enter_shared = shared.clone();
-    on_key("Enter", move |_| {
-        if let Some(shared) = &enter_shared {
-            update_shared(shared, |guard| {
-                if crate::resolve::resolve(&guard.manifest, &guard.desired).is_ok() {
-                    guard.applied = Some(guard.desired.clone());
-                    request_action(guard, Action::Apply);
-                }
-            });
-        }
-        tick.update(|value| *value += 1);
-    });
-    let quit_shared = shared.clone();
-    on_key("q", move |_| {
-        if let Some(shared) = &quit_shared {
-            update_shared(shared, |guard| {
-                request_action(guard, Action::Quit);
-            });
-        }
-        tick.update(|value| *value += 1);
-    });
-    let upper_quit_shared = shared.clone();
-    on_key("shift+q", move |_| {
-        if let Some(shared) = &upper_quit_shared {
-            update_shared(shared, |guard| {
-                request_action(guard, Action::Quit);
-            });
-        }
-        tick.update(|value| *value += 1);
-    });
-    let esc_shared = shared.clone();
-    on_key("Escape", move |_| {
-        if let Some(shared) = &esc_shared {
-            update_shared(shared, |guard| {
-                request_action(guard, Action::Quit);
-            });
-        }
-        tick.update(|value| *value += 1);
-    });
-    let ctrl_shared = shared.clone();
-    on_key("ctrl+c", move |_| {
-        if let Some(shared) = &ctrl_shared {
-            update_shared(shared, |guard| {
-                request_action(guard, Action::Quit);
-            });
-        }
-        tick.update(|value| *value += 1);
-    });
-    on_key("F2", move |_| {
-        tick.update(|value| *value += 1);
-    });
-    let text_shared = shared;
-    view().flex_1().child(text(move || {
-        let _ = tick.get();
-        let Some(shared) = &text_shared else {
-            return "wizard state unavailable".to_string();
+fn focus_detail(picker: &Picker, resolved: &BTreeSet<String>) -> String {
+    let Some(row) = picker.rows.get(picker.cursor) else {
+        return String::new();
+    };
+    if resolved.contains(&row.id) {
+        let needed_by = picker.manifest.dependents(resolved, &row.id);
+        return if needed_by.is_empty() {
+            format!("{} is selected.", row.label)
+        } else {
+            format!(
+                "{} stays in: needed by {}.",
+                row.label,
+                picker.manifest.labels(&needed_by)
+            )
         };
-        render_lines(&lock_mutex(shared))
-    }))
+    }
+    let mut with_row = picker.desired.clone();
+    with_row.insert(row.id.clone());
+    match crate::resolve::resolve(&picker.manifest, &with_row) {
+        Ok(resolution) => {
+            let extra: Vec<&String> = resolution
+                .resolved
+                .difference(resolved)
+                .filter(|id| **id != row.id)
+                .collect();
+            if extra.is_empty() {
+                format!("{} adds nothing else.", row.label)
+            } else {
+                format!("{} also adds {}.", row.label, picker.manifest.labels(extra))
+            }
+        }
+        Err(error) => error.to_string(),
+    }
 }
 
-fn restore_terminal() -> io::Result<()> {
-    let mut stdout = io::stdout();
-    let modes = execute!(
-        stdout,
-        terminal::LeaveAlternateScreen,
-        event::DisableMouseCapture,
-        event::DisableFocusChange,
-        event::DisableBracketedPaste,
-        ratatui_crossterm::crossterm::cursor::Show
+fn key_hints(hints: &[(&'static str, &'static str)]) -> Line<'static> {
+    let mut spans = vec![Span::raw(" ")];
+    for (key, action) in hints {
+        spans.push(Span::styled(*key, ACCENT));
+        spans.push(Span::raw(format!(" {action}    ")));
+    }
+    Line::from(spans)
+}
+
+fn field_lines(details: &Details, width: usize) -> (Vec<Line<'static>>, usize) {
+    let mut lines = Vec::new();
+    let mut focused_line = 0;
+    for field in FIELDS {
+        let focused = field == details.focus;
+        if !lines.is_empty() {
+            lines.push(Line::default());
+        }
+        let title_style = if focused { ACCENT } else { STRONG };
+        lines.push(Line::styled(format!("   {}", field.title()), title_style));
+        let value = details.value(field);
+        let hidden = (value.chars().count() + 6).saturating_sub(width);
+        let shown: String = value.chars().skip(hidden).collect();
+        let mut spans = vec![Span::styled(if focused { " > " } else { "   " }, ACCENT)];
+        if focused {
+            spans.push(Span::raw(shown));
+            spans.push(Span::styled(" ", FOCUSED));
+        } else if !value.is_empty() {
+            spans.push(Span::raw(shown));
+        }
+        if value.is_empty() {
+            spans.push(Span::styled(details.placeholder(field), DIM));
+        }
+        if focused {
+            focused_line = lines.len();
+        }
+        lines.push(Line::from(spans));
+        if let Some((_, error)) = details.error.as_ref().filter(|(at, _)| *at == field) {
+            focused_line = lines.len();
+            lines.push(Line::styled(format!("   {error}"), FAILURE));
+        }
+    }
+    (lines, focused_line)
+}
+
+fn title_line(heading: String) -> Line<'static> {
+    Line::from(vec![
+        Span::styled(" GPUI Starter", ACCENT),
+        Span::raw("  "),
+        Span::styled(heading, STRONG),
+    ])
+}
+
+fn assembled(
+    header: Vec<Line<'static>>,
+    (body, focused_line): (Vec<Line<'static>>, usize),
+    footer: Vec<Line<'static>>,
+    width: usize,
+    height: usize,
+) -> Vec<Line<'static>> {
+    let body_height = height.saturating_sub(header.len() + footer.len());
+    let body_end = header.len() + body_height;
+    let mut lines = header;
+    if body_height > 0 {
+        lines.extend(scrolled(body, focused_line, width, body_height));
+    }
+    lines.resize(body_end, Line::default());
+    lines.extend(footer);
+    lines
+}
+
+fn details_view(
+    details: &Details,
+    preset: &str,
+    width: usize,
+    height: usize,
+) -> Vec<Line<'static>> {
+    let width = width.min(MAX_WIDTH);
+    let message = match &details.error {
+        Some((_, error)) if height < FULL_LAYOUT_MIN_HEIGHT => {
+            Line::styled(format!(" error: {error}"), FAILURE)
+        }
+        _ => Line::styled(format!(" {}", details.focus.help()), DIM),
+    };
+    let title = title_line(format!("New project ({preset})"));
+    let location = details.project_dir().map_or_else(
+        |_| String::new(),
+        |dir| format!(" Creates {}", dir.display()),
     );
-    let raw = terminal::disable_raw_mode();
-    modes.and(raw)
-}
-
-fn map_modifiers(modifiers: KeyModifiers) -> Modifiers {
-    Modifiers {
-        ctrl: modifiers.contains(KeyModifiers::CONTROL),
-        alt: modifiers.contains(KeyModifiers::ALT),
-        shift: modifiers.contains(KeyModifiers::SHIFT),
-        cmd: modifiers.contains(KeyModifiers::SUPER) || modifiers.contains(KeyModifiers::META),
-        alt_graph: false,
-    }
-}
-
-fn handled_key(key: &KeyEvent) -> bool {
-    if key.kind != KeyEventKind::Press {
-        return false;
-    }
-    match key.code {
-        KeyCode::Up | KeyCode::Down | KeyCode::Enter | KeyCode::Esc | KeyCode::F(2) => {
-            key.modifiers.is_empty()
+    let (header, footer) = if height >= FULL_LAYOUT_MIN_HEIGHT {
+        (
+            vec![title, Line::styled(location, DIM), Line::default()],
+            vec![
+                Line::styled("─".repeat(width), DIM),
+                message,
+                key_hints(&[("↑↓", "move"), ("enter", "choose modules"), ("esc", "quit")]),
+            ],
+        )
+    } else {
+        match height {
+            0 => (vec![], vec![]),
+            1 => (vec![], vec![message]),
+            _ => (vec![title], vec![message]),
         }
-        KeyCode::Char(' ') => key.modifiers.is_empty(),
-        KeyCode::Char('q') => key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT,
-        KeyCode::Char('Q') => key.modifiers == KeyModifiers::SHIFT,
-        KeyCode::Char('c') => key.modifiers == KeyModifiers::CONTROL,
-        _ => false,
+    };
+    assembled(header, field_lines(details, width), footer, width, height)
+}
+
+fn view(picker: &Picker, width: usize, height: usize) -> Vec<Line<'static>> {
+    if picker.editing_details
+        && let Some(details) = &picker.details
+    {
+        return details_view(details, &picker.preset, width, height);
     }
+    let width = width.min(MAX_WIDTH);
+    let (resolved, error) = match crate::resolve::resolve(&picker.manifest, &picker.desired) {
+        Ok(resolution) => (resolution.resolved, None),
+        Err(error) => (picker.desired.clone(), Some(error.to_string())),
+    };
+    let summary = match &error {
+        Some(error) => Line::styled(format!(" error: {error}"), FAILURE),
+        None => {
+            let automatic = resolved.difference(&picker.desired).count();
+            let mut spans = vec![Span::styled(format!(" {} modules", resolved.len()), STRONG)];
+            if automatic > 0 {
+                spans.push(Span::styled(
+                    format!("  {automatic} added automatically"),
+                    AUTOMATIC,
+                ));
+            }
+            Line::from(spans)
+        }
+    };
+    let title = title_line(picker.heading.clone());
+    let hints: &[_] = if picker.details.is_some() {
+        &[
+            ("↑↓", "move"),
+            ("space", "toggle"),
+            ("←", "details"),
+            ("enter", "create"),
+            ("q", "quit"),
+        ]
+    } else {
+        &[
+            ("↑↓", "move"),
+            ("space", "toggle"),
+            ("enter", "apply"),
+            ("q", "quit"),
+        ]
+    };
+    let (header, footer) = if height >= FULL_LAYOUT_MIN_HEIGHT {
+        let detail = match &error {
+            Some(_) => "Change the selection to continue.".to_string(),
+            None => focus_detail(picker, &resolved),
+        };
+        (
+            vec![
+                title,
+                Line::styled(format!(" {}", picker.location), DIM),
+                Line::default(),
+            ],
+            vec![
+                Line::styled("─".repeat(width), DIM),
+                Line::raw(format!(" {detail}")),
+                Line::styled(
+                    format!(
+                        " Always included: {}",
+                        picker.manifest.labels(&picker.manifest.core_ids())
+                    ),
+                    DIM,
+                ),
+                summary,
+                key_hints(hints),
+            ],
+        )
+    } else {
+        match height {
+            0 => (vec![], vec![]),
+            1 => (vec![], vec![summary]),
+            _ => (vec![title], vec![summary]),
+        }
+    };
+    assembled(header, list_lines(picker, &resolved), footer, width, height)
 }
 
-fn map_key(code: KeyCode) -> Option<(String, bool)> {
-    match code {
-        KeyCode::Char(ch) => Some((ch.to_string(), ch.is_ascii_uppercase())),
-        KeyCode::Enter => Some(("Enter".to_string(), false)),
-        KeyCode::Esc => Some(("Escape".to_string(), false)),
-        KeyCode::Up => Some(("Up".to_string(), false)),
-        KeyCode::Down => Some(("Down".to_string(), false)),
-        KeyCode::F(2) => Some(("F2".to_string(), false)),
-        _ => None,
-    }
-}
-
-fn shared_action(shared: &Arc<Mutex<Shared>>) -> Option<Action> {
-    lock_mutex(shared).action
-}
-
-fn move_cursor_down(guard: &mut Shared) {
+fn move_cursor_down(guard: &mut Picker) {
     if !guard.rows.is_empty() {
         guard.cursor = (guard.cursor + 1) % guard.rows.len();
     }
 }
 
-fn move_cursor_up(guard: &mut Shared) {
+fn move_cursor_up(guard: &mut Picker) {
     if !guard.rows.is_empty() {
         guard.cursor = if guard.cursor == 0 {
             guard.rows.len() - 1
@@ -345,20 +589,110 @@ fn move_cursor_up(guard: &mut Shared) {
     }
 }
 
-fn take_refresh(shared: &Arc<Mutex<Shared>>) -> bool {
-    let mut guard = lock_mutex(shared);
-    if guard.refresh_pending && guard.focused {
-        guard.refresh_pending = false;
-        true
-    } else {
-        false
+fn toggle(picker: &mut Picker) {
+    if let Some(row) = picker.rows.get(picker.cursor)
+        && !picker.desired.remove(&row.id)
+    {
+        picker.desired.insert(row.id.clone());
     }
 }
 
-fn set_viewport(shared: &Arc<Mutex<Shared>>, height: u16) {
-    update_shared(shared, |guard| {
-        guard.viewport_rows = usize::from(height.max(1));
-    });
+enum DetailsStep {
+    Stay,
+    Continue(NewProject),
+    Quit,
+}
+
+fn edit_details(details: &mut Details, key: &KeyEvent) -> DetailsStep {
+    match (key.code, key.modifiers) {
+        (KeyCode::Esc, _) | (KeyCode::Char('c'), KeyModifiers::CONTROL) => {
+            return DetailsStep::Quit;
+        }
+        (KeyCode::Down | KeyCode::Tab, _) => details.move_focus(1),
+        (KeyCode::Up | KeyCode::BackTab, _) => details.move_focus(FIELDS.len() - 1),
+        (KeyCode::Backspace, _) => {
+            details.focused_value().pop();
+        }
+        (KeyCode::Char('u'), KeyModifiers::CONTROL) => details.focused_value().clear(),
+        (KeyCode::Char(ch), modifiers)
+            if !modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+                || modifiers.contains(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+        {
+            details.focused_value().push(ch);
+        }
+        (KeyCode::Enter, _) => match details.check() {
+            Ok(project) => return DetailsStep::Continue(project),
+            Err(error) => details.fail(error),
+        },
+        _ => {}
+    }
+    DetailsStep::Stay
+}
+
+fn handle_key(picker: &mut Picker, key: &KeyEvent) -> Option<Outcome> {
+    if key.kind == KeyEventKind::Release {
+        return None;
+    }
+    if picker.editing_details
+        && let Some(details) = &mut picker.details
+    {
+        match edit_details(details, key) {
+            DetailsStep::Stay => {}
+            DetailsStep::Quit => return Some(Outcome::Quit),
+            DetailsStep::Continue(project) => {
+                picker.heading = format!("{} ({})", project.name, picker.preset);
+                picker.location = project.dir.display().to_string();
+                picker.editing_details = false;
+            }
+        }
+        return None;
+    }
+    match (key.code, key.modifiers) {
+        (KeyCode::Left, KeyModifiers::NONE) if picker.details.is_some() => {
+            picker.editing_details = true;
+        }
+        (KeyCode::Down, KeyModifiers::NONE) => move_cursor_down(picker),
+        (KeyCode::Up, KeyModifiers::NONE) => move_cursor_up(picker),
+        (KeyCode::Char(' '), KeyModifiers::NONE) => toggle(picker),
+        (KeyCode::Enter, KeyModifiers::NONE)
+            if crate::resolve::resolve(&picker.manifest, &picker.desired).is_ok() =>
+        {
+            let project = match &mut picker.details {
+                None => None,
+                Some(details) => match details.check() {
+                    Ok(project) => Some(project),
+                    Err(error) => {
+                        details.fail(error);
+                        picker.editing_details = true;
+                        return None;
+                    }
+                },
+            };
+            return Some(Outcome::Apply {
+                modules: picker.desired.clone(),
+                project,
+            });
+        }
+        (KeyCode::Char('q' | 'Q'), KeyModifiers::NONE | KeyModifiers::SHIFT)
+        | (KeyCode::Esc, KeyModifiers::NONE)
+        | (KeyCode::Char('c'), KeyModifiers::CONTROL) => return Some(Outcome::Quit),
+        _ => {}
+    }
+    None
+}
+
+fn restore_terminal() -> io::Result<()> {
+    let modes = execute!(io::stdout(), terminal::LeaveAlternateScreen, cursor::Show);
+    let raw = terminal::disable_raw_mode();
+    modes.and(raw)
+}
+
+struct TerminalGuard;
+
+impl Drop for TerminalGuard {
+    fn drop(&mut self) {
+        let _ = restore_terminal();
+    }
 }
 
 #[cfg(unix)]
@@ -443,13 +777,6 @@ fn unblock_signal(signal: i32) {
     }
 }
 
-enum LoopOutcome {
-    Finished(Outcome),
-    Signalled(i32),
-}
-
-type PanicHook = Box<dyn Fn(&std::panic::PanicHookInfo<'_>) + Sync + Send + 'static>;
-
 fn seed_desired(manifest: &Manifest, initial: &BTreeSet<String>) -> BTreeSet<String> {
     let mut desired: BTreeSet<String> = initial
         .iter()
@@ -462,101 +789,37 @@ fn seed_desired(manifest: &Manifest, initial: &BTreeSet<String>) -> BTreeSet<Str
     desired
 }
 
-pub fn run(wizard: Wizard) -> GenResult<Outcome> {
-    let desired = seed_desired(&wizard.manifest, &wizard.initial_requested);
-    let title = if wizard.current.is_some() {
-        format!(
-            "gpui-starter: add/remove modules in {}",
-            wizard.project_dir.display()
-        )
-    } else {
-        format!(
-            "gpui-starter: new project {} (preset {})",
-            wizard.meta.name, wizard.meta.preset
-        )
-    };
-    let rows: Vec<Row> = wizard
-        .manifest
-        .sorted_modules()
-        .iter()
-        .map(|module| Row {
-            id: module.id.clone(),
-            label: module.label.clone(),
-            tier: module.tier.as_str().to_string(),
-            locked: module.tier == crate::manifest::Tier::Core,
-            experimental: module.experimental || module.tier == crate::manifest::Tier::Experimental,
-        })
-        .collect();
-    let shared = Arc::new(Mutex::new(Shared {
-        title,
-        manifest: wizard.manifest.clone(),
-        rows,
-        desired,
-        applied: None,
+enum LoopOutcome {
+    Finished(Outcome),
+    #[cfg(unix)]
+    Signalled(i32),
+}
+
+pub fn run(wizard: Wizard, details: Option<Details>) -> GenResult<Outcome> {
+    let mut picker = Picker {
+        heading: format!("Edit {}", wizard.meta.name),
+        location: wizard.project_dir.display().to_string(),
+        preset: wizard.meta.preset,
+        editing_details: details.is_some(),
+        details,
+        rows: rows_of(&wizard.manifest),
+        desired: seed_desired(&wizard.manifest, &wizard.initial_requested),
+        manifest: wizard.manifest,
         cursor: 0,
-        viewport_rows: 24,
-        focused: true,
-        refresh_pending: false,
-        action: None,
-    }));
-    install_shared(shared.clone())?;
-    let _shared_guard = SharedGuard;
-    let active = Arc::new(AtomicBool::new(true));
-    let original_hook_slot: Arc<Mutex<Option<PanicHook>>> =
-        Arc::new(Mutex::new(Some(std::panic::take_hook())));
-    let hook_slot = original_hook_slot.clone();
-    let hook_active = active.clone();
-    std::panic::set_hook(Box::new(move |info| {
-        if hook_active.swap(false, Ordering::SeqCst) {
-            let _ = restore_terminal();
-        }
-        let hook = lock_mutex(&hook_slot).take();
-        match hook {
-            Some(hook) => {
-                hook(info);
-                let mut slot = lock_mutex(&hook_slot);
-                if slot.is_none() {
-                    *slot = Some(hook);
-                }
-            }
-            None => {
-                use std::io::Write;
-                let _ = writeln!(std::io::stderr(), "panicked: {info}");
-            }
-        }
-    }));
-    let result =
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_inner(shared.clone())));
-    let restore_result = restore_terminal();
-    active.store(false, Ordering::SeqCst);
-    let original_hook = lock_mutex(&original_hook_slot).take();
-    match original_hook {
-        Some(hook) => {
-            std::panic::set_hook(hook);
-        }
-        None => {
-            let _ = std::panic::take_hook();
-        }
-    }
-    let inner = match result {
-        Ok(inner) => inner,
-        Err(payload) => std::panic::resume_unwind(payload),
     };
-    if let Err(error) = restore_result
-        && inner.is_ok()
-    {
-        return Err(GenError::io(format!("restore terminal: {error}")));
-    }
-    let loop_outcome = inner?;
-    match loop_outcome {
+    #[cfg(unix)]
+    let signals = SignalWatch::install()?;
+    #[cfg(unix)]
+    let outcome = pick(&mut picker, &signals.flags());
+    #[cfg(not(unix))]
+    let outcome = pick(&mut picker);
+    match outcome? {
         LoopOutcome::Finished(outcome) => Ok(outcome),
+        #[cfg(unix)]
         LoopOutcome::Signalled(signal) => {
-            #[cfg(unix)]
-            {
-                signal_hook::low_level::emulate_default_handler(signal).map_err(|error| {
-                    GenError::io(format!("restore signal handler {signal}: {error}"))
-                })?;
-            }
+            signal_hook::low_level::emulate_default_handler(signal).map_err(|error| {
+                GenError::io(format!("restore signal handler {signal}: {error}"))
+            })?;
             Err(GenError::io(format!(
                 "wizard terminated by signal {signal}"
             )))
@@ -564,318 +827,254 @@ pub fn run(wizard: Wizard) -> GenResult<Outcome> {
     }
 }
 
-fn outcome_of(guard: &Shared) -> LoopOutcome {
-    match guard.action {
-        Some(Action::Apply) => LoopOutcome::Finished(Outcome::Apply(
-            guard
-                .applied
-                .clone()
-                .expect("apply action requires snapshot"),
-        )),
-        _ => LoopOutcome::Finished(Outcome::Quit),
-    }
-}
-
-fn event_to_run_event(event: Event, shared: &Arc<Mutex<Shared>>) -> RunEvent {
-    match event {
-        Event::Key(key) if handled_key(&key) => {
-            let Some((name, upper_shift)) = map_key(key.code) else {
-                return RunEvent::Idle;
-            };
-            let mut modifiers = map_modifiers(key.modifiers);
-            if upper_shift {
-                modifiers.shift = true;
-            }
-            RunEvent::Input(Input::Key {
-                key: name,
-                modifiers,
-                release: false,
-            })
+fn pick(picker: &mut Picker, #[cfg(unix)] signals: &SignalFlags) -> GenResult<LoopOutcome> {
+    terminal::enable_raw_mode()?;
+    let _guard = TerminalGuard;
+    execute!(io::stdout(), terminal::EnterAlternateScreen, cursor::Hide)?;
+    let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
+    loop {
+        #[cfg(unix)]
+        if let Some(signal) = signals.triggered() {
+            return Ok(LoopOutcome::Signalled(signal));
         }
-        Event::Resize(_, height) => {
-            set_viewport(shared, height);
-            RunEvent::Input(Input::Key {
-                key: "F2".to_string(),
-                modifiers: Modifiers::default(),
-                release: false,
-            })
+        terminal.draw(|frame| {
+            let area = frame.area();
+            let lines = view(picker, area.width.into(), area.height.into());
+            frame.render_widget(Text::from(lines), area);
+        })?;
+        let ready = match event::poll(POLL_INTERVAL) {
+            Err(error) if error.kind() != io::ErrorKind::Interrupted => return Err(error.into()),
+            ready => ready.unwrap_or(false),
+        };
+        if ready
+            && let Event::Key(key) = event::read()?
+            && let Some(outcome) = handle_key(picker, &key)
+        {
+            return Ok(LoopOutcome::Finished(outcome));
         }
-        Event::FocusGained => {
-            update_shared(shared, |guard| {
-                guard.focused = true;
-                guard.refresh_pending = true;
-            });
-            RunEvent::Input(Input::Focus(true))
-        }
-        Event::FocusLost => {
-            update_shared(shared, |guard| {
-                guard.focused = false;
-            });
-            RunEvent::Input(Input::Focus(false))
-        }
-        _ => RunEvent::Idle,
     }
-}
-
-fn run_inner(shared: Arc<Mutex<Shared>>) -> GenResult<LoopOutcome> {
-    #[cfg(unix)]
-    let signals = SignalWatch::install()?;
-    terminal::enable_raw_mode().map_err(|e| GenError::io(format!("enable raw mode: {e}")))?;
-    let mut stdout = io::stdout();
-    execute!(
-        stdout,
-        terminal::EnterAlternateScreen,
-        event::EnableFocusChange
-    )
-    .map_err(|e| GenError::io(format!("enter alternate screen: {e}")))?;
-    let backend = CrosstermBackend::new(io::stdout());
-    let mut terminal =
-        Terminal::new(backend).map_err(|e| GenError::io(format!("create terminal: {e}")))?;
-    terminal
-        .clear()
-        .map_err(|e| GenError::io(format!("clear terminal: {e}")))?;
-    if let Ok(size) = terminal.size() {
-        set_viewport(&shared, size.height);
-    }
-    let mut options = AppOptions::default();
-    options.ui_sets = vec![nsh_base::registry()];
-    options.cache = nsh_platform_tui::CacheOptions::off();
-    let mut view = AppView::new(options);
-    view.load(App::Rust(Root::new::<WizardPage>(|| ())))
-        .map_err(|e| GenError::io(format!("load wizard surface: {e}")))?;
-    #[cfg(unix)]
-    let poll_flags = signals.flags();
-    #[cfg(unix)]
-    let check_flags = signals.flags();
-    let poll_shared = shared.clone();
-    let result = run_app(
-        &mut terminal,
-        &mut view,
-        move |wait: Duration| -> Result<RunEvent, io::Error> {
-            if shared_action(&poll_shared).is_some() {
-                return Ok(RunEvent::Exit);
-            }
-            #[cfg(unix)]
-            if poll_flags.triggered().is_some() {
-                return Ok(RunEvent::Exit);
-            }
-            if take_refresh(&poll_shared) {
-                return Ok(RunEvent::Input(Input::Key {
-                    key: "F2".to_string(),
-                    modifiers: Modifiers::default(),
-                    release: false,
-                }));
-            }
-            match event::poll(wait) {
-                Ok(false) => return Ok(RunEvent::Idle),
-                Ok(true) => {}
-                Err(error) => {
-                    #[cfg(unix)]
-                    if poll_flags.triggered().is_some() {
-                        return Ok(RunEvent::Exit);
-                    }
-                    return Err(error);
-                }
-            }
-            Ok(event_to_run_event(event::read()?, &poll_shared))
-        },
-    );
-    #[cfg(unix)]
-    let pending_signal = check_flags.triggered();
-    #[cfg(not(unix))]
-    let pending_signal: Option<i32> = None;
-    if let Some(signal) = pending_signal {
-        return Ok(LoopOutcome::Signalled(signal));
-    }
-    if let Err(error) = result {
-        return Err(GenError::io(format!("wizard terminal loop: {error}")));
-    }
-    let outcome = outcome_of(&lock_mutex(&shared));
-    #[cfg(unix)]
-    if let Some(signal) = check_flags.triggered() {
-        return Ok(LoopOutcome::Signalled(signal));
-    }
-    Ok(outcome)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn test_shared(desired: BTreeSet<String>) -> Shared {
+    fn test_picker(desired: BTreeSet<String>) -> Picker {
         let manifest =
             crate::manifest::parse_manifest(include_bytes!("../../../modules.toml")).unwrap();
-        let rows = manifest
-            .sorted_modules()
-            .iter()
-            .map(|module| Row {
-                id: module.id.clone(),
-                label: module.label.clone(),
-                tier: module.tier.as_str().to_string(),
-                locked: module.tier == crate::manifest::Tier::Core,
-                experimental: module.experimental
-                    || module.tier == crate::manifest::Tier::Experimental,
-            })
-            .collect();
-        Shared {
-            title: "wizard".to_string(),
+        Picker {
+            heading: "New project: demo (standard)".to_string(),
+            location: "projects/demo".to_string(),
+            preset: "standard".to_string(),
+            details: None,
+            editing_details: false,
+            rows: rows_of(&manifest),
             manifest,
-            rows,
             desired,
-            applied: None,
             cursor: 0,
-            viewport_rows: 100,
-            focused: true,
-            refresh_pending: false,
-            action: None,
+        }
+    }
+
+    fn screen(picker: &Picker, height: usize) -> String {
+        view(picker, 80, height)
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn focus(picker: &mut Picker, id: &str) {
+        picker.cursor = picker.rows.iter().position(|row| row.id == id).unwrap();
+    }
+
+    fn press(picker: &mut Picker, code: KeyCode, modifiers: KeyModifiers) -> Option<Outcome> {
+        handle_key(picker, &KeyEvent::new(code, modifiers))
+    }
+
+    #[test]
+    fn space_toggles_every_row_the_cursor_can_reach() {
+        let mut picker = test_picker(BTreeSet::new());
+        picker.desired = picker.manifest.core_ids();
+        let core = picker.desired.clone();
+        for index in 0..picker.rows.len() {
+            picker.cursor = index;
+            let id = picker.rows[index].id.clone();
+            press(&mut picker, KeyCode::Char(' '), KeyModifiers::NONE);
+            assert!(picker.desired.contains(&id), "{id}");
+            press(&mut picker, KeyCode::Char(' '), KeyModifiers::NONE);
+            assert_eq!(picker.desired, core, "{id}");
+        }
+    }
+
+    fn new_project_picker(parent: &std::path::Path) -> Picker {
+        let mut picker = test_picker(BTreeSet::new());
+        picker.desired = picker.manifest.core_ids();
+        picker.details = Some(Details::new(
+            "",
+            None,
+            None,
+            Destination::ParentFolder(parent.to_path_buf()),
+        ));
+        picker.editing_details = true;
+        picker
+    }
+
+    fn type_text(picker: &mut Picker, text: &str) {
+        for ch in text.chars() {
+            press(picker, KeyCode::Char(ch), KeyModifiers::NONE);
         }
     }
 
     #[test]
-    fn renders_requested_and_auto_required_modules() {
-        let manifest =
-            crate::manifest::parse_manifest(include_bytes!("../../../modules.toml")).unwrap();
-        let mut desired = manifest.core_ids();
-        desired.insert("sign-in".to_string());
-        let shared = test_shared(desired);
-        let lines = render_lines(&shared);
-        assert!(lines.contains("[x] sign-in"), "{lines}");
-        assert!(lines.contains("[+] auth-social"));
-        assert!(lines.contains("auto)"));
-        assert!(lines.contains("locked"));
+    fn bundle_id_and_icon_may_stay_empty() {
+        let parent = std::env::temp_dir().join("gpui-starter-no-such-folder");
+        let mut picker = new_project_picker(&parent);
+        type_text(&mut picker, "Quick Notes");
+        assert!(screen(&picker, 24).contains("com.example.quick-notes"));
+        press(&mut picker, KeyCode::Enter, KeyModifiers::NONE);
+        assert!(!picker.editing_details);
+        let project = NewProject {
+            name: "Quick Notes".to_string(),
+            app_id: None,
+            icon: None,
+            dir: parent.join("quick-notes"),
+        };
+        assert_eq!(
+            press(&mut picker, KeyCode::Enter, KeyModifiers::NONE),
+            Some(Outcome::Apply {
+                modules: picker.desired.clone(),
+                project: Some(project),
+            })
+        );
+    }
+
+    #[test]
+    fn bad_details_keep_the_details_step_open() {
+        let mut picker = new_project_picker(&std::env::temp_dir());
+        press(&mut picker, KeyCode::Enter, KeyModifiers::NONE);
+        assert!(picker.editing_details);
+        type_text(&mut picker, "gpui-starter-no-such-folder");
+        for (field, bad) in [(Field::AppId, "notes"), (Field::Icon, "/no/such/icon.png")] {
+            press(&mut picker, KeyCode::Tab, KeyModifiers::NONE);
+            type_text(&mut picker, bad);
+            press(&mut picker, KeyCode::Up, KeyModifiers::NONE);
+            press(&mut picker, KeyCode::Enter, KeyModifiers::NONE);
+            assert!(picker.editing_details);
+            let details = picker.details.as_ref().unwrap();
+            assert!(details.focus == field);
+            let error = details.error.as_ref().unwrap().1.clone();
+            let screen = screen(&picker, 24);
+            let below_the_value = format!("> {bad} \n");
+            let shown = screen.lines().map(str::trim_end).collect::<Vec<_>>();
+            let at = shown
+                .iter()
+                .position(|line| line.contains(below_the_value.trim()))
+                .unwrap();
+            assert!(error.starts_with(shown[at + 1].trim()), "{shown:#?}");
+            press(&mut picker, KeyCode::Char('u'), KeyModifiers::CONTROL);
+        }
+        press(&mut picker, KeyCode::Enter, KeyModifiers::NONE);
+        assert!(!picker.editing_details);
+        press(&mut picker, KeyCode::Left, KeyModifiers::NONE);
+        assert!(picker.editing_details);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_path_dropped_on_the_terminal_is_unescaped() {
+        for text in ["/a/my\\ logo.png", "'/a/my logo.png'", " /a/my logo.png "] {
+            assert_eq!(typed_path(text), Some(PathBuf::from("/a/my logo.png")));
+        }
+        assert_eq!(typed_path("  "), None);
+    }
+
+    #[test]
+    fn details_fill_the_terminal() {
+        let picker = new_project_picker(&std::env::temp_dir());
+        for height in 0..=60 {
+            assert_eq!(view(&picker, 80, height).len(), height);
+        }
+    }
+
+    #[test]
+    fn every_module_is_a_row_or_always_included() {
+        let picker = test_picker(BTreeSet::new());
+        let mut shown = picker.manifest.core_ids();
+        shown.extend(picker.rows.iter().map(|row| row.id.clone()));
+        assert!(shown.iter().eq(picker.manifest.modules.keys()));
+    }
+
+    #[test]
+    fn unchecking_a_required_module_says_what_needs_it() {
+        let mut picker = test_picker(BTreeSet::new());
+        picker.desired = picker.manifest.core_ids();
+        picker.desired.insert("shader-canvas".to_string());
+        picker.desired.insert("wgpu".to_string());
+        focus(&mut picker, "wgpu");
+        press(&mut picker, KeyCode::Char(' '), KeyModifiers::NONE);
+        let screen = screen(&picker, 80);
+        assert!(screen.contains("> [+] WGPU"), "{screen}");
+        assert!(
+            screen.contains("WGPU stays in: needed by Shader Canvas."),
+            "{screen}"
+        );
+    }
+
+    #[test]
+    fn enter_applies_only_a_selection_that_resolves() {
+        let mut picker = test_picker(BTreeSet::from(["ghost".to_string()]));
+        assert_eq!(press(&mut picker, KeyCode::Enter, KeyModifiers::NONE), None);
+        picker.desired = picker.manifest.core_ids();
+        assert_eq!(
+            press(&mut picker, KeyCode::Enter, KeyModifiers::NONE),
+            Some(Outcome::Apply {
+                modules: picker.desired.clone(),
+                project: None,
+            })
+        );
+    }
+
+    #[test]
+    fn quit_keys_quit_and_other_modified_keys_do_nothing() {
+        let mut picker = test_picker(BTreeSet::new());
+        for (code, modifiers) in [
+            (KeyCode::Char('q'), KeyModifiers::NONE),
+            (KeyCode::Char('Q'), KeyModifiers::SHIFT),
+            (KeyCode::Esc, KeyModifiers::NONE),
+            (KeyCode::Char('c'), KeyModifiers::CONTROL),
+        ] {
+            assert_eq!(press(&mut picker, code, modifiers), Some(Outcome::Quit));
+        }
+        for (code, modifiers) in [
+            (KeyCode::Down, KeyModifiers::CONTROL),
+            (KeyCode::Enter, KeyModifiers::SHIFT),
+            (KeyCode::Char('q'), KeyModifiers::ALT),
+            (KeyCode::Char('c'), KeyModifiers::NONE),
+        ] {
+            assert_eq!(press(&mut picker, code, modifiers), None);
+        }
+        assert_eq!(picker.cursor, 0);
+    }
+
+    #[test]
+    fn renders_requested_automatic_and_always_included_modules() {
+        let mut picker = test_picker(BTreeSet::new());
+        picker.desired = picker.manifest.core_ids();
+        picker.desired.insert("sign-in".to_string());
+        let screen = screen(&picker, 80);
+        assert!(screen.contains("[✓] Sign In"), "{screen}");
+        assert!(screen.contains("[+] Social auth providers"), "{screen}");
+        assert!(screen.contains("needed by Sign In"), "{screen}");
+        assert!(screen.contains("Always included: "), "{screen}");
     }
 
     #[test]
     fn render_surfaces_resolution_errors() {
-        let mut shared = test_shared(BTreeSet::new());
-        shared.desired.insert("ghost".to_string());
-        let lines = render_lines(&shared);
-        assert!(lines.contains("error: unknown module ghost"));
-        assert!(lines.contains("resolve the error before applying"));
-    }
-
-    #[test]
-    fn render_windows_around_cursor() {
-        let mut shared = test_shared(BTreeSet::new());
-        shared.viewport_rows = 13;
-        shared.cursor = 20;
-        let lines = render_lines(&shared);
-        assert!(lines.contains("more above"));
-        assert!(lines.contains("more below"));
-        assert!(lines.lines().count() <= 13);
-    }
-
-    #[test]
-    fn render_fits_tiny_terminal() {
-        let mut shared = test_shared(BTreeSet::new());
-        shared.viewport_rows = 6;
-        shared.cursor = 20;
-        let lines = render_lines(&shared);
-        assert!(lines.lines().count() <= 6, "{lines}");
-        assert!(lines.contains("requested"), "{lines}");
-        let mut shared = test_shared(BTreeSet::new());
-        shared.viewport_rows = 6;
-        shared.desired.insert("ghost".to_string());
-        let lines = render_lines(&shared);
-        assert!(lines.lines().count() <= 6, "{lines}");
-    }
-
-    #[test]
-    fn filters_unhandled_and_repeated_keys() {
-        assert!(handled_key(&KeyEvent::new(KeyCode::Up, KeyModifiers::NONE)));
-        assert!(handled_key(&KeyEvent::new(
-            KeyCode::Char('q'),
-            KeyModifiers::NONE
-        )));
-        assert!(handled_key(&KeyEvent::new(
-            KeyCode::Char('Q'),
-            KeyModifiers::SHIFT
-        )));
-        assert!(handled_key(&KeyEvent::new(
-            KeyCode::Char('c'),
-            KeyModifiers::CONTROL
-        )));
-        assert!(!handled_key(&KeyEvent::new(
-            KeyCode::Char('s'),
-            KeyModifiers::CONTROL
-        )));
-        assert!(!handled_key(&KeyEvent::new_with_kind(
-            KeyCode::Char('q'),
-            KeyModifiers::NONE,
-            KeyEventKind::Repeat
-        )));
-        assert!(!handled_key(&KeyEvent::new_with_kind(
-            KeyCode::Char('q'),
-            KeyModifiers::NONE,
-            KeyEventKind::Release
-        )));
-        assert!(!handled_key(&KeyEvent::new(
-            KeyCode::Char('q'),
-            KeyModifiers::CONTROL
-        )));
-    }
-
-    #[test]
-    fn maps_handled_keys_to_nsh_names() {
-        assert_eq!(map_key(KeyCode::Down), Some(("Down".to_string(), false)));
-        assert_eq!(map_key(KeyCode::Up), Some(("Up".to_string(), false)));
-        assert_eq!(map_key(KeyCode::Enter), Some(("Enter".to_string(), false)));
-        assert_eq!(map_key(KeyCode::Esc), Some(("Escape".to_string(), false)));
-        assert_eq!(map_key(KeyCode::Char(' ')), Some((" ".to_string(), false)));
-        assert_eq!(map_key(KeyCode::Char('q')), Some(("q".to_string(), false)));
-        assert_eq!(map_key(KeyCode::Char('Q')), Some(("Q".to_string(), true)));
-        assert_eq!(map_key(KeyCode::Char('c')), Some(("c".to_string(), false)));
-        assert_eq!(map_key(KeyCode::Char('x')), Some(("x".to_string(), false)));
-        assert_eq!(map_key(KeyCode::F(1)), None);
-    }
-
-    #[test]
-    fn rejects_modified_special_keys() {
-        assert!(!handled_key(&KeyEvent::new(
-            KeyCode::Down,
-            KeyModifiers::CONTROL
-        )));
-        assert!(!handled_key(&KeyEvent::new(
-            KeyCode::Enter,
-            KeyModifiers::SHIFT
-        )));
-        assert!(!handled_key(&KeyEvent::new(
-            KeyCode::Esc,
-            KeyModifiers::CONTROL
-        )));
-        assert!(!handled_key(&KeyEvent::new(
-            KeyCode::Char('Q'),
-            KeyModifiers::SUPER
-        )));
-        assert!(!handled_key(&KeyEvent::new(
-            KeyCode::Char('c'),
-            KeyModifiers::CONTROL | KeyModifiers::SHIFT
-        )));
-        assert!(handled_key(&KeyEvent::new(
-            KeyCode::F(2),
-            KeyModifiers::NONE
-        )));
-        assert_eq!(map_key(KeyCode::F(2)), Some(("F2".to_string(), false)));
-        assert!(!handled_key(&KeyEvent::new(
-            KeyCode::Char('Q'),
-            KeyModifiers::NONE
-        )));
-        assert!(handled_key(&KeyEvent::new(
-            KeyCode::Char('q'),
-            KeyModifiers::SHIFT
-        )));
-        assert!(!handled_key(&KeyEvent::new(
-            KeyCode::Char(' '),
-            KeyModifiers::SHIFT
-        )));
-        assert!(!handled_key(&KeyEvent::new(
-            KeyCode::F(2),
-            KeyModifiers::SHIFT
-        )));
-        assert!(!handled_key(&KeyEvent::new(
-            KeyCode::Up,
-            KeyModifiers::SHIFT
-        )));
+        let mut picker = test_picker(BTreeSet::new());
+        picker.desired.insert("ghost".to_string());
+        let screen = screen(&picker, 24);
+        assert!(screen.contains("error: unknown module ghost"), "{screen}");
+        assert!(screen.contains("Change the selection to continue."));
     }
 
     #[test]
@@ -895,72 +1094,34 @@ mod tests {
 
     #[test]
     fn cursor_wraps_and_tolerates_empty_rows() {
-        let mut shared = test_shared(BTreeSet::new());
-        let last = shared.rows.len() - 1;
-        shared.cursor = last;
-        move_cursor_down(&mut shared);
-        assert_eq!(shared.cursor, 0);
-        move_cursor_up(&mut shared);
-        assert_eq!(shared.cursor, last);
-        shared.rows.clear();
-        shared.cursor = 0;
-        move_cursor_down(&mut shared);
-        move_cursor_up(&mut shared);
-        assert_eq!(shared.cursor, 0);
+        let mut picker = test_picker(BTreeSet::new());
+        let last = picker.rows.len() - 1;
+        picker.cursor = last;
+        move_cursor_down(&mut picker);
+        assert_eq!(picker.cursor, 0);
+        move_cursor_up(&mut picker);
+        assert_eq!(picker.cursor, last);
+        picker.rows.clear();
+        picker.cursor = 0;
+        move_cursor_down(&mut picker);
+        move_cursor_up(&mut picker);
+        assert_eq!(picker.cursor, 0);
     }
 
     #[test]
-    fn outcome_uses_applied_snapshot_not_desired() {
-        let mut shared = test_shared(BTreeSet::from(["music".to_string()]));
-        shared.applied = Some(BTreeSet::from(["form".to_string()]));
-        shared.action = Some(Action::Apply);
-        match outcome_of(&shared) {
-            LoopOutcome::Finished(Outcome::Apply(desired)) => {
-                assert_eq!(desired, BTreeSet::from(["form".to_string()]));
+    fn render_fills_the_terminal_and_keeps_the_focused_row_visible() {
+        for height in 0..=60 {
+            let mut picker = test_picker(BTreeSet::new());
+            for cursor in 0..picker.rows.len() {
+                picker.cursor = cursor;
+                let lines = view(&picker, 80, height);
+                assert_eq!(lines.len(), height);
+                if height >= 3 {
+                    let screen = screen(&picker, height);
+                    let label = &picker.rows[cursor].label;
+                    assert!(screen.contains(&format!("> [ ] {label}")), "{screen}");
+                }
             }
-            _ => panic!("expected apply outcome, got a different outcome"),
-        }
-    }
-
-    #[test]
-    fn poll_mapping_covers_resize_focus_and_unhandled_keys() {
-        let shared = Arc::new(Mutex::new(test_shared(BTreeSet::new())));
-        let event = event_to_run_event(Event::Resize(80, 10), &shared);
-        assert!(matches!(event, RunEvent::Input(Input::Key { ref key, .. }) if key == "F2"));
-        assert_eq!(lock_mutex(&shared).viewport_rows, 10);
-        let event = event_to_run_event(Event::FocusLost, &shared);
-        assert!(matches!(event, RunEvent::Input(Input::Focus(false))));
-        assert!(!lock_mutex(&shared).focused);
-        let event = event_to_run_event(Event::FocusGained, &shared);
-        assert!(matches!(event, RunEvent::Input(Input::Focus(true))));
-        assert!(lock_mutex(&shared).focused);
-        assert!(take_refresh(&shared));
-        assert!(!take_refresh(&shared));
-        let event = event_to_run_event(
-            Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
-            &shared,
-        );
-        assert!(matches!(event, RunEvent::Idle));
-        let event = event_to_run_event(
-            Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
-            &shared,
-        );
-        assert!(matches!(event, RunEvent::Input(Input::Key { ref key, .. }) if key == "Down"));
-    }
-
-    #[test]
-    fn render_fits_terminal_boundaries() {
-        for height in [1usize, 2, 3, 9, 10] {
-            let mut shared = test_shared(BTreeSet::new());
-            shared.viewport_rows = height;
-            shared.cursor = 20;
-            let lines = render_lines(&shared);
-            assert!(lines.lines().count() <= height, "h={height}: {lines}");
-            let mut shared = test_shared(BTreeSet::new());
-            shared.viewport_rows = height;
-            shared.desired.insert("ghost".to_string());
-            let lines = render_lines(&shared);
-            assert!(lines.lines().count() <= height, "err h={height}: {lines}");
         }
     }
 
@@ -971,13 +1132,5 @@ mod tests {
         record_signal(&pending, 2);
         record_signal(&pending, 15);
         assert_eq!(pending.load(Ordering::SeqCst), 2);
-    }
-
-    #[test]
-    fn first_action_wins() {
-        let mut shared = test_shared(BTreeSet::new());
-        request_action(&mut shared, Action::Quit);
-        request_action(&mut shared, Action::Apply);
-        assert_eq!(shared.action, Some(Action::Quit));
     }
 }

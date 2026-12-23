@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "nsh-form",
+      "version": "0.3.1",
+      "source": "git+https://github.com/SuperNSH/form",
+      "commit": "b8dc22e491fc9c270e7cb43e5a758dbed0dadb10",
+      "dir": "github.com/SuperNSH/form/0.3.1",
+      "exports": {
+        "nsh-form": "tsx/index.ts"
+      }
+    }
+  ]
+}

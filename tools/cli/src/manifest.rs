@@ -80,6 +80,7 @@ pub struct ModuleDef {
     pub label: String,
     pub feature: Option<String>,
     pub tier: Tier,
+    pub group: String,
     pub order: i64,
     pub experimental: bool,
     pub files: Vec<String>,
@@ -99,6 +100,20 @@ pub struct ModuleDef {
     pub server: Option<ServerDef>,
     pub tests: Vec<String>,
     pub init: Option<String>,
+}
+
+const DEFAULT_GROUP: &str = "Other";
+
+impl ModuleDef {
+    pub fn is_experimental(&self) -> bool {
+        self.experimental || self.tier == Tier::Experimental
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ModuleGroup<'a> {
+    pub title: &'a str,
+    pub modules: Vec<&'a ModuleDef>,
 }
 
 #[derive(Debug, Clone)]
@@ -463,6 +478,7 @@ fn parse_module(id: &str, table: &Table) -> GenResult<ModuleDef> {
     if experimental && tier == Tier::Addable {
         tier = Tier::Experimental;
     }
+    let group = get_string(table, &["group"], &ctx)?.unwrap_or_else(|| DEFAULT_GROUP.to_string());
     let order = get_i64(table, &["order"], &ctx)?;
     let mut files = get_string_vec(table, &["files", "paths", "sources"], &ctx)?;
     for pattern in files.iter_mut() {
@@ -528,6 +544,7 @@ fn parse_module(id: &str, table: &Table) -> GenResult<ModuleDef> {
         label,
         feature,
         tier,
+        group,
         order,
         experimental,
         files,
@@ -634,6 +651,68 @@ impl Manifest {
         let mut out: Vec<&ModuleDef> = self.modules.values().collect();
         out.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.id.cmp(&b.id)));
         out
+    }
+
+    pub fn groups(&self) -> Vec<ModuleGroup<'_>> {
+        let mut groups: Vec<ModuleGroup> = Vec::new();
+        let mut placed = BTreeSet::new();
+        for module in self.sorted_modules() {
+            if module.tier == Tier::Core {
+                continue;
+            }
+            let index = groups
+                .iter()
+                .position(|group| group.title == module.group)
+                .unwrap_or_else(|| {
+                    groups.push(ModuleGroup {
+                        title: &module.group,
+                        modules: Vec::new(),
+                    });
+                    groups.len() - 1
+                });
+            self.place_after_required(module, &mut groups[index], &mut placed);
+        }
+        groups
+    }
+
+    fn place_after_required<'a>(
+        &'a self,
+        module: &'a ModuleDef,
+        group: &mut ModuleGroup<'a>,
+        placed: &mut BTreeSet<&'a str>,
+    ) {
+        if !placed.insert(&module.id) {
+            return;
+        }
+        for required in module.requires.iter().filter_map(|id| self.modules.get(id)) {
+            if required.group == module.group && required.tier != Tier::Core {
+                self.place_after_required(required, group, placed);
+            }
+        }
+        group.modules.push(module);
+    }
+
+    pub fn labels<'a>(&self, ids: impl IntoIterator<Item = &'a String>) -> String {
+        ids.into_iter()
+            .map(|id| {
+                self.modules
+                    .get(id)
+                    .map_or(id.as_str(), |module| module.label.as_str())
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    pub fn dependents(&self, resolved: &BTreeSet<String>, id: &str) -> Vec<String> {
+        resolved
+            .iter()
+            .filter(|other| {
+                self.modules
+                    .get(other.as_str())
+                    .is_some_and(|module| module.requires.iter().any(|required| required == id))
+            })
+            .cloned()
+            .collect()
     }
 
     pub fn canonical_id(&self, id_or_feature: &str) -> Option<String> {

@@ -27,6 +27,8 @@ pub struct ProjectState {
     pub slug: String,
     pub crate_name: String,
     pub app_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     pub preset: String,
     pub requested_modules: Vec<String>,
     pub resolved_modules: Vec<String>,

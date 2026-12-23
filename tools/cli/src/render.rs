@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::{GenError, GenResult};
+use crate::icon::{AppIcon, ICON_DIR};
+use crate::identity::Identity;
 use crate::manifest::{Manifest, MigrationDef, ModuleDef};
 use crate::source::{FoundDep, Source, glob_match};
 
@@ -17,6 +19,7 @@ pub struct ProjectMeta {
     pub slug: String,
     pub crate_name: String,
     pub app_id: String,
+    pub icon: Option<AppIcon>,
     pub preset: String,
 }
 
@@ -28,6 +31,12 @@ const ALWAYS_GENERATED_PATHS: &[&str] = &[
     ".gitignore",
     "modules.toml",
 ];
+
+const CARGO_CONFIG_PATH: &str = ".cargo/config.toml";
+const CARGO_CONFIG: &str = "# why: the kit's first debug-build frame overflows the 2 MiB default test-thread stack.\n[env]\nRUST_MIN_STACK = \"8388608\"\n";
+
+const MACOS_SCRIPT: &str = "scripts/macos-dev-app.sh";
+const LINUX_SCRIPT: &str = "scripts/linux-install.sh";
 
 const FALLBACK_WIRING_PATHS: &[&str] = &[
     "src/shell/page.rs",
@@ -335,6 +344,7 @@ fn render_cargo(
     meta: &ProjectMeta,
     resolved: &BTreeSet<String>,
     vendored_dirs: &BTreeSet<String>,
+    files: &BTreeMap<String, RenderedFile>,
     warnings: &mut Vec<String>,
 ) -> GenResult<String> {
     let specs = source.dep_specs()?;
@@ -525,6 +535,8 @@ fn render_cargo(
         ));
     }
     out.push('\n');
+    let source_manifest = read_source_manifest(source)?;
+    out.push_str(&render_check_cfg(&source_manifest, &features));
     if !workspace_refs.is_empty() {
         out.push_str("[workspace.dependencies]\n");
         for name in &workspace_refs {
@@ -571,7 +583,12 @@ fn render_cargo(
             ));
         }
     }
-    out.push_str(&render_build_deps(source)?);
+    out.push_str(&render_dev_deps(
+        &source_manifest,
+        &resolved_dep_names,
+        files,
+    ));
+    out.push_str(&render_build_deps(&source_manifest));
     if features.contains("gpui-query") {
         let mut patched = false;
         if let Some(bytes) = source.read_file("Cargo.toml")?
@@ -592,37 +609,117 @@ fn render_cargo(
     Ok(out)
 }
 
-fn render_build_deps(source: &dyn Source) -> GenResult<String> {
+fn read_source_manifest(source: &dyn Source) -> GenResult<toml::Value> {
     let Some(bytes) = source.read_file("Cargo.toml")? else {
-        return Ok(String::new());
+        return Ok(toml::Value::Table(toml::value::Table::new()));
     };
-    let document: toml::Value = toml::from_str(&String::from_utf8_lossy(&bytes))
-        .map_err(|e| GenError::usage(format!("parse Cargo.toml: {e}")))?;
-    let mut tables: Vec<(String, &toml::Value)> = Vec::new();
-    if let Some(deps) = document.get("build-dependencies") {
-        tables.push(("build-dependencies".to_string(), deps));
+    toml::from_str(&String::from_utf8_lossy(&bytes))
+        .map_err(|e| GenError::usage(format!("parse Cargo.toml: {e}")))
+}
+
+fn render_check_cfg(document: &toml::Value, features: &BTreeSet<String>) -> String {
+    let unselected: Vec<String> = document
+        .get("features")
+        .and_then(|value| value.as_table())
+        .into_iter()
+        .flat_map(|table| table.keys())
+        .filter(|name| *name != "default" && !features.contains(*name))
+        .map(|name| toml_str(name))
+        .collect();
+    if unselected.is_empty() {
+        return String::new();
+    }
+    let check = format!("cfg(feature, values({}))", unselected.join(", "));
+    format!(
+        "[lints.rust]\nunexpected_cfgs = {{ level = \"warn\", check-cfg = [{}] }}\n\n",
+        toml_str(&check)
+    )
+}
+
+fn dependency_tables<'a>(
+    document: &'a toml::Value,
+    kind: &str,
+) -> Vec<(String, &'a toml::value::Table)> {
+    let mut tables = Vec::new();
+    if let Some(deps) = document.get(kind).and_then(|value| value.as_table()) {
+        tables.push((kind.to_string(), deps));
     }
     if let Some(targets) = document.get("target").and_then(|value| value.as_table()) {
         for (target, value) in targets {
-            if let Some(deps) = value.get("build-dependencies") {
+            if let Some(deps) = value.get(kind).and_then(|value| value.as_table()) {
                 tables.push((
-                    format!("target.'{}'.build-dependencies", target.replace('\'', "")),
+                    format!("target.'{}'.{kind}", target.replace('\'', "")),
                     deps,
                 ));
             }
         }
     }
+    tables
+}
+
+fn resolve_workspace_spec(document: &toml::Value, name: &str, spec: &toml::Value) -> toml::Value {
+    if spec.get("workspace").and_then(|value| value.as_bool()) != Some(true) {
+        return spec.clone();
+    }
+    let Some(shared) = document
+        .get("workspace")
+        .and_then(|value| value.get("dependencies"))
+        .and_then(|value| value.get(name))
+    else {
+        return spec.clone();
+    };
+    let features: BTreeSet<String> = spec
+        .get("features")
+        .and_then(|value| value.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|value| value.as_str().map(str::to_string))
+        .collect();
+    with_dep_features(shared.clone(), &features)
+}
+
+fn mentions_crate(files: &BTreeMap<String, RenderedFile>, name: &str) -> bool {
+    let path_prefix = format!("{}::", name.replace('-', "_"));
+    files
+        .values()
+        .filter(|file| file.path.ends_with(".rs") && vendored_dir_of(&file.path).is_none())
+        .any(|file| String::from_utf8_lossy(&file.bytes).contains(&path_prefix))
+}
+
+fn render_dev_deps(
+    document: &toml::Value,
+    selected: &BTreeSet<String>,
+    files: &BTreeMap<String, RenderedFile>,
+) -> String {
     let mut out = String::new();
-    for (header, deps) in tables {
-        let Some(deps) = deps.as_table() else {
-            continue;
-        };
+    for (header, deps) in dependency_tables(document, "dev-dependencies") {
+        let lines: String = deps
+            .iter()
+            .filter(|(name, _)| selected.contains(*name) || mentions_crate(files, name))
+            .map(|(name, spec)| {
+                format!(
+                    "{} = {}\n",
+                    toml_key(name),
+                    toml_inline(&resolve_workspace_spec(document, name, spec))
+                )
+            })
+            .collect();
+        if !lines.is_empty() {
+            out.push_str(&format!("\n[{header}]\n{lines}"));
+        }
+    }
+    out
+}
+
+fn render_build_deps(document: &toml::Value) -> String {
+    let mut out = String::new();
+    for (header, deps) in dependency_tables(document, "build-dependencies") {
         out.push_str(&format!("\n[{header}]\n"));
         for (name, spec) in deps {
             out.push_str(&format!("{} = {}\n", toml_key(name), toml_inline(spec)));
         }
     }
-    Ok(out)
+    out
 }
 
 fn selected_pages<'a>(
@@ -1235,7 +1332,6 @@ fn render_locale(
     resolved: &BTreeSet<String>,
     value: &serde_yaml::Value,
     locale_name: &str,
-    warnings: &mut Vec<String>,
 ) -> GenResult<String> {
     let mut leaves: BTreeSet<String> = BTreeSet::new();
     collect_locale_leaves(value, "", &mut leaves);
@@ -1256,6 +1352,18 @@ fn render_locale(
                     .insert(module.id.clone());
             }
         }
+        let claimed_by_any_module = manifest.modules.values().any(|module| {
+            module
+                .locales
+                .iter()
+                .any(|pattern| locale_pattern_matches(pattern, leaf))
+        });
+        if !claimed_by_any_module {
+            owners
+                .entry(leaf.clone())
+                .or_default()
+                .insert("core".to_string());
+        }
     }
     for (leaf, mods) in &owners {
         if mods.len() > 1 {
@@ -1266,12 +1374,6 @@ fn render_locale(
         }
     }
     let owned: BTreeSet<String> = owners.keys().cloned().collect();
-    let unclaimed = leaves.len() - owned.len();
-    if unclaimed > 0 {
-        warnings.push(format!(
-            "locale {locale_name}: dropped {unclaimed} unclaimed key(s)"
-        ));
-    }
     let filtered = filter_yaml(value, "", &owned)
         .unwrap_or(serde_yaml::Value::Mapping(serde_yaml::Mapping::new()));
     let sorted = sort_yaml(&filtered);
@@ -1314,6 +1416,14 @@ fn render_readme(manifest: &Manifest, meta: &ProjectMeta, resolved: &BTreeSet<St
             break;
         }
     }
+    out.push_str("## Identity\n\n");
+    out.push_str(&format!("- App name: {}\n", meta.name));
+    out.push_str(&format!("- Bundle ID: `{}`\n", meta.app_id));
+    out.push_str(&format!("- Link scheme: `{}://`\n", meta.crate_name));
+    out.push_str(&format!("- Icons: `{ICON_DIR}/`\n\n"));
+    out.push_str("Change the bundle ID or the icon with `gpui-starter regen --app-id org.example.app --icon logo.svg`. The icon must be a square SVG, or a square PNG of at least 512 pixels.\n\n");
+    out.push_str("On macOS, `just macos-app --open` builds a signed development bundle and opens it. Notifications and links need the bundle; `cargo run` has no bundle ID.\n\n");
+    out.push_str("On Linux, `just linux-install` builds a release and installs the binary, icons and desktop entry under `~/.local`. On Windows, `build.rs` puts the icon in the `.exe`.\n\n");
     out.push_str("## Next steps\n\n");
     out.push_str("```sh\ncargo run\n```\n");
     out
@@ -1323,7 +1433,10 @@ fn render_justfile(manifest: &Manifest, resolved: &BTreeSet<String>) -> String {
     let mut out = String::new();
     out.push_str("default:\n    cargo run\n\n");
     out.push_str("build:\n    cargo build\n\n");
-    out.push_str("check:\n    cargo check\n");
+    out.push_str("check:\n    cargo check\n\n");
+    out.push_str(&format!(
+        "macos-app *args:\n    bash {MACOS_SCRIPT} {{{{args}}}}\n\nlinux-install:\n    bash {LINUX_SCRIPT}\n"
+    ));
     for module in manifest.sorted_modules() {
         if !resolved.contains(&module.id) {
             continue;
@@ -1341,6 +1454,59 @@ fn render_justfile(manifest: &Manifest, resolved: &BTreeSet<String>) -> String {
         }
     }
     out
+}
+
+fn with_identity(
+    files: BTreeMap<String, RenderedFile>,
+    identity: &Identity,
+) -> BTreeMap<String, RenderedFile> {
+    files
+        .into_values()
+        .map(|mut file| {
+            if file.path.starts_with(&format!("{ICON_DIR}/")) {
+                file.path = identity.rewrite(&file.path);
+            } else if (file.path.starts_with("src/") || file.path == "build.rs")
+                && let Ok(text) = std::str::from_utf8(&file.bytes)
+            {
+                file.bytes = identity.rewrite(text).into_bytes();
+            }
+            (file.path.clone(), file)
+        })
+        .collect()
+}
+
+fn render_linux_script(meta: &ProjectMeta) -> String {
+    include_str!("linux-install.sh")
+        .replace("@APP_NAME@", &meta.name)
+        .replace("@APP_ID@", &meta.app_id)
+        .replace("@CRATE_NAME@", &meta.crate_name)
+}
+
+fn render_macos_script(meta: &ProjectMeta, resolved: &BTreeSet<String>) -> String {
+    let mut usage = String::new();
+    for (module, key, reason) in [
+        (
+            "microphone",
+            "NSMicrophoneUsageDescription",
+            "shows the live input level and waveform.",
+        ),
+        (
+            "system-controls",
+            "NSBluetoothAlwaysUsageDescription",
+            "shows Bluetooth power and paired devices.",
+        ),
+    ] {
+        if resolved.contains(module) {
+            usage.push_str(&format!(
+                "  <key>{key}</key>\n  <string>$APP_NAME {reason}</string>\n"
+            ));
+        }
+    }
+    include_str!("macos-app.sh")
+        .replace("@APP_NAME@", &meta.name)
+        .replace("@APP_ID@", &meta.app_id)
+        .replace("@CRATE_NAME@", &meta.crate_name)
+        .replace("@USAGE_DESCRIPTIONS@\n", &usage)
 }
 
 pub fn render_all(
@@ -1483,12 +1649,13 @@ pub fn render_all(
             );
         }
     }
-    if let Some(main_rs) = files.get_mut("src/main.rs")
-        && let Ok(text) = std::str::from_utf8(&main_rs.bytes)
-    {
-        let lib_name = meta.crate_name.replace('-', "_");
-        let renamed = text.replace("gpui_starter::", &format!("{lib_name}::"));
-        main_rs.bytes = renamed.into_bytes();
+    let identity = Identity::new(&meta.name, &meta.crate_name, &meta.app_id);
+    let mut files = with_identity(files, &identity);
+    if let Some(icon) = &meta.icon {
+        files.retain(|path, _| !path.starts_with(&format!("{ICON_DIR}/")));
+        for file in icon.files(&meta.crate_name)? {
+            files.insert(file.path.clone(), file);
+        }
     }
     let insert_generated =
         |files: &mut BTreeMap<String, RenderedFile>, path: &str, bytes: Vec<u8>| {
@@ -1510,10 +1677,17 @@ pub fn render_all(
             meta,
             resolved,
             &vendored_dirs,
+            &files,
             &mut warnings,
         )?
         .into_bytes(),
     ));
+    if resolved.contains("gallery") {
+        generated.push((
+            CARGO_CONFIG_PATH.to_string(),
+            CARGO_CONFIG.as_bytes().to_vec(),
+        ));
+    }
     if fallback_render.contains("src/shell/page.rs") {
         generated.push((
             "src/shell/page.rs".to_string(),
@@ -1555,6 +1729,14 @@ pub fn render_all(
         render_justfile(manifest, resolved).into_bytes(),
     ));
     generated.push((
+        LINUX_SCRIPT.to_string(),
+        render_linux_script(meta).into_bytes(),
+    ));
+    generated.push((
+        MACOS_SCRIPT.to_string(),
+        render_macos_script(meta, resolved).into_bytes(),
+    ));
+    generated.push((
         "README.md".to_string(),
         render_readme(manifest, meta, resolved).into_bytes(),
     ));
@@ -1570,7 +1752,7 @@ pub fn render_all(
         .read_file("locales/en.yml")?
         .ok_or_else(|| GenError::resolution("source locales/en.yml missing"))?;
     let en_value: serde_yaml::Value = serde_yaml::from_slice(&en_bytes)?;
-    let en_text = render_locale(manifest, resolved, &en_value, "en", &mut warnings)?;
+    let en_text = identity.rewrite(&render_locale(manifest, resolved, &en_value, "en")?);
     generated.push(("locales/en.yml".to_string(), en_text.into_bytes()));
     for path in &listing {
         if !path.starts_with("locales/") || path == "locales/en.yml" {
@@ -1598,7 +1780,7 @@ pub fn render_all(
             && let Some(bytes) = source.read_file(path)?
         {
             let value: serde_yaml::Value = serde_yaml::from_slice(&bytes)?;
-            let text = render_locale(manifest, resolved, &value, stem, &mut warnings)?;
+            let text = identity.rewrite(&render_locale(manifest, resolved, &value, stem)?);
             generated.push((path.clone(), text.into_bytes()));
         }
     }

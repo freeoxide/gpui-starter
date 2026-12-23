@@ -59,6 +59,14 @@ fn main() -> io::Result<()> {
     fs::create_dir_all(&out)?;
 
     println!("cargo::rerun-if-changed=build.rs");
+    println!("cargo::rustc-check-cfg=cfg(desktop_window)");
+    let native = match env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("macos" | "windows" | "linux") => env::var_os("CARGO_FEATURE_APP"),
+        _ => None,
+    };
+    if native.is_some() {
+        println!("cargo::rustc-cfg=desktop_window");
+    }
     for dir in DIRS {
         let from = root.join(dir);
         println!("cargo::rerun-if-changed={}", from.display());

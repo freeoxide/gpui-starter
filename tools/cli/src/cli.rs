@@ -16,6 +16,8 @@ struct Cli {
     features: Vec<String>,
     project: Option<PathBuf>,
     source: Option<PathBuf>,
+    app_id: Option<String>,
+    icon: Option<PathBuf>,
     dry_run: bool,
     yes: bool,
     force: bool,
@@ -26,7 +28,7 @@ struct Cli {
     version: bool,
 }
 
-const USAGE: &str = "usage: gpui-starter <new|add|remove|list|status|regen|wizard> [options]\n  new <name> [--preset minimal|standard|full] [--features a,b] [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  add <module>... [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  remove <module>... [--project DIR] [--with-dependents] [--dry-run] [--yes] [--force] [--json]\n  list [--project DIR] [--source DIR] [--json]\n  status [--project DIR] [--json]\n  regen [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  wizard [name] [--preset minimal|standard|full] [--features a,b] [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json] (requires the tui feature)";
+const USAGE: &str = "usage: gpui-starter <new|add|remove|list|status|regen|wizard|app> [options]\n  new <name> [--app-id org.example.app] [--icon logo.svg|logo.png] [--preset minimal|standard|full] [--features a,b] [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  add <module>... [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  remove <module>... [--project DIR] [--with-dependents] [--dry-run] [--yes] [--force] [--json]\n  list [--project DIR] [--source DIR] [--json]\n  status [--project DIR] [--json]\n  regen [--app-id org.example.app] [--icon logo.svg|logo.png] [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  wizard [name] [--app-id org.example.app] [--icon logo.svg|logo.png] [--preset minimal|standard|full] [--features a,b] [--project DIR] [--source DIR] [--dry-run] [--yes] [--force] [--json]\n  app [name] [--app-id org.example.app] [--icon logo.svg|logo.png] [--preset minimal|standard|full] [--features a,b] [--project DIR] [--source DIR]\n\nRun gpui-starter with no arguments to open the terminal wizard, or gpui-starter app for the desktop app.";
 
 fn outln(args: std::fmt::Arguments<'_>) {
     use std::io::Write;
@@ -124,6 +126,14 @@ fn parse_args(args: &[String]) -> GenResult<Cli> {
                 let value = take_value(args, &mut index, inline_value, "--source")?;
                 cli.source = Some(PathBuf::from(value));
             }
+            "--app-id" => {
+                let value = take_value(args, &mut index, inline_value, "--app-id")?;
+                cli.app_id = Some(value);
+            }
+            "--icon" => {
+                let value = take_value(args, &mut index, inline_value, "--icon")?;
+                cli.icon = Some(PathBuf::from(value));
+            }
             "--dry-run" => cli.dry_run = true,
             "--yes" | "-y" => cli.yes = true,
             "--force" => cli.force = true,
@@ -176,10 +186,12 @@ fn take_value(
 }
 
 fn reject_inapplicable(cli: &Cli, allowed: &[&str]) -> GenResult<()> {
-    let present: [(&str, bool); 7] = [
+    let present: [(&str, bool); 9] = [
         ("preset", cli.preset.is_some()),
         ("features", !cli.features.is_empty()),
         ("source", cli.source.is_some()),
+        ("app-id", cli.app_id.is_some()),
+        ("icon", cli.icon.is_some()),
         ("force", cli.force),
         ("with-dependents", cli.with_dependents),
         ("dry-run", cli.dry_run),
@@ -332,6 +344,13 @@ fn execute_plan_with_confirmation(
     if !confirmed {
         confirm(cli, &prompt)?;
     }
+    if !cli.json {
+        eprintln!(
+            "writing {} files to {}",
+            plan.writes.len(),
+            plan.project_dir.display()
+        );
+    }
     apply::apply_plan(&plan)?;
     if cli.json {
         println!("{}", plan_json(&plan, false, pending)?);
@@ -352,7 +371,15 @@ fn recover_project(project: &Path, cli: &Cli) -> GenResult<bool> {
     apply::recover(project)
 }
 
-fn check_new_target(project: &Path) -> GenResult<()> {
+#[cfg(any(feature = "tui", desktop_window))]
+pub(crate) fn check_target_is_free(project: &Path) -> GenResult<()> {
+    if crate::apply::has_pending_journal(project)? {
+        return Ok(());
+    }
+    check_new_target(project)
+}
+
+pub(crate) fn check_new_target(project: &Path) -> GenResult<()> {
     if project.symlink_metadata().is_ok() {
         if state_path(project).exists() {
             return Err(GenError::usage(format!(
@@ -387,7 +414,9 @@ fn cmd_new(cli: &Cli) -> GenResult<i32> {
     }
     reject_inapplicable(
         cli,
-        &["preset", "features", "source", "force", "dry-run", "yes"],
+        &[
+            "preset", "features", "source", "app-id", "icon", "force", "dry-run", "yes",
+        ],
     )?;
     if cli.positional.len() > 1 {
         return Err(GenError::usage("new takes exactly one project name"));
@@ -422,6 +451,7 @@ fn cmd_new(cli: &Cli) -> GenResult<i32> {
         &cli.features,
         project,
     )?;
+    let wizard = wizard.with_identity(cli.app_id.as_deref(), cli.icon.as_deref())?;
     let plan = wizard.plan_new(PlanOptions { force: cli.force })?;
     if !cli.dry_run {
         check_new_target(&plan.project_dir)?;
@@ -478,7 +508,10 @@ fn cmd_remove(cli: &Cli) -> GenResult<i32> {
 }
 
 fn cmd_regen(cli: &Cli) -> GenResult<i32> {
-    reject_inapplicable(cli, &["source", "force", "dry-run", "yes"])?;
+    reject_inapplicable(
+        cli,
+        &["source", "app-id", "icon", "force", "dry-run", "yes"],
+    )?;
     if !cli.positional.is_empty() {
         return Err(GenError::usage("regen takes no module arguments"));
     }
@@ -486,6 +519,7 @@ fn cmd_regen(cli: &Cli) -> GenResult<i32> {
     let recovered = recover_project(&project, cli)?;
     let (manifest, bytes, source) = load_manifest(cli)?;
     let wizard = Wizard::for_existing(manifest, bytes, source, project)?;
+    let wizard = wizard.with_identity(cli.app_id.as_deref(), cli.icon.as_deref())?;
     let plan = wizard.plan_regen(PlanOptions { force: cli.force })?;
     execute_plan(cli, plan, recovered)
 }
@@ -586,6 +620,7 @@ fn cmd_status(cli: &Cli) -> GenResult<i32> {
             "slug": state.slug,
             "crate_name": state.crate_name,
             "app_id": state.app_id,
+            "icon": state.icon,
             "preset": state.preset,
             "requested": state.requested_modules,
             "resolved": state.resolved_modules,
@@ -601,6 +636,7 @@ fn cmd_status(cli: &Cli) -> GenResult<i32> {
     println!("slug {}", state.slug);
     println!("crate {}", state.crate_name);
     println!("app_id {}", state.app_id);
+    println!("icon {}", state.icon.as_deref().unwrap_or("default"));
     println!("preset {}", state.preset);
     println!("requested {}", state.requested_modules.join(","));
     println!("resolved {}", state.resolved_modules.join(","));
@@ -623,9 +659,13 @@ fn cmd_status(cli: &Cli) -> GenResult<i32> {
 fn cmd_wizard(cli: &Cli) -> GenResult<i32> {
     #[cfg(feature = "tui")]
     {
+        use crate::tui::{Destination, Details};
+
         reject_inapplicable(
             cli,
-            &["preset", "features", "source", "force", "dry-run", "yes"],
+            &[
+                "preset", "features", "source", "app-id", "icon", "force", "dry-run", "yes",
+            ],
         )?;
         if cli.positional.len() > 1 {
             return Err(GenError::usage("wizard takes at most one project name"));
@@ -642,7 +682,7 @@ fn cmd_wizard(cli: &Cli) -> GenResult<i32> {
         }
         let existing = state_path(&project).exists();
         let (manifest, bytes, source) = load_manifest(cli)?;
-        let mut new_name: Option<String> = None;
+        let mut details = None;
         let wizard = if existing {
             let mut wizard = Wizard::for_existing(manifest, bytes, source, project.clone())?;
             if !cli.features.is_empty() {
@@ -662,24 +702,35 @@ fn cmd_wizard(cli: &Cli) -> GenResult<i32> {
             }
             wizard
         } else {
-            let name = cli.positional.first().cloned().unwrap_or_else(|| {
-                project
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| "my-app".to_string())
-            });
-            let target = if cli.project.is_some() || journal_target {
-                project
-            } else {
-                std::env::current_dir()
-                    .unwrap_or_else(|_| PathBuf::from("."))
-                    .join(crate::paths::slugify(&name)?)
-            };
+            let fixed_folder = cli.project.is_some() || journal_target;
+            let folder_name = project
+                .file_name()
+                .filter(|_| fixed_folder)
+                .map(|name| name.to_string_lossy().into_owned());
+            let name = cli
+                .positional
+                .first()
+                .cloned()
+                .or(folder_name)
+                .unwrap_or_else(|| "my-app".to_string());
+            let new_details = Details::new(
+                &name,
+                cli.app_id.as_deref(),
+                cli.icon.clone(),
+                if fixed_folder {
+                    Destination::Folder(project)
+                } else {
+                    Destination::ParentFolder(project)
+                },
+            );
+            let target = new_details.project_dir()?;
             if !cli.dry_run {
                 recovered |= apply::recover(&target)?;
             }
-            check_new_target(&target)?;
-            new_name = Some(name.clone());
+            if fixed_folder {
+                check_new_target(&target)?;
+            }
+            details = Some(new_details);
             let wizard = Wizard::for_new(
                 manifest,
                 bytes,
@@ -688,12 +739,13 @@ fn cmd_wizard(cli: &Cli) -> GenResult<i32> {
                 &preset,
                 &cli.features,
                 target,
-            )?;
+            )?
+            .with_identity(cli.app_id.as_deref(), cli.icon.as_deref())?;
             crate::resolve::resolve(&wizard.manifest, &wizard.initial_requested)?;
             wizard
         };
         let effective_project = wizard.project_dir.clone();
-        let outcome = crate::tui::run(wizard)?;
+        let outcome = crate::tui::run(wizard, details)?;
         match outcome {
             crate::tui::Outcome::Quit => {
                 if cli.json {
@@ -706,29 +758,29 @@ fn cmd_wizard(cli: &Cli) -> GenResult<i32> {
                 }
                 Ok(0)
             }
-            crate::tui::Outcome::Apply(desired) => {
-                let (manifest2, bytes2, source2) = load_manifest(cli)?;
-                let wizard2 = if existing || state_path(&effective_project).exists() {
-                    Wizard::for_existing(manifest2, bytes2, source2, effective_project.clone())?
-                } else {
-                    check_new_target(&effective_project)?;
-                    let name = new_name.unwrap_or_else(|| {
-                        effective_project
-                            .file_name()
-                            .map(|n| n.to_string_lossy().into_owned())
-                            .unwrap_or_else(|| "my-app".to_string())
-                    });
-                    Wizard::for_new_with_requested(
-                        manifest2,
-                        bytes2,
-                        source2,
-                        &name,
-                        &preset,
-                        desired.clone(),
-                        effective_project.clone(),
-                    )?
+            crate::tui::Outcome::Apply { modules, project } => {
+                let (manifest, bytes, source) = load_manifest(cli)?;
+                let wizard = match project {
+                    None => Wizard::for_existing(manifest, bytes, source, effective_project)?
+                        .with_identity(cli.app_id.as_deref(), cli.icon.as_deref())?,
+                    Some(project) => {
+                        if !cli.dry_run {
+                            recovered |= apply::recover(&project.dir)?;
+                        }
+                        check_new_target(&project.dir)?;
+                        Wizard::for_new_with_requested(
+                            manifest,
+                            bytes,
+                            source,
+                            &project.name,
+                            &preset,
+                            modules.clone(),
+                            project.dir,
+                        )?
+                        .with_identity(project.app_id.as_deref(), project.icon.as_deref())?
+                    }
                 };
-                let plan = wizard2.plan_desired(&desired, PlanOptions { force: cli.force })?;
+                let plan = wizard.plan_desired(&modules, PlanOptions { force: cli.force })?;
                 execute_plan_with_confirmation(cli, plan, recovered, true)
             }
         }
@@ -737,9 +789,41 @@ fn cmd_wizard(cli: &Cli) -> GenResult<i32> {
     {
         let _ = cli;
         Err(GenError::usage(
-            "wizard requires the tui feature; rebuild with --features tui",
+            "this build has no wizard; reinstall with: cargo install gpui-starter --locked --force",
         ))
     }
+}
+
+#[cfg(desktop_window)]
+fn cmd_app(cli: &Cli) -> GenResult<i32> {
+    reject_inapplicable(cli, &["preset", "features", "source", "app-id", "icon"])?;
+    if cli.json {
+        return Err(GenError::usage("--json does not apply to app"));
+    }
+    if cli.positional.len() > 1 {
+        return Err(GenError::usage("app takes at most one project name"));
+    }
+    let (manifest, _, _) = load_manifest(cli)?;
+    let draft = crate::desktop::draft_for(
+        &manifest,
+        cli.positional.first().map(String::as_str),
+        cli.preset.as_deref().unwrap_or("standard"),
+        &cli.features,
+        cli.project.as_deref(),
+        cli.source.clone(),
+        crate::desktop::IdentityFlags {
+            app_id: cli.app_id.as_deref(),
+            icon: cli.icon.as_deref(),
+        },
+    )?;
+    crate::desktop::run(manifest, draft)
+}
+
+#[cfg(not(desktop_window))]
+fn cmd_app(_cli: &Cli) -> GenResult<i32> {
+    Err(GenError::usage(
+        "this build has no desktop app; run gpui-starter for the terminal wizard",
+    ))
 }
 
 pub fn run() -> i32 {
@@ -786,6 +870,7 @@ fn run_inner(args: &[String]) -> GenResult<i32> {
         Some("regen") => cmd_regen(&cli),
         Some("list") => cmd_list(&cli),
         Some("status") => cmd_status(&cli),
+        Some("app") => cmd_app(&cli),
         Some("wizard") | Some("tui") => cmd_wizard(&cli),
         Some(other) => Err(GenError::usage(format!("unknown command {other}\n{USAGE}"))),
         None => {
@@ -855,7 +940,9 @@ mod tests {
         assert!(
             reject_inapplicable(
                 &cli,
-                &["preset", "features", "source", "force", "dry-run", "yes"]
+                &[
+                    "preset", "features", "source", "app-id", "icon", "force", "dry-run", "yes"
+                ]
             )
             .is_ok()
         );

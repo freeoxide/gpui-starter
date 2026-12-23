@@ -339,6 +339,63 @@ fn generated_project_declares_what_build_rs_uses() -> GenResult<()> {
     Ok(())
 }
 
+fn generated_manifest(preset: &str, extra: &[&str]) -> GenResult<toml::Value> {
+    let source = repo_source();
+    let root = TempRoot::new("manifest")?;
+    let project = root.path.join("app");
+    let bytes = manifest_bytes(&source)?;
+    let extras: Vec<String> = extra.iter().map(|id| id.to_string()).collect();
+    let wizard = Wizard::for_new(
+        parse_manifest(&bytes)?,
+        bytes,
+        source,
+        "test-app",
+        preset,
+        &extras,
+        project.clone(),
+    )?;
+    apply::apply_plan(&wizard.plan_new(PlanOptions { force: false })?)?;
+    let text = std::fs::read_to_string(project.join("Cargo.toml"))
+        .map_err(|e| GenError::io(e.to_string()))?;
+    toml::from_str(&text).map_err(|e| GenError::usage(e.to_string()))
+}
+
+#[test]
+fn dev_dependencies_follow_the_selected_modules() -> GenResult<()> {
+    let minimal = generated_manifest("minimal", &[])?;
+    let dev = &minimal["dev-dependencies"];
+    assert!(dev.get("tempfile").is_some());
+    assert!(dev.get("naga").is_none());
+    assert_eq!(dev["gpui"]["version"].as_str(), Some("=0.3.0"));
+    assert_eq!(dev["gpui"]["features"][0].as_str(), Some("test-support"));
+    assert!(minimal["dependencies"].get("tempfile").is_none());
+    let native = "cfg(not(target_family = \"wasm\"))";
+    assert!(minimal["target"][native].get("dev-dependencies").is_none());
+
+    let extended = generated_manifest("standard", &["wgpu"])?;
+    assert!(extended["dev-dependencies"].get("naga").is_some());
+    assert!(
+        extended["target"][native]["dev-dependencies"]
+            .get("argon2")
+            .is_some()
+    );
+    Ok(())
+}
+
+#[test]
+fn check_cfg_names_only_the_features_left_out() -> GenResult<()> {
+    let cargo = generated_manifest("minimal", &["notifications"])?;
+    let selected = cargo["features"].as_table().expect("features table");
+    let check = cargo["lints"]["rust"]["unexpected_cfgs"]["check-cfg"][0]
+        .as_str()
+        .expect("check-cfg entry");
+    assert!(check.contains("\"updater\""), "{check}");
+    for name in selected.keys() {
+        assert!(!check.contains(&format!("\"{name}\"")), "{name}: {check}");
+    }
+    Ok(())
+}
+
 #[test]
 fn embedded_collab_canvas_round_trip_writes_demo_crates() -> GenResult<()> {
     let source = embedded_source();

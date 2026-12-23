@@ -83,13 +83,16 @@ demo-wasm:
 docs-check:
     python3 scripts/check-docs.py
 
+gen-screen:
+    cd tools/cli/ui && nsh check && nsh build --release && cp .nsh/out/bundle.js bundle.js
+
 gen-check:
     cargo check --manifest-path tools/cli/Cargo.toml -p gpui-starter
-    cargo check --manifest-path tools/cli/Cargo.toml -p gpui-starter --features tui
+    cargo check --manifest-path tools/cli/Cargo.toml -p gpui-starter --no-default-features
 
 gen-test:
     cargo test --manifest-path tools/cli/Cargo.toml -p gpui-starter
-    cargo test --manifest-path tools/cli/Cargo.toml -p gpui-starter --features tui
+    cargo test --manifest-path tools/cli/Cargo.toml -p gpui-starter --no-default-features
 
 tla-audit:
     ./scripts/tla-audit.sh
