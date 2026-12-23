@@ -77,8 +77,8 @@ fn manifest_declares_only_justified_kit_deps() {
         "gpui must stay on the official zed 0.3.0 release beside gpui-kit"
     );
     assert!(
-        manifest.contains("\ngpui-kit = \"1.0.0\""),
-        "Cargo.toml must pin gpui-kit to 1.0.0"
+        manifest.contains("\ngpui-kit = \"1.1.0\""),
+        "Cargo.toml must pin gpui-kit to 1.1.0"
     );
     assert!(
         !manifest.contains("package = \"gpui-pre\""),
@@ -108,11 +108,11 @@ fn lock_graph_holds_one_kit_family() {
     let lock = committed_file("Cargo.lock");
 
     for (package, version) in [
-        ("gpui-kit", "1.0.0"),
-        ("gpui-component", "1.0.0"),
-        ("gpui-component-macros", "1.0.0"),
-        ("gpui-base", "1.0.0"),
-        ("gpui-kit-assets", "1.0.0"),
+        ("gpui-kit", "1.1.0"),
+        ("gpui-component", "1.1.0"),
+        ("gpui-component-macros", "1.1.0"),
+        ("gpui-base", "1.1.0"),
+        ("gpui-kit-assets", "1.1.0"),
         ("gpui", "0.3.0"),
         ("gpui_platform", "0.3.0"),
     ] {
@@ -215,8 +215,8 @@ fn gpui_runtime_family_is_unified() {
     for block in &fast {
         let name = block_name(block);
         assert!(
-            block.contains("\nversion = \"0.1.23\""),
-            "{name} must sit on version 0.1.23; the optional alternate \
+            block.contains("\nversion = \"0.1.24\""),
+            "{name} must sit on version 0.1.24; the optional alternate \
              backend stays on one snapshot"
         );
     }
