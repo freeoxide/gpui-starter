@@ -6,12 +6,26 @@ on:
     paths:
       - "web/**"
       - "CHANGELOG.md"
+      - "modules.toml"
+      - "themes/**"
+      - "locales/**"
+      - "src/features/pages/form_page.rs"
+      - "src/features/pages/query_playground/queries/init.rs"
+      - "src/features/pages/settings/notifications_section.rs"
+      - "src/shell/route.rs"
       - ".github/workflows/deploy-docs.yml"
   pull_request:
     branches: [master]
     paths:
       - "web/**"
       - "CHANGELOG.md"
+      - "modules.toml"
+      - "themes/**"
+      - "locales/**"
+      - "src/features/pages/form_page.rs"
+      - "src/features/pages/query_playground/queries/init.rs"
+      - "src/features/pages/settings/notifications_section.rs"
+      - "src/shell/route.rs"
       - ".github/workflows/deploy-docs.yml"
   workflow_dispatch:
 

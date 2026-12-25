@@ -68,3 +68,16 @@
 /blog/rust-desktop-testing-strategies/ /blog/testing-gpui-applications/ 301
 /blog/rust-desktop-testing-strategies.md /blog/testing-gpui-applications.md 301
 /blog/rust-desktop-testing-strategies.txt /blog/testing-gpui-applications.txt 301
+/og/blog/gpui-vs-egui-rust-gui.png /og/blog/gpui-vs-egui-vs-iced.png 301
+/og/blog/hello-world-gpui-tutorial.png /og/blog/getting-started-with-gpui.png 301
+/og/blog/sidebar-navigation-gpui-tutorial.png /og/blog/sidebar-navigation-gpui.png 301
+/og/blog/theme-system-deep-dive.png /og/blog/theme-system-gpui-tutorial.png 301
+/og/blog/building-command-launcher-gpui.png /og/blog/command-palette-rust-tutorial.png 301
+/og/blog/desktop-notifications-rust.png /og/blog/notifications-rust-desktop-tutorial.png 301
+/og/blog/internationalization-gpui-apps.png /og/blog/i18n-rust-desktop-tutorial.png 301
+/og/blog/secure-storage-rust-tutorial.png /og/blog/secure-credential-storage.png 301
+/og/blog/integrating-keyring-rust-credentials.png /og/blog/secure-credential-storage.png 301
+/og/blog/form-validation-koruma-rust.png /og/blog/form-validation-rust-tutorial.png 301
+/og/blog/integrating-accesskit-rust-accessibility.png /og/blog/rust-desktop-accessibility-guide.png 301
+/og/blog/rust-desktop-state-management.png /og/blog/state-management-gpui-entities.png 301
+/og/blog/rust-desktop-testing-strategies.png /og/blog/testing-gpui-applications.png 301
