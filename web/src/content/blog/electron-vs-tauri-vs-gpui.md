@@ -1,8 +1,8 @@
 ---
-title: "Electron vs Tauri vs GPUI: architecture and tradeoffs"
-description: "How Electron, Tauri and GPUI differ in rendering, process model, security defaults, platforms and tooling, with advice on when to choose each one."
+title: "Electron vs Tauri 2 vs GPUI 0.3: process, webview or GPU"
+description: "Compare Electron, Tauri 2 and GPUI 0.3 on process model, IPC, bundle size, security defaults, platform engines and code examples."
 date: 2026-06-05
-updated: 2026-12-22
+updated: 2026-12-28
 tags: [Electron, Tauri, GPUI]
 draft: false
 ---
@@ -13,6 +13,8 @@ Choose Electron for one browser engine on every platform and the full Node.js ec
 |---|---|---|---|
 | UI code | HTML, CSS, JavaScript | HTML, CSS, JavaScript | Rust |
 | Backend | Node.js | Rust | Rust, same process |
+| Process model / IPC | Main + renderer (IPC) | Rust core + webview (IPC) | Single Rust process (no IPC) |
+| Bundle impact | Ships Chromium | Uses system webview | No webview |
 | Renderer | Bundled Chromium | System webview | Metal, Direct3D 11, wgpu |
 | Desktop platforms | Windows, macOS, Linux | Windows, macOS, Linux | Windows, macOS, Linux |
 | Mobile | No | iOS, Android | iOS experimental |
@@ -112,7 +114,7 @@ We know of no controlled benchmark that runs the same app in all three framework
 - **An all-Rust desktop tool with custom rendering:** GPUI.
 - **A long list of ready-made UI widgets:** Electron or Tauri.
 
-If none of these fits, see the wider list of [Electron alternatives](/blog/electron-alternatives-2026/). For a plan to leave Electron, read [migrating from Electron to Rust](/blog/migrating-electron-to-rust/).
+If none of these fits, see the wider [Rust GUI framework comparison](/blog/rust-gui-frameworks-comparison-2026/) or [Electron alternatives](/blog/electron-alternatives-2026/). For head-to-head deep dives, read [GPUI vs Tauri](/blog/gpui-vs-tauri-framework/) and [GPUI vs Electron](/blog/gpui-vs-electron-rust-desktop/). If your team is considering Go or React with native controls, see [GPUI vs MyGo](/blog/gpui-vs-mygo/) and [GPUI vs One (OneFramework)](/blog/gpui-vs-oneframework/). For a plan to leave Electron, read [migrating from Electron to Rust](/blog/migrating-electron-to-rust/).
 
 ## Start a GPUI project
 

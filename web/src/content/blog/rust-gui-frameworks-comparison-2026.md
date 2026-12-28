@@ -1,26 +1,26 @@
 ---
-title: "Rust GUI frameworks in 2026: 8 options compared"
-description: "GPUI, Tauri, egui, iced, Slint, Dioxus, Xilem and Vizia compared by UI model, renderer, platforms, license and maturity, with a pick for each use case."
+title: "Rust GUI frameworks in 2027: 8 compared + newer options"
+description: "Compare egui, iced, GPUI, Tauri, Slint, Dioxus, Xilem, Vizia and newer options (Rune, Blinc, Freya, Makepad, Blood) by renderer, platforms, license and maturity."
 date: 2026-06-05
-updated: 2026-12-22
+updated: 2026-12-28
 tags: [Rust, GUI, comparison]
 draft: false
 ---
 
 For most Rust apps the choice is Tauri or Dioxus for a web-style UI, egui for internal tools, iced for an Elm-style app, Slint for embedded devices, or GPUI for a custom-rendered desktop app. Xilem is still experimental, and Vizia is a smaller declarative option.
 
-Versions below were current on 22 December 2026.
+Versions below were current as of late December 2026.
 
-| Framework | Version | UI model | Renderer | Targets |
-|---|---|---|---|---|
-| [egui](https://github.com/emilk/egui) | 0.38.1 | Immediate mode | wgpu by default, or glow | Desktop, web, Android |
-| [iced](https://github.com/iced-rs/iced) | 0.14.0 | Elm architecture | wgpu, tiny-skia fallback | Desktop, web |
-| [GPUI](https://docs.rs/crate/gpui/0.3.0) | 0.3.0 | Entities and views | Metal, Direct3D 11, wgpu | Desktop, web; iOS experimental |
-| [Tauri](https://v2.tauri.app/start/) | 2.x | Web frontend | System webview | Desktop, iOS, Android |
-| [Slint](https://github.com/slint-ui/slint) | 1.19.1 | `.slint` markup | FemtoVG, Skia, software, Qt | Desktop, mobile, web, embedded |
-| [Dioxus](https://github.com/DioxusLabs/dioxus) | 0.7.12 | React-style components | Webview; wgpu experimental | Desktop, web, mobile |
-| [Xilem](https://github.com/linebender/xilem) | 0.5.0 | Reactive view tree | Vello on wgpu | Desktop, web |
-| [Vizia](https://github.com/vizia/vizia) | 0.5.0 | Declarative, signals | Skia | Desktop, audio plugins |
+| Framework | Version | UI model | Renderer | Targets | License | Maturity |
+|---|---|---|---|---|---|---|
+| [egui](https://github.com/emilk/egui) | 0.38.1 | Immediate mode | wgpu by default, or glow | Desktop, web, Android | MIT / Apache-2.0 | Pre-1.0, widely used |
+| [iced](https://github.com/iced-rs/iced) | 0.14.0 | Elm architecture | wgpu, tiny-skia fallback | Desktop, web | MIT | Pre-1.0, active |
+| [GPUI](https://docs.rs/crate/gpui/0.3.0) | 0.3.0 | Entities and views | Metal, Direct3D 11, wgpu | Desktop, web; iOS experimental | Apache-2.0 | Pre-1.0, powers Zed |
+| [Tauri](https://v2.tauri.app/start/) | 2.x | Web frontend | System webview | Desktop, iOS, Android | MIT / Apache-2.0 | Stable 2.x |
+| [Slint](https://github.com/slint-ui/slint) | 1.19.1 | `.slint` markup | FemtoVG, Skia, software, Qt | Desktop, mobile, web, embedded | GPLv3 / Royalty-free / Commercial | Stable 1.x |
+| [Dioxus](https://github.com/DioxusLabs/dioxus) | 0.7.12 | React-style components | Webview; wgpu experimental | Desktop, web, mobile | MIT / Apache-2.0 | Pre-1.0, active |
+| [Xilem](https://github.com/linebender/xilem) | 0.5.0 | Reactive view tree | Vello on wgpu | Desktop, web | Apache-2.0 | Experimental |
+| [Vizia](https://github.com/vizia/vizia) | 0.5.0 | Declarative, signals | Skia | Desktop, audio plugins | MIT | Pre-1.0, niche |
 
 Bindings to Qt and GTK are out of scope. For Qt, see [Rust vs C++ for GUI development](/blog/rust-vs-cpp-gui-development/).
 
@@ -160,9 +160,21 @@ Vizia draws with Skia and runs on Windows, macOS and Linux. A separate backend s
 
 **Best for:** audio plugins, and desktop apps that suit its CSS-based styling.
 
+## Newer Rust and adjacent GPU UI options
+
+A handful of newer or specialized projects sit outside the eight options above:
+
+- [GPUI vs Rune](/blog/gpui-vs-rune/) covers Anomaly's GPU-rendered Rust UI with spring animations, Android support and headless rendering.
+- [GPUI vs Blinc](/blog/gpui-vs-blinc/) covers a pure-Rust `wgpu` reactive UI with CSS theming, statecharts and SDF rendering.
+- [GPUI vs Freya](/blog/gpui-vs-freya/) covers a Skia-backed Rust GUI that replaced Dioxus with its own reactive core in v0.4.
+- [GPUI vs Makepad](/blog/gpui-vs-makepad/) covers a GPU-first platform with a hot-reloadable `live_design!` DSL for desktop, mobile and WebGL.
+- [GPUI vs Blood and BloodUI](/blog/gpui-vs-blood-bloodui/) covers Anomaly's pre-alpha systems language, its built-in `pkg/ui`, and community GPUI-compatible kits.
+- [GPUI vs Native Shell](/blog/gpui-vs-nsh-native-shell/) covers Longbridge's native-view framework, which runs standalone or embeds inside GPUI Fast.
+- For React or Go alternatives, see [GPUI vs One (OneFramework)](/blog/gpui-vs-oneframework/), [GPUI vs Expo Exact](/blog/gpui-vs-expo-exact/) and [GPUI vs MyGo](/blog/gpui-vs-mygo/).
+
 ## Which Rust GUI framework should you choose?
 
-- **You have a web frontend or web team:** Tauri.
+- **You have a web frontend or web team:** Tauri. See [GPUI vs Tauri](/blog/gpui-vs-tauri-framework/) and [Electron vs Tauri vs GPUI](/blog/electron-vs-tauri-vs-gpui/).
 - **You need an internal tool soon:** egui.
 - **You want strict, testable state updates:** iced. See [GPUI vs iced](/blog/gpui-vs-iced-elm-architecture/).
 - **You target embedded hardware:** Slint. See [GPUI vs Slint](/blog/gpui-vs-slint-rust-gui/).

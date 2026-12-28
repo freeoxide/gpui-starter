@@ -1,8 +1,8 @@
 ---
-title: "GPUI vs One (OneFramework): React or Rust for apps"
-description: "Compare GPUI with One, the React framework at onestack.dev: platforms, native controls, GPU drawing, code and the published One vs GPUI desktop benchmark."
+title: "GPUI 0.3 vs OneFramework (One 3.19): benchmarks & limits"
+description: "Compare GPUI 0.3.0 and One 3.19 (onestack.dev): platforms, native controls vs GPU drawing, code, and vendor gui-bench results (46.7 MB vs 112.3 MB)."
 date: 2026-12-10T23:00:00Z
-updated: 2026-12-22
+updated: 2026-12-28
 tags: [Rust, GPUI, comparison, One, React]
 draft: false
 ---
@@ -99,7 +99,7 @@ impl Render for Counter {
 
 ## One vs GPUI benchmark
 
-One publishes a [desktop comparison that includes GPUI](https://onestack.dev/docs/benchmarks), dated December 20, 2026. It runs the [gui-bench](https://github.com/zortax/gui-bench) dashboard on an Apple M2 MacBook Air at 60 Hz.
+One publishes a [desktop comparison that includes GPUI](https://onestack.dev/docs/benchmarks), dated December 20, 2026. It runs the [gui-bench](https://github.com/zortax/gui-bench) dashboard on an Apple M2 MacBook Air at 60 Hz. These are vendor-run numbers, and the page does not say which GPUI version was tested.
 
 | Result, lower is better | One | GPUI |
 |---|---|---|
@@ -126,4 +126,4 @@ Choose One for a React team, a product that needs mobile and web, or an interfac
 
 Choose GPUI for a Rust team building a desktop tool with custom drawing or heavy text. Expect to write more components yourself and to handle breaking changes before 1.0.
 
-For the GPUI route, start with [gpui-starter](/docs/getting-started/) or read its [architecture](/docs/architecture/). [GPUI vs Expo Exact](/blog/gpui-vs-expo-exact/) covers a similar choice with a different UI language.
+For the GPUI route, start with [gpui-starter](/docs/getting-started/) or read its [architecture](/docs/architecture/). For related comparisons, see [GPUI vs Native Shell (NSH)](/blog/gpui-vs-nsh-native-shell/), [GPUI vs Expo Exact](/blog/gpui-vs-expo-exact/) and the [Rust GUI framework comparison](/blog/rust-gui-frameworks-comparison-2026/).

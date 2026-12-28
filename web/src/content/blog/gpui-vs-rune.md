@@ -179,4 +179,4 @@ Choose GPUI if:
 
 Rune [does not accept pull requests](https://github.com/anomalyco/rune#contributing), so fixes go through its issue tracker. GPUI is also pre-1.0 and can break APIs between releases.
 
-To try GPUI, start with [gpui-starter](/docs/getting-started/). For other options, see the [Rust GUI framework comparison](/blog/rust-gui-frameworks-comparison-2026/).
+To try GPUI, start with [gpui-starter](/docs/getting-started/). For Anomaly's language-level GPU UI stack, read [GPUI vs Blood and BloodUI](/blog/gpui-vs-blood-bloodui/). For other options, see the [Rust GUI framework comparison](/blog/rust-gui-frameworks-comparison-2026/).

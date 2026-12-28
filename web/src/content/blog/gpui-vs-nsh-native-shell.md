@@ -167,4 +167,4 @@ Choose GPUI if:
 
 Choose NSH inside GPUI to add a TSX panel to an existing app. Test keyboard input, text editing and accessibility in one panel first.
 
-Both are pre-1.0. For the GPUI route, see [getting started with gpui-starter](/docs/getting-started/) or the [gpui-starter architecture](/docs/architecture/).
+Both are pre-1.0. For the GPUI route, see [getting started with gpui-starter](/docs/getting-started/) or the [gpui-starter architecture](/docs/architecture/). For a React-based native-controls alternative, read [GPUI vs One (OneFramework)](/blog/gpui-vs-oneframework/).
