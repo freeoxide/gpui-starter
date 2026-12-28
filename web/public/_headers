@@ -55,26 +55,38 @@
 /sitemap-index.xml
   ! Cache-Control
   Cache-Control: public, max-age=3600
+  X-Robots-Tag: noindex
 
 /sitemap-0.xml
   ! Cache-Control
   Cache-Control: public, max-age=3600
+  X-Robots-Tag: noindex
 
 /feed.xml
   ! Cache-Control
   Cache-Control: public, max-age=3600
+  X-Robots-Tag: noindex
 
 /feed.atom
   ! Cache-Control
   Cache-Control: public, max-age=3600
+  X-Robots-Tag: noindex
 
 /:locale/feed.xml
   ! Cache-Control
   Cache-Control: public, max-age=3600
+  X-Robots-Tag: noindex
 
 /:locale/feed.atom
   ! Cache-Control
   Cache-Control: public, max-age=3600
+  X-Robots-Tag: noindex
+
+/install.sh
+  X-Robots-Tag: noindex
+
+/install.ps1
+  X-Robots-Tag: noindex
 
 /llms.txt
   ! Cache-Control
