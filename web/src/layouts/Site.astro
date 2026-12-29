@@ -30,7 +30,7 @@ const canonicalPathname = applyTrailingSlash(
 );
 const canonical = head?.canonical === false ? false : (head?.canonical ?? new URL(canonicalPathname, site.url).href);
 const image = head?.image ?? { src: ogPathFor(chrome.basePath), ...OG_SIZE, alt: head?.title ?? site.name };
-const englishOnlyBodies = new Set(["/changelog/", "/privacy/", "/terms/"]);
+const englishOnlyBodies = new Set(["/changelog/"]);
 const englishBody = chrome.locale !== baseLocale && englishOnlyBodies.has(chrome.basePath);
 ---
 

@@ -1,12 +1,16 @@
 ---
 import { site_chrome_footer_terms } from "$paraglide/messages/site_chrome_footer_terms.js";
 import { site_chrome_head_terms_description } from "$paraglide/messages/site_chrome_head_terms_description.js";
+import { site_legal_terms_read_privacy } from "$paraglide/messages/site_legal_terms_read_privacy.js";
 import LegalDocument from "#brand/blocks/content/legal-document.astro";
 import { Button } from "#brand/starwind/button/index.ts";
 import PromoPopup from "#src/components/PromoPopup.astro";
 import Site from "#src/layouts/Site.astro";
 import { terms } from "#src/lib/legal";
 import { headTitle } from "#src/lib/pages";
+import { siteChrome } from "#src/lib/site-chrome";
+
+const { go } = siteChrome(Astro.locals as { locale?: string }, Astro.url.pathname);
 ---
 
 <Site
@@ -15,10 +19,18 @@ import { headTitle } from "#src/lib/pages";
     description: site_chrome_head_terms_description(),
   }}
 >
-  <LegalDocument doc={terms}>
+  <LegalDocument doc={terms()}>
     <Fragment slot="aside">
-      <Button href="/privacy/" variant="secondary">Read the privacy policy</Button>
+      <Button href={go("/privacy/")} variant="secondary">{site_legal_terms_read_privacy()}</Button>
     </Fragment>
   </LegalDocument>
   <PromoPopup />
 </Site>
+
+<style is:global>
+  [aria-labelledby="no-warranty"] [data-slot="rich-blocks"] > div > p:last-child {
+    direction: ltr;
+    unicode-bidi: isolate;
+    text-align: start;
+  }
+</style>

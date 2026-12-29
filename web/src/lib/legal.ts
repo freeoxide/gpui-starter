@@ -1,246 +1,310 @@
-import type { LegalDocument } from "@hmziqrs/brand-core/legal-page";
+import type { LegalDocument, LegalDocumentSection } from "@hmziqrs/brand-core/legal-page";
+import { site_legal_acceptance_body } from "$paraglide/messages/site_legal_acceptance_body.js";
+import { site_legal_acceptance_title } from "$paraglide/messages/site_legal_acceptance_title.js";
+import { site_legal_changes_body } from "$paraglide/messages/site_legal_changes_body.js";
+import { site_legal_changes_title } from "$paraglide/messages/site_legal_changes_title.js";
+import { site_legal_collect_cookies } from "$paraglide/messages/site_legal_collect_cookies.js";
+import { site_legal_collect_device } from "$paraglide/messages/site_legal_collect_device.js";
+import { site_legal_collect_intro } from "$paraglide/messages/site_legal_collect_intro.js";
+import { site_legal_collect_ip } from "$paraglide/messages/site_legal_collect_ip.js";
+import { site_legal_collect_page_views } from "$paraglide/messages/site_legal_collect_page_views.js";
+import { site_legal_collect_session } from "$paraglide/messages/site_legal_collect_session.js";
+import { site_legal_collect_title } from "$paraglide/messages/site_legal_collect_title.js";
+import { site_legal_contact_title } from "$paraglide/messages/site_legal_contact_title.js";
+import { site_legal_deps_gpui } from "$paraglide/messages/site_legal_deps_gpui.js";
+import { site_legal_deps_gpui_kit } from "$paraglide/messages/site_legal_deps_gpui_kit.js";
+import { site_legal_deps_intro } from "$paraglide/messages/site_legal_deps_intro.js";
+import { site_legal_deps_koruma } from "$paraglide/messages/site_legal_deps_koruma.js";
+import { site_legal_deps_rust_i18n } from "$paraglide/messages/site_legal_deps_rust_i18n.js";
+import { site_legal_deps_title } from "$paraglide/messages/site_legal_deps_title.js";
+import { site_legal_duties_independent } from "$paraglide/messages/site_legal_duties_independent.js";
+import { site_legal_duties_intro } from "$paraglide/messages/site_legal_duties_intro.js";
+import { site_legal_duties_legal } from "$paraglide/messages/site_legal_duties_legal.js";
+import { site_legal_duties_licenses } from "$paraglide/messages/site_legal_duties_licenses.js";
+import { site_legal_duties_own } from "$paraglide/messages/site_legal_duties_own.js";
+import { site_legal_duties_title } from "$paraglide/messages/site_legal_duties_title.js";
+import { site_legal_governing_body } from "$paraglide/messages/site_legal_governing_body.js";
+import { site_legal_governing_title } from "$paraglide/messages/site_legal_governing_title.js";
+import { site_legal_modifications_body } from "$paraglide/messages/site_legal_modifications_body.js";
+import { site_legal_modifications_title } from "$paraglide/messages/site_legal_modifications_title.js";
+import { site_legal_not_collect_pii } from "$paraglide/messages/site_legal_not_collect_pii.js";
+import { site_legal_not_collect_telemetry } from "$paraglide/messages/site_legal_not_collect_telemetry.js";
+import { site_legal_not_collect_title } from "$paraglide/messages/site_legal_not_collect_title.js";
+import { site_legal_not_collect_trackers } from "$paraglide/messages/site_legal_not_collect_trackers.js";
+import { site_legal_privacy_accent } from "$paraglide/messages/site_legal_privacy_accent.js";
+import { site_legal_privacy_close } from "$paraglide/messages/site_legal_privacy_close.js";
+import { site_legal_privacy_contact_body } from "$paraglide/messages/site_legal_privacy_contact_body.js";
+import { site_legal_privacy_lede } from "$paraglide/messages/site_legal_privacy_lede.js";
+import { site_legal_privacy_title } from "$paraglide/messages/site_legal_privacy_title.js";
+import { site_legal_rights_body } from "$paraglide/messages/site_legal_rights_body.js";
+import { site_legal_rights_title } from "$paraglide/messages/site_legal_rights_title.js";
+import { site_legal_scope_covers } from "$paraglide/messages/site_legal_scope_covers.js";
+import { site_legal_scope_default_build } from "$paraglide/messages/site_legal_scope_default_build.js";
+import { site_legal_scope_title } from "$paraglide/messages/site_legal_scope_title.js";
+import { site_legal_services_analytics_body } from "$paraglide/messages/site_legal_services_analytics_body.js";
+import { site_legal_services_analytics_term } from "$paraglide/messages/site_legal_services_analytics_term.js";
+import { site_legal_services_fonts_body } from "$paraglide/messages/site_legal_services_fonts_body.js";
+import { site_legal_services_fonts_term } from "$paraglide/messages/site_legal_services_fonts_term.js";
+import { site_legal_services_github_body } from "$paraglide/messages/site_legal_services_github_body.js";
+import { site_legal_services_intro } from "$paraglide/messages/site_legal_services_intro.js";
+import { site_legal_services_title } from "$paraglide/messages/site_legal_services_title.js";
+import { site_legal_software_bundle } from "$paraglide/messages/site_legal_software_bundle.js";
+import { site_legal_software_license } from "$paraglide/messages/site_legal_software_license.js";
+import { site_legal_software_modify } from "$paraglide/messages/site_legal_software_modify.js";
+import { site_legal_software_requirement } from "$paraglide/messages/site_legal_software_requirement.js";
+import { site_legal_software_sell } from "$paraglide/messages/site_legal_software_sell.js";
+import { site_legal_software_title } from "$paraglide/messages/site_legal_software_title.js";
+import { site_legal_software_use } from "$paraglide/messages/site_legal_software_use.js";
+import { site_legal_terms_accent } from "$paraglide/messages/site_legal_terms_accent.js";
+import { site_legal_terms_close } from "$paraglide/messages/site_legal_terms_close.js";
+import { site_legal_terms_contact_body } from "$paraglide/messages/site_legal_terms_contact_body.js";
+import { site_legal_terms_lede } from "$paraglide/messages/site_legal_terms_lede.js";
+import { site_legal_terms_title } from "$paraglide/messages/site_legal_terms_title.js";
+import { site_legal_trademarks_body } from "$paraglide/messages/site_legal_trademarks_body.js";
+import { site_legal_trademarks_title } from "$paraglide/messages/site_legal_trademarks_title.js";
+import { site_legal_warranty_label } from "$paraglide/messages/site_legal_warranty_label.js";
+import { site_legal_warranty_plain } from "$paraglide/messages/site_legal_warranty_plain.js";
+import { site_legal_warranty_title } from "$paraglide/messages/site_legal_warranty_title.js";
 import { repo } from "#src/site";
 
-const history = `${repo}/commits/master/web/src/lib/legal.ts`;
+const historyUrl = `${repo}/commits/master/web/messages/pages/legal`;
+const issuesUrl = `${repo}/issues`;
+const licenseUrl = `${repo}/blob/master/LICENSE`;
+const googlePrivacyUrl = "https://policies.google.com/privacy";
+const optOutUrl = "https://tools.google.com/dlpage/gaoptout";
+const authorUrl = "https://hmziq.rs";
+const company = "Zed Industries, Inc.";
+const warranty =
+  'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.';
 
-export const privacy: LegalDocument = {
-  title: "Privacy Policy.",
-  accent: "Policy.",
-  updated: "2026-12-30",
-  lede: "We use Google Analytics (via Firebase) for basic page-view stats with anonymized IPs and nothing else. This page spells out the details, covers what the website and desktop app each do, and lists your rights.",
-  sections: [
-    {
-      id: "scope",
-      title: "Scope",
-      blocks: [
-        [
-          "p",
-          "This policy covers two things: **the gpui-starter website** at `gpui-starter.freeoxide.com` and the gpui-starter desktop application.",
-        ],
-        [
-          "p",
-          "The **default build** runs locally on your machine and sends no telemetry. At startup it requests `https://example.com` to check the network connection. Optional features such as `updater`, `telemetry`/`otlp`, and WebSocket collaboration are feature-gated and opt-in depending on what an app author enables.",
-        ],
-      ],
-    },
-    {
-      id: "data-we-collect",
-      title: "Data we collect",
-      blocks: [
-        [
-          "p",
-          "The website uses **Google Analytics** (via Firebase) to understand basic usage patterns. It automatically collects:",
-        ],
-        [
-          "ul",
-          [
-            "Page views (URL, title, referrer)",
-            "Device info (browser, OS, screen resolution)",
-            "Anonymized IP address (last octet zeroed out)",
-            "Session duration and engagement metrics",
-          ],
-        ],
-        [
-          "p",
-          "Google Analytics (via Firebase) uses first-party analytics cookies and storage (`_ga*`). We do not collect names, emails, or any personally identifiable information. The default desktop build sends no telemetry.",
-        ],
-      ],
-    },
-    {
-      id: "data-we-dont",
-      title: "Data we don't collect",
-      blocks: [
-        [
-          "ul",
-          [
-            "Name, email, or any other personally identifiable information",
-            "Cross-site trackers or third-party ad pixels",
-            "Any telemetry from the default desktop build (feature-gated `updater`, `telemetry`/`otlp`, and WebSocket features only run when an app author enables them)",
-          ],
-        ],
-      ],
-    },
-    {
-      id: "third-party",
-      title: "Third-party services",
-      blocks: [
-        ["p", "The site loads the following external resources:"],
-        [
-          "defs",
-          [
-            [
-              "Google Analytics (via Firebase)",
-              "We use Firebase Analytics to collect anonymized page-view data. The Firebase SDK is loaded from `gstatic.com`. Their privacy practices are documented in the [Google Privacy Policy](https://policies.google.com/privacy).",
-            ],
-            ["Fonts", "Fonts are served from this site. No font CDN is contacted."],
-            [
-              "GitHub",
-              "Links to [github.com](https://github.com/freeoxide/gpui-starter) take you off this site. GitHub's own privacy policy applies once you arrive there.",
-            ],
-          ],
-        ],
-      ],
-    },
-    {
-      id: "your-rights",
-      title: "Your rights",
-      blocks: [
-        [
-          "p",
-          "Regulations like GDPR (EU/EEA) and CCPA (California) give you the right to access, correct, and delete your personal data. Our analytics collection is limited to anonymized, aggregate data, so we hold no personal data to return or delete. You can opt out of Google Analytics using the [Google Analytics opt-out browser add-on](https://tools.google.com/dlpage/gaoptout). If that ever changes, this page will say so.",
-        ],
-      ],
-    },
-    {
-      id: "changes",
-      title: "Changes to this policy",
-      blocks: [
-        [
-          "p",
-          `If we make material changes, the "last updated" date at the top of this page will change. Every revision is tracked in the repo, so you can [view the full edit history](${history}).`,
-        ],
-      ],
-    },
-    {
-      id: "contact",
-      title: "Contact",
-      blocks: [
-        [
-          "p",
-          `Questions or takedown requests? Open an [issue on GitHub](${repo}/issues). That is the fastest way to reach us and it creates a public record we can act on promptly.`,
-        ],
-      ],
-    },
-  ],
-  close: { label: "Open an issue", href: `${repo}/issues`, external: true },
-};
+function scope(): LegalDocumentSection {
+  return {
+    id: "scope",
+    title: site_legal_scope_title(),
+    blocks: [
+      ["p", site_legal_scope_covers()],
+      ["p", site_legal_scope_default_build()],
+    ],
+  };
+}
 
-export const terms: LegalDocument = {
-  title: "Terms of Use.",
-  accent: "Use.",
-  updated: "2026-12-22",
-  lede: "gpui-starter is free, open source under the MIT license, and provided as-is with no warranty. You own what you build. Keep the license notice intact and respect the licenses of bundled dependencies.",
-  sections: [
-    {
-      id: "acceptance",
-      title: "Acceptance",
-      blocks: [
+function dataWeCollect(): LegalDocumentSection {
+  return {
+    id: "data-we-collect",
+    title: site_legal_collect_title(),
+    blocks: [
+      ["p", site_legal_collect_intro()],
+      [
+        "ul",
         [
-          "p",
-          "By using gpui-starter or browsing this website, you agree to these terms. If you disagree with any part, stop using the software and close the site.",
+          site_legal_collect_page_views(),
+          site_legal_collect_device(),
+          site_legal_collect_ip(),
+          site_legal_collect_session(),
         ],
       ],
-    },
-    {
-      id: "software",
-      title: "The software",
-      blocks: [
+      ["p", site_legal_collect_cookies()],
+    ],
+  };
+}
+
+function dataWeDoNotCollect(): LegalDocumentSection {
+  return {
+    id: "data-we-dont",
+    title: site_legal_not_collect_title(),
+    blocks: [
+      ["ul", [site_legal_not_collect_pii(), site_legal_not_collect_trackers(), site_legal_not_collect_telemetry()]],
+    ],
+  };
+}
+
+function thirdPartyServices(): LegalDocumentSection {
+  return {
+    id: "third-party",
+    title: site_legal_services_title(),
+    blocks: [
+      ["p", site_legal_services_intro()],
+      [
+        "defs",
         [
-          "p",
-          `gpui-starter is released under the **MIT License**. The full text lives in the [LICENSE file](${repo}/blob/master/LICENSE) in the repository. You can:`,
-        ],
-        [
-          "ul",
-          [
-            "Use the software for any purpose, commercial or non-commercial",
-            "Modify, fork, and redistribute it",
-            "Bundle it into your own products",
-            "Sell copies of it (with the MIT license preserved)",
-          ],
-        ],
-        [
-          "p",
-          "The only requirement: include the copyright notice and license text in any copies or substantial portions you redistribute.",
-        ],
-      ],
-    },
-    {
-      id: "no-warranty",
-      title: "No warranty",
-      blocks: [
-        [
-          "caps",
-          "As-is",
-          'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.',
-        ],
-        [
-          "p",
-          "In plain terms: this is a solo-maintained project. I ship working code and fix bugs when I can, but there are no guarantees it will work for your setup, stay bug-free, or receive updates indefinitely. Test before relying on it for anything important.",
+          [site_legal_services_analytics_term(), site_legal_services_analytics_body({ policyUrl: googlePrivacyUrl })],
+          [site_legal_services_fonts_term(), site_legal_services_fonts_body()],
+          ["GitHub", site_legal_services_github_body({ repoUrl: repo })],
         ],
       ],
-    },
-    {
-      id: "third-party-deps",
-      title: "Third-party dependencies",
-      blocks: [
-        ["p", "gpui-starter builds on these open-source projects:"],
+    ],
+  };
+}
+
+function yourRights(): LegalDocumentSection {
+  return {
+    id: "your-rights",
+    title: site_legal_rights_title(),
+    blocks: [["p", site_legal_rights_body({ optOutUrl })]],
+  };
+}
+
+function policyChanges(): LegalDocumentSection {
+  return {
+    id: "changes",
+    title: site_legal_changes_title(),
+    blocks: [["p", site_legal_changes_body({ historyUrl })]],
+  };
+}
+
+function privacyContact(): LegalDocumentSection {
+  return {
+    id: "contact",
+    title: site_legal_contact_title(),
+    blocks: [["p", site_legal_privacy_contact_body({ issuesUrl })]],
+  };
+}
+
+export function privacy(): LegalDocument {
+  return {
+    title: site_legal_privacy_title(),
+    accent: site_legal_privacy_accent(),
+    updated: "2026-12-30",
+    lede: site_legal_privacy_lede(),
+    sections: [
+      scope(),
+      dataWeCollect(),
+      dataWeDoNotCollect(),
+      thirdPartyServices(),
+      yourRights(),
+      policyChanges(),
+      privacyContact(),
+    ],
+    close: { label: site_legal_privacy_close(), href: issuesUrl, external: true },
+  };
+}
+
+function acceptance(): LegalDocumentSection {
+  return {
+    id: "acceptance",
+    title: site_legal_acceptance_title(),
+    blocks: [["p", site_legal_acceptance_body()]],
+  };
+}
+
+function software(): LegalDocumentSection {
+  return {
+    id: "software",
+    title: site_legal_software_title(),
+    blocks: [
+      ["p", site_legal_software_license({ licenseUrl })],
+      [
+        "ul",
         [
-          "defs",
-          [
-            ["GPUI", "Zed Industries, GPU-accelerated UI", "https://github.com/zed-industries/gpui"],
-            ["GPUI Kit", "Longbridge, UI component library", "https://github.com/longbridge/gpui-kit"],
-            ["rust-i18n", "YAML localization for Rust", "https://crates.io/crates/rust-i18n"],
-            ["koruma", "Composable validation with derive macros", "https://github.com/stayhydated/koruma"],
-          ],
+          site_legal_software_use(),
+          site_legal_software_modify(),
+          site_legal_software_bundle(),
+          site_legal_software_sell(),
         ],
       ],
-    },
-    {
-      id: "responsibilities",
-      title: "Your responsibilities",
-      blocks: [
-        ["p", "If you use gpui-starter, you agree to:"],
+      ["p", site_legal_software_requirement()],
+    ],
+  };
+}
+
+function noWarranty(): LegalDocumentSection {
+  return {
+    id: "no-warranty",
+    title: site_legal_warranty_title(),
+    blocks: [
+      ["caps", site_legal_warranty_label(), warranty],
+      ["p", site_legal_warranty_plain()],
+    ],
+  };
+}
+
+function dependencies(): LegalDocumentSection {
+  return {
+    id: "third-party-deps",
+    title: site_legal_deps_title(),
+    blocks: [
+      ["p", site_legal_deps_intro()],
+      [
+        "defs",
         [
-          "ul",
-          [
-            "Own what you build. Your code is your responsibility",
-            "Not use it for anything illegal",
-            "Respect the licenses of dependencies you bundle",
-            "Understand this is maintained by an independent developer, not a company",
-          ],
+          ["GPUI", site_legal_deps_gpui(), "https://github.com/zed-industries/gpui"],
+          ["GPUI Kit", site_legal_deps_gpui_kit(), "https://github.com/longbridge/gpui-kit"],
+          ["rust-i18n", site_legal_deps_rust_i18n(), "https://crates.io/crates/rust-i18n"],
+          ["koruma", site_legal_deps_koruma(), "https://github.com/stayhydated/koruma"],
         ],
       ],
-    },
-    {
-      id: "trademarks",
-      title: "Trademarks",
-      blocks: [
+    ],
+  };
+}
+
+function responsibilities(): LegalDocumentSection {
+  return {
+    id: "responsibilities",
+    title: site_legal_duties_title(),
+    blocks: [
+      ["p", site_legal_duties_intro()],
+      [
+        "ul",
         [
-          "p",
-          "GPUI is developed by Zed Industries, Inc. **gpui-starter is an independent open-source project.** It has no affiliation with, endorsement from, or sponsorship by Zed Industries. All other trademarks belong to their respective owners.",
+          site_legal_duties_own(),
+          site_legal_duties_legal(),
+          site_legal_duties_licenses(),
+          site_legal_duties_independent(),
         ],
       ],
-    },
-    {
-      id: "modifications",
-      title: "Modifications",
-      blocks: [
-        [
-          "p",
-          `These terms may change. Material updates bump the "last updated" date at the top. This page is open source, so every revision is auditable in the [git history](${history}). Using the software or site after a change means you accept the updated terms.`,
-        ],
-      ],
-    },
-    {
-      id: "governing-law",
-      title: "Governing law",
-      blocks: [
-        [
-          "p",
-          "These terms are governed by the laws of the maintainer's primary jurisdiction. If any provision is found unenforceable, the rest stays in effect. These terms do not limit any rights you have under mandatory consumer protection laws in your own jurisdiction.",
-        ],
-      ],
-    },
-    {
-      id: "contact",
-      title: "Contact",
-      blocks: [
-        [
-          "p",
-          `Got legal or licensing questions? Open an [issue on GitHub](${repo}/issues) or reach out via the channels on [hmziq.rs](https://hmziq.rs).`,
-        ],
-      ],
-    },
-  ],
-  close: { label: "View source on GitHub", href: repo, external: true },
-};
+    ],
+  };
+}
+
+function trademarks(): LegalDocumentSection {
+  return {
+    id: "trademarks",
+    title: site_legal_trademarks_title(),
+    blocks: [["p", site_legal_trademarks_body({ company })]],
+  };
+}
+
+function modifications(): LegalDocumentSection {
+  return {
+    id: "modifications",
+    title: site_legal_modifications_title(),
+    blocks: [["p", site_legal_modifications_body({ historyUrl })]],
+  };
+}
+
+function governingLaw(): LegalDocumentSection {
+  return {
+    id: "governing-law",
+    title: site_legal_governing_title(),
+    blocks: [["p", site_legal_governing_body()]],
+  };
+}
+
+function termsContact(): LegalDocumentSection {
+  return {
+    id: "contact",
+    title: site_legal_contact_title(),
+    blocks: [["p", site_legal_terms_contact_body({ issuesUrl, authorUrl })]],
+  };
+}
+
+export function terms(): LegalDocument {
+  return {
+    title: site_legal_terms_title(),
+    accent: site_legal_terms_accent(),
+    updated: "2026-12-22",
+    lede: site_legal_terms_lede(),
+    sections: [
+      acceptance(),
+      software(),
+      noWarranty(),
+      dependencies(),
+      responsibilities(),
+      trademarks(),
+      modifications(),
+      governingLaw(),
+      termsContact(),
+    ],
+    close: { label: site_legal_terms_close(), href: repo, external: true },
+  };
+}
