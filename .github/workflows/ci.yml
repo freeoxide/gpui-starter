@@ -312,10 +312,10 @@ jobs:
             esac
             [ -f "$STAGE/lib/$base" ] || cp -L "$lib" "$STAGE/lib/"
           done < <(ldd "$STAGE/gpui-starter" | awk '/=> \// {print $3}')
-          cp resources/com.gpui-starter.app.desktop "$STAGE/" 2>/dev/null || true
-          cp -r assets/app-icon/hicolor "$STAGE/hicolor" 2>/dev/null || true
-          cp scripts/install-linux.sh "$STAGE/" 2>/dev/null || true
-          chmod +x "$STAGE/install-linux.sh" 2>/dev/null || true
+          cp resources/com.gpui-starter.app.desktop "$STAGE/"
+          cp -r assets/app-icon/hicolor "$STAGE/hicolor"
+          cp scripts/install-linux.sh "$STAGE/"
+          chmod +x "$STAGE/install-linux.sh"
           tar -czf "stage/gpui-starter-${GITHUB_SHA:0:12}-linux-x86_64-debug.tar.gz" -C stage gpui-starter
 
       - name: Verify tarball contents

@@ -72,7 +72,7 @@ for size in "${ICNS_SIZES[@]}"; do
 done
 png2icns "$ICON_DIR/gpui-starter.icns" "${ICNS_INPUTS[@]}"
 echo "icns entries:"
-icns2png -l "$ICON_DIR/gpui-starter.icns" || true
+icns2png -l "$ICON_DIR/gpui-starter.icns"
 
 "$ICO_TOOL" "$TMP_DIR/icon-1024.png" -resize 256x256 \
     -define "icon:auto-resize=$ICO_SIZES" "$ICON_DIR/gpui-starter.ico"

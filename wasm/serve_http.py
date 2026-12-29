@@ -1,35 +1,4 @@
 #!/usr/bin/env python3
-"""Static server for the wasm dev harness.
-
-Sends the cross-origin-isolation headers the wasm build needs:
-  Cross-Origin-Opener-Policy: same-origin
-  Cross-Origin-Embedder-Policy: require-corp
-Without them the page is not crossOriginIsolated, SharedArrayBuffer is
-undefined and the gpui web platform degrades (wasm_thread cannot spawn its
-background workers; Atomics.waitAsync waker loop is disabled).
-
-Also pins the correct MIME type for .wasm (application/wasm) —
-instantiateStreaming requires it — plus .webmanifest/.js/.png/.svg.
-
-Precompressed serving: if a sibling `<file>.br` / `<file>.gz` (produced by
-`node wasm/precompress.mjs`) exists and the client's Accept-Encoding allows
-it, the compressed bytes are sent with `Content-Encoding` + `Vary:
-Accept-Encoding` (Content-Type stays that of the ORIGINAL file). Without
-siblings the raw file is served — rebuilds land live either way.
-
-Service worker version injection: /sw.js is served with the build hash from
-wasm/pkg/version.json substituted into its `var BUILD_VERSION = null;`
-line, so every deploy changes the SW's bytes (the browser's update check
-then drives install -> activate -> page toast -> reload). sw.js is never
-served compressed and always no-store.
-
-Everything stays `Cache-Control: no-store` (kept from run 1: live-reload
-rebuilds must land without a server restart; the service worker provides
-the offline cache, not HTTP caching).
-
-Usage: serve_http.py [port]   (default 8642, binds 127.0.0.1)
-"""
-
 from __future__ import annotations
 
 import http.server
@@ -61,6 +30,7 @@ class HarnessHandler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=DIR, **kwargs)
 
     def end_headers(self) -> None:
+        # why: browsers expose SharedArrayBuffer only to pages sent with both of these headers.
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
         self.send_header("Cache-Control", "no-store")
@@ -139,7 +109,7 @@ class HarnessHandler(http.server.SimpleHTTPRequestHandler):
             self.log_message("sw.js: placeholder line not found; serving unversioned")
         return body
 
-    def send_head(self):  # noqa: N802 (http.server API)
+    def send_head(self):
         path = self.translate_path(self.path)
 
         if os.path.basename(path) == SW_FILENAME and os.path.isfile(path):
