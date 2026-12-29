@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="GPUI Starter"
 BUNDLE_ID="com.gpui-starter.app"
+VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT_DIR/Cargo.toml" | head -1)"
 TARGET_DIR="$ROOT_DIR/target/debug"
 APP_DIR="$TARGET_DIR/$APP_NAME.app"
 CONTENTS_DIR="$APP_DIR/Contents"
@@ -32,9 +33,9 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.2.1</string>
+  <string>$VERSION</string>
   <key>CFBundleVersion</key>
-  <string>3</string>
+  <string>$VERSION</string>
   <key>LSMinimumSystemVersion</key>
   <string>10.14</string>
   <key>NSBluetoothAlwaysUsageDescription</key>
