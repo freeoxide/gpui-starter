@@ -220,12 +220,12 @@ Add regression tests for reentrancy and lifecycle races. The [testing guide](/do
 
 Before you ship a new view or subscriber:
 
-- [ ] No `Vec<Entity<_>>` as the main store for a catalog or list
-- [ ] Every buffer that can grow has a cap
-- [ ] High-throughput streams notify once per batch, not per message
-- [ ] Every operation has an ID, a stored `Task` handle and exclusive states
-- [ ] No `.unwrap()` or `.expect()` after an async entity, window or app update
-- [ ] Secrets are in the keyring; the database holds no secret values
-- [ ] Large lists use virtualization and have a test at the target size
-- [ ] No nested mutable updates of the same entity
-- [ ] `render()` does not update state, notify, subscribe or spawn
+- No `Vec<Entity<_>>` as the main store for a catalog or list
+- Every buffer that can grow has a cap
+- High-throughput streams notify once per batch, not per message
+- Every operation has an ID, a stored `Task` handle and exclusive states
+- No `.unwrap()` or `.expect()` after an async entity, window or app update
+- Secrets are in the keyring; the database holds no secret values
+- Large lists use virtualization and have a test at the target size
+- No nested mutable updates of the same entity
+- `render()` does not update state, notify, subscribe or spawn
