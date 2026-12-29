@@ -134,7 +134,7 @@ jobs:
               while IFS= read -r f; do
                 [ -n "$f" ] || continue
                 case "$f" in
-                  docs/*|web/*|.agents/*|.claude/*|tools/cli/*|packaging/*|.github/workflows/deploy-docs.yml|.github/workflows/release.yml|.github/workflows/cli-release.yml|.github/zizmor.yml)
+                  docs/*|web/*|.agents/*|.claude/*|tools/cli/*|packaging/*|.github/actions/setup-web/*|.github/workflows/deploy-docs.yml|.github/workflows/release.yml|.github/workflows/cli-release.yml|.github/actionlint.yaml|.github/zizmor.yml)
                     ;;
                   */*)
                     app=true

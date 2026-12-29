@@ -13,6 +13,7 @@ on:
       - "src/features/pages/query_playground/queries/init.rs"
       - "src/features/pages/settings/notifications_section.rs"
       - "src/shell/route.rs"
+      - ".github/actions/setup-web/**"
       - ".github/workflows/deploy-docs.yml"
   pull_request:
     branches: [master]
@@ -26,6 +27,7 @@ on:
       - "src/features/pages/query_playground/queries/init.rs"
       - "src/features/pages/settings/notifications_section.rs"
       - "src/shell/route.rs"
+      - ".github/actions/setup-web/**"
       - ".github/workflows/deploy-docs.yml"
   workflow_dispatch:
 
@@ -41,8 +43,8 @@ defaults:
     working-directory: web
 
 jobs:
-  check:
-    name: Check
+  lint:
+    name: Lint
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -50,20 +52,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: $/.github/actions/setup-web
         with:
-          bun-version-file: web/package.json
-
-      - name: Cache Bun packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('web/bun.lock') }}
-          restore-keys: |
-            bun-${{ runner.os }}-
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+          save-cache: "true"
 
       - name: Lint
         run: bun run lint
@@ -71,14 +62,50 @@ jobs:
       - name: Format check
         run: bun run fmt:check
 
-      - name: Type check
-        run: bun run check-types
+      - name: Brand check (source)
+        run: bun run brand:check:source
 
       - name: i18n check
         run: bun run i18n:check
 
+  types:
+    name: Types
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-web
+
+      - name: Type check
+        run: bun run typecheck
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-web
+
       - name: Test
         run: bun run test
+
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-web
 
       - name: Build
         run: bun run build
@@ -96,11 +123,13 @@ jobs:
           name: web-dist
           path: web/dist
           if-no-files-found: error
+          include-hidden-files: true
+          compression-level: 1
           retention-days: 1
 
   deploy:
     name: Deploy
-    needs: check
+    needs: [lint, types, tests, build]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -116,7 +145,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # why: skip stale queued deploys when a newer docs run landed on master.
       - name: Skip if superseded by a newer master run
         id: guard
         working-directory: .
@@ -139,29 +167,10 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: $/.github/actions/setup-web
         if: steps.guard.outputs.skip != 'true'
         with:
-          bun-version-file: web/package.json
-
-      - name: Restore Bun packages cache
-        if: steps.guard.outputs.skip != 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('web/bun.lock') }}
-          restore-keys: |
-            bun-${{ runner.os }}-
-
-      # why: the cf CLI needs Node 22.23+; install and build stay on Bun.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.guard.outputs.skip != 'true'
-        with:
-          node-version: "24.x"
-
-      - name: Install dependencies
-        if: steps.guard.outputs.skip != 'true'
-        run: bun install --frozen-lockfile
+          with-node: "true"
 
       - name: Download built site
         if: steps.guard.outputs.skip != 'true'
