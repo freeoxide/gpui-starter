@@ -301,7 +301,7 @@ jobs:
           STAGE="stage/gpui-starter"
           mkdir -p "$STAGE/lib" stage
           cp "target/debug/gpui-starter" "$STAGE/gpui-starter"
-          patchelf --set-rpath '$ORIGIN/lib' "$STAGE/gpui-starter"
+          patchelf --set-rpath "\$ORIGIN/lib" "$STAGE/gpui-starter"
           # why: bundling glibc/ld-linux breaks across glibc versions.
           while IFS= read -r lib; do
             [ -n "$lib" ] || continue

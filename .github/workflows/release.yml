@@ -293,7 +293,7 @@ jobs:
           mkdir -p "$STAGE/lib"
           cp "target/release/gpui-starter" "$STAGE/gpui-starter"
 
-          patchelf --set-rpath '$ORIGIN/lib' "$STAGE/gpui-starter" \
+          patchelf --set-rpath "\$ORIGIN/lib" "$STAGE/gpui-starter" \
             || { echo "Error: patchelf not available or failed (rpath step is mandatory)" >&2; exit 1; }
 
           while IFS= read -r lib; do
