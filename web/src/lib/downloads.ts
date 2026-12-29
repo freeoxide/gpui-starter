@@ -6,7 +6,7 @@ const demo = `${repo}/releases/download/latest`;
 
 export const releasesPage = `${repo}/releases`;
 
-// why: pr-builds.yml publishes these file names, so rename them in both places.
+// why: ci.yml publishes these file names, so rename them in both places.
 export const demoBuilds = [
   { os: "macOS", arch: "Apple Silicon", icon: siApple, href: `${demo}/gpui-starter-macos-arm64-debug-app.zip` },
   { os: "Windows", arch: "x64", icon: siWindows, href: `${demo}/gpui-starter-windows-x64-debug.exe` },

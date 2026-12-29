@@ -71,8 +71,7 @@ struct DesktopActionsInner {
 
 struct WatcherEntry {
     id: u64,
-    #[allow(dead_code)]
-    watcher: RecommendedWatcher,
+    _watcher: RecommendedWatcher,
 }
 
 impl Global for DesktopActionsState {}
@@ -407,7 +406,7 @@ fn register_watcher(path: &Path, cx: &mut App) -> Result<u64, DesktopActionError
         key,
         WatcherEntry {
             id: watcher_id,
-            watcher,
+            _watcher: watcher,
         },
     );
     let active_watchers = inner.watchers.len();

@@ -1,5 +1,4 @@
 export const promo = {
-  label: "Also by hmziq",
   feed: "/promo/feed.json",
   script: "/promo/embed.min.js",
   exclude: "free-oxide,claude-multi",

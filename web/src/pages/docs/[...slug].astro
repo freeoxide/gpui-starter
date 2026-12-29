@@ -3,7 +3,7 @@ import { render } from "astro:content";
 import { docsForLocale, docsTocFromMarkdown } from "@hmziqrs/brand-core/docs-reference";
 import { localizedPath } from "@hmziqrs/brand-core/i18n/routing";
 import { OG_SIZE, ogPathFor } from "@hmziqrs/brand-core/og";
-import { breadcrumbList } from "@hmziqrs/brand-core/structured-data";
+import { breadcrumbList, jsonLdGraph } from "@hmziqrs/brand-core/structured-data";
 import { brandkit_pages_nav_docs } from "$paraglide/messages/brandkit_pages_nav_docs.js";
 import { getLocale } from "$paraglide/runtime.js";
 import Promo from "#src/components/Promo.astro";
@@ -49,9 +49,8 @@ const links = chrome.nav.links.map((item) =>
 );
 const twin = path.replace(/\/$/, "");
 const docsRoot = { name: brandkit_pages_nav_docs(), url: new URL(docsHref, siteConfig.url).href };
-const structuredData = [
+const structuredData = jsonLdGraph([
   {
-    "@context": "https://schema.org",
     "@type": "TechArticle",
     headline: raw.entry.data.title,
     description: raw.entry.data.description,
@@ -66,7 +65,7 @@ const structuredData = [
     docsRoot,
     ...(page.slug === "" ? [] : [{ name: raw.entry.data.label, url }]),
   ]),
-];
+]);
 ---
 
 <Docs

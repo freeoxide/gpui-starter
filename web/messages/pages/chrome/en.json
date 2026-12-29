@@ -17,5 +17,9 @@
   "site_chrome_docs_group_getting_started": "Getting started",
   "site_chrome_docs_group_features": "Features",
   "site_chrome_docs_group_architecture": "Architecture",
-  "site_chrome_tagline": "A GPUI desktop app template. Routing, themes, i18n, SQLite and keyring storage are wired up. The tray and update checks are opt-in. MIT licensed."
+  "site_chrome_tagline": "A GPUI desktop app template. Routing, themes, i18n, SQLite and keyring storage are wired up. The tray and update checks are opt-in. MIT licensed.",
+  "site_chrome_head_changelog_description": "Release history for gpui-starter, a GPUI template for Rust desktop apps: added features, changes and fixes in each version, with dates.",
+  "site_chrome_head_privacy_description": "What the gpui-starter website collects through Google Analytics, how to opt out, and why the default desktop build sends no telemetry.",
+  "site_chrome_head_terms_description": "Terms of use for the gpui-starter open-source desktop app boilerplate. MIT license, no warranty, third-party dependency notices, and trademark information.",
+  "site_chrome_promo_label": "Also by hmziq"
 }

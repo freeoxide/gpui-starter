@@ -1,8 +1,3 @@
-# Installs the gpui-starter CLI on Windows.
-#   irm https://gpui-starter.freeoxide.com/install.ps1 | iex
-# Options (environment):
-#   CGS_VERSION      version to install, for example 0.1.0 (default: latest)
-#   CGS_INSTALL_DIR  target directory (default: %LOCALAPPDATA%\Programs\gpui-starter-cli)
 & {
   $ErrorActionPreference = "Stop"
   $ProgressPreference = "SilentlyContinue"

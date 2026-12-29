@@ -1,4 +1,5 @@
 ---
+import { site_chrome_promo_label } from "$paraglide/messages/site_chrome_promo_label.js";
 import { cn } from "#brand/brand-utils.ts";
 import { type as typeRole } from "@hmziqrs/brand-core/recipes";
 import { promo } from "#src/lib/promo";
@@ -9,11 +10,12 @@ interface Props {
   class?: string;
 }
 
+const label = site_chrome_promo_label();
 const { variant = "banner", tags, class: className } = Astro.props;
 ---
 
-<aside aria-label={promo.label} data-pagefind-ignore class={cn("flex flex-col gap-3 has-[hmziq-promo[hidden]]:hidden", className)}>
-  <p class={typeRole.label}>{promo.label}</p>
+<aside aria-label={label} data-pagefind-ignore class={cn("flex flex-col gap-3 has-[hmziq-promo[hidden]]:hidden", className)}>
+  <p class={typeRole.label}>{label}</p>
   <hmziq-promo dir="ltr" variant={variant} feed={promo.feed} exclude={promo.exclude} tags={tags || undefined} hidden />
 </aside>
 

@@ -12,6 +12,7 @@ export const GET: APIRoute = async () => {
     path: entry.path,
     locales: entry.locales,
     lastmod: lastmod(entry.updated ?? entry.date),
+    mdTwin: Boolean(entry.body),
   }));
   return new Response(
     localizedSitemap(urls, locales, {

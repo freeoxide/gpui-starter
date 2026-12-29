@@ -41,27 +41,15 @@ makedepends=('patchelf')
 provides=('gpui-starter')
 conflicts=('gpui-starter')
 
-# The release workflow publishes this architecture-specific tarball to the
-# GitHub Release; makepkg fetches it by its real name ($TARBALL expands here,
-# \${REPO} stays literal for the packager to override — its default is the repo
-# that generated this file, i.e. where the assets actually live).
 source=("${TARBALL}::https://github.com/\${REPO:-${REPO}}/releases/download/v${VERSION}/${TARBALL}")
-sha256sums=('SKIP')  # verified via the signed update manifest / GitHub Release checksums
+sha256sums=('SKIP')
 
 package() {
-    # The tarball nests the app inside a top-level gpui-starter/ directory
-    # (binary + lib/ + LICENSE + README.md + assets); makepkg extracts it into
-    # \$srcdir, so every path below is prefixed gpui-starter/. (The unprefixed
-    # form hit the DIRECTORY gpui-starter with install(1) — "omitting
-    # directory" — and silently skipped lib/.)
-    # The tarball binary keeps the AppDir-style rpath \$ORIGIN/lib, which in
-    # the split /usr/bin + /usr/lib/gpui-starter layout resolves to /usr/lib;
-    # re-patch before installing or the bundled libs are never found.
+    # why: the tarball binary looks for its libraries in \$ORIGIN/lib, which is /usr/lib once it sits in /usr/bin.
     patchelf --set-rpath '\$ORIGIN/../lib/gpui-starter' "gpui-starter/gpui-starter"
 
     install -Dm755 "gpui-starter/gpui-starter" "\${pkgdir}/usr/bin/gpui-starter"
 
-    # Bundled shared libraries, resolved via the rpath patched above.
     if [ -d "gpui-starter/lib" ]; then
         install -dm755 "\${pkgdir}/usr/lib/gpui-starter"
         cp -a gpui-starter/lib/. "\${pkgdir}/usr/lib/gpui-starter/"
@@ -70,9 +58,7 @@ package() {
     install -Dm644 "gpui-starter/LICENSE" "\${pkgdir}/usr/share/licenses/\${pkgname}/LICENSE"
     install -Dm644 "gpui-starter/README.md" "\${pkgdir}/usr/share/doc/\${pkgname}/README.md"
 
-    # Desktop entry: filename MUST be the desktop-entry id (com.gpui-starter.app)
-    # so the app's notify-rust Hint::DesktopEntry resolves it, and StartupWMClass
-    # must equal the binary's WM_CLASS (the gpui app_id == "gpui-starter").
+    # why: notify-rust finds the app by this file name, and StartupWMClass must equal the gpui app_id.
     install -Dm644 /dev/stdin "\${pkgdir}/usr/share/applications/com.gpui-starter.app.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
@@ -86,8 +72,6 @@ Terminal=false
 MimeType=x-scheme-handler/gpui-starter;
 DESKTOP
 
-    # Icon (hicolor) so Icon=gpui-starter resolves. pacman hooks refresh the
-    # icon/desktop caches automatically on install to these standard dirs.
     if [ -f "gpui-starter/gpui-starter.png" ]; then
         install -Dm644 "gpui-starter/gpui-starter.png" "\${pkgdir}/usr/share/icons/hicolor/512x512/apps/gpui-starter.png"
     fi

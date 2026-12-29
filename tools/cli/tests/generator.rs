@@ -383,6 +383,42 @@ fn dev_dependencies_follow_the_selected_modules() -> GenResult<()> {
 }
 
 #[test]
+fn listing_skips_the_website_but_keeps_nested_web_modules() -> GenResult<()> {
+    let listing = repo_source().list_files()?;
+    assert!(!listing.iter().any(|path| path.starts_with("web/")));
+    assert!(listing.iter().any(|path| path == "src/shell/web/mod.rs"));
+    Ok(())
+}
+
+#[test]
+fn target_specific_dependencies_keep_every_declared_target() -> GenResult<()> {
+    let cargo = generated_manifest("minimal", &[])?;
+    let targets = &cargo["target"];
+    for os in ["macos", "windows"] {
+        let table = &targets[format!("cfg(target_os = \"{os}\")").as_str()];
+        assert!(
+            table["dependencies"].get("global-hotkey").is_some(),
+            "{os} has no global-hotkey"
+        );
+    }
+
+    let features = |table: &toml::Value, name: &str| -> Vec<String> {
+        table["dependencies"][name]["features"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|value| value.as_str().map(str::to_string))
+            .collect()
+    };
+    let native = &targets["cfg(not(target_family = \"wasm\"))"];
+    assert!(!features(&cargo, "tokio").contains(&"net".to_string()));
+    assert!(features(native, "tokio").contains(&"net".to_string()));
+    let wasm = &targets["cfg(target_family = \"wasm\")"];
+    assert!(features(wasm, "chrono").contains(&"wasmbind".to_string()));
+    Ok(())
+}
+
+#[test]
 fn check_cfg_names_only_the_features_left_out() -> GenResult<()> {
     let cargo = generated_manifest("minimal", &["notifications"])?;
     let selected = cargo["features"].as_table().expect("features table");

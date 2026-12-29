@@ -1,0 +1,41 @@
+name: Set up web
+description: Install Bun and the website's dependencies
+inputs:
+  save-cache:
+    description: Save the Bun download cache. Set it on one job per run.
+    default: "false"
+  with-node:
+    description: Install Node 24 for the cf CLI
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version-file: web/package.json
+        no-cache: true
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      if: inputs.with-node == 'true'
+      with:
+        node-version: "24"
+        package-manager-cache: false
+
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: bun-cache
+      with:
+        path: ~/.bun/install/cache
+        key: bun-install-${{ runner.os }}-${{ hashFiles('web/bun.lock') }}
+        restore-keys: |
+          bun-install-${{ runner.os }}-
+
+    - name: Install dependencies
+      shell: bash
+      working-directory: web
+      run: bun install --frozen-lockfile
+
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.save-cache == 'true' && steps.bun-cache.outputs.cache-hit != 'true'
+      with:
+        path: ~/.bun/install/cache
+        key: ${{ steps.bun-cache.outputs.cache-primary-key }}

@@ -1,5 +1,5 @@
 import { parse } from "smol-toml";
-import manifest from "../../../modules.toml?raw";
+import manifest from "#repo/modules.toml?raw";
 
 interface ManifestModule {
   id: string;

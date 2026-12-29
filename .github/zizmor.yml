@@ -1,0 +1,4 @@
+rules:
+  # why: softprops/action-gh-release handles release upsert and release-note generation cleanly.
+  superfluous-actions:
+    disable: true

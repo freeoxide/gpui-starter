@@ -9,8 +9,7 @@
 | [releasing.md](releasing.md) | How app and CLI releases work |
 | [security.md](security.md) | Tokens, telemetry consent, update signing and local listeners |
 
-`tla/` holds the TLA+ models of the generator. `ModuleCatalog.tla` is generated
-from `modules.toml` by `scripts/gen-tla-catalog.py`.
+`tla/` holds the TLA+ model of generator selection and rollback safety.
 
 The public user guide is in `../web/src/content/docs/`. It holds the GPUI state and
 rendering rules, so they are not repeated here.

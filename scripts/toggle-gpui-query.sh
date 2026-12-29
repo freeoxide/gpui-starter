@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CARGO_TOML="$ROOT_DIR/Cargo.toml"
-GPUI_QUERY_PATH="${GPUI_QUERY_PATH:-/Users/hmziq/fo/gpui-query}"
+GPUI_QUERY_PATH="${GPUI_QUERY_PATH:-../gpui-query}"
 
 MARKER_START="# >>> gpui-query-local >>>"
 MARKER_END="# <<< gpui-query-local <<<"

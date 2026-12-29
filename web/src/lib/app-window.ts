@@ -1,4 +1,4 @@
-import { appPages } from "./home";
+import { appPages } from "#src/lib/home";
 
 export type AppPage = (typeof appPages)[number]["value"];
 export type AppLocale = "en" | "zh";

@@ -1,0 +1,5 @@
+paths:
+  .github/workflows/deploy-docs.yml:
+    ignore:
+      # why: actionlint 1.7.12 does not know the $/ self-repository syntax GitHub added in July 2026.
+      - 'specifying action "\$/\.github/actions/setup-web" in invalid format'

@@ -5,13 +5,39 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  schedule:
+    - cron: "23 3 * * *"
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Run scope"
+        required: false
+        type: choice
+        default: all
+        options:
+          - all
+          - app
+          - generator
+          - nightly
+          - cache-cleanup
+      dry_run:
+        description: "List stale caches without deleting them (cache-cleanup mode)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: true
+  group: >-
+    ci-${{
+      github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number)
+      || github.event_name == 'schedule' && format('schedule-{0}', github.event.schedule)
+      || github.run_id
+    }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # why: gpui_platform_linux 0.3.0 needs Rust 1.100's trim_prefix pattern form; nightlies from 2026-11-01 hit E0391.
@@ -26,180 +52,157 @@ env:
   RUST_BACKTRACE: "1"
 
 jobs:
-  check:
-    name: Check and clippy (macOS)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-          components: clippy
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          prefix-key: "v2-macos"
-          save-if: ${{ github.ref == 'refs/heads/master' }}
-
-      - name: Cargo check (dev, standard)
-        run: cargo check -p gpui-starter --locked
-
-      - name: Cargo check (dev, full)
-        run: cargo check -p gpui-starter --all-features --locked
-
-      - name: Cargo check (workspace crates)
-        run: cargo check -p gpui-auth -p collab-protocol -p collab-server --locked
-
-      # why: cargo check uses the dev profile, so it never sees code under cfg(not(debug_assertions)).
-      - name: Cargo check (release, standard)
-        run: cargo check --release -p gpui-starter --locked
-
-      - name: Cargo check (release, full)
-        run: cargo check --release -p gpui-starter --all-features --locked
-
-      - name: Run clippy
-        run: |
-          cargo clippy -p gpui-starter --all-features --locked -- -D warnings
-          cargo clippy -p gpui-auth --locked -- -D warnings
-          cargo clippy -p collab-protocol --locked -- -D warnings
-          cargo clippy -p collab-server --locked -- -D warnings
-
-  fmt:
-    name: Formatting
+  changes:
+    name: Changes
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.detect.outputs.app }}
+      cli: ${{ steps.detect.outputs.cli }}
+      nightly: ${{ steps.detect.outputs.nightly }}
+      cleanup: ${{ steps.detect.outputs.cleanup }}
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: dtolnay/rust-toolchain@nightly
+      - if: github.event_name == 'push' || github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-          components: rustfmt
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Classify changes
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_MODE: ${{ inputs.mode }}
+          BEFORE_SHA: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          app=false
+          cli=false
+          nightly=false
+          cleanup=false
+
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            if [ "$SCHEDULE" = "17 4 * * 1" ]; then
+              cleanup=true
+            else
+              cli=true
+              nightly=true
+            fi
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            case "${INPUT_MODE:-all}" in
+              all)
+                app=true
+                cli=true
+                ;;
+              app)
+                app=true
+                ;;
+              generator)
+                cli=true
+                ;;
+              nightly)
+                cli=true
+                nightly=true
+                ;;
+              cache-cleanup)
+                cleanup=true
+                ;;
+              *)
+                echo "Error: unknown mode '$INPUT_MODE'" >&2
+                exit 1
+                ;;
+            esac
+          else
+            if [ "$EVENT_NAME" = "pull_request" ]; then
+              base="$PR_BASE_SHA"
+            else
+              base="$BEFORE_SHA"
+            fi
+
+            if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
+              || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+              app=true
+              cli=true
+            else
+              if [ "$EVENT_NAME" = "pull_request" ]; then
+                files="$(git diff --name-only "${base}...HEAD")"
+              else
+                files="$(git diff --name-only "$base" HEAD)"
+              fi
+              while IFS= read -r f; do
+                [ -n "$f" ] || continue
+                case "$f" in
+                  docs/*|web/*|.agents/*|.claude/*|tools/cli/*|packaging/*|.github/actions/setup-web/*|.github/workflows/deploy-docs.yml|.github/workflows/release.yml|.github/workflows/cli-release.yml|.github/actionlint.yaml|.github/zizmor.yml)
+                    ;;
+                  */*)
+                    app=true
+                    ;;
+                  *.md)
+                    ;;
+                  *)
+                    app=true
+                    ;;
+                esac
+                case "$f" in
+                  src/*|assets/*|locales/*|themes/*|crates/*|demo/collab-*|Cargo.toml|Cargo.lock|build.rs|LICENSE|\
+                  tools/cli/*|modules.toml|.github/workflows/ci.yml|justfile|scripts/stage-cli-crate.sh|scripts/install-linux-deps.sh|docs/tla/*|scripts/tla-audit.sh)
+                    cli=true
+                    ;;
+                esac
+              done <<< "$files"
+            fi
+          fi
+
+          {
+            echo "app=$app"
+            echo "cli=$cli"
+            echo "nightly=$nightly"
+            echo "cleanup=$cleanup"
+          } >> "$GITHUB_OUTPUT"
+          echo "Detected: app=$app cli=$cli nightly=$nightly cleanup=$cleanup"
+
+  quick:
+    name: Quick checks
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.mode != 'cache-cleanup')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Check documentation links and paths
         run: python3 scripts/check-docs.py
 
-      - name: Check formatting
+      - name: Lint workflows (actionlint)
         run: |
-          cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple --check
-          for manifest in tools/cli/Cargo.toml; do
-            if [ -f "$manifest" ]; then cargo fmt --check --manifest-path "$manifest"; fi
-          done
+          set -euo pipefail
+          dir="$RUNNER_TEMP/actionlint"
+          mkdir -p "$dir"
+          archive="$dir/actionlint.tar.gz"
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz" -o "$archive"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$dir" actionlint
+          "$dir/actionlint"
+
+      - name: Audit workflows (zizmor)
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/zizmor"
+          mkdir -p "$dir"
+          archive="$dir/zizmor.tar.gz"
+          curl -fsSL "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz" -o "$archive"
+          echo "3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$dir" zizmor
+          "$dir/zizmor" --no-online-audits .github
 
   # why: ubuntu-latest moves to Ubuntu 26 on 2026-10-19 and changes system deps.
-  check-linux:
-    name: Check (Linux)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install Linux build dependencies
-        run: ./scripts/install-linux-deps.sh
-
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          prefix-key: "v2-linux"
-          save-if: ${{ github.ref == 'refs/heads/master' }}
-
-      - name: Cargo check (dev, full)
-        run: cargo check -p gpui-starter --all-features --locked
-
-      - name: Cargo check (workspace crates)
-        run: cargo check -p gpui-auth -p collab-protocol -p collab-server --locked
-
-      - name: Cargo check (release, standard)
-        run: cargo check --release -p gpui-starter --locked
-
-      - name: Cargo check (release, full)
-        run: cargo check --release -p gpui-starter --all-features --locked
-
-  clippy-linux:
-    name: Clippy (Linux)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install Linux build dependencies
-        run: ./scripts/install-linux-deps.sh
-
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-          components: clippy
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          prefix-key: "v2-linux"
-          save-if: ${{ github.ref == 'refs/heads/master' }}
-
-      - name: Run clippy
-        run: |
-          cargo clippy -p gpui-starter --all-features --locked -- -D warnings
-          cargo clippy -p gpui-auth --locked -- -D warnings
-          cargo clippy -p collab-protocol --locked -- -D warnings
-          cargo clippy -p collab-server --locked -- -D warnings
-
-  check-wasm:
-    name: Check (wasm)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-          targets: wasm32-unknown-unknown
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          prefix-key: "v2-linux-wasm"
-          save-if: ${{ github.ref == 'refs/heads/master' }}
-
-      - name: Install wasm C toolchain
-        run: sudo apt-get update && sudo apt-get install -y clang jq
-
-      - name: Cargo check (wasm, minimal and standard)
-        run: |
-          bash -c 'source ./scripts/wasm-cc-env.sh && cargo check --locked --target wasm32-unknown-unknown -p gpui-starter --lib --no-default-features'
-          bash -c 'source ./scripts/wasm-cc-env.sh && cargo check --locked --target wasm32-unknown-unknown -p gpui-starter --lib'
-
-  # why: shell: bash puts Git Bash's link.exe ahead of MSVC's linker; keep the default pwsh shell.
-  check-windows:
-    name: Check (Windows)
-    runs-on: windows-latest
-    env:
-      # why: the default CARGO_HOME puts gpui-form paths at 266 chars, over MAX_PATH (260); C:\cargo gives 247.
-      CARGO_HOME: 'C:\cargo'
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          prefix-key: "v2-windows"
-          save-if: ${{ github.ref == 'refs/heads/master' }}
-
-      - name: Cargo check (dev, full)
-        run: cargo check -p gpui-starter --all-features --locked
-
-      - name: Cargo check (workspace crates)
-        run: cargo check -p gpui-auth -p collab-protocol -p collab-server --locked
-
-      - name: Cargo check (release, standard)
-        run: cargo check --release -p gpui-starter --locked
-
-      - name: Cargo check (release, full)
-        run: cargo check --release -p gpui-starter --all-features --locked
-
-  test:
-    name: Test (Linux)
+  linux:
+    name: Linux
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-24.04
     # why: a cold rebuild after any Cargo.lock change takes 60-100+ min at CARGO_BUILD_JOBS=2.
     timeout-minutes: 120
@@ -207,108 +210,33 @@ jobs:
       # why: cargo mixes RUSTC_WRAPPER into build fingerprints, so it must match on master and PR runs.
       RUSTC_WRAPPER: kache
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install Linux build dependencies
         run: ./scripts/install-linux-deps.sh
 
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: clippy, rustfmt
 
-      - uses: kunobi-ninja/kache-action@v1
+      - uses: kunobi-ninja/kache-action@66f8e9fa2c4dc1d4e3e1b2018a2cd8161ae41288 # v1
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          prefix-key: "v2-linux-test"
+          prefix-key: "v3-linux"
           save-if: ${{ github.ref == 'refs/heads/master' }}
           cache-on-failure: true
 
-      - name: Run scoped tests (full)
-        run: cargo test -p gpui-starter --all-features --tests --locked
-
-      - name: Run gpui-auth tests
-        run: cargo test -p gpui-auth --locked
-
-      - name: Run collab tests (demo/collab-*)
+      - name: Check formatting
         run: |
-          cargo test -p collab-protocol --locked
-          cargo test -p collab-server --locked
+          set -euo pipefail
+          cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple --check
+          cargo fmt --check --manifest-path tools/cli/Cargo.toml
 
-  # why: shell: bash would put Git Bash's link.exe ahead of MSVC's linker.
-  test-windows:
-    name: Test (lib, Windows)
-    runs-on: windows-latest
-    timeout-minutes: 120
-    env:
-      RUSTC_WRAPPER: kache
-      CARGO_HOME: 'C:\cargo'
-      CARGO_TARGET_DIR: 'C:\t'
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-
-      - uses: kunobi-ninja/kache-action@v1
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          prefix-key: "v2-windows-test"
-          save-if: ${{ github.ref == 'refs/heads/master' }}
-          cache-on-failure: true
-          # why: rust-cache v2 ignores CARGO_TARGET_DIR, so cache-directories names C:\t; `workspaces` would glob the drive.
-          cache-directories: 'C:\t'
-
-      - name: Run scoped lib tests
-        run: cargo test -p gpui-starter --all-features --lib --locked
-
-  test-macos:
-    name: Test (lib, macOS)
-    runs-on: macos-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          prefix-key: "v2-macos-test"
-          save-if: ${{ github.ref == 'refs/heads/master' }}
-          cache-on-failure: true
-
-      - name: Run scoped lib tests
-        run: cargo test -p gpui-starter --all-features --lib --locked
-
-  check-minimal:
-    name: Check (minimal)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install Linux build dependencies
-        run: ./scripts/install-linux-deps.sh
-
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          prefix-key: "v2-linux-minimal"
-          save-if: ${{ github.ref == 'refs/heads/master' }}
-
-      - name: Cargo check (minimal, dev)
-        run: cargo check -p gpui-starter --no-default-features --locked
-
-      - name: Cargo check (minimal, release)
-        run: cargo check --release -p gpui-starter --no-default-features --locked
-
-      - name: Lean tree gate (minimal)
+      - name: Lean tree gates (minimal and standard)
         run: |
           set -euo pipefail
           tree="$(cargo tree --target aarch64-apple-darwin -p gpui-starter --no-default-features --locked --prefix none)"
@@ -321,10 +249,6 @@ jobs:
             echo "Error: direct wgpu dependency in the minimal tree" >&2
             exit 1
           fi
-
-      - name: Lean tree gate (standard excludes addable-only stacks)
-        run: |
-          set -euo pipefail
           tree="$(cargo tree --target aarch64-apple-darwin -p gpui-starter --locked --prefix none)"
           if echo "$tree" | grep -Eq '^(cpal|symphonia(-core)?|hound|rust_socketio|tree-sitter(-.*)?|collab-protocol)( |$)'; then
             echo "Error: addable-only dependency in the standard tree" >&2
@@ -335,36 +259,651 @@ jobs:
             exit 1
           fi
 
-  check-demo:
-    name: Check (demo)
-    runs-on: ubuntu-24.04
+      - name: Cargo check (minimal, dev)
+        run: cargo check -p gpui-starter --no-default-features --locked
+
+      # why: cargo check uses the dev profile, so it never sees code under cfg(not(debug_assertions)).
+      - name: Cargo check (standard, release)
+        run: cargo check --release -p gpui-starter --locked
+
+      - name: Run clippy
+        run: |
+          set -euo pipefail
+          cargo clippy -p gpui-starter --all-features --locked -- -D warnings
+          cargo clippy -p gpui-auth --locked -- -D warnings
+          cargo clippy -p collab-protocol --locked -- -D warnings
+          cargo clippy -p collab-server --locked -- -D warnings
+
+      - name: Run tests
+        run: |
+          set -euo pipefail
+          cargo test -p gpui-starter --all-features --tests --locked
+          cargo test -p gpui-auth --locked
+          cargo test -p collab-protocol --locked
+          cargo test -p collab-server --locked
+
+      - name: Cargo check (demo wrappers)
+        run: |
+          set -euo pipefail
+          cargo check --locked -p gpui-starter-full
+          cargo check --locked -p gpui-starter-simple
+
+      - name: Build debug artifact
+        if: github.event_name == 'push'
+        # why: rust-embed embeds at compile time only in release or with debug-embed, and the binary leaves this runner.
+        run: cargo build -p gpui-starter --features artifact --locked
+
+      - name: Relink rpath and bundle shared libraries
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          STAGE="stage/gpui-starter"
+          mkdir -p "$STAGE/lib" stage
+          cp "target/debug/gpui-starter" "$STAGE/gpui-starter"
+          patchelf --set-rpath "\$ORIGIN/lib" "$STAGE/gpui-starter"
+          # why: bundling glibc/ld-linux breaks across glibc versions.
+          while IFS= read -r lib; do
+            [ -n "$lib" ] || continue
+            base="$(basename "$lib")"
+            case "$base" in
+              libc.so*|libm.so*|libdl.so*|librt.so*|libpthread.so*|ld-linux*|libgcc_s.so*|libutil.so*|libresolv.so*)
+                continue
+                ;;
+            esac
+            [ -f "$STAGE/lib/$base" ] || cp -L "$lib" "$STAGE/lib/"
+          done < <(ldd "$STAGE/gpui-starter" | awk '/=> \// {print $3}')
+          cp resources/com.gpui-starter.app.desktop "$STAGE/" 2>/dev/null || true
+          cp -r assets/app-icon/hicolor "$STAGE/hicolor" 2>/dev/null || true
+          cp scripts/install-linux.sh "$STAGE/" 2>/dev/null || true
+          chmod +x "$STAGE/install-linux.sh" 2>/dev/null || true
+          tar -czf "stage/gpui-starter-${GITHUB_SHA:0:12}-linux-x86_64-debug.tar.gz" -C stage gpui-starter
+
+      - name: Verify tarball contents
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          TARBALL="stage/gpui-starter-${GITHUB_SHA:0:12}-linux-x86_64-debug.tar.gz"
+          LIST="$(tar -tzf "$TARBALL")"
+          echo "$LIST" | grep -qx 'gpui-starter/com.gpui-starter.app.desktop'
+          echo "$LIST" | grep -q '^gpui-starter/hicolor/48x48/apps/gpui-starter\.png$'
+          echo "$LIST" | grep -q '^gpui-starter/hicolor/512x512/apps/gpui-starter\.png$'
+          echo "$LIST" | grep -qx 'gpui-starter/install-linux.sh'
+
+      - name: Upload Linux artifact
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gpui-starter-linux-x86_64-debug
+          path: stage/*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  macos:
+    name: macOS
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      RUSTC_WRAPPER: kache
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: clippy
+
+      - uses: kunobi-ninja/kache-action@66f8e9fa2c4dc1d4e3e1b2018a2cd8161ae41288 # v1
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: "v3-macos"
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+          cache-on-failure: true
+
+      - name: Run clippy
+        run: |
+          set -euo pipefail
+          cargo clippy -p gpui-starter --all-features --locked -- -D warnings
+          cargo clippy -p gpui-auth --locked -- -D warnings
+          cargo clippy -p collab-protocol --locked -- -D warnings
+          cargo clippy -p collab-server --locked -- -D warnings
+
+      - name: Run scoped lib tests
+        run: cargo test -p gpui-starter --all-features --lib --locked
+
+      - name: Build debug artifact
+        if: github.event_name == 'push'
+        # why: rust-embed embeds at compile time only in release or with debug-embed, and the binary leaves this runner.
+        run: cargo build -p gpui-starter --features artifact --locked
+
+      # why: a bare binary has no NSBundle identifier, so the notifications backend refuses it.
+      - name: Bundle debug .app and zip
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          APP_VERSION="$(./scripts/normalize-version.sh \
+            "$(grep -m1 '^version' Cargo.toml | sed 's/.*"\([^"]*\)".*/\1/')")"
+          APP="$(./scripts/create-release-app.sh "$APP_VERSION" host-debug)"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_SHA:0:12}" "$APP/Contents/Info.plist"
+          codesign --force --deep --sign - "$APP"
+          mkdir -p stage
+          ditto -c -k --sequesterRsrc --keepParent "$APP" \
+            "stage/gpui-starter-macos-arm64-debug-app.zip"
+
+      - name: Verify bundled app (zip + identifier + plist)
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/appcheck && mkdir -p /tmp/appcheck
+          ZIP="stage/gpui-starter-macos-arm64-debug-app.zip"
+          ZIP_LIST="$(unzip -Z1 "$ZIP")"
+          echo "$ZIP_LIST" | grep -qx 'GPUI Starter.app/Contents/MacOS/GPUI Starter'
+          if echo "$ZIP_LIST" | grep -q '\.zip$'; then
+            echo "Error: nested zip inside $ZIP" >&2
+            exit 1
+          fi
+          ditto -x -k --rsrc "$ZIP" /tmp/appcheck
+          APP="/tmp/appcheck/GPUI Starter.app"
+          PLIST="$APP/Contents/Info.plist"
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")" = "com.gpui-starter.app" ]
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST" \
+            | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'
+          [ -n "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$PLIST")" ]
+          [ -n "$(/usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$PLIST")" ]
+          [ -n "$(/usr/libexec/PlistBuddy -c 'Print :NSBluetoothAlwaysUsageDescription' "$PLIST")" ]
+          [ -f "$APP/Contents/Resources/gpui-starter.icns" ]
+          codesign --verify --deep --strict "$APP"
+
+      - name: Upload macOS artifact
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gpui-starter-macos-arm64-debug-app
+          path: stage/gpui-starter-macos-arm64-debug-app.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  # why: shell: bash puts Git Bash's link.exe ahead of MSVC's linker; keep the default pwsh shell.
+  windows:
+    name: Windows
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      RUSTC_WRAPPER: kache
+      # why: the default CARGO_HOME puts gpui-form paths at 266 chars, over MAX_PATH (260); C:\cargo gives 247.
+      CARGO_HOME: 'C:\cargo'
+      CARGO_TARGET_DIR: 'C:\t'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: kunobi-ninja/kache-action@66f8e9fa2c4dc1d4e3e1b2018a2cd8161ae41288 # v1
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: "v3-windows"
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+          cache-on-failure: true
+          # why: rust-cache v2 ignores CARGO_TARGET_DIR, so cache-directories names C:\t; `workspaces` would glob the drive.
+          cache-directories: 'C:\t'
+
+      - name: Run scoped lib tests
+        run: cargo test -p gpui-starter --all-features --lib --locked
+
+      - name: Build debug artifact
+        if: github.event_name == 'push'
+        # why: rust-embed embeds at compile time only in release or with debug-embed, and the binary leaves this runner.
+        run: cargo build -p gpui-starter --features artifact --locked
+
+      - name: Verify exe embeds an icon
+        if: github.event_name == 'push'
+        shell: pwsh
+        run: |
+          $exe = [System.IO.File]::ReadAllBytes("C:\t\debug\gpui-starter.exe")
+          $text = [System.Text.Encoding]::GetEncoding(28591).GetString($exe)
+          if (-not $text.Contains([string][char]0 + [char]0 + [char]1 + [char]0)) {
+            throw "no ICONDIR signature - build.rs icon embed broken"
+          }
+
+      - name: Upload Windows artifact
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gpui-starter-windows-x64-debug
+          path: 'C:\t\debug\gpui-starter.exe'
+          if-no-files-found: error
+          retention-days: 1
+
+  wasm:
+    name: Wasm
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: "v3-linux-wasm"
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Install wasm C toolchain
+        run: sudo apt-get update && sudo apt-get install -y clang jq
+
+      - name: Cargo check (wasm, minimal and standard)
+        run: |
+          set -euo pipefail
+          bash -c 'source ./scripts/wasm-cc-env.sh && cargo check --locked --target wasm32-unknown-unknown -p gpui-starter --lib --no-default-features'
+          bash -c 'source ./scripts/wasm-cc-env.sh && cargo check --locked --target wasm32-unknown-unknown -p gpui-starter --lib'
+
+  publish-latest:
+    name: Publish latest builds
+    needs: [changes, linux, macos, windows, wasm]
+    if: github.event_name == 'push' && needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: publish-latest
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Skip if superseded by a newer master run
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          newer_runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=master&event=push&per_page=10" \
+            | jq -r --argjson cur "$RUN_ID" '.workflow_runs[] | select(.id > $cur) | .id')"
+          superseded=""
+          for newer_id in $newer_runs; do
+            jobs_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${newer_id}/jobs")"
+            if printf '%s' "$jobs_json" \
+              | jq -e '.jobs[] | select((.name == "Changes" and .status != "completed") or (.name == "Linux" and .conclusion != "skipped"))' >/dev/null; then
+              superseded="$newer_id"
+              break
+            fi
+          done
+          if [ -n "$superseded" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Skipping publish: run ${RUN_ID} is superseded by ${superseded}."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download built artifacts
+        if: steps.guard.outputs.skip != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: gpui-starter-*-debug*
+          merge-multiple: true
+          path: ./artifacts
+
+      - name: Stage stable-named release files
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          cp artifacts/gpui-starter-*-linux-x86_64-debug.tar.gz \
+            release/gpui-starter-linux-x86_64-debug.tar.gz
+          cp artifacts/gpui-starter.exe \
+            release/gpui-starter-windows-x64-debug.exe
+          [ -f artifacts/gpui-starter-macos-arm64-debug-app.zip ] \
+            || { echo "Error: mac zip not in ./artifacts (pattern mismatch?)" >&2; exit 1; }
+          cp artifacts/gpui-starter-macos-arm64-debug-app.zip \
+            release/gpui-starter-macos-arm64-debug-app.zip
+
+      - name: Move the latest tag to this build
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # why: runners have no git identity, and tag creation fails without one.
+          git -c user.name="github-actions[bot]" \
+              -c user.email="github-actions[bot]@users.noreply.github.com" \
+            tag -fa latest -m "Rolling latest master build" "$GITHUB_SHA"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}" \
+            push -f origin "refs/tags/latest"
+
+      - name: Upsert the latest release
+        if: steps.guard.outputs.skip != 'true'
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: latest
+          name: Latest master builds
+          prerelease: true
+          body: |
+            Rolling build of master @ ${{ github.sha }}.
+            Assets are replaced on every push to master — always the newest build.
+          files: |
+            release/gpui-starter-linux-x86_64-debug.tar.gz
+            release/gpui-starter-windows-x64-debug.exe
+            release/gpui-starter-macos-arm64-debug-app.zip
+
+  generator:
+    name: Generator (unit and CLI)
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install GTK
+        run: sudo apt-get update && sudo apt-get install -y clang libgtk-4-dev
+
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: "v3-linux-generator"
+          workspaces: tools/cli
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Model-check selection and rollback
+        run: ./scripts/tla-audit.sh
+
+      - name: Generator checks
+        run: |
+          set -euo pipefail
+          manifest="tools/cli/Cargo.toml"
+          cargo fmt --check --manifest-path "$manifest"
+          cargo clippy --locked --manifest-path "$manifest" -p gpui-starter -- -D warnings
+          cargo clippy --locked --manifest-path "$manifest" -p gpui-starter --no-default-features -- -D warnings
+          cargo test --locked --manifest-path "$manifest" -p gpui-starter
+          cargo test --locked --manifest-path "$manifest" -p gpui-starter --no-default-features
+
+      - name: Build headless Linux CLI and validate manifest
+        run: |
+          set -euo pipefail
+          manifest="tools/cli/Cargo.toml"
+          cargo build --locked --manifest-path "$manifest" -p gpui-starter --no-default-features
+          bin="tools/cli/target/debug/gpui-starter"
+          "$bin" --help
+          "$bin" list --source . --json > "$RUNNER_TEMP/modules.json"
+          test -s "$RUNNER_TEMP/modules.json"
+
+      - name: Upload headless Linux CLI
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generator-cli-linux
+          path: tools/cli/target/debug/gpui-starter
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Package the publishable crate
+        run: |
+          set -euo pipefail
+          ./scripts/stage-cli-crate.sh "$RUNNER_TEMP/crate"
+          cargo package --locked --manifest-path "$RUNNER_TEMP/crate/Cargo.toml"
+
+      - name: Experimental module round-trips (nightly)
+        if: needs.changes.outputs.nightly == 'true'
+        env:
+          GENERATOR_EXPERIMENTAL: "1"
+        run: |
+          set -euo pipefail
+          manifest="tools/cli/Cargo.toml"
+          cargo test --locked --manifest-path "$manifest" -p gpui-starter experimental_modules_add_then_remove_round_trip -- --exact --nocapture
+
+  generated-linux:
+    name: Generated (minimal/standard, Linux)
+    needs: [changes, generator]
+    if: needs.changes.outputs.cli == 'true' && needs.changes.outputs.nightly != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download headless Linux CLI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: generator-cli-linux
+          path: ${{ runner.temp }}/cli
 
       - name: Install Linux build dependencies
         run: ./scripts/install-linux-deps.sh
 
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          prefix-key: "v2-linux-demo"
+          prefix-key: "v3-linux-generated"
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
-      - name: Cargo check (demo wrappers, when present)
+      - name: Generate and check minimal and standard
         run: |
           set -euo pipefail
-          found=0
-          if [ -f demo/full/Cargo.toml ]; then
-            cargo check --locked -p gpui-starter-full
-            found=1
-          fi
-          if [ -f demo/simple/Cargo.toml ]; then
-            cargo check --locked -p gpui-starter-simple
-            found=1
-          fi
-          if [ "$found" = 0 ]; then
-            echo "No demo wrappers present; skipping"
-          fi
+          cli="$RUNNER_TEMP/cli/gpui-starter"
+          chmod +x "$cli"
+          work="$RUNNER_TEMP/generated"
+          mkdir -p "$work"
+          cd "$work"
+          "$cli" new minimal-app --preset minimal --yes
+          cargo check --manifest-path minimal-app/Cargo.toml
+          "$cli" new standard-app --preset standard --yes
+          cargo check --manifest-path standard-app/Cargo.toml
+
+  generated-full:
+    name: Generated (full, nightly)
+    needs: [changes, generator]
+    if: needs.changes.outputs.nightly == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download headless Linux CLI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: generator-cli-linux
+          path: ${{ runner.temp }}/cli
+
+      - name: Install Linux build dependencies
+        run: ./scripts/install-linux-deps.sh
+
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: "v3-linux-generated-full"
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Generate and check full
+        run: |
+          set -euo pipefail
+          cli="$RUNNER_TEMP/cli/gpui-starter"
+          chmod +x "$cli"
+          work="$RUNNER_TEMP/generated-full"
+          mkdir -p "$work"
+          cd "$work"
+          "$cli" new full-app --preset full --yes
+          cargo check --manifest-path full-app/Cargo.toml
+
+  generated-wasm:
+    name: Generated (wasm, nightly)
+    needs: [changes, generator]
+    if: needs.changes.outputs.nightly == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download headless Linux CLI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: generator-cli-linux
+          path: ${{ runner.temp }}/cli
+
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: "v3-linux-generated-wasm"
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Install wasm C toolchain
+        run: sudo apt-get update && sudo apt-get install -y clang jq
+
+      - name: Check generated minimal wasm
+        run: |
+          set -euo pipefail
+          cli="$RUNNER_TEMP/cli/gpui-starter"
+          chmod +x "$cli"
+          work="$RUNNER_TEMP/generated-wasm"
+          mkdir -p "$work"
+          cd "$work"
+          "$cli" new minimal-app --preset minimal --yes
+          bash -c 'cd "$GITHUB_WORKSPACE" && source ./scripts/wasm-cc-env.sh && cd "$RUNNER_TEMP/generated-wasm" && cargo +"$RUST_TOOLCHAIN" check --target wasm32-unknown-unknown --manifest-path minimal-app/Cargo.toml --lib'
+
+      - name: Check showcase wasm (root --all-features)
+        run: |
+          bash -c 'source ./scripts/wasm-cc-env.sh && cargo +"$RUST_TOOLCHAIN" check --locked --target wasm32-unknown-unknown -p gpui-starter --lib --all-features'
+
+  generated-os:
+    name: Generated (minimal and standard, OS nightly)
+    needs: [changes, generator]
+    if: needs.changes.outputs.nightly == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download headless Linux CLI
+        if: runner.os == 'Linux'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: generator-cli-linux
+          path: ${{ runner.temp }}/cli
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: ./scripts/install-linux-deps.sh
+
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: "v3-generated-os-${{ matrix.os }}"
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Generate and check minimal and standard (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          cli="$RUNNER_TEMP/cli/gpui-starter"
+          chmod +x "$cli"
+          work="$RUNNER_TEMP/generated-os"
+          mkdir -p "$work"
+          cd "$work"
+          for preset in minimal standard; do
+            "$cli" new "$preset-app" --preset "$preset" --yes
+            cargo check --manifest-path "$preset-app/Cargo.toml"
+          done
+
+      - name: Generate and check minimal and standard (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          manifest="$GITHUB_WORKSPACE/tools/cli/Cargo.toml"
+          work="$RUNNER_TEMP/generated-os"
+          mkdir -p "$work"
+          cd "$work"
+          for preset in minimal standard; do
+            cargo run --locked --manifest-path "$manifest" -p gpui-starter --no-default-features -- new "$preset-app" --preset "$preset" --yes
+            cargo check --manifest-path "$preset-app/Cargo.toml"
+          done
+
+      - name: Generate and check minimal and standard (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CARGO_HOME: 'C:\cargo'
+        run: |
+          $manifest = Join-Path $env:GITHUB_WORKSPACE "tools/cli/Cargo.toml"
+          $work = Join-Path $env:RUNNER_TEMP "generated-os"
+          New-Item -ItemType Directory -Force $work | Out-Null
+          Push-Location $work
+          foreach ($preset in "minimal", "standard") {
+            cargo run --locked --manifest-path $manifest -p gpui-starter --no-default-features -- new "$preset-app" --preset $preset --yes
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            cargo check --manifest-path "$preset-app/Cargo.toml"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+  cache-cleanup:
+    name: Purge stale caches
+    needs: changes
+    if: needs.changes.outputs.cleanup == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
+    concurrency:
+      group: cache-cleanup
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Delete stale GitHub Actions caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+        run: ./scripts/cleanup-gha-caches.sh

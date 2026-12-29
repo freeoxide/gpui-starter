@@ -3,7 +3,7 @@ import Glass from "#brand/components/glass.astro";
 import ShaderMaterial from "#brand/components/shader-material.astro";
 import { site_home_theme_label } from "$paraglide/messages/site_home_theme_label.js";
 import { themes } from "#src/lib/themes";
-import AppWindow from "./AppWindow.astro";
+import AppWindow from "#src/components/home/AppWindow.astro";
 
 const start = themes.find(({ name }) => name === "Tokyo Night") ?? themes[0];
 ---

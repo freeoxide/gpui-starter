@@ -63,15 +63,5 @@ const englishBody = chrome.locale !== baseLocale && englishOnlyBodies.has(chrome
 </SiteLayout>
 
 <script>
-  import { logAnalyticsEvent } from "@hmziqrs/brand-core/firebase-analytics";
-
-  window.addEventListener("docs-search", (event) => {
-    const detail = event instanceof CustomEvent ? event.detail : undefined;
-    logAnalyticsEvent("search", {
-      surface: "docs",
-      query_length: Math.min(200, detail?.query?.length ?? 0),
-      result_count: detail?.results ?? 0,
-      locale: detail?.locale,
-    });
-  });
+  import "#src/lib/search-analytics";
 </script>

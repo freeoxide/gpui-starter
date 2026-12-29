@@ -10,12 +10,12 @@ rules are in [AGENTS.md](AGENTS.md).
 - Rust toolchain `nightly-2026-10-31`, pinned. Do not use a floating `nightly`:
   upstream nightlies regress in gpui-pre-macros. The CI checks and the `justfile`
   pin this exact date.
-- macOS, Linux (X11/Wayland), or Windows (MSVC). System packages are listed in
-  [README.md](README.md).
+- macOS, [Linux](#linux) (X11/Wayland), or [Windows](#windows) (MSVC).
+- For the wasm target: `clang`, `jq`, and an archiver (`llvm-ar` or GNU `ar`).
+  `scripts/wasm-cc-env.sh` wires them up.
 
 **Toolchain note.** Builds end with a future-incompat warning for `proc-macro-error2`
-2.0.1, which enters through `koruma-derive` 0.9.0. The koruma 0.9 pins are
-explained in `Cargo.toml`. Do not patch this alone. Revisit when the nightly
+2.0.1, which enters through `koruma-derive` 0.9.0. Do not patch this alone. Revisit when the nightly
 pin moves or gpui-form and koruma leave 0.9.
 
 **Install the pinned toolchain and build:**
@@ -43,9 +43,42 @@ just demo-wasm                         # showcase in the browser harness
 **macOS:** `just mac` builds the debug binary, wraps it in
 `target/debug/GPUI Starter.app`, ad-hoc signs it, and runs it.
 
-**Marketing site (optional):** `web/` is an Astro site, independent of the desktop
-app. Use `bun` and `bunx` there, not `npm` or `npx`: `cd web && bun install && bun run dev`.
-Its gates are `bun run lint`, `fmt:check`, `check-types`, `build`, `brand:check`,
+### Linux
+
+On Debian and Ubuntu, `scripts/install-linux-deps.sh` installs the build packages.
+It includes `libvulkan1`, the runtime loader: a release binary will not start without it.
+
+`flake.nix` provides Nix builds. The repo does not ship `flake.lock`, so run
+`nix flake lock` once to pin nixpkgs.
+
+```sh
+nix develop          # dev shell with Vulkan, Wayland, and XCB on LD_LIBRARY_PATH
+nix build .#default  # release binary at result/bin/gpui-starter
+```
+
+### Windows
+
+Install Visual Studio Build Tools with the C++ workload (`cl.exe`, `link.exe`) and
+Git Bash. Run these from Git Bash:
+
+```sh
+scripts/windows-dev-env.sh --setup   # once, if the Windows SDK is missing and the shell is not elevated
+. scripts/windows-dev-env.sh         # in every shell
+cargo build && cargo run
+```
+
+`--setup` downloads the SDK and CRT with [xwin](https://github.com/Jake-Shadle/xwin).
+The download is about 700 MB and goes next to the repo. Git Bash needs the script in
+every shell because its `/usr/bin/link.exe` shadows MSVC's linker. PowerShell and cmd do not.
+
+`scripts/windows-dev-env.sh --cargo-config` writes the settings to `.cargo/config.toml`
+instead, and plain `cargo` commands then work in every shell. Git tracks that file, so
+do not commit the change.
+
+### Website
+
+`web/` is an Astro site, independent of the desktop app. Use `bun` and `bunx` there, not `npm` or `npx`: `cd web && bun install && bun run dev`.
+Its gates are `bun run lint`, `fmt:check`, `typecheck`, `build`, `brand:check`,
 `i18n:check`, `doctor`, and `test`. CI runs them for pull requests that touch `web/`.
 A push to `master` deploys the `gpui-starter` Cloudflare Worker. Boilerplate users can
 delete `web/` and `.github/workflows/deploy-docs.yml`; the root build does not refer to either.
@@ -67,17 +100,17 @@ Run the gates for each package you touched:
 | Root tests | `cargo test -p gpui-starter --all-features` (`just test`) |
 | Workspace crates | `cargo clippy` with `-D warnings` and `cargo test` for `gpui-auth`, `collab-protocol`, and `collab-server` (`just clippy`, `just test`) |
 | Formatting | `cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple --check`, plus `--manifest-path` for `tools/cli` (see `.github/workflows/ci.yml`) |
-| Lean trees | `cargo tree -p gpui-starter --no-default-features` and `cargo tree -p gpui-starter` (`just tree-minimal`, `just tree-standard`). The `Check (minimal)` job in `ci.yml` lists the banned crates. |
+| Lean trees | `cargo tree -p gpui-starter --no-default-features` and `cargo tree -p gpui-starter` (`just tree-minimal`, `just tree-standard`). The `Linux` job in `ci.yml` lists the banned crates. |
 | Wasm, starter | `just wasm-check` (minimal and standard, `wasm32-unknown-unknown`) |
 | Wasm, showcase | `just wasm-check-showcase` (`--features full`) |
 | Generator | `just gen-check` and `just gen-test`, each with and without the default `tui` feature |
 | Documentation | `just docs-check`: links and paths in the docs resolve |
-| Demo wrappers | `cargo check -p gpui-starter-full`, then `cargo check -p gpui-starter-simple` in a separate invocation (CI `Check (demo)`) |
+| Demo wrappers | `cargo check -p gpui-starter-full`, then `cargo check -p gpui-starter-simple` in a separate invocation (CI `Linux`) |
 
-`just fmt` is write-mode formatting, not a check. CI jobs are defined in
-`.github/workflows/ci.yml` (9 standing jobs plus `Check (minimal)` and `Check (demo)`)
-and `.github/workflows/generated.yml`. Release builds are described in
-[docs/releasing.md](docs/releasing.md).
+`just fmt` is write-mode formatting, not a check. CI jobs (app checks, rolling
+`latest` builds on `master`, generator checks, nightly matrix, and weekly cache
+cleanup) are defined in `.github/workflows/ci.yml`. Release builds are described
+in [docs/releasing.md](docs/releasing.md).
 
 ## Code style
 
@@ -179,7 +212,7 @@ under 72 characters. The body explains why. The diff already shows what changed.
 Tests are scoped per package in CI. A full workspace test build is not a gate.
 Run `just test` and `just gen-test` locally. Existing tests keep their layout:
 cross-crate tests in `tests/`, unit tests next to the code under test. CI lanes:
-`Test (Linux)`, `Test (lib, Windows)`, and `Test (lib, macOS)` in `ci.yml`.
+`Linux`, `Windows`, and `macOS` in `ci.yml`.
 
 ## Architecture
 

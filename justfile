@@ -10,7 +10,7 @@ mac *args='':
 fmt:
     cargo sort-derives
     cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple
-    @for manifest in tools/cli/Cargo.toml; do if [ -f "$$manifest" ]; then cargo fmt --manifest-path "$$manifest"; fi; done
+    cargo fmt --manifest-path tools/cli/Cargo.toml
     taplo fmt
     rumdl fmt .
 
@@ -49,9 +49,6 @@ wasm-check:
 wasm-check-showcase:
     bash -c 'source ./scripts/wasm-cc-env.sh && cargo +{{nightly}} check --target wasm32-unknown-unknown -p gpui-starter --lib --features full'
 
-wasm-build:
-    bash -c 'source ./scripts/wasm-cc-env.sh && cargo +{{nightly}} build --target wasm32-unknown-unknown -p gpui-starter --lib --features full'
-
 wasm-release:
     ./wasm/build.sh --release
     node wasm/precompress.mjs
@@ -67,9 +64,6 @@ test:
 
 perf:
     cargo test -p gpui-starter --all-features --lib infinite_canvas::perf -- --ignored --nocapture
-
-test-publish:
-    cargo publish --workspace --dry-run --allow-dirty
 
 demo-full:
     cargo run -p gpui-starter-full
@@ -87,8 +81,8 @@ gen-screen:
     cd tools/cli/ui && nsh check && nsh build --release && cp .nsh/out/bundle.js bundle.js
 
 gen-check:
-    cargo check --manifest-path tools/cli/Cargo.toml -p gpui-starter
-    cargo check --manifest-path tools/cli/Cargo.toml -p gpui-starter --no-default-features
+    cargo clippy --manifest-path tools/cli/Cargo.toml -p gpui-starter -- -D warnings
+    cargo clippy --manifest-path tools/cli/Cargo.toml -p gpui-starter --no-default-features -- -D warnings
 
 gen-test:
     cargo test --manifest-path tools/cli/Cargo.toml -p gpui-starter
@@ -96,15 +90,6 @@ gen-test:
 
 tla-audit:
     ./scripts/tla-audit.sh
-
-tla-mutants:
-    ./scripts/tla-mutants.sh
-
-tla-catalog:
-    python3 ./scripts/gen-tla-catalog.py
-
-tla-catalog-check:
-    python3 ./scripts/gen-tla-catalog.py --check
 
 notices:
     ./scripts/notices.sh
@@ -140,7 +125,7 @@ force-release version=latest-version:
     git push {{release-remote}} "refs/tags/${tag}"
     echo "==> Triggered. Watch: just watch-release"
 
-dispatch-release version=latest-version ref='feat/linux-infra':
+dispatch-release version=latest-version ref='master':
     #!/usr/bin/env bash
     set -euo pipefail
     v="$(./scripts/normalize-version.sh "{{version}}")"

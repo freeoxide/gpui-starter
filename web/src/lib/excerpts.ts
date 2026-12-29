@@ -11,13 +11,13 @@ import { site_home_tab_routing } from "$paraglide/messages/site_home_tab_routing
 import { site_home_tab_routing_link } from "$paraglide/messages/site_home_tab_routing_link.js";
 import { site_home_tab_themes } from "$paraglide/messages/site_home_tab_themes.js";
 import { site_home_tab_themes_link } from "$paraglide/messages/site_home_tab_themes_link.js";
-import en from "../../../locales/en.yml?raw";
-import zh from "../../../locales/zh-CN.yml?raw";
-import formPage from "../../../src/features/pages/form_page.rs?raw";
-import queries from "../../../src/features/pages/query_playground/queries/init.rs?raw";
-import notificationSettings from "../../../src/features/pages/settings/notifications_section.rs?raw";
-import route from "../../../src/shell/route.rs?raw";
-import tokyoNight from "../../../themes/tokyonight.json?raw";
+import en from "#repo/locales/en.yml?raw";
+import zh from "#repo/locales/zh-CN.yml?raw";
+import formPage from "#repo/src/features/pages/form_page.rs?raw";
+import queries from "#repo/src/features/pages/query_playground/queries/init.rs?raw";
+import notificationSettings from "#repo/src/features/pages/settings/notifications_section.rs?raw";
+import route from "#repo/src/shell/route.rs?raw";
+import tokyoNight from "#repo/themes/tokyonight.json?raw";
 
 interface CodeTab {
   value: string;

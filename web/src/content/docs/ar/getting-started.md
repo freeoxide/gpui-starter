@@ -10,8 +10,8 @@ description: "ثبّت إصدار Rust nightly المثبّت، واستنسخ g
 
 - **Rust**: الإصدار `nightly-2026-10-31`، يُثبَّت بالأمر `rustup toolchain install nightly-2026-10-31`. يثبّته كل من CI وjustfile لأن إصدارات nightly بدءًا من 2026-11-01 تفشل في بناء GPUI بالخطأ E0391. الإصدار 2024.
 - **macOS** هو الهدف الأساسي. يُبنى ويُختبر **Linux** (X11 وWayland) و**Windows** في CI.
-- **حزم Linux.** على Debian أو Ubuntu، شغّل `scripts/install-linux-deps.sh` من نسخة المستودع. يستخدمه CI على Ubuntu 24.04. على Fedora وArch، يتوقف السكربت ويطبع أمر `dnf` أو `pacman` المطابق. إعداد Nix موجود في ملف `README.md` الجذري.
-- **Windows**: أدوات بناء Visual Studio Build Tools مع حمل عمل C++. للبناء من Git Bash، راجع قسم Windows Development في ملف `README.md` الجذري.
+- **حزم Linux.** على Debian أو Ubuntu، شغّل `scripts/install-linux-deps.sh` من نسخة المستودع. يستخدمه CI على Ubuntu 24.04. على Fedora وArch، يتوقف السكربت ويطبع أمر `dnf` أو `pacman` المطابق. إعداد Nix موجود في ملف [CONTRIBUTING.md](https://github.com/freeoxide/gpui-starter/blob/master/CONTRIBUTING.md#linux).
+- **Windows**: أدوات بناء Visual Studio Build Tools مع حمل عمل C++. للبناء من Git Bash، راجع قسم Windows في ملف [CONTRIBUTING.md](https://github.com/freeoxide/gpui-starter/blob/master/CONTRIBUTING.md#windows).
 
 ## بدء سريع
 

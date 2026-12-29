@@ -68,6 +68,7 @@ impl StorageError {
     }
 }
 
+// why: async_trait emits #[must_use] wrappers that nightly clippy flags as double_must_use.
 #[allow(clippy::double_must_use)]
 #[async_trait]
 pub trait StorageBackend: Send + Sync {

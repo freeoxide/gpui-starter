@@ -100,7 +100,7 @@ fn expand_requires(manifest: &Manifest, base: &BTreeSet<String>) -> GenResult<BT
     Ok(resolved)
 }
 
-fn platform_allows(platforms: &[String], current: &str) -> bool {
+pub fn platform_allows(platforms: &[String], current: &str) -> bool {
     if platforms.is_empty() {
         return true;
     }

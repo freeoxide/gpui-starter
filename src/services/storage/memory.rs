@@ -27,6 +27,7 @@ fn lock_err() -> StorageError {
     StorageError::Decode("in-memory storage lock poisoned".to_string())
 }
 
+// why: async_trait emits #[must_use] wrappers that nightly clippy flags as double_must_use.
 #[allow(clippy::double_must_use)]
 #[async_trait]
 impl StorageBackend for MemoryStorage {

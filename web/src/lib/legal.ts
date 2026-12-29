@@ -6,7 +6,7 @@ const history = `${repo}/commits/master/web/src/lib/legal.ts`;
 export const privacy: LegalDocument = {
   title: "Privacy Policy.",
   accent: "Policy.",
-  updated: "2026-12-21",
+  updated: "2026-12-30",
   lede: "We use Google Analytics (via Firebase) for basic page-view stats with anonymized IPs and nothing else. This page spells out the details, covers what the website and desktop app each do, and lists your rights.",
   sections: [
     {
@@ -75,7 +75,7 @@ export const privacy: LegalDocument = {
             ["Fonts", "Fonts are served from this site. No font CDN is contacted."],
             [
               "GitHub",
-              "Links to [github.com](https://github.com/freeoxide/gpui-starter) take you off this site. GitHub's own privacy policy applies once you arrive there. The download page requests public release and build data from `api.github.com`, so GitHub receives the visitor's IP address.",
+              "Links to [github.com](https://github.com/freeoxide/gpui-starter) take you off this site. GitHub's own privacy policy applies once you arrive there.",
             ],
           ],
         ],

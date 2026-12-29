@@ -1,5 +1,14 @@
+---
+import { brandkit_common_close } from "$paraglide/messages/brandkit_common_close.js";
+import { site_chrome_promo_label } from "$paraglide/messages/site_chrome_promo_label.js";
+---
+
+<template data-promo-popup data-label={site_chrome_promo_label()} data-close={brandkit_common_close()}></template>
+
 <script>
   import { popupDelayMs, popupDismissedKey, promo, showsPopup } from "#src/lib/promo";
+
+  const labels = document.querySelector<HTMLElement>("[data-promo-popup]")?.dataset ?? {};
 
   function promoElement(variant: "popup" | "strip") {
     const element = document.createElement("hmziq-promo");
@@ -25,7 +34,7 @@
 
   function mobileStrip() {
     const bar = document.createElement("aside");
-    bar.setAttribute("aria-label", promo.label);
+    bar.setAttribute("aria-label", labels.label ?? "");
     bar.className =
       "fixed inset-x-3 bottom-3 z-40 flex items-center rounded-card bg-background shadow-overlay ring-1 ring-foreground/10 has-[hmziq-promo[hidden]]:hidden";
     const strip = promoElement("strip");
@@ -36,7 +45,7 @@
     });
     const close = document.createElement("button");
     close.type = "button";
-    close.setAttribute("aria-label", "Dismiss");
+    close.setAttribute("aria-label", labels.close ?? "");
     close.className =
       "size-11 shrink-0 rounded-control text-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
     close.textContent = "×";

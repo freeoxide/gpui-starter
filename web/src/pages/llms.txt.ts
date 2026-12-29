@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { llmsSectionsFromIndex, llmsText } from "@hmziqrs/brand-core/llms";
+import { baseLocale } from "#src/lib/locale-paths";
 import { siteIndex } from "#src/lib/site-index";
 import site from "#src/site";
 
@@ -11,7 +12,7 @@ export const GET: APIRoute = async () => {
   const sections = [
     { title: "Install", note: install },
     { title: "Generate a project with chosen modules", note: generate },
-    ...llmsSectionsFromIndex(await siteIndex(), { locale: "en" }),
+    ...llmsSectionsFromIndex(await siteIndex(), { locale: baseLocale, baseLocale }),
   ];
   return new Response(
     llmsText({

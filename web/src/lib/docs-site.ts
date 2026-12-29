@@ -49,7 +49,7 @@ const placed = (Object.entries(groups) as [DocsGroupId, readonly string[]][]).fl
   slugs.map((slug) => ({ group, slug })),
 );
 
-export function parseDocsId(id: string): { locale: string; slugPath: string } {
+function parseDocsId(id: string): { locale: string; slugPath: string } {
   const parsed = parseLocaleSuffix(id, locales);
   const segments = parsed.slug.split("/").filter(Boolean);
   const first = segments[0] ?? "";

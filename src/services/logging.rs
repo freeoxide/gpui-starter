@@ -16,8 +16,7 @@ pub struct LoggingState {
     pub runtime: LoggingRuntime,
     // why: dropping the WorkerGuard stops the non-blocking writer.
     #[cfg(not(target_family = "wasm"))]
-    #[allow(dead_code)]
-    guard: Option<WorkerGuard>,
+    _guard: Option<WorkerGuard>,
 }
 
 impl Global for LoggingState {}
@@ -126,7 +125,7 @@ fn initialize_state(
     cx.set_global(LoggingState {
         runtime,
         #[cfg(not(target_family = "wasm"))]
-        guard,
+        _guard: guard,
     });
 }
 
@@ -156,7 +155,7 @@ pub fn shutdown(cx: &mut App) {
             state.runtime.has_guard = false;
             #[cfg(not(target_family = "wasm"))]
             {
-                state.guard = None;
+                state._guard = None;
             }
         });
     }
