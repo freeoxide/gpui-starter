@@ -1006,12 +1006,11 @@ fn apply_inner(
     for file in &write_files {
         crate::paths::validate_no_symlink_ancestors(project_dir, &file.path)?;
         if !plan.force {
-            let tracked = plan
+            let tracking = plan
                 .before_state
                 .as_ref()
-                .is_some_and(|state| state.files.contains_key(&file.path));
-            if tracked {
-                let state = plan.before_state.as_ref().expect("tracked implies state");
+                .filter(|state| state.files.contains_key(&file.path));
+            if let Some(state) = tracking {
                 let problems = state.verify_paths(project_dir, std::slice::from_ref(&file.path));
                 if !problems.is_empty() {
                     if let Err(amend_err) =

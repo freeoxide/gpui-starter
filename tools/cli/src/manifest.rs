@@ -600,7 +600,11 @@ pub fn parse_manifest(bytes: &[u8]) -> GenResult<Manifest> {
                         "modules.toml: use either [module.*] tables or [[modules]] arrays, not both",
                     ));
                 }
-                _ => {}
+                _ => {
+                    return Err(GenError::usage(format!(
+                        "modules.toml: module.{id} must be a table"
+                    )));
+                }
             }
         }
     }

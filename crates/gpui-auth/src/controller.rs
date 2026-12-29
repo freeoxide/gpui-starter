@@ -303,9 +303,18 @@ impl AuthController {
     pub fn sign_out(&mut self, cx: &mut Context<Self>) {
         self.invalidate_in_flight();
         self.with_stored_tokens(cx, |controller, stored, cx| {
-            let Some(tokens) = stored.ok().flatten() else {
-                controller.finish_sign_out(cx);
-                return;
+            let tokens = match stored {
+                Ok(Some(tokens)) => tokens,
+                Ok(None) => return controller.finish_sign_out(cx),
+                Err(error) => {
+                    tracing::warn!(
+                        target: "gpui_auth::controller",
+                        provider_id = controller.provider_id(),
+                        error = %error,
+                        "stored tokens unreadable; signing out without revoke"
+                    );
+                    return controller.finish_sign_out(cx);
+                }
             };
             let provider = Arc::clone(&controller.provider);
             let http = controller.io.http.clone();

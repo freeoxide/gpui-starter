@@ -477,3 +477,10 @@ fn catalog_platforms_use_known_vocabulary() {
         }
     }
 }
+
+#[test]
+fn a_module_entry_that_is_not_a_table_is_an_error() {
+    let text = "[module]\nstray = \"x\"\n";
+    let error = parse_manifest(text.as_bytes()).expect_err("a scalar module entry");
+    assert!(error.message.contains("module.stray"), "{}", error.message);
+}
