@@ -106,7 +106,7 @@ gpui-query-status:
 release-repo    := "hmziqagent/gpui-starter"
 release-remote  := "fork"
 release-workflow := "release.yml"
-latest-version  := `git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//'`
+latest-version  := `git describe --tags --abbrev=0 --match 'v*' 2>/dev/null | sed 's/^v//'`
 
 force-release version=latest-version:
     #!/usr/bin/env bash
