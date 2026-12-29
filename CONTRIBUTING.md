@@ -104,7 +104,7 @@ Run the gates for each package you touched:
 | Wasm, starter | `just wasm-check` (minimal and standard, `wasm32-unknown-unknown`) |
 | Wasm, showcase | `just wasm-check-showcase` (`--features full`) |
 | Generator | `just gen-check` and `just gen-test`, each with and without the default `tui` feature |
-| Documentation | `just docs-check`: links and paths in the docs resolve |
+| Documentation | `just docs-check`: links and paths in the repo docs resolve. It does not read the website guides in `web/src/content/` |
 | Demo wrappers | `cargo check -p gpui-starter-full`, then `cargo check -p gpui-starter-simple` in a separate invocation (CI `Linux`) |
 
 `just fmt` is write-mode formatting, not a check. CI jobs (app checks, rolling

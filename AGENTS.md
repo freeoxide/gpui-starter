@@ -34,7 +34,7 @@ These stay here because every agent loads this file.
   [docs/decisions.md](docs/decisions.md).
 - **Dead code:** delete it, and remove unused dependencies.
 - **Abstractions:** write the second implementation when the second use exists.
-- **Imports:** a layer imports only from layers below it. `tests/architecture.rs`
+- **Imports:** a layer imports only from itself and the layers listed above it in `src/CONTEXT.md`. `tests/architecture.rs`
   checks this.
 - **Gates:** run each package on its own. `--workspace --all-features` hides
   missing dependencies.
