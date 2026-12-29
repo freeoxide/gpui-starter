@@ -84,12 +84,6 @@ jobs:
 
       - uses: kunobi-ninja/kache-action@66f8e9fa2c4dc1d4e3e1b2018a2cd8161ae41288 # v1
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          prefix-key: "v2-macos-release"
-          shared-key: "release"
-          save-if: false
-
       - name: Build universal release binaries (arm64 + x86_64)
         run: |
           set -euo pipefail
@@ -277,12 +271,6 @@ jobs:
 
       - uses: kunobi-ninja/kache-action@66f8e9fa2c4dc1d4e3e1b2018a2cd8161ae41288 # v1
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          prefix-key: "v2-linux-release"
-          shared-key: "release-${{ matrix.arch }}"
-          save-if: false
-
       - name: Build release binary
         run: cargo build --release --locked -p gpui-starter
 
@@ -421,12 +409,6 @@ jobs:
 
       - uses: kunobi-ninja/kache-action@66f8e9fa2c4dc1d4e3e1b2018a2cd8161ae41288 # v1
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          prefix-key: "v2-windows-release"
-          shared-key: "release"
-          save-if: false
-
       # why: Git Bash's link.exe shadows the MSVC linker, so steps that link use the default pwsh shell.
       - name: Build release binary (x86_64-pc-windows-msvc)
         run: cargo build --release --locked -p gpui-starter --target x86_64-pc-windows-msvc
@@ -485,15 +467,8 @@ jobs:
           python3 -m pip install --break-system-packages flatpak-cargo-generator==0.1.5 \
             || python3 -m pip install flatpak-cargo-generator==0.1.5
 
-      - name: Restore flatpak user installation cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /root/.local/share/flatpak
-          key: flatpak-user-25.08-x86_64
-
       - name: Build flatpak bundle
-        # why: the script hard-fails when GPUI_UPDATE_MANIFEST_URL is set, so env -u guards a job-level env.
-        run: env -u GPUI_UPDATE_MANIFEST_URL ./scripts/build-flatpak.sh "$VER"
+        run: ./scripts/build-flatpak.sh "$VER"
 
       - name: Upload flatpak artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -565,6 +540,9 @@ jobs:
     needs: [version, build-macos, build-linux, build-windows, build-flatpak, ci-passed]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
     permissions:
       contents: write
     env:
