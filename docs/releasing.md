@@ -72,7 +72,7 @@ The justfile release recipes target the fork `hmziqagent/gpui-starter` through t
 | Recipe | What it does |
 |---|---|
 | `just force-release [version]` | Moves the tag (default: latest `v*` tag) to HEAD, then deletes and re-pushes it to the fork to start a tag-push run. Commit first: the tag points at a commit, not at your working tree. |
-| `just dispatch-release [version] [ref]` | Runs the workflow with `gh workflow run` on `ref` (default `feat/linux-infra`) without moving a tag. |
+| `just dispatch-release [version] [ref]` | Runs the workflow with `gh workflow run` on `ref` (default `master`) without moving a tag. |
 | `just watch-release [runid]` | Watches the latest Release run, or `runid`. Exits non-zero if the run fails. |
 | `just release-runs [limit]` | Lists recent Release runs on the fork. |
 

@@ -1,139 +1,79 @@
-# gpui-starter
+<p align="center">
+  <img src="./assets/app-icon/gpui-starter.svg" alt="" width="72" height="72" />
+</p>
 
-A desktop application boilerplate built on [GPUI](https://github.com/zed-industries/zed), the UI framework from Zed.
+<h1 align="center">gpui-starter</h1>
 
-The root package `gpui-starter` builds the standard starter, which opens 9 pages by default. The 25-page showcase and the 4-page minimal app are feature selections on the same code. Modules are declared in `modules.toml`. See [docs/features.md](docs/features.md) for the module table and [docs/cli.md](docs/cli.md) for the generator CLI. `just` lists the development recipes.
+<p align="center">
+  <a href="https://github.com/freeoxide/gpui-starter/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/freeoxide/gpui-starter/ci.yml?branch=master&label=ci" alt="CI status" /></a>
+  <a href="https://crates.io/crates/gpui-starter"><img src="https://img.shields.io/crates/v/gpui-starter?label=crates.io" alt="crates.io version" /></a>
+  <a href="https://gpui-starter.freeoxide.com"><img src="https://img.shields.io/badge/website-gpui--starter.freeoxide.com-f38230" alt="Website: gpui-starter.freeoxide.com" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT" /></a>
+</p>
 
-## Prerequisites
+<p align="center">
+  <a href="https://gpui-starter.freeoxide.com"><b>Website</b></a> ·
+  <a href="https://gpui-starter.freeoxide.com/docs/"><b>Docs</b></a> ·
+  <a href="./docs/cli.md"><b>CLI reference</b></a> ·
+  <a href="./CHANGELOG.md"><b>Changelog</b></a>
+</p>
 
-- Pinned toolchain `nightly-2026-10-31`. The justfile and the CI checks use this exact date because nightlies from 2026-11-01 on fail to build GPUI with error E0391.
+A desktop app template built on [GPUI](https://github.com/zed-industries/zed), the UI framework from Zed. You pick modules, and the `gpui-starter` command writes a project with only those. It runs on macOS, Linux (X11 or Wayland) and Windows (MSVC).
 
-  ```sh
-  rustup toolchain install nightly-2026-10-31
-  rustup default nightly-2026-10-31
-  ```
+## Quick start
 
-- Edition 2024. Supported platforms are macOS, Linux (X11 or Wayland), and Windows (MSVC).
-- The wasm target also needs `clang`, `jq`, and an archiver (`llvm-ar` or GNU `ar`). `scripts/wasm-cc-env.sh` wires them up.
-
-## Quick Start
-
-Install the `gpui-starter` CLI and generate a project with the modules you want:
+GPUI needs a pinned toolchain: nightlies from 2026-11-01 on fail to build it with error E0391.
 
 ```sh
+rustup toolchain install nightly-2026-10-31
 cargo install gpui-starter --locked
 gpui-starter new my-app --preset minimal --features music,canvas
 cd my-app
-cargo run
+cargo +nightly-2026-10-31 run
 ```
 
-The project gets its own name and data. `--app-id` and `--icon` set its bundle ID and icon; see [app identity](docs/cli.md#app-identity).
+[docs/cli.md](docs/cli.md#install-and-run) lists the other ways to install. On Debian and Ubuntu, install the [build packages](CONTRIBUTING.md#linux) first. `--app-id` and `--icon` set the project's [bundle ID and icon](docs/cli.md#app-identity).
 
-[docs/cli.md](docs/cli.md#install-and-run) lists the prebuilt binaries: `cargo binstall`, npm, and shell or PowerShell scripts.
+## Presets
 
-Presets are `minimal` (4 pages), `standard` (9, the default), and `full` (25). To run the CLI from a clone without installing it:
+| Preset | Pages | Adds |
+|---|---|---|
+| `minimal` | 4 | Home, Settings, About, Error Playground |
+| `standard` (default) | 9 | Form, Sign In, Notifications, Diagnostics, Query Playground |
+| `full` | 25 | Every other module, including audio, charts, canvas and WebGPU |
 
-```sh
-cargo run --manifest-path tools/cli/Cargo.toml -p gpui-starter -- new my-app
-```
+[docs/features.md](docs/features.md) lists every module with its Cargo feature, page and dependencies. Large dependencies such as `wgpu`, `cpal` and the tree-sitter grammars compile only when their module is on.
 
-Run this repo directly:
+## Add and remove modules
 
-```sh
-cargo run                        # standard starter, 9 pages
-cargo run --no-default-features  # minimal starter, 4 core pages
-cargo run --features full        # full showcase, 25 pages
-cargo run -p gpui-starter-full   # demo/full, 25 pages
-cargo run -p gpui-starter-simple # demo/simple, 4 core pages
-```
-
-`just demo-full`, `just demo-simple`, and `just demo-wasm` run the demo selections. Generated projects build with their own `cargo run`.
-
-To inspect the element tree, build with the devtools feature and press ctrl-alt-i (cmd-alt-i on macOS):
-
-```sh
-cargo run --features devtools
-```
-
-On macOS, `just mac` builds an ad-hoc signed debug `.app` bundle and launches it.
-
-On the root package, module features compose directly: `cargo run --features music` adds Music to the standard starter, and `cargo run --no-default-features` gives core pages only.
-
-### Add and remove modules
-
-Generated projects only. The core pages (Home, Settings, About, Error Playground) are locked. `add` pulls in required modules. `remove` refuses while dependents remain unless you pass `--with-dependents`. A hand-edited tracked file blocks the change with exit code 3. `--force` skips that check for the files the plan would write or delete.
+Run these in a generated project:
 
 ```sh
 gpui-starter list
-gpui-starter add music
 gpui-starter add canvas infinite-canvas
-gpui-starter add collab-canvas
 gpui-starter remove music
-gpui-starter regen
 gpui-starter status
 ```
 
-`regen` re-resolves the stored module selection against the current source. `--dry-run` previews a change without writing. With `--json`, mutating commands need `--yes` or `--dry-run`. Run `gpui-starter` with no arguments to pick modules in the terminal wizard, or `gpui-starter app` for the desktop app. Exit codes and JSON fields are in [docs/cli.md](docs/cli.md).
+`add` pulls in required modules, and `--dry-run` previews a change. If you edited a file that a command would overwrite, it stops until you pass `--force`. With no arguments, `gpui-starter` opens a terminal wizard; `gpui-starter app` opens a desktop app.
 
-`add collab-canvas` vendors the collab protocol and server crates and adds a `collab-server` just recipe to the generated project. The server binds `127.0.0.1` unless `COLLAB_HOST` is set, and it has no authentication. Do not expose it to a network.
+`add collab-canvas` also adds a relay server. It binds `127.0.0.1` and has no authentication, so do not expose it to a network.
 
-### Linux Development
-
-On Debian and Ubuntu, `scripts/install-linux-deps.sh` installs the build packages. It includes `libvulkan1`, the runtime loader: a release binary will not start without it.
-
-#### Nix
-
-`flake.nix` provides Linux builds. The repo does not ship `flake.lock`, so run `nix flake lock` once to pin nixpkgs.
+## Run this repo
 
 ```sh
-nix develop          # dev shell with Vulkan, Wayland, and XCB on LD_LIBRARY_PATH
-nix build .#default  # release binary at result/bin/gpui-starter
+cargo run                        # standard, 9 pages
+cargo run --no-default-features  # minimal, 4 pages
+cargo run --features full        # full, 25 pages
+cargo run --features devtools    # element inspector: ctrl-alt-i, or cmd-alt-i on macOS
 ```
 
-### Windows Development
-
-Requirements: Visual Studio Build Tools with the C++ workload (`cl.exe`, `link.exe`) and Git Bash. Run these from Git Bash:
-
-```sh
-scripts/windows-dev-env.sh --setup   # once, if the Windows SDK is missing and the shell is not elevated
-. scripts/windows-dev-env.sh         # in every shell
-cargo build && cargo run
-```
-
-`--setup` downloads the SDK and CRT with [xwin](https://github.com/Jake-Shadle/xwin). The download is about 700 MB and goes next to the repo. Sourcing the script is required in each Git Bash shell, because `/usr/bin/link.exe` from coreutils shadows MSVC's linker. PowerShell and cmd do not have that problem.
-
-To skip sourcing, run `scripts/windows-dev-env.sh --cargo-config` once. It writes `.cargo/config.toml`, and plain `cargo build`, `run`, and `test` then work in every shell.
+`just` lists the other recipes. System packages, Nix, Windows setup, and how to add a page, command, theme or locale are in [CONTRIBUTING.md](CONTRIBUTING.md). [docs/architecture.md](docs/architecture.md) covers startup, data flow and storage.
 
 ## Downloads
 
-The latest release is [v0.2.0](https://github.com/freeoxide/gpui-starter/releases/tag/v0.2.0), with one file: a macOS DMG for Apple Silicon. For other platforms, build from source or take a debug build (Linux x86_64, Windows x64, macOS arm64) from the rolling [`latest` prerelease](https://github.com/freeoxide/gpui-starter/releases/tag/latest).
-
-The release workflow also builds an Intel and a universal DMG, `.deb`, `.rpm`, AppImage, Flatpak, tarball and Windows packages for the next release. They cannot be downloaded yet. [docs/releasing.md](docs/releasing.md) lists them. Release builds use the default features, so they have no tray and no updater.
-
-To build one format locally, run the `deb`, `rpm`, `appimage`, `flatpak`, `win-portable`, or `win-installer` recipe; [docs/releasing.md](docs/releasing.md#per-format-notes) lists the prerequisites.
-
-## Modules
-
-Core pages are Home, Settings, About, and Error Playground. The standard starter adds Form, Sign In, Notifications, Diagnostics, and Query Playground, with their services. [docs/features.md](docs/features.md) defines the selections and tiers and lists every module with its Cargo feature, page, and dependencies.
-
-Heavy stacks (`wgpu`, `cpal`, `symphonia`, `hound`, tree-sitter grammars, `rust_socketio`) compile only when their module is enabled. Check your tree with `just tree-minimal` or `just tree-standard`.
-
-## Architecture
-
-[docs/architecture.md](docs/architecture.md) covers startup, data flow, and persistence. [src/CONTEXT.md](src/CONTEXT.md) covers the layers. [CONTRIBUTING.md](CONTRIBUTING.md#how-to-add-things) covers adding a page, command, theme, or locale.
-
-## Marketing Site
-
-The Astro site in [`web/`](web/) runs on Bun and is separate from the desktop app. To drop it, delete `web/` and `.github/workflows/deploy-docs.yml`. The app build reads neither.
-
-## Themes
-
-`themes/` holds 24 built-in themes as JSON files. Dev checkouts watch that directory, so a new file appears without a restart. Shipped and wasm builds use the embedded set. Select a theme by its JSON `"name"` field. See [CONTRIBUTING.md](CONTRIBUTING.md#how-to-add-things) for adding one.
+The latest release is [v0.2.0](https://github.com/freeoxide/gpui-starter/releases/tag/v0.2.0), a macOS DMG for Apple Silicon. Debug builds for Linux x86_64, Windows x64 and macOS arm64 are on the rolling [`latest` prerelease](https://github.com/freeoxide/gpui-starter/releases/tag/latest).
 
 ## License
 
 [MIT](LICENSE)
-
-## Contributing
-
-Setup, quality gates, commit messages, and the PR process are in [CONTRIBUTING.md](CONTRIBUTING.md).

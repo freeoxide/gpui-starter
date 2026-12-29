@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking
 
 - `cargo run` builds the 9-page standard starter. The 25-page showcase moved behind `--features full`, and `--no-default-features` builds 4 core pages.
-- The app builds on gpui-kit 1.0.0 and `gpui` 0.3.0. It needs a nightly toolchain; `nightly-2026-10-31` is the tested one.
+- The app builds on gpui-kit 1.1.0 and `gpui` 0.3.0. It needs a nightly toolchain; `nightly-2026-10-31` is the tested one.
 - Translations moved from `es-fluent` to `rust-i18n` 4, with one YAML file per locale in `locales/`.
 - `regen` on a project made by an earlier generator build moves it to its own data folder, link scheme and keychain entry. Saved data and sign-ins are not moved. A project name with characters outside the [app name rules](docs/cli.md#app-name) is now refused.
 
