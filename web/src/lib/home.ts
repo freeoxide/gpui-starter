@@ -15,7 +15,7 @@ import { site_home_compare_val_library } from "$paraglide/messages/site_home_com
 import { site_home_compare_val_manual } from "$paraglide/messages/site_home_compare_val_manual.js";
 import { site_home_compare_val_no } from "$paraglide/messages/site_home_compare_val_no.js";
 import { site_home_compare_val_plugin } from "$paraglide/messages/site_home_compare_val_plugin.js";
-import { site_home_compare_val_signed_updates } from "$paraglide/messages/site_home_compare_val_signed_updates.js";
+import { site_home_compare_val_update_check } from "$paraglide/messages/site_home_compare_val_update_check.js";
 import { site_home_compare_val_system } from "$paraglide/messages/site_home_compare_val_system.js";
 import { site_home_compare_val_themes_count } from "$paraglide/messages/site_home_compare_val_themes_count.js";
 import { site_home_compare_val_webview } from "$paraglide/messages/site_home_compare_val_webview.js";
@@ -52,7 +52,7 @@ export function comparisonTable() {
       [site_home_compare_row_launcher(), "✓", "—", "—", "—"],
       [
         site_home_compare_row_updates(),
-        site_home_compare_val_signed_updates(),
+        site_home_compare_val_update_check(),
         "—",
         site_home_compare_val_plugin(),
         "✓ autoUpdater",
@@ -72,7 +72,7 @@ export function comparisonTable() {
 }
 
 const featureList = [
-  "24 built-in themes",
+  "40 built-in themes",
   "English and Simplified Chinese interface (rust-i18n)",
   "Form validation with gpui-form and koruma",
   "Command launcher: Cmd+K on macOS, Ctrl+K on Linux and Windows",

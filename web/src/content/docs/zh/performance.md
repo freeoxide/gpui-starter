@@ -6,7 +6,7 @@ description: "防止 GPUI 应用出现渲染循环、无效渲染和空闲 CPU �
 
 要让 GPUI 应用保持流畅响应，核心原则是让 `render()` 只读取状态并返回元素，并且仅在状态真正变化时调用 `cx.notify()`。下面的九种模式将该规则应用到输入框、列表、数据流和异步任务中。
 
-文中 API 行为已对照 gpui-starter 固定的版本 `gpui` 0.3.0 和 `gpui-kit` 1.0.0 核实。代码片段仅演示模式，使用了虚构的类型名，并非仓库源码。
+文中 API 行为已对照 gpui-starter 固定的版本 `gpui` 0.3.0 和 `gpui-kit` 1.1.0 核实。代码片段仅演示模式，使用了虚构的类型名，并非仓库源码。
 
 [GPUI 渲染管线深度解析](/blog/gpui-rendering-pipeline-deep-dive/)解释了帧生命周期。更完整的状态模型见[架构指南](/zh/docs/architecture/)和 [GPUI 实体系统详解](/blog/gpui-entity-system-explained/)。
 
@@ -169,7 +169,7 @@ fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
 }
 ```
 
-在 `gpui-kit` 1.0.0 中，`InputState::set_value` 不会发出 `InputEvent::Change`，因此第二个处理器不会触发第一个。但不要假设自定义组件也有同样行为，请像第二个处理器一样在写入前比较值。
+在 `gpui-kit` 1.1.0 中，`InputState::set_value` 不会发出 `InputEvent::Change`，因此第二个处理器不会触发第一个。但不要假设自定义组件也有同样行为，请像第二个处理器一样在写入前比较值。
 
 请先修复根因。重入守卫只会掩盖循环，而同步仍然在 `render()` 中执行。
 

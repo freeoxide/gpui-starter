@@ -230,7 +230,7 @@ pub struct NotificationRequest {
 | Level | Behavior |
 |-------|----------|
 | `ForegroundOnly` | If native delivery fails, an in-app toast appears via `window.push_notification`. |
-| `BackgroundWorthy` | No in-app toast on native failure. Use it for update checks, sync status and other non-urgent background events. |
+| `BackgroundWorthy` | No in-app toast on native failure. Use it for update checks, sync status and other background events. On Linux it is sent with critical urgency, which passes Do Not Disturb. |
 
 ### Send flow
 

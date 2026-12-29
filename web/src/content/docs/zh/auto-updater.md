@@ -10,9 +10,9 @@ description: "gpui-starter 更新器的功能：检查 JSON 清单、通知用�
 
 - **启用 feature。** 使用 `--features updater` 构建。默认的 `standard` 组合不包含它，`full` 包含。
 - **为打包构建添加该 feature。** 脚本和 `.github/workflows/release.yml` 使用默认 feature 构建，因此即使设置了 `GPUI_UPDATE_MANIFEST_URL`，生成的安装包中也不包含更新器。
-- **替换公钥。** 提交在仓库中的 `src/services/updater_public_key.bin` 是由 32 个零字节组成的占位符，不提供任何保护。请参阅 [生成密钥](#generating-keys)。
+- **替换公钥。** 提交在仓库中的 `src/services/updater_public_key.bin` 是由 32 个零字节组成的占位符，不提供任何保护。请参阅 [生成密钥](#生成密钥)。
 - **开启自动检查。** 它默认关闭。
-- **编写下载步骤。** 获取安装包、将其暂存，并写入 [替换标记](#applying-an-update)。
+- **编写下载步骤。** 获取安装包、将其暂存，并写入 [替换标记](#应用更新)。
 
 ## 更新生命周期
 
@@ -82,7 +82,7 @@ macOS 的 `.app` 包无法作为来源。代码中虽然有包替换逻辑，但
 
 ## 清单格式
 
-更新器从编译时设置的 URL 获取 JSON 清单（参阅 [清单 URL](#manifest-url)）。以下示例使用虚构值：
+更新器从编译时设置的 URL 获取 JSON 清单（参阅 [清单 URL](#清单-url)）。以下示例使用虚构值：
 
 ```json
 {
@@ -103,7 +103,7 @@ macOS 的 `.app` 包无法作为来源。代码中虽然有包替换逻辑，但
 }
 ```
 
-只有 `version` 和 `release_notes` 会影响检查。更新器会解析 `platforms`，但没有代码读取各平台的 `url`、`signature` 或 `size`。应用内不会验证清单中的签名，仅验证替换标记中的签名（参阅 [应用更新](#applying-an-update)）。省略 `release_notes` 和 `platforms` 时默认为空。
+只有 `version` 和 `release_notes` 会影响检查。更新器会解析 `platforms`，但没有代码读取各平台的 `url`、`signature` 或 `size`。应用内不会验证清单中的签名，仅验证替换标记中的签名（参阅 [应用更新](#应用更新)）。省略 `release_notes` 和 `platforms` 时默认为空。
 
 生成的清单使用以下键：`macos-aarch64` 和 `macos-x86_64`（均指向通用 DMG），以及 `windows-x86_64`（裸 exe）。其中不包含 Linux 条目。
 
@@ -163,7 +163,7 @@ import base64; print(base64.b64encode(key.private_bytes_raw()).decode())
 
 `.github/workflows/release.yml` 在推送 `v*` 标签或带版本号手动触发时运行。标签必须与 `Cargo.toml` 中的 `version` 一致，否则发布任务会失败。
 
-1. **构建**：`build-macos` 构建通用二进制文件并打包 DMG。配置了 Apple secrets 时会对 `.app` 进行签名和公证，否则进行临时（ad hoc）签名。`build-linux` 为每种架构生成 tarball、deb、rpm 和 AppImage 包。`build-windows` 生成裸 exe、zip 和 Inno Setup 安装程序。`build-flatpak` 生成 Flatpak 包。每个任务都会上传产物。目前尚未基于这组完整任务发布过版本：最新发布版本 v0.2.0 仅包含一个 Apple Silicon DMG。
+1. **构建**：`build-macos` 构建通用二进制文件并打包 DMG。配置了 Apple secrets 时会对 `.app` 进行签名和公证，否则进行临时（ad hoc）签名。`build-linux` 为每种架构生成 tarball、deb、rpm 和 AppImage 包。`build-windows` 生成裸 exe、zip 和 Inno Setup 安装程序。`build-flatpak` 生成 Flatpak 包。每个任务都会上传产物。
 2. **发布**：`publish-release` 在所有构建任务和 CI 检查完成后运行。它生成 `SHA256SUMS.txt`，创建包含所有资产的 GitHub Release，然后运行 `scripts/generate-manifest.sh`。
 3. **签名**：`generate-manifest.sh` 计算 DMG 和 Windows exe 的 SHA-256 摘要，使用 `UPDATE_SIGNING_KEY` 签名并写入 `manifest.json`。如果没有配置该 secret，此步骤会在 GitHub Release 创建之后失败。
 4. **部署**：将 `manifest.json` 推送到 `gh-pages` 分支。GitHub Pages 必须托管该分支，否则清单 URL 无法访问。

@@ -46,7 +46,7 @@ cx.subscribe(&entity, handler).detach();
 
 ### 在异步任务中使用 WeakEntity
 
-在生命周期可能超过实体的异步闭包中，请使用 `WeakEntity<T>`。长时间运行的任务如果持有强引用 `Entity<T>`，会在窗口关闭后仍阻止实体被释放。请参阅[可失败的异步更新](#fallible-async)。
+在生命周期可能超过实体的异步闭包中，请使用 `WeakEntity<T>`。长时间运行的任务如果持有强引用 `Entity<T>`，会在窗口关闭后仍阻止实体被释放。请参阅[可失败的异步更新](#可失败的异步更新)。
 
 ## 状态分层
 
@@ -148,7 +148,7 @@ fn start(&mut self, cx: &mut Context<Self>) {
 }
 ```
 
-`Context<T>::spawn` 接收一个带有 `WeakEntity<T>` 和 `&mut AsyncApp` 参数的异步闭包。保存在局部变量中的任务会在函数返回时被取消。如果没有实体拥有该任务，请调用 `.detach()`。请参阅[性能指南中的模式 7](/zh/docs/performance/#pattern-7-explicit-async-task-lifecycle)。
+`Context<T>::spawn` 接收一个带有 `WeakEntity<T>` 和 `&mut AsyncApp` 参数的异步闭包。保存在局部变量中的任务会在函数返回时被取消。如果没有实体拥有该任务，请调用 `.detach()`。请参阅[性能指南中的模式 7](/zh/docs/performance/#模式-7-显式管理异步任务生命周期)。
 
 ## 数据持久化
 
@@ -214,7 +214,7 @@ entity.update(cx, |this, cx| {
 
 ## 渲染纯度
 
-`render()` 不得调用 `entity.update()`、`cx.notify()`、`cx.subscribe()`、`cx.observe()` 或 `cx.spawn()`。视具体调用而定，GPUI 会在每次渲染时重复工作、触发另一次渲染或丢弃帧请求。请将这些逻辑移至事件处理器或生成的任务中。请参阅[性能指南检查清单](/zh/docs/performance/#checklist)。
+`render()` 不得调用 `entity.update()`、`cx.notify()`、`cx.subscribe()`、`cx.observe()` 或 `cx.spawn()`。视具体调用而定，GPUI 会在每次渲染时重复工作、触发另一次渲染或丢弃帧请求。请将这些逻辑移至事件处理器或生成的任务中。请参阅[性能指南检查清单](/zh/docs/performance/#检查清单)。
 
 ## 验收检查清单
 

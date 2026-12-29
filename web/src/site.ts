@@ -29,7 +29,7 @@ export default defineSite({
   tagline:
     "A GPUI desktop app template. Routing, themes, i18n, SQLite and keyring storage are wired up. The tray and update checks are opt-in. MIT licensed.",
   description:
-    "A Rust desktop app template for GPUI: 24 themes, i18n, forms, a command launcher, SQLite and OS keyring storage. Pick the modules you need. MIT licensed.",
+    "A Rust desktop app template for GPUI: 40 themes, i18n, forms, a command launcher, SQLite and OS keyring storage. Pick the modules you need. MIT licensed.",
   nav: [
     { label: "Docs", href: "/docs/" },
     { label: "Blog", href: "/blog/", match: ["/categories/", "/category/", "/tags/"] },

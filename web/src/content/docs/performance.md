@@ -6,7 +6,7 @@ description: "Nine patterns that prevent render loops, wasted renders and idle C
 
 To keep a GPUI app responsive, make `render()` read state and return elements, and call `cx.notify()` only when state changed. The nine patterns below apply that rule to inputs, lists, streams and async tasks.
 
-The API behavior was checked against `gpui` 0.3.0 and `gpui-kit` 1.0.0, the versions gpui-starter pins. Snippets are patterns with made-up type names, not code from the repository.
+The API behavior was checked against `gpui` 0.3.0 and `gpui-kit` 1.1.0, the versions gpui-starter pins. Snippets are patterns with made-up type names, not code from the repository.
 
 The [rendering pipeline deep dive](/blog/gpui-rendering-pipeline-deep-dive/) explains the frame lifecycle. For the broader state model that these patterns build on, see the [architecture guide](/docs/architecture/) and the [entity system explained](/blog/gpui-entity-system-explained/).
 
@@ -91,7 +91,7 @@ fn on_data_received(&mut self, data: Data, cx: &mut Context<Self>) {
 }
 ```
 
-The important detail: `std::mem::take` reads and clears in one step. Clearing before the update means a re-render triggered by the update will not re-enter the block.
+`std::mem::take` reads and clears in one step. Clearing before the update means a re-render triggered by the update will not re-enter the block.
 
 ## Pattern 2: Guard every notify() against no-op changes
 
@@ -169,7 +169,7 @@ fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
 }
 ```
 
-In `gpui-kit` 1.0.0, `InputState::set_value` emits no `InputEvent::Change`, so the second handler does not trigger the first. Do not assume that of your own widgets. Compare values before you write, as the second handler does.
+In `gpui-kit` 1.1.0, `InputState::set_value` emits no `InputEvent::Change`, so the second handler does not trigger the first. Do not assume that of your own widgets. Compare values before you write, as the second handler does.
 
 Fix the root cause first. A re-entry guard only hides the cycle while the sync still runs in render.
 

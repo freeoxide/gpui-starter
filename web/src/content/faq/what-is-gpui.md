@@ -18,7 +18,7 @@ State is held in `Entity<T>` handles. The starter keeps its auth controller as a
 ## What the starter adds
 
 - Three presets: `minimal` (4 pages), `standard` (9 pages, the default) and `full` (25 pages).
-- 24 themes in `themes/`.
+- 40 themes in `themes/`.
 - English and Chinese (`zh-CN`) locales in `locales/`, loaded with rust-i18n.
 - Form validation behind the `form` feature, enabled in the standard preset.
 - A command palette in the core layer.

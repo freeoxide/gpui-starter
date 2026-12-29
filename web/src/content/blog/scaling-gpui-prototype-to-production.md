@@ -147,4 +147,4 @@ Remove secrets from exports and diagnostics as well. See [secure storage](/docs/
 
 ## What gpui-starter covers
 
-[gpui-starter](https://github.com/freeoxide/gpui-starter) provides the parts most apps share: navigation, 24 themes, translations, a command launcher, secure storage, SQLite with migrations, logging and crash reports. The state layout, memory limits and request handling depend on your data, so those remain yours to design.
+[gpui-starter](https://github.com/freeoxide/gpui-starter) provides the parts most apps share: navigation, 40 themes, translations, a command launcher, secure storage, SQLite with migrations, logging and crash reports. The state layout, memory limits and request handling depend on your data, so those remain yours to design.

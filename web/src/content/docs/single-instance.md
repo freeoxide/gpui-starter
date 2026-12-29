@@ -156,18 +156,7 @@ To run a second, isolated copy on macOS or Linux, start it with `GPUI_STARTER_SI
 GPUI_STARTER_SINGLE_INSTANCE_DIR=/tmp/gpui-second cargo run
 ```
 
-To remove the guard for good, take the preflight out of `bootstrap()` in `src/web.rs`:
-
-```rust
-pub fn bootstrap() {
-    let app_runtime = gpui_kit::application().with_assets(crate::platform::assets::CombinedAssets::new());
-    app_runtime.run(move |cx| {
-        app::init(cx);
-        cx.activate(true);
-        app::create_new_window("My App", cx);
-    });
-}
-```
+To remove the guard for good, delete the `single_instance::preflight()` block and the two steps that use its `runtime` and `initial_deep_link` from `bootstrap()` in `src/web.rs`. Keep the rest: Restart depends on the `perform_reload()` call at the end.
 
 Changing `INSTANCE_NAME` only gives the second copy its own lock. Both copies still use the same IPC socket. While the first copy runs, the second cannot bind that socket, and its `second_instance_forwarding` capability is degraded.
 

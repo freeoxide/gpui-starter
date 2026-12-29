@@ -6,7 +6,7 @@ description: "在 GPUI 应用中将令牌存入 macOS Keychain、Windows Credent
 
 `secure_storage` 模块（`src/services/secure_storage.rs`）将密钥值存储在操作系统凭据存储中。它封装了 [keyring](https://crates.io/crates/keyring) crate（v3.6.3），暴露了五个函数：`initialize`、`snapshot`、`set_secret`、`get_secret` 和 `delete_secret`。密钥值不会出现在 SQLite 或日志输出中。
 
-该模块仅在启用 `auth-core` feature 时编译。默认的 `standard` 组合会启用它。使用 `--no-default-features` 的构建会排除该模块。在 Linux 上，存储的密钥会在重启后丢失（请参阅 [平台凭据存储](#platform-credential-stores)）。
+该模块仅在启用 `auth-core` feature 时编译。默认的 `standard` 组合会启用它。使用 `--no-default-features` 的构建会排除该模块。在 Linux 上，存储的密钥会在重启后丢失（请参阅 [平台凭据存储](#平台凭据存储)）。
 
 ## 平台凭据存储
 
@@ -180,7 +180,7 @@ tracing::info!(
 
 对于 UI 测试，将全局 `SecureStorageSnapshot` 的 `available` 设为 `false` 即可测试降级路径。
 
-`src/services/auth.test.rs` 中的认证测试使用真实的操作系统钥匙串，在探测报告不可用时跳过。
+`src/services/auth.test.rs` 中的 `keyring_store` 测试使用真实的操作系统钥匙串，在探测报告不可用时跳过。
 
 ## 防止密钥进入导出的配置
 

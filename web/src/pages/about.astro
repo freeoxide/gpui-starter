@@ -21,12 +21,12 @@ import Site from "#src/layouts/Site.astro";
 import { aboutData } from "#src/lib/about";
 import { appPages } from "#src/lib/home";
 import { siteChrome } from "#src/lib/site-chrome";
+import { themeCount } from "#src/lib/themes";
 import { repo } from "#src/site";
 import { type } from "@hmziqrs/brand-core/recipes";
 
 const { go } = siteChrome(Astro.locals as { locale?: string }, Astro.url.pathname);
 const about = aboutData(go);
-const themeCount = Object.keys(import.meta.glob("#repo/themes/*.json")).length;
 const languageCount = Object.keys(import.meta.glob("#repo/locales/*.yml")).length;
 const facts = [
   [themeCount, site_about_fact_themes()],

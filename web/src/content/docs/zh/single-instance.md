@@ -156,18 +156,7 @@ pub fn shutdown(cx: &mut App) {
 GPUI_STARTER_SINGLE_INSTANCE_DIR=/tmp/gpui-second cargo run
 ```
 
-要永久移除该保护，请从 `src/web.rs` 的 `bootstrap()` 中删除预检逻辑：
-
-```rust
-pub fn bootstrap() {
-    let app_runtime = gpui_kit::application().with_assets(crate::platform::assets::CombinedAssets::new());
-    app_runtime.run(move |cx| {
-        app::init(cx);
-        cx.activate(true);
-        app::create_new_window("My App", cx);
-    });
-}
-```
+要永久移除该保护，请从 `src/web.rs` 的 `bootstrap()` 中删除 `single_instance::preflight()` 代码块，以及使用其 `runtime` 和 `initial_deep_link` 的两个步骤。其余代码请保留：重启功能依赖末尾的 `perform_reload()` 调用。
 
 仅修改 `INSTANCE_NAME` 只会让第二个副本拥有自己的锁，但两个副本仍会共用同一个 IPC 套接字。第一个副本运行时，第二个副本无法绑定该套接字，其 `second_instance_forwarding` 能力会处于降级状态。
 

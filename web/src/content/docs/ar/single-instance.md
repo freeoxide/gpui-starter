@@ -156,18 +156,7 @@ pub fn shutdown(cx: &mut App) {
 GPUI_STARTER_SINGLE_INSTANCE_DIR=/tmp/gpui-second cargo run
 ```
 
-لإزالة الحاجز نهائيًا، احذف الفحص المسبق من `bootstrap()` في `src/web.rs`:
-
-```rust
-pub fn bootstrap() {
-    let app_runtime = gpui_kit::application().with_assets(crate::platform::assets::CombinedAssets::new());
-    app_runtime.run(move |cx| {
-        app::init(cx);
-        cx.activate(true);
-        app::create_new_window("My App", cx);
-    });
-}
-```
+لإزالة الحاجز نهائيًا، احذف كتلة `single_instance::preflight()` والخطوتين اللتين تستخدمان `runtime` و`initial_deep_link` منها في `bootstrap()` داخل `src/web.rs`. أبقِ بقية الدالة، فإعادة التشغيل تعتمد على استدعاء `perform_reload()` في نهايتها.
 
 تغيير `INSTANCE_NAME` يمنح النسخة الثانية قفلها الخاص فقط، لكن النسختين تظلان تستخدمان مقبس IPC نفسه. أثناء تشغيل النسخة الأولى، لا تستطيع الثانية الارتباط بذلك المقبس، وتُعد قدرتها `second_instance_forwarding` متدهورة.
 

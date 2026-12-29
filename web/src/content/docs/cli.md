@@ -141,12 +141,12 @@ Run the generator with no arguments to open the picker:
 gpui-starter
 ```
 
-A new project is named after the current directory. To choose the name:
+A new project is named `my-app` unless you choose a name:
 
 ```bash
 gpui-starter wizard my-app
 ```
 
-Arrow keys move, Space toggles a module, and Enter applies without another prompt. `q` or Esc quits. In a `--no-default-features` build, `wizard` exits with code 2.
+A new project starts with its name, bundle ID and icon; Enter continues to the module list. There, the arrow keys move, Space toggles a module, and Enter applies without another prompt. `q` or Esc quits the list. In a `--no-default-features` build, `wizard` exits with code 2.
 
 The [full reference](https://github.com/freeoxide/gpui-starter/blob/master/docs/cli.md) covers every flag, JSON output and exit code. The [module table](https://github.com/freeoxide/gpui-starter/blob/master/docs/features.md) lists what each module contains.

@@ -33,7 +33,7 @@ cargo install gpui-starter --locked
 gpui-starter new my-app --preset minimal
 ```
 
-`cargo install` 会从源码构建生成器。[项目生成器页面](/zh/docs/cli/#install-the-generator)列出了无需 Rust 即可安装的预编译二进制文件。无论哪种方式，生成的项目构建时都需要[先决条件](#prerequisites)中的 Rust 工具链。
+`cargo install` 会从源码构建生成器。[项目生成器页面](/zh/docs/cli/#安装生成器)列出了无需 Rust 即可安装的预编译二进制文件。无论哪种方式，生成的项目构建时都需要[先决条件](#先决条件)中的 Rust 工具链。
 
 `--preset` 可取 `minimal`（4 页）、`standard`（默认，9 页）或 `full`（25 页）。`--features music,canvas` 用于添加模块。命令在写入文件前会请求确认；在非交互终端中请传入 `--yes`。
 

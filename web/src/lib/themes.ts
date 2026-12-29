@@ -15,6 +15,8 @@ const tokens = [
   ["--app-bar", "title_bar.background"],
 ] as const;
 
+export const themeCount = Object.values(files).reduce((total, { themes: variants }) => total + variants.length, 0);
+
 export const themes = Object.values(files).flatMap(({ themes: [theme] }) => {
   if (!theme) return [];
   const { name, mode, colors } = theme;

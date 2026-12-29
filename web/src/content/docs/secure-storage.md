@@ -180,7 +180,7 @@ The module exposes free functions, so a test cannot swap them out. Put a trait i
 
 For UI tests, set a `SecureStorageSnapshot` global with `available: false` to exercise the degraded path.
 
-The auth tests in `src/services/auth.test.rs` use the real OS keyring and skip when the probe reports it unavailable.
+The `keyring_store` tests in `src/services/auth.test.rs` use the real OS keyring and skip when the probe reports it unavailable.
 
 ## Keep secrets out of exported config
 

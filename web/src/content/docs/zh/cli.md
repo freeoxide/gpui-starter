@@ -108,7 +108,7 @@ gpui-starter status
 - `add` 会自动拉取所需依赖模块。
 - 如果仍有已选模块依赖你要移除的模块，`remove` 会拒绝执行。传入 `--with-dependents` 可一并移除依赖方。
 - 核心模块无法移除。
-- `regen` 使用已安装生成器内嵌的源码，按保存的模块列表重写项目。要获取上游更新，请[更新生成器](#install-the-generator)，或传入 `--source PATH` 指定本地检出目录。在 gpui-starter 仓库检出目录内时，生成器会使用该检出目录的源码。
+- `regen` 使用已安装生成器内嵌的源码，按保存的模块列表重写项目。要获取上游更新，请[更新生成器](#安装生成器)，或传入 `--source PATH` 指定本地检出目录。在 gpui-starter 仓库检出目录内时，生成器会使用该检出目录的源码。
 
 ## 生成器如何保护你的修改
 
@@ -141,12 +141,12 @@ gpui-starter app
 gpui-starter
 ```
 
-新项目将以当前目录命名。如需指定名称：
+新项目默认命名为 `my-app`。如需指定名称：
 
 ```bash
 gpui-starter wizard my-app
 ```
 
-方向键移动，空格键切换模块，回车键直接应用且不再二次确认。按 `q` 或 Esc 退出。在 `--no-default-features` 构建中，`wizard` 会以退出码 2 退出。
+新项目会先填写名称、Bundle ID 和图标，按回车键进入模块列表。在列表中，方向键移动，空格键切换模块，回车键直接应用且不再二次确认，按 `q` 或 Esc 退出。在 `--no-default-features` 构建中，`wizard` 会以退出码 2 退出。
 
 [完整参考文档](https://github.com/freeoxide/gpui-starter/blob/master/docs/cli.md)涵盖了所有标志、JSON 输出和退出码。[模块列表](https://github.com/freeoxide/gpui-starter/blob/master/docs/features.md)列出了每个模块包含的内容。

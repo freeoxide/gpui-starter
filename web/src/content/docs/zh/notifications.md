@@ -230,7 +230,7 @@ pub struct NotificationRequest {
 | 级别 | 行为 |
 |------|------|
 | `ForegroundOnly` | 如果原生投递失败，则通过 `window.push_notification` 显示应用内 toast。 |
-| `BackgroundWorthy` | 原生投递失败时不显示应用内 toast。适用于更新检查、同步状态和其他非紧急后台事件。 |
+| `BackgroundWorthy` | 原生投递失败时不显示应用内 toast。适用于更新检查、同步状态和其他后台事件。在 Linux 上以 critical 紧急级别发送，不受勿扰模式限制。 |
 
 ### 发送流程
 

@@ -1,6 +1,6 @@
 ---
 question: "Why use gpui-starter instead of starting from scratch?"
-description: "It gives you routing, 24 theme files, i18n, form validation, credential storage and SQLite in the default build, so you start on your own features."
+description: "It gives you routing, 40 themes, i18n, form validation, credential storage and SQLite in the default build, so you start on your own features."
 category: "Getting Started"
 order: 2
 ---
@@ -10,7 +10,7 @@ Use it to skip writing page routing, theme switching, form validation, credentia
 ## What you get
 
 - **Navigation.** Multi-page routing with a sidebar. See the [routing docs](/docs/routing/).
-- **Themes.** 24 built-in themes with live switching. Add a theme by placing a JSON file in `themes/`. Theme files are embedded at build time. When you run from a checkout, edits in `themes/` apply without a restart. See [themes](/docs/themes/).
+- **Themes.** 40 built-in themes with live switching. Add a theme by placing a JSON file in `themes/`. Theme files are embedded at build time. When you run from a checkout, edits in `themes/` apply without a restart. See [themes](/docs/themes/).
 - **i18n.** English (`en`) and Chinese (`zh-CN`), using rust-i18n and YAML files in `locales/`. A new language needs a YAML file, a locale constant in `src/foundation/identity.rs`, and entries in `KNOWN_LOCALES` (`src/state/config_validation.rs`) and `AppConfig::normalized()` (`src/state/config_store.rs`), plus menu, Settings and first-run buttons. See [adding a language](/faq/internationalization/).
 - **Forms.** Validation with `gpui-form` and koruma validators (`form` feature, on by default). The example is `src/features/pages/form_page.rs`. See [forms](/docs/forms/).
 - **Command palette.** Cmd+K (macOS) or Ctrl+K (Linux, Windows) opens a fuzzy-search launcher. See [command launcher](/docs/command-launcher/).
