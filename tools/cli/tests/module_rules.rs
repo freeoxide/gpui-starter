@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use gpui_starter::manifest::{Manifest, ModuleDef, Tier, parse_manifest};
-use gpui_starter::resolve::resolve;
+use gpui_starter::resolve::{platform_allows, preset_requested, resolve};
 use gpui_starter::source::glob_match;
 
 fn root() -> PathBuf {
@@ -290,4 +290,190 @@ fn every_optional_module_is_listed_once_after_the_ones_it_needs() {
     }
     let optional = manifest.modules.values().filter(|m| m.tier != Tier::Core);
     assert!(optional.map(|m| m.id.as_str()).eq(listed));
+}
+
+fn assert_disjoint<'a>(
+    manifest: &'a Manifest,
+    label: &str,
+    keys: impl Fn(&'a ModuleDef) -> Vec<&'a str>,
+) {
+    let mut seen: BTreeMap<&'a str, &'a str> = BTreeMap::new();
+    for module in manifest.modules.values() {
+        for key in keys(module) {
+            if let Some(other) = seen.insert(key, module.id.as_str()) {
+                panic!("duplicate {label} {key:?} in {other} and {}", module.id);
+            }
+        }
+    }
+}
+
+#[test]
+fn catalog_requires_graph_is_acyclic_and_references_are_valid() {
+    let manifest = manifest();
+    let mut visiting = BTreeSet::new();
+    let mut visited = BTreeSet::new();
+
+    fn visit<'a>(
+        manifest: &'a Manifest,
+        id: &'a str,
+        visiting: &mut BTreeSet<&'a str>,
+        visited: &mut BTreeSet<&'a str>,
+    ) {
+        if visited.contains(id) {
+            return;
+        }
+        assert!(visiting.insert(id), "requires cycle involving {id}");
+        let module = &manifest.modules[id];
+        for required in &module.requires {
+            assert!(
+                manifest.modules.contains_key(required),
+                "{id} requires unknown module {required}"
+            );
+            visit(manifest, required, visiting, visited);
+        }
+        for conflict in &module.conflicts {
+            assert_ne!(conflict, id, "{id} conflicts with itself");
+            assert!(
+                manifest.modules.contains_key(conflict),
+                "{id} conflicts with unknown module {conflict}"
+            );
+        }
+        visiting.remove(id);
+        visited.insert(id);
+    }
+
+    for id in manifest.modules.keys() {
+        visit(&manifest, id, &mut visiting, &mut visited);
+    }
+}
+
+#[test]
+fn catalog_presets_satisfy_core_closure_conflict_and_chain_invariants() {
+    let manifest = manifest();
+    let core = manifest.core_ids();
+    let minimal_req = preset_requested(&manifest, "minimal").expect("minimal preset");
+    let standard_req = preset_requested(&manifest, "standard").expect("standard preset");
+    let full_req = preset_requested(&manifest, "full").expect("full preset");
+
+    let minimal = resolve(&manifest, &minimal_req)
+        .expect("minimal resolves")
+        .resolved;
+    let standard = resolve(&manifest, &standard_req)
+        .expect("standard resolves")
+        .resolved;
+    let full = resolve(&manifest, &full_req)
+        .expect("full resolves")
+        .resolved;
+
+    assert_eq!(minimal_req, core);
+    assert_eq!(standard_req, manifest.standard_ids());
+    assert_eq!(full_req, manifest.all_ids());
+    assert!(minimal_req.is_subset(&standard_req));
+    assert!(standard_req.is_subset(&full_req));
+    assert!(minimal.is_subset(&standard));
+    assert!(standard.is_subset(&full));
+    assert_eq!(full, manifest.all_ids());
+
+    for (name, requested, resolved) in [
+        ("minimal", &minimal_req, &minimal),
+        ("standard", &standard_req, &standard),
+        ("full", &full_req, &full),
+    ] {
+        assert!(core.is_subset(requested), "{name} requested missing core");
+        assert!(core.is_subset(resolved), "{name} resolved missing core");
+        for id in resolved {
+            let module = &manifest.modules[id];
+            for required in &module.requires {
+                assert!(
+                    resolved.contains(required),
+                    "{name}: {id} requires {required}, missing from resolved set"
+                );
+            }
+            for conflict in &module.conflicts {
+                assert!(
+                    !resolved.contains(conflict),
+                    "{name}: {id} conflicts with {conflict}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn catalog_ownership_fields_are_disjoint() {
+    let manifest = manifest();
+    assert_disjoint(&manifest, "host", |m| {
+        m.pages.iter().map(|p| p.host.as_str()).collect()
+    });
+    assert_disjoint(&manifest, "variant", |m| {
+        m.pages.iter().map(|p| p.variant.as_str()).collect()
+    });
+    assert_disjoint(&manifest, "command", |m| {
+        m.commands.iter().map(|c| c.id.as_str()).collect()
+    });
+    assert_disjoint(&manifest, "title_key", |m| {
+        m.pages.iter().map(|p| p.title_key.as_str()).collect()
+    });
+    assert_disjoint(&manifest, "migration", |m| {
+        m.migrations
+            .iter()
+            .map(|mig| mig.version.as_str())
+            .collect()
+    });
+    assert_disjoint(&manifest, "server", |m| {
+        m.server.iter().map(|s| s.crate_name.as_str()).collect()
+    });
+    assert_disjoint(&manifest, "locale", |m| {
+        m.locales.iter().map(String::as_str).collect()
+    });
+    assert_disjoint(&manifest, "asset", |m| {
+        m.assets.iter().map(String::as_str).collect()
+    });
+}
+
+#[test]
+fn minimal_preset_is_wasm_runnable() {
+    let manifest = manifest();
+    let minimal_req = preset_requested(&manifest, "minimal").expect("minimal preset");
+    let minimal = resolve(&manifest, &minimal_req)
+        .expect("minimal resolves")
+        .resolved;
+    for id in &minimal {
+        let module = &manifest.modules[id];
+        assert!(
+            platform_allows(&module.platforms, "wasm"),
+            "minimal module {id} is not wasm-runnable: {:?}",
+            module.platforms
+        );
+    }
+}
+
+#[test]
+fn catalog_platforms_use_known_vocabulary() {
+    let manifest = manifest();
+    const ALLOWED: &[&str] = &[
+        "any",
+        "*",
+        "all",
+        "wasm",
+        "web",
+        "wasm-only",
+        "wasm-stub",
+        "native",
+        "desktop",
+        "native-only",
+        "not-wasm",
+        "not-web",
+    ];
+    for module in manifest.modules.values() {
+        for raw in &module.platforms {
+            let entry = raw.trim().to_ascii_lowercase();
+            let entry = entry.strip_prefix('!').unwrap_or(&entry);
+            assert!(
+                ALLOWED.contains(&entry),
+                "module {} has unknown platform entry {raw:?}",
+                module.id
+            );
+        }
+    }
 }

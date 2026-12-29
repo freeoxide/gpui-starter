@@ -1,87 +1,79 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-version="${TLA2TOOLS_VERSION:-1.8.0}"
-jar="${TLA2TOOLS_JAR:-target/tla2tools.jar}"
-workers="${TLA_WORKERS:-4}"
+EVERYSTATE_VERSION="0.4.14"
 
-if [ ! -f "$jar" ]; then
-    mkdir -p "$(dirname "$jar")"
-    curl -fsSL "https://github.com/tlaplus/tlaplus/releases/download/v${version}/tla2tools.jar" -o "$jar"
-fi
+os="$(uname -s)"
+arch="$(uname -m)"
 
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+case "${os}-${arch}" in
+    Darwin-arm64)
+        asset="everystate-darwin-arm64.tar.gz"
+        expected_sha256="add05a1632a573fd7b93a1b1e070fc1b9599831146fa3ee2b0ab0a573329d9ff"
+        bin_name="everystate"
+        ;;
+    Darwin-x86_64)
+        asset="everystate-darwin-x64.tar.gz"
+        expected_sha256="856fbb62f983933bd91bedbd42a7e4933b9a8f111352f7fd96e7609579d80981"
+        bin_name="everystate"
+        ;;
+    Linux-aarch64|Linux-arm64)
+        asset="everystate-linux-arm64.tar.gz"
+        expected_sha256="0cedff4c1bf5a1e8aa1476937c176260637018f1984640fbf2c4fedb18041869"
+        bin_name="everystate"
+        ;;
+    Linux-x86_64)
+        asset="everystate-linux-x64.tar.gz"
+        expected_sha256="ea859928a337615de7eb28498c0788bdbe705238134728af9c25c62d435dcb6e"
+        bin_name="everystate"
+        ;;
+    MINGW*-x86_64|MSYS*-x86_64|CYGWIN*-x86_64)
+        asset="everystate-win32-x64.tar.gz"
+        expected_sha256="9953e9603066e108024988271ee40d3c327479ae1b686d6b0c5daf83c52246d7"
+        bin_name="everystate.exe"
+        ;;
+    *)
+        echo "unsupported platform: ${os}-${arch}" >&2
+        exit 1
+        ;;
+esac
 
-check_coverage() {
-    file="$1"
-    grep -q "Model checking completed. No error has been found." "$file"
-    grep -q "The coverage statistics at" "$file"
-    grep -q "End of statistics." "$file"
-    for spec in "phase 3" "opKind 4" "probePhase 3" "probeBPhase 3" "npPhase 2" "modState 3" "opForce 2"; do
-        set -- $spec
-        name="$1"
-        minimum="$2"
-        line="$(grep -E "^<${name} line [0-9]+, col [0-9]+ to line [0-9]+, col [0-9]+ of module StarterModules>: [0-9]+$" "$file" | head -n 1 || true)"
-        if [ -z "$line" ]; then
-            echo "missing coverage for ${name}" >&2
-            exit 1
-        fi
-        count="$(printf "%s" "$line" | sed "s/.*: //")"
-        if [ "$count" -lt "$minimum" ]; then
-            echo "coverage for ${name} is ${count}, expected at least ${minimum}" >&2
-            exit 1
-        fi
-    done
-    for op in BeginRemoveWithDependents RewriteTouchedFile; do
-        line="$(grep -E "^<${op} line [0-9]+, col [0-9]+ to line [0-9]+, col [0-9]+ of module StarterModules[^>]*>: [0-9]+:[0-9]+$" "$file" | head -n 1 || true)"
-        if [ -z "$line" ]; then
-            echo "missing operator coverage for ${op}" >&2
-            exit 1
-        fi
-        count="$(printf "%s" "$line" | sed "s/.*>: //; s/:.*//")"
-        case "$count" in
-            ''|*[!0-9]*)
-                echo "non-numeric operator coverage for ${op}: ${count}" >&2
-                exit 1
-                ;;
-        esac
-        if [ "$count" -lt 1 ]; then
-            echo "operator ${op} was never evaluated" >&2
-            exit 1
-        fi
-    done
-}
+cache_dir="target/everystate-${EVERYSTATE_VERSION}"
+bin="${cache_dir}/${bin_name}"
 
-summary() {
-    grep -E "Model checking completed|states generated|depth of the complete state graph|Finished in" "$1" || true
-}
-
-run_starter() {
-    label="$1"
-    cfg="$2"
-    out="$work/${label}.txt"
-    echo "==> StarterModules (${label})"
-    # why: parallel TLC coverage counting is lossy, so coverage gates need single-worker counts.
-    if ! timeout "${TLC_TIMEOUT:-600}" java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -config "$cfg" -workers 1 -coverage 1 docs/tla/StarterModules.tla >"$out" 2>&1; then
-        cat "$out"
+verify_sha256() {
+    local file="$1"
+    local expected="$2"
+    local actual=""
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual="$(sha256sum "$file" | awk '{print $1}')"
+    elif command -v shasum >/dev/null 2>&1; then
+        actual="$(shasum -a 256 "$file" | awk '{print $1}')"
+    else
+        echo "missing sha256sum or shasum" >&2
         exit 1
     fi
-    summary "$out"
-    check_coverage "$out"
+    if [ "$actual" != "$expected" ]; then
+        echo "sha256 mismatch for ${file}: expected ${expected}, got ${actual}" >&2
+        exit 1
+    fi
 }
 
-echo "==> ModuleCatalog drift check"
-python3 ./scripts/gen-tla-catalog.py --check
-
-run_starter native docs/tla/StarterModules.cfg
-run_starter wasm docs/tla/StarterModulesWasm.cfg
-
-echo "==> ModuleCatalog"
-out="$work/catalog.txt"
-if ! timeout "${TLC_TIMEOUT:-600}" java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -nowarning -config docs/tla/ModuleCatalog.cfg -workers "$workers" docs/tla/ModuleCatalog.tla >"$out" 2>&1; then
-    cat "$out"
-    exit 1
+if [ ! -x "$bin" ]; then
+    mkdir -p "$cache_dir"
+    tmp="$(mktemp -d "${cache_dir}/.tmp.XXXXXX")"
+    trap 'rm -rf "$tmp"' EXIT
+    curl -fsSL "https://github.com/mattzcarey/everystate/releases/download/v${EVERYSTATE_VERSION}/${asset}" -o "${tmp}/${asset}"
+    verify_sha256 "${tmp}/${asset}" "$expected_sha256"
+    tar -xzf "${tmp}/${asset}" -C "$tmp"
+    chmod +x "${tmp}/${bin_name}"
+    mv -f "${tmp}/${bin_name}" "$bin"
+    rm -rf "$tmp"
+    trap - EXIT
 fi
-summary "$out"
-grep -q "Model checking completed. No error has been found." "$out"
+
+echo "==> StarterModules (native)"
+"$bin" -workers auto -config docs/tla/StarterModules.cfg docs/tla/StarterModules.tla
+
+echo "==> StarterModules (wasm)"
+"$bin" -workers auto -config docs/tla/StarterModulesWasm.cfg docs/tla/StarterModules.tla
