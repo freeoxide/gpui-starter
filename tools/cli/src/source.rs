@@ -84,6 +84,9 @@ fn collect_deps(value: &toml::Value, out: &mut BTreeMap<String, Vec<FoundDep>>) 
     }
 }
 
+const SKIPPED_DIRS: &[&str] = &["target", ".git", "node_modules"];
+const WEBSITE_DIR: &str = "web";
+
 pub struct FsSource {
     pub root: PathBuf,
 }
@@ -142,11 +145,16 @@ impl Source for FsSource {
             for entry in entries {
                 let entry = entry?;
                 let name = entry.file_name().to_string_lossy().into_owned();
-                if name == "target" || name == ".git" || name == "node_modules" {
+                let is_website = name == WEBSITE_DIR && dir == self.root;
+                if is_website || SKIPPED_DIRS.contains(&name.as_str()) {
                     continue;
                 }
                 let path = entry.path();
-                let meta = std::fs::symlink_metadata(&path)?;
+                let meta = match std::fs::symlink_metadata(&path) {
+                    Ok(meta) => meta,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(e) => return Err(GenError::io(format!("read {}: {e}", path.display()))),
+                };
                 let rel = path.strip_prefix(&self.root).unwrap_or(&path).to_path_buf();
                 let rel_posix = crate::paths::to_posix(&rel);
                 if rel_posix == crate::state::STATE_FILE || rel_posix == crate::state::JOURNAL_FILE

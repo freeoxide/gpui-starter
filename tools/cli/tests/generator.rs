@@ -383,6 +383,14 @@ fn dev_dependencies_follow_the_selected_modules() -> GenResult<()> {
 }
 
 #[test]
+fn listing_skips_the_website_but_keeps_nested_web_modules() -> GenResult<()> {
+    let listing = repo_source().list_files()?;
+    assert!(!listing.iter().any(|path| path.starts_with("web/")));
+    assert!(listing.iter().any(|path| path == "src/shell/web/mod.rs"));
+    Ok(())
+}
+
+#[test]
 fn target_specific_dependencies_keep_every_declared_target() -> GenResult<()> {
     let cargo = generated_manifest("minimal", &[])?;
     let targets = &cargo["target"];
