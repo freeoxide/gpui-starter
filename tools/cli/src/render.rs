@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::error::{GenError, GenResult};
 use crate::icon::{AppIcon, ICON_DIR};
 use crate::identity::Identity;
-use crate::manifest::{Manifest, MigrationDef, ModuleDef};
+use crate::manifest::{DepDef, Manifest, MigrationDef, ModuleDef};
 use crate::source::{FoundDep, Source, glob_match};
 
 #[derive(Debug, Clone)]
@@ -271,6 +271,61 @@ fn lookup_dep(
     Ok(candidates[0].clone())
 }
 
+fn path_spec(path: &str) -> toml::Value {
+    let mut table = toml::value::Table::new();
+    table.insert("path".to_string(), toml::Value::String(path.to_string()));
+    toml::Value::Table(table)
+}
+
+fn insert_dep(
+    deps: &mut BTreeMap<(String, Option<String>), ResolvedDep>,
+    module_id: &str,
+    name: String,
+    target: Option<String>,
+    spec: toml::Value,
+) -> GenResult<()> {
+    let key = (name.clone(), target.clone());
+    match deps.get(&key) {
+        Some(existing) if toml_inline(&existing.spec) != toml_inline(&spec) => {
+            Err(GenError::resolution(format!(
+                "conflicting dependency specs for {name} in module {module_id}"
+            )))
+        }
+        Some(_) => Ok(()),
+        None => {
+            deps.insert(key, ResolvedDep { name, spec, target });
+            Ok(())
+        }
+    }
+}
+
+fn declarations(
+    document: &toml::Value,
+    specs: &BTreeMap<String, Vec<FoundDep>>,
+    dep: &DepDef,
+    module_id: &str,
+) -> GenResult<Vec<FoundDep>> {
+    let shared = lookup_dep(specs, &dep.name, &dep.target, module_id)?;
+    if dep.target.is_some() {
+        return Ok(vec![FoundDep {
+            target: shared.target.or_else(|| dep.target.clone()),
+            ..shared
+        }]);
+    }
+    let per_target = specs[&dep.name]
+        .iter()
+        .filter(|found| found.target.is_some())
+        .map(|found| FoundDep {
+            spec: resolve_workspace_spec(document, &dep.name, &found.spec),
+            ..found.clone()
+        });
+    Ok(Some(shared)
+        .filter(|found| found.target.is_none())
+        .into_iter()
+        .chain(per_target)
+        .collect())
+}
+
 fn collect_workspace_refs(value: &toml::Value, out: &mut BTreeSet<String>) {
     let Some(root) = value.as_table() else { return };
     let scan = |table: &toml::value::Table, out: &mut BTreeSet<String>| {
@@ -348,10 +403,12 @@ fn render_cargo(
     warnings: &mut Vec<String>,
 ) -> GenResult<String> {
     let specs = source.dep_specs()?;
+    let source_manifest = read_source_manifest(source)?;
     let vendored_names: BTreeMap<String, String> = vendored_dirs
         .iter()
         .map(|dir| (basename(dir), dir.clone()))
         .collect();
+    let no_features = BTreeSet::new();
     let mut deps: BTreeMap<(String, Option<String>), ResolvedDep> = BTreeMap::new();
     let mut feature_deps: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut dep_feature_union: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -379,62 +436,31 @@ fn render_cargo(
             continue;
         }
         for dep in &module.deps {
-            let (spec_raw, target) = if let Some(vendored_path) = vendored_names.get(&dep.name) {
-                let mut table = toml::value::Table::new();
-                table.insert(
-                    "path".to_string(),
-                    toml::Value::String(vendored_path.clone()),
-                );
-                (toml::Value::Table(table), None)
-            } else if let Some(inline) = &dep.spec {
-                (inline.clone(), dep.target.clone())
-            } else {
-                let found = lookup_dep(&specs, &dep.name, &dep.target, &module.id)?;
-                (
-                    found.spec.clone(),
-                    found.target.clone().or_else(|| dep.target.clone()),
-                )
+            let declared = match (vendored_names.get(&dep.name), &dep.spec) {
+                (Some(path), _) => vec![FoundDep {
+                    name: dep.name.clone(),
+                    spec: path_spec(path),
+                    target: None,
+                }],
+                (None, Some(inline)) => vec![FoundDep {
+                    name: dep.name.clone(),
+                    spec: inline.clone(),
+                    target: dep.target.clone(),
+                }],
+                (None, None) => declarations(&source_manifest, &specs, dep, &module.id)?,
             };
-            let empty_features: BTreeSet<String> = BTreeSet::new();
-            let spec = with_dep_features(
-                spec_raw,
-                dep_feature_union.get(&dep.name).unwrap_or(&empty_features),
-            );
-            let optional = spec
-                .get("optional")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            if optional {
-                if let Some(feature) = &module.feature {
-                    feature_deps
-                        .entry(feature.clone())
-                        .or_default()
-                        .insert(format!("dep:{}", dep.name));
+            let wanted = dep_feature_union.get(&dep.name).unwrap_or(&no_features);
+            for found in declared {
+                let spec = with_dep_features(found.spec, wanted);
+                if spec.get("optional").and_then(|v| v.as_bool()) == Some(true) {
+                    for feature in module.feature.iter().chain(&module.optional_features) {
+                        feature_deps
+                            .entry(feature.clone())
+                            .or_default()
+                            .insert(format!("dep:{}", dep.name));
+                    }
                 }
-                for feature in &module.optional_features {
-                    feature_deps
-                        .entry(feature.clone())
-                        .or_default()
-                        .insert(format!("dep:{}", dep.name));
-                }
-            }
-            let key = (dep.name.clone(), target.clone());
-            if let Some(existing) = deps.get(&key) {
-                if toml_inline(&existing.spec) != toml_inline(&spec) {
-                    return Err(GenError::resolution(format!(
-                        "conflicting dependency specs for {} in module {}",
-                        dep.name, module.id
-                    )));
-                }
-            } else {
-                deps.insert(
-                    key,
-                    ResolvedDep {
-                        name: dep.name.clone(),
-                        spec,
-                        target,
-                    },
-                );
+                insert_dep(&mut deps, &module.id, found.name, found.target, spec)?;
             }
         }
     }
@@ -536,7 +562,6 @@ fn render_cargo(
         ));
     }
     out.push('\n');
-    let source_manifest = read_source_manifest(source)?;
     out.push_str(&render_check_cfg(&source_manifest, &features));
     if !workspace_refs.is_empty() {
         out.push_str("[workspace.dependencies]\n");

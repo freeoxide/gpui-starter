@@ -97,7 +97,7 @@ deps = [
   "web-time",
   "windows",
 ]
-dep_features = ["chrono/serde", "image/png", "tokio/io-util", "tokio/net", "tokio/rt-multi-thread"]
+dep_features = ["chrono/serde", "image/png"]
 optional_features = []
 requires = []
 conflicts = []
@@ -568,7 +568,7 @@ order = 140
 files = ["src/features/pages/multiuser_canvas/**", "demo/collab-protocol/**", "demo/collab-server/**"]
 exclude = []
 deps = ["collab-protocol", "futures-util", "rust_socketio", "tokio"]
-dep_features = ["rust_socketio/async", "tokio/io-util", "tokio/net", "tokio/rt-multi-thread"]
+dep_features = ["rust_socketio/async"]
 optional_features = []
 requires = ["canvas"]
 conflicts = []
