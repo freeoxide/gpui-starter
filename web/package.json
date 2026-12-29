@@ -12,7 +12,7 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && rm -f dist/pagefind/pagefind-{ui,component-ui,modular-ui,highlight}.{js,css}",
+    "build": "astro build && bun scripts/finish-build.ts",
     "preview": "astro preview",
     "deploy": "bun run build && cf deploy ./dist",
     "deploy:preview": "bun run build && cf previews deploy ./dist",

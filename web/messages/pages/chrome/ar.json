@@ -21,5 +21,8 @@
   "site_chrome_head_changelog_description": "سجل إصدارات gpui-starter، قالب GPUI لتطبيقات سطح المكتب بلغة Rust: الميزات المضافة والتغييرات والإصلاحات في كل إصدار مع تواريخها.",
   "site_chrome_head_privacy_description": "ما يجمعه موقع gpui-starter عبر Google Analytics، وكيفية إلغاء الاشتراك، ولماذا لا يرسل البناء الافتراضي لتطبيق سطح المكتب أي بيانات قياس عن بُعد.",
   "site_chrome_head_terms_description": "شروط استخدام gpui-starter، قالب تطبيقات سطح المكتب مفتوح المصدر. رخصة MIT، بلا ضمان، مع إشعارات الاعتماديات الخارجية ومعلومات العلامات التجارية.",
-  "site_chrome_promo_label": "أيضًا من hmziq"
+  "site_chrome_promo_label": "أيضًا من hmziq",
+  "site_chrome_not_found_start": "ثبّت Rust وشغّل التطبيق",
+  "site_chrome_not_found_generator": "أنشئ مشروعًا بالوحدات التي تختارها",
+  "site_chrome_not_found_download": "مولّد المشاريع والتطبيق التجريبي"
 }
