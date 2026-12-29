@@ -54,7 +54,7 @@ const posts = (await postItems()).slice(0, 2);
 >
   <HeroShell asideSize="wide" class="dark py-16 text-foreground lg:pt-24 lg:pb-32">
     <Fragment slot="stage">
-      <ShaderMaterial preset="copper-sweep" rendering="live" animated={false} controls={false} loading="eager" fetchpriority="high" class="absolute inset-0" />
+      <ShaderMaterial preset="copper-sweep" rendering="image" controls={false} loading="eager" fetchpriority="high" class="absolute inset-0" />
       <div aria-hidden="true" class="absolute inset-0 bg-background/50"></div>
     </Fragment>
     <AccentTitle slot="heading" title={site_home_hero_title()} class="max-w-[13ch] font-semibold text-display" />

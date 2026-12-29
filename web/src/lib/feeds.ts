@@ -3,12 +3,12 @@ import { baseLocale } from "#src/lib/locale-paths";
 import { siteIndex } from "#src/lib/site-index";
 import site from "#src/site";
 
-export async function blogFeed(selfUrl: string, locale: string = baseLocale) {
+export async function blogFeed(selfUrl: string) {
   const channel: FeedChannel = {
     title: site.feeds?.title ?? site.name,
     link: `${site.url}/`,
     description: "Tutorials, framework comparisons and release notes for building Rust desktop apps with GPUI.",
-    language: locale,
+    language: baseLocale,
     locale: baseLocale,
     selfUrl,
     author: site.author?.name,

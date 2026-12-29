@@ -87,6 +87,10 @@
   ! Content-Type
   Content-Type: text/plain; charset=utf-8
 
+/promo/*
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
 /pagefind/pagefind.js
   ! Cache-Control
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400

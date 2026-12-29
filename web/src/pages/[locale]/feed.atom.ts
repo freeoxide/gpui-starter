@@ -10,6 +10,6 @@ export async function getStaticPaths() {
 
 export const GET: APIRoute = async ({ params }) => {
   const locale = params.locale ?? baseLocale;
-  const { channel, items } = await blogFeed(localizedPath("/feed.atom", locale, { locales, baseLocale }), locale);
+  const { channel, items } = await blogFeed(localizedPath("/feed.atom", locale, { locales, baseLocale }));
   return new Response(atomFeed(channel, items), { headers: { "content-type": "application/atom+xml; charset=utf-8" } });
 };
