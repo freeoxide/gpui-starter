@@ -125,11 +125,11 @@ fn vs_main(@builtin(instance_index) ii: u32,
     let p = particles_draw[ii];
     let clip = params.mvp * vec4<f32>(p.pos.xyz, 1.0);
     let ndc = clip.xyz / clip.w;
-    // clip.w is the view depth, so quads shrink with distance; misc.w
-    // (height/width) cancels the viewport's aspect so quads stay square.
-    let size = p.pos.w * params.misc.z / max(clip.w, 0.1);
+    let view_depth = max(clip.w, 0.1);
+    let height_over_width = params.misc.w;
+    let size = p.pos.w * params.misc.z / view_depth;
     var out: VOut;
-    let offset = vec2<f32>(corners[vi].x * size * params.misc.w, corners[vi].y * size);
+    let offset = vec2<f32>(corners[vi].x * size * height_over_width, corners[vi].y * size);
     out.pos = vec4<f32>((ndc.xy + offset) * clip.w, clip.z, clip.w);
     out.speed = length(p.vel.xyz);
     return out;
@@ -190,7 +190,7 @@ const OUTPUT_IDENTITY_WGSL: &str = r#"
 fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let uv = frag.xy / vec2<f32>(textureDimensions(scene_tex, 0));
     let c = textureSample(scene_tex, scene_sampler, uv);
-    // BGRA byte order into the Rgba8Unorm target: RenderImage wants BGRA.
+    // why: gpui RenderImage reads BGRA bytes, and the target is Rgba8Unorm.
     return vec4<f32>(c.b, c.g, c.r, c.a);
 }
 "#;

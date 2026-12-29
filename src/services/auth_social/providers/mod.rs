@@ -45,7 +45,7 @@ pub(crate) fn revoke_denied(status: reqwest::StatusCode, body: String) -> AuthEr
 }
 
 pub(crate) struct PendingRedirect {
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     pub(crate) port: Option<u16>,
     wait: Option<tokio::sync::oneshot::Receiver<String>>,
     pub(crate) abort: Option<tokio::task::AbortHandle>,
@@ -54,6 +54,7 @@ pub(crate) struct PendingRedirect {
 impl PendingRedirect {
     pub(crate) fn scheme_marker() -> Self {
         Self {
+            #[cfg(test)]
             port: None,
             wait: None,
             abort: None,
@@ -79,6 +80,7 @@ pub(crate) fn start_redirect(mode: RedirectMode) -> Result<(PendingRedirect, Str
 impl From<LoopbackHandle> for PendingRedirect {
     fn from(handle: LoopbackHandle) -> Self {
         Self {
+            #[cfg(test)]
             port: Some(handle.port),
             wait: Some(handle.wait),
             abort: Some(handle.abort),

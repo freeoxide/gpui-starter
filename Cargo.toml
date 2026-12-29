@@ -10,7 +10,7 @@ default-members = ["."]
 exclude = ["tools/cli"]
 
 [workspace.dependencies]
-# why: freeoxide master pins gpui-pre 0.3.16 and kit 0.13.0, which cannot unify with kit 1.0.0's gpui 0.3.0.
+# why: freeoxide master pins gpui-pre 0.3.16 and kit 0.13.0, which cannot unify with kit 1.1.0's gpui 0.3.0.
 gpui-form = { package = "freeoxide-gpui-form", git = "https://github.com/hmziqagent/gpui-form", rev = "e967e8fa7127cd983f6fe9d524c839e00c92aa0e" }
 
 # why: the kit re-exports gpui's accesskit 0.24.x; a separately-versioned copy is type-incompatible.
@@ -20,11 +20,9 @@ gpui-kit = "1.1.0"
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-strum = { version = "0.28", features = ["derive"] }
 
 # why: tokio's base features must compile on wasm32; net and io-util are re-added in the not-wasm table.
 tokio = { version = "1", features = ["rt", "sync", "time"] }
-tokio-util = { version = "0.7", features = ["rt"] }
 async-trait = "0.1"
 
 tracing = "0.1"
@@ -95,8 +93,6 @@ standard = [
     "storage-sqlite",
     "locale-zh",
 ]
-lean = []
-minimal = ["lean"]
 full = [
     "standard",
     "query-devtools",
@@ -222,14 +218,12 @@ serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 tokio.workspace = true
-tokio-util.workspace = true
 async-trait.workspace = true
 rust-i18n.workspace = true
 unic-langid = { workspace = true, optional = true }
 regex.workspace = true
 koruma = { workspace = true, optional = true }
 koruma-collection = { workspace = true, optional = true }
-strum.workspace = true
 gpui-form = { workspace = true, optional = true }
 thiserror = "2.0.18"
 uuid = { version = "1.23.1", features = ["v4", "serde"] }
@@ -466,5 +460,5 @@ gpui-pre-macros = { opt-level = 3 }
 # why: published gpui-query asks for gpui 0.2, which would build a second engine beside =0.3.0.
 # >>> gpui-query-local >>>
 gpui-query = { git = "https://github.com/hmziqagent/gpui-query", rev = "fc622eb9b43339217dad71462173aba58e736bdd" }
-# gpui-query = { path = "/Users/hmziq/fo/gpui-query/crates/gpui-query" }
+# gpui-query = { path = "../gpui-query/crates/gpui-query" }
 # <<< gpui-query-local <<<
