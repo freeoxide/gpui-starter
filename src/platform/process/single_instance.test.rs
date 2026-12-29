@@ -409,9 +409,19 @@ fn lock_file_is_pinned_to_the_per_user_cache_dir() {
     }
 }
 
+fn unique_lock_name(dir: &Path) -> String {
+    let name = format!("com.gpui-starter.tests.{}", uuid::Uuid::new_v4());
+    if cfg!(target_os = "macos") {
+        dir.join(name).display().to_string()
+    } else {
+        name
+    }
+}
+
 #[test]
 fn a_live_lock_holder_forces_the_busy_outcome() {
-    let name = format!("com.gpui-starter.tests.{}", uuid::Uuid::new_v4());
+    let dir = tempdir().unwrap();
+    let name = unique_lock_name(dir.path());
     let first = acquire_instance_lock(&name);
     assert!(
         matches!(first, AcquireOutcome::Acquired(_)),
@@ -427,7 +437,8 @@ fn a_live_lock_holder_forces_the_busy_outcome() {
 
 #[test]
 fn a_released_lock_is_reacquired_by_the_next_instance() {
-    let name = format!("com.gpui-starter.tests.{}", uuid::Uuid::new_v4());
+    let dir = tempdir().unwrap();
+    let name = unique_lock_name(dir.path());
     let first = acquire_instance_lock(&name);
     assert!(matches!(first, AcquireOutcome::Acquired(_)));
     drop(first);

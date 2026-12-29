@@ -30,10 +30,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
         let name = path.to_string_lossy().into_owned();
         if path.is_dir() {
             rust_files(&path, out);
-        } else if name.ends_with(".rs")
-            && !name.ends_with(".test.rs")
-            && !name.ends_with(".tests.rs")
-        {
+        } else if name.ends_with(".rs") && !name.ends_with(".test.rs") {
             out.push(path);
         }
     }

@@ -79,5 +79,3 @@ MC.out
 
 # zcode orchestration state
 .zcode/
-
-/com.gpui-starter.tests.*

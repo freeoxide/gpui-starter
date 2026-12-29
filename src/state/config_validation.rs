@@ -239,5 +239,5 @@ fn validate_granted_permissions(granted: &HashSet<String>) -> Vec<ConfigLint> {
 }
 
 #[cfg(test)]
-#[path = "config_validation.tests.rs"]
+#[path = "config_validation.test.rs"]
 mod config_validation_tests;

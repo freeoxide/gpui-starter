@@ -140,7 +140,6 @@ tests = [
   "src/shell/route.test.rs",
   "src/shell/root.test.rs",
   "src/state/*.test.rs",
-  "src/state/config_validation.tests.rs",
   "src/runtime/**/*.test.rs",
   "src/platform/input/shortcuts.test.rs",
   "src/platform/process/single_instance.test.rs",
