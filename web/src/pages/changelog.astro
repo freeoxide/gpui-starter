@@ -1,4 +1,6 @@
 ---
+import { brandkit_pages_nav_changelog } from "$paraglide/messages/brandkit_pages_nav_changelog.js";
+import { site_chrome_head_changelog_description } from "$paraglide/messages/site_chrome_head_changelog_description.js";
 import { changelogPage } from "@hmziqrs/brand-core/changelog";
 import ReleaseTimelinePage from "#brand/blocks/content/release-timeline-page.astro";
 import Container from "#brand/blocks/site/container.astro";
@@ -11,9 +13,8 @@ import { changelog } from "#src/lib/release";
 
 <Site
   head={{
-    title: headTitle("Changelog"),
-    description:
-      "Release history for gpui-starter, a GPUI template for Rust desktop apps: added features, changes and fixes in each version, with dates.",
+    title: headTitle(brandkit_pages_nav_changelog()),
+    description: site_chrome_head_changelog_description(),
   }}>
   <SitePage title="Changelog">
     <ReleaseTimelinePage {...changelogPage(changelog)} bare anchors />

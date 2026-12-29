@@ -1,9 +1,4 @@
 #!/bin/sh
-# Installs the gpui-starter CLI.
-#   curl -fsSL https://gpui-starter.freeoxide.com/install.sh | sh
-# Options (environment):
-#   CGS_VERSION      version to install, for example 0.1.0 (default: latest)
-#   CGS_INSTALL_DIR  target directory (default: ~/.local/bin)
 set -eu
 
 main() {

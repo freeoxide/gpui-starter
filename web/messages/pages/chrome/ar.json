@@ -17,5 +17,9 @@
   "site_chrome_docs_group_getting_started": "البدء",
   "site_chrome_docs_group_features": "الميزات",
   "site_chrome_docs_group_architecture": "البنية المعمارية",
-  "site_chrome_tagline": "قالب تطبيق سطح مكتب بلغة Rust على GPUI. التوجيه والسمات والتدويل وتخزين SQLite ومخزن المفاتيح مهيّأة وجاهزة. أيقونة شريط النظام وفحص التحديثات اختياريان. بترخيص MIT."
+  "site_chrome_tagline": "قالب تطبيق سطح مكتب بلغة Rust على GPUI. التوجيه والسمات والتدويل وتخزين SQLite ومخزن المفاتيح مهيّأة وجاهزة. أيقونة شريط النظام وفحص التحديثات اختياريان. بترخيص MIT.",
+  "site_chrome_head_changelog_description": "سجل إصدارات gpui-starter، قالب GPUI لتطبيقات سطح المكتب بلغة Rust: الميزات المضافة والتغييرات والإصلاحات في كل إصدار مع تواريخها.",
+  "site_chrome_head_privacy_description": "ما يجمعه موقع gpui-starter عبر Google Analytics، وكيفية إلغاء الاشتراك، ولماذا لا يرسل البناء الافتراضي لتطبيق سطح المكتب أي بيانات قياس عن بُعد.",
+  "site_chrome_head_terms_description": "شروط استخدام gpui-starter، قالب تطبيقات سطح المكتب مفتوح المصدر. رخصة MIT، بلا ضمان، مع إشعارات الاعتماديات الخارجية ومعلومات العلامات التجارية.",
+  "site_chrome_promo_label": "أيضًا من hmziq"
 }

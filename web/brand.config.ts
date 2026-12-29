@@ -19,9 +19,17 @@ export default defineConfig({
       name: "i18n",
       paths: ["src"],
       rules: [],
-      enable: ["messages", "locale-links", "intl", "rtl"],
-      warn: ["rtl"],
-      exempt: { "*": ["**/paraglide/**"] },
+      enable: ["messages", "locale-links", "intl", "rtl", "literal-text"],
+      warn: ["rtl", "literal-text"],
+      exempt: {
+        "*": ["**/paraglide/**"],
+        "literal-text": [
+          "**/components/home/AppScreen.astro",
+          "**/components/home/AppWindow.astro",
+          "**/pages/{blog,categories,faq,tags}/**",
+          "**/pages/{changelog,privacy,terms}.astro",
+        ],
+      },
     },
   ],
 });

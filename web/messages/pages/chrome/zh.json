@@ -17,5 +17,9 @@
   "site_chrome_docs_group_getting_started": "快速开始",
   "site_chrome_docs_group_features": "功能特性",
   "site_chrome_docs_group_architecture": "架构",
-  "site_chrome_tagline": "基于 GPUI 的桌面应用模板。已内置路由、主题、国际化、SQLite 与系统密钥链存储。系统托盘与更新检查为可选模块。MIT 许可。"
+  "site_chrome_tagline": "基于 GPUI 的桌面应用模板。已内置路由、主题、国际化、SQLite 与系统密钥链存储。系统托盘与更新检查为可选模块。MIT 许可。",
+  "site_chrome_head_changelog_description": "gpui-starter 的版本历史。gpui-starter 是用于 Rust 桌面应用的 GPUI 模板：列出每个版本新增的功能、变更和修复及其日期。",
+  "site_chrome_head_privacy_description": "gpui-starter 网站通过 Google Analytics 收集哪些信息、如何选择退出，以及默认桌面构建为何不发送遥测数据。",
+  "site_chrome_head_terms_description": "开源桌面应用模板 gpui-starter 的使用条款：MIT 许可证、不提供担保、第三方依赖声明和商标信息。",
+  "site_chrome_promo_label": "hmziq 的其他作品"
 }
