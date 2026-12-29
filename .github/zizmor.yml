@@ -1,0 +1,8 @@
+rules:
+  # why: zizmor flags Swatinem/rust-cache on tag workflows even when no workflow accepts untrusted cache writes.
+  cache-poisoning:
+    ignore:
+      - release.yml
+  # why: softprops/action-gh-release handles release upsert and release-note generation cleanly.
+  superfluous-actions:
+    disable: true

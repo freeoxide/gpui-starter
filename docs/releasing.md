@@ -11,10 +11,10 @@ The release binary is `gpui-starter` from the root package, built with default f
 Do not point a release at a demo wrapper. The showcase (`--all-features`, `demo/full`) and `demo/simple` are not shipped.
 Release-path builds name the package explicitly:
 
-- `release.yml` runs `cargo build --release -p gpui-starter` in each platform job, with `--target` where needed.
+- `release.yml` runs `cargo build --release --locked -p gpui-starter` in each platform job, with `--target` where needed.
 - `scripts/build-deb.sh`, `build-rpm.sh` and `build-windows-portable.sh` run the same command.
 - The Flatpak manifest, `packaging/flatpak/com.gpui-starter.app.yml`, adds `--features notifications-portal`.
-- `pr-builds.yml` builds debug binaries with `cargo build -p gpui-starter --features artifact`.
+- `ci.yml` builds master debug binaries with `cargo build -p gpui-starter --features artifact --locked`.
 
 ## The 18 release assets
 
@@ -49,7 +49,7 @@ The build jobs also write `.sha256` sidecars. The release uploads only `SHA256SU
 
 ## Debug builds (`latest` release)
 
-Each push to master runs the `publish-latest` job in `.github/workflows/pr-builds.yml`. It moves the `latest` tag and replaces three assets on the `latest` prerelease:
+Each push to master that changes the app runs the `publish-latest` job in `.github/workflows/ci.yml`. It moves the `latest` tag and replaces three assets on the `latest` prerelease:
 
 - `gpui-starter-macos-arm64-debug-app.zip`: an ad-hoc signed `GPUI Starter.app` with `NSMicrophoneUsageDescription` in its Info.plist.
 - `gpui-starter-linux-x86_64-debug.tar.gz`: the same layout as the release tarball.
@@ -63,7 +63,7 @@ Each push to master runs the `publish-latest` job in `.github/workflows/pr-build
 
 Give the new version its `CHANGELOG.md` heading in the commit you tag, not earlier. The website reads its version from the newest heading, so an early heading names a release that does not exist yet.
 
-`release.yml` runs on a pushed `v*` tag or on `workflow_dispatch` with a `version` input. Each job runs the version through `scripts/normalize-version.sh`, which strips one leading `v` and requires `X.Y.Z`. It then compares the result with `version` in `Cargo.toml` and fails on a mismatch. Bump `Cargo.toml` before tagging, because the deb and rpm filenames embed that version.
+`release.yml` runs on a pushed `v*` tag or on `workflow_dispatch` with a `version` input. The `version` job requires tag pushes to be ancestors of `origin/master`, runs the version through `scripts/normalize-version.sh` (stripping one leading `v` and requiring `X.Y.Z`), and compares the result with `version` in `Cargo.toml`. Bump `Cargo.toml` before tagging, because the deb and rpm filenames embed that version.
 
 The justfile release recipes target the fork `hmziqagent/gpui-starter` through the `fork` remote. The update URL baked into a binary comes from the repository that runs the workflow.
 
@@ -84,11 +84,13 @@ Re-publishing a tag is an upsert. `softprops/action-gh-release` replaces the ass
 
 | Job | Runner | Produces |
 |---|---|---|
+| version | ubuntu-24.04 | normalized release version and tag ancestor check on `origin/master` |
 | build-macos | macos-latest, both arches | universal, aarch64 and x86_64 `.app`; three DMGs |
 | build-linux | matrix: ubuntu-24.04 (x86_64), ubuntu-24.04-arm (aarch64) | tarball with generated PKGBUILD, AppImage and `.zsync`, deb, rpm |
 | build-windows | windows-2025 | bare exe, portable zip, Inno Setup installer |
-| build-flatpak | ubuntu-24.04, container `ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08` with `--privileged` | x86_64 `.flatpak` bundle |
-| publish-release | ubuntu-24.04; needs the four build jobs and `ci-passed` | `SHA256SUMS.txt`, the GitHub Release, `manifest.json` pushed to gh-pages |
+| build-flatpak | ubuntu-24.04, container `ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08` (pinned by digest) with `--privileged` | x86_64 `.flatpak` bundle |
+| ci-passed | ubuntu-24.04 (tag push only) | verifies `ci.yml` push run succeeded for the tagged commit |
+| publish-release | ubuntu-24.04; needs `version`, the four build jobs, and `ci-passed` | `SHA256SUMS.txt`, the GitHub Release, `manifest.json` pushed to gh-pages |
 
 Link steps on Windows run in pwsh, not Git Bash (see the note in the build-windows job). That job sets `CARGO_HOME` to `C:\cargo` to keep build paths under MAX_PATH.
 
@@ -164,7 +166,7 @@ git tag cli-v0.1.1
 git push origin cli-v0.1.1
 ```
 
-The workflow rejects a tag that does not match the crate version or is not on `master`. Pull requests and `master` pushes that touch the CLI build and package all six targets without publishing. The `master` runs also save the Cargo caches, because a tag run can read only its own caches and those of the default branch.
+The workflow rejects a tag that does not match the crate version or is not on `master`. It runs only on `cli-v*` tags and `workflow_dispatch`; dispatched runs build and package all six targets without publishing.
 
 ### First publish
 
@@ -291,4 +293,4 @@ The icon sources are `assets/app-icon/` (the hicolor set, `.icns` and `.ico`), `
 - The glibc floor is the ubuntu-24.04 host's glibc 2.39. Lowering it needs a different build host.
 - The version is out of step. `Cargo.toml` and the metainfo say 0.2.1, and `CHANGELOG.md` goes from 0.2.0 to Unreleased, with no 0.2.1 entry. Reconcile before tagging.
 - The Inno `AppPublisherURL` and support URL point at `freeoxide/gpui-starter`, but releases run from the fork.
-- `flatpak-cargo-generator` is installed unpinned, in the release workflow and in `scripts/build-flatpak.sh`.
+- `flatpak-cargo-generator` is installed unpinned in `scripts/build-flatpak.sh` (`release.yml` pins `0.1.5`).

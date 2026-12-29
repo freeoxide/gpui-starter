@@ -12,15 +12,55 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   RUST_TOOLCHAIN: nightly-2026-10-31
 
 jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      value: ${{ steps.version.outputs.value }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Require release tags to be on master
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "Error: $GITHUB_REF_NAME is not on master" >&2
+            exit 1
+          fi
+
+      - name: Determine version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            RAW="$INPUT_VERSION"
+          else
+            RAW="$GITHUB_REF_NAME"
+          fi
+          VALUE="$(./scripts/normalize-version.sh "$RAW")"
+          CARGO_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          [ "$CARGO_VERSION" = "$VALUE" ] || { echo "Error: releasing $VALUE but Cargo.toml says $CARGO_VERSION" >&2; exit 1; }
+          echo "value=$VALUE" >> "$GITHUB_OUTPUT"
+
   build-macos:
     name: Build macOS
+    needs: version
     runs-on: macos-latest
+    timeout-minutes: 180
     env:
       CARGO_BUILD_JOBS: "2"
       CARGO_INCREMENTAL: "0"
@@ -28,43 +68,33 @@ jobs:
       RUST_BACKTRACE: "1"
       RUSTC_WRAPPER: kache
       GPUI_UPDATE_MANIFEST_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/manifest.json"
-
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Disable Spotlight indexing
         # why: Spotlight (mds) racing file changes makes `hdiutil create` fail with "Resource busy".
         run: sudo mdutil -a -i off || true
 
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
-      - uses: kunobi-ninja/kache-action@v1
+      - uses: kunobi-ninja/kache-action@66f8e9fa2c4dc1d4e3e1b2018a2cd8161ae41288 # v1
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: "v2-macos-release"
           shared-key: "release"
-
-      - name: Determine version
-        id: version
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            RAW="${{ inputs.version }}"
-          else
-            RAW="${GITHUB_REF_NAME}"
-          fi
-          VALUE="$(./scripts/normalize-version.sh "$RAW")"
-          CARGO_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          [ "$CARGO_VERSION" = "$VALUE" ] || { echo "Error: releasing $VALUE but Cargo.toml says $CARGO_VERSION" >&2; exit 1; }
-          echo "value=$VALUE" >> "$GITHUB_OUTPUT"
+          save-if: false
 
       - name: Build universal release binaries (arm64 + x86_64)
         run: |
-          cargo build --release -p gpui-starter --target aarch64-apple-darwin
-          cargo build --release -p gpui-starter --target x86_64-apple-darwin
+          set -euo pipefail
+          cargo build --release --locked -p gpui-starter --target aarch64-apple-darwin
+          cargo build --release --locked -p gpui-starter --target x86_64-apple-darwin
 
       - name: Free disk space for DMG staging
         # why: two release arches leave macos-latest short on disk and hdiutil fails with "No space left on device".
@@ -79,14 +109,19 @@ jobs:
           df -h /
 
       - name: Import signing certificate
-        if: env.APPLE_DEV_CERT_P12 != ''
         env:
           APPLE_DEV_CERT_P12: ${{ secrets.APPLE_DEV_CERT_P12 }}
           APPLE_DEV_CERT_PASSWORD: ${{ secrets.APPLE_DEV_CERT_PASSWORD }}
         run: |
+          set -euo pipefail
+          if [ -z "${APPLE_DEV_CERT_P12:-}" ]; then
+            echo "Note: APPLE_DEV_CERT_P12 not set; skipping certificate import"
+            exit 0
+          fi
           CERT_PATH="$RUNNER_TEMP/developer-id.p12"
           KEYCHAIN_PATH="$RUNNER_TEMP/signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          trap 'rm -f "$CERT_PATH"' EXIT
 
           echo "$APPLE_DEV_CERT_P12" | base64 --decode > "$CERT_PATH"
 
@@ -110,11 +145,11 @@ jobs:
 
       - name: Stage, sign, and DMG all arches
         env:
+          VER: ${{ needs.version.outputs.value }}
           APPLE_DEV_CERT_P12: ${{ secrets.APPLE_DEV_CERT_P12 }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
           set -euo pipefail
-          VER="${{ steps.version.outputs.value }}"
           for ARCH in universal aarch64 x86_64; do
             APP_PATH="$(./scripts/create-release-app.sh "$VER" "$ARCH")"
             if [ -n "${APPLE_DEV_CERT_P12:-}" ]; then
@@ -138,15 +173,18 @@ jobs:
           done
 
       - name: Notarize
-        if: env.APPLE_DEV_CERT_P12 != '' && env.APPLE_ID != ''
         env:
+          VER: ${{ needs.version.outputs.value }}
           APPLE_DEV_CERT_P12: ${{ secrets.APPLE_DEV_CERT_P12 }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
-          VER="${{ steps.version.outputs.value }}"
+          if [ -z "${APPLE_DEV_CERT_P12:-}" ] || [ -z "${APPLE_ID:-}" ]; then
+            echo "Note: APPLE_DEV_CERT_P12 or APPLE_ID not set; skipping notarization"
+            exit 0
+          fi
           for DMG in \
             "target/release/GPUI-Starter-${VER}.dmg" \
             "target/release/GPUI-Starter-${VER}-aarch64.dmg" \
@@ -160,9 +198,10 @@ jobs:
           done
 
       - name: Verify DMG bundle (format + identifier + plist)
+        env:
+          VER: ${{ needs.version.outputs.value }}
         run: |
           set -euo pipefail
-          VER="${{ steps.version.outputs.value }}"
           MNT="$(mktemp -d)/dmg"
           mkdir -p "$MNT"
           for DMG in \
@@ -187,14 +226,15 @@ jobs:
           done
 
       - name: Upload DMG artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-dmgs
-          path: target/release/GPUI-Starter-${{ steps.version.outputs.value }}*.dmg
+          path: target/release/GPUI-Starter-${{ needs.version.outputs.value }}*.dmg
           if-no-files-found: error
 
   build-linux:
     name: Build Linux (${{ matrix.arch }})
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -206,52 +246,45 @@ jobs:
             runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
     env:
       CARGO_BUILD_JOBS: "2"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "256"
       RUST_BACKTRACE: "1"
       RUSTC_WRAPPER: kache
-
+      VER: ${{ needs.version.outputs.value }}
+      ARCH: ${{ matrix.arch }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install Linux build dependencies
         run: ./scripts/install-linux-deps.sh
 
       - name: Install packaging tools and validate metadata
         run: |
+          set -euo pipefail
           sudo apt-get update -y
           sudo apt-get install -y zsync desktop-file-utils appstream
           desktop-file-validate resources/com.gpui-starter.app.desktop
           appstreamcli validate --explain resources/com.gpui-starter.app.metainfo.xml
 
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
 
-      - uses: kunobi-ninja/kache-action@v1
+      - uses: kunobi-ninja/kache-action@66f8e9fa2c4dc1d4e3e1b2018a2cd8161ae41288 # v1
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: "v2-linux-release"
           shared-key: "release-${{ matrix.arch }}"
-
-      - name: Determine version
-        id: version
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            RAW="${{ inputs.version }}"
-          else
-            RAW="${GITHUB_REF_NAME}"
-          fi
-          VALUE="$(./scripts/normalize-version.sh "$RAW")"
-          CARGO_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          [ "$CARGO_VERSION" = "$VALUE" ] || { echo "Error: releasing $VALUE but Cargo.toml says $CARGO_VERSION" >&2; exit 1; }
-          echo "value=$VALUE" >> "$GITHUB_OUTPUT"
+          save-if: false
 
       - name: Build release binary
-        run: cargo build --release -p gpui-starter
+        run: cargo build --release --locked -p gpui-starter
 
       - name: Relink rpath and bundle shared libraries
         run: |
@@ -263,7 +296,8 @@ jobs:
           patchelf --set-rpath '$ORIGIN/lib' "$STAGE/gpui-starter" \
             || { echo "Error: patchelf not available or failed (rpath step is mandatory)" >&2; exit 1; }
 
-          for lib in $(ldd "$STAGE/gpui-starter" | awk '/=> \// {print $3}'); do
+          while IFS= read -r lib; do
+            [ -n "$lib" ] || continue
             base="$(basename "$lib")"
             case "$base" in
               libc.so*|libm.so*|libdl.so*|librt.so*|libpthread.so*|ld-linux*|libgcc_s.so*|libutil.so*|libresolv.so*)
@@ -272,11 +306,10 @@ jobs:
                 ;;
             esac
             [ -f "$STAGE/lib/$base" ] || cp -L "$lib" "$STAGE/lib/"
-          done
+          done < <(ldd "$STAGE/gpui-starter" | awk '/=> \// {print $3}')
 
           cp LICENSE "$STAGE/" 2>/dev/null || true
           cp README.md "$STAGE/" 2>/dev/null || true
-
           cp resources/com.gpui-starter.app.desktop "$STAGE/" 2>/dev/null || true
           cp -r assets/app-icon/hicolor "$STAGE/hicolor" 2>/dev/null || true
           cp scripts/install-linux.sh "$STAGE/" 2>/dev/null || true
@@ -286,24 +319,28 @@ jobs:
         env:
           REPO: ${{ github.repository }}
         run: |
+          set -euo pipefail
           mkdir -p stage
-          TARBALL="gpui-starter-${{ steps.version.outputs.value }}-${{ matrix.arch }}-linux.tar.gz"
-          ./scripts/gen-pkgbuild.sh "${{ steps.version.outputs.value }}" "$TARBALL" > stage/PKGBUILD
+          TARBALL="gpui-starter-${VER}-${ARCH}-linux.tar.gz"
+          ./scripts/gen-pkgbuild.sh "$VER" "$TARBALL" > stage/PKGBUILD
 
       - name: Create Linux tarball
         id: tarball
         run: |
+          set -euo pipefail
           cd stage
-          TARBALL="gpui-starter-${{ steps.version.outputs.value }}-${{ matrix.arch }}-linux.tar.gz"
+          TARBALL="gpui-starter-${VER}-${ARCH}-linux.tar.gz"
           # why: GNU tar exits 2 "Cannot stat" if lib/, LICENSE or README.md, which live inside gpui-starter/, are listed.
           tar -czf "$TARBALL" gpui-starter PKGBUILD
           echo "path=$TARBALL" >> "$GITHUB_OUTPUT"
           echo "name=$TARBALL" >> "$GITHUB_OUTPUT"
 
       - name: Verify tarball contents
+        env:
+          TARBALL_PATH: ${{ steps.tarball.outputs.path }}
         run: |
           set -euo pipefail
-          TARBALL="stage/${{ steps.tarball.outputs.path }}"
+          TARBALL="stage/${TARBALL_PATH}"
           LIST="$(tar -tzf "$TARBALL")"
           echo "$LIST" | grep -qx 'gpui-starter/com.gpui-starter.app.desktop'
           echo "$LIST" | grep -q '^gpui-starter/hicolor/48x48/apps/gpui-starter\.png$'
@@ -311,15 +348,16 @@ jobs:
           echo "$LIST" | grep -qx 'gpui-starter/install-linux.sh'
 
       - name: Upload Linux artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gpui-starter-${{ steps.version.outputs.value }}-${{ matrix.arch }}-linux
+          name: gpui-starter-${{ needs.version.outputs.value }}-${{ matrix.arch }}-linux
           path: stage/${{ steps.tarball.outputs.path }}
           if-no-files-found: error
 
       - name: Install cargo packaging tools
         # why: the pins keep the deb/rpm asset-map contract (verified on cargo-deb 3.8.0, cargo-generate-rpm 0.21.0).
         run: |
+          set -euo pipefail
           cargo install cargo-deb --version 3.8.0 --locked
           cargo install cargo-generate-rpm --version 0.21.0 --locked
 
@@ -334,32 +372,34 @@ jobs:
         # why: option_env!(GPUI_UPDATE_MANIFEST_URL) is dep-info tracked, so each URL flip forces a relink.
         env:
           GPUI_UPDATE_MANIFEST_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/manifest.json"
-        run: ./scripts/build-appimage.sh "${{ steps.version.outputs.value }}"
+        run: ./scripts/build-appimage.sh "$VER"
 
       - name: Upload AppImage artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gpui-starter-${{ steps.version.outputs.value }}-${{ matrix.arch }}-appimage
-          path: target/release/GPUI-Starter-${{ steps.version.outputs.value }}-${{ matrix.arch }}.AppImage*
+          name: gpui-starter-${{ needs.version.outputs.value }}-${{ matrix.arch }}-appimage
+          path: target/release/GPUI-Starter-${{ needs.version.outputs.value }}-${{ matrix.arch }}.AppImage*
           if-no-files-found: error
 
       - name: Upload deb artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gpui-starter-${{ steps.version.outputs.value }}-${{ matrix.arch }}-deb
+          name: gpui-starter-${{ needs.version.outputs.value }}-${{ matrix.arch }}-deb
           path: target/debian/*.deb
           if-no-files-found: error
 
       - name: Upload rpm artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gpui-starter-${{ steps.version.outputs.value }}-${{ matrix.arch }}-rpm
+          name: gpui-starter-${{ needs.version.outputs.value }}-${{ matrix.arch }}-rpm
           path: target/generate-rpm/*.rpm
           if-no-files-found: error
 
   build-windows:
     name: Build Windows (x86_64)
+    needs: version
     runs-on: windows-2025
+    timeout-minutes: 180
     env:
       CARGO_BUILD_JOBS: "2"
       CARGO_INCREMENTAL: "0"
@@ -369,42 +409,31 @@ jobs:
       # why: the default CARGO_HOME puts gpui-form paths at 266 chars, over MAX_PATH (260); C:\cargo gives 247.
       CARGO_HOME: 'C:\cargo'
       GPUI_UPDATE_MANIFEST_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/manifest.json"
-
+      VER: ${{ needs.version.outputs.value }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
 
-      - uses: kunobi-ninja/kache-action@v1
+      - uses: kunobi-ninja/kache-action@66f8e9fa2c4dc1d4e3e1b2018a2cd8161ae41288 # v1
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: "v2-windows-release"
           shared-key: "release"
-
-      - name: Determine version
-        id: version
-        shell: bash
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            RAW="${{ inputs.version }}"
-          else
-            RAW="${GITHUB_REF_NAME}"
-          fi
-          VALUE="$(./scripts/normalize-version.sh "$RAW")"
-          CARGO_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          [ "$CARGO_VERSION" = "$VALUE" ] || { echo "Error: releasing $VALUE but Cargo.toml says $CARGO_VERSION" >&2; exit 1; }
-          echo "value=$VALUE" >> "$GITHUB_OUTPUT"
+          save-if: false
 
       # why: Git Bash's link.exe shadows the MSVC linker, so steps that link use the default pwsh shell.
       - name: Build release binary (x86_64-pc-windows-msvc)
-        run: cargo build --release -p gpui-starter --target x86_64-pc-windows-msvc
+        run: cargo build --release --locked -p gpui-starter --target x86_64-pc-windows-msvc
 
       - name: Build portable artifacts (bare exe + zip)
         shell: bash
-        run: ./scripts/build-windows-portable.sh "${{ steps.version.outputs.value }}"
+        run: ./scripts/build-windows-portable.sh "$VER"
 
       - name: Verify installer AUMID source
         shell: bash
@@ -413,8 +442,6 @@ jobs:
 
       - name: Verify portable zip embeds an icon
         shell: pwsh
-        env:
-          VER: ${{ steps.version.outputs.value }}
         run: |
           $dst = "$env:RUNNER_TEMP/zipcheck"
           Remove-Item -Recurse -Force $dst -ErrorAction SilentlyContinue
@@ -427,122 +454,143 @@ jobs:
 
       - name: Build Inno Setup installer
         shell: bash
-        run: ./scripts/build-windows-installer.sh "${{ steps.version.outputs.value }}"
+        run: ./scripts/build-windows-installer.sh "$VER"
 
       - name: Upload Windows artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gpui-starter-${{ steps.version.outputs.value }}-x86_64-windows
-          path: target/release/GPUI-Starter-${{ steps.version.outputs.value }}-x86_64-windows*
+          name: gpui-starter-${{ needs.version.outputs.value }}-x86_64-windows
+          path: target/release/GPUI-Starter-${{ needs.version.outputs.value }}-x86_64-windows*
           if-no-files-found: error
 
   build-flatpak:
     name: Build Flatpak (x86_64)
+    needs: version
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08@sha256:222939be10966b606aa8e33d4675c411522ad883a12dff9339bd4912d241e21e
       # why: flatpak-builder's bwrap needs the privileges the image build needed (--security=insecure).
       options: --privileged
-
+    env:
+      VER: ${{ needs.version.outputs.value }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install flatpak-cargo-generator
         # why: --break-system-packages covers PEP 668 externally-managed Python; the fallback covers older pip.
         run: |
-          python3 -m pip install --break-system-packages flatpak-cargo-generator \
-            || python3 -m pip install flatpak-cargo-generator
+          python3 -m pip install --break-system-packages flatpak-cargo-generator==0.1.5 \
+            || python3 -m pip install flatpak-cargo-generator==0.1.5
 
       - name: Restore flatpak user installation cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /root/.local/share/flatpak
           key: flatpak-user-25.08-x86_64
 
-      - name: Determine version
-        id: version
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            RAW="${{ inputs.version }}"
-          else
-            RAW="${GITHUB_REF_NAME}"
-          fi
-          VALUE="$(./scripts/normalize-version.sh "$RAW")"
-          CARGO_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          [ "$CARGO_VERSION" = "$VALUE" ] || { echo "Error: releasing $VALUE but Cargo.toml says $CARGO_VERSION" >&2; exit 1; }
-          echo "value=$VALUE" >> "$GITHUB_OUTPUT"
-
       - name: Build flatpak bundle
         # why: the script hard-fails when GPUI_UPDATE_MANIFEST_URL is set, so env -u guards a job-level env.
-        run: env -u GPUI_UPDATE_MANIFEST_URL ./scripts/build-flatpak.sh "${{ steps.version.outputs.value }}"
+        run: env -u GPUI_UPDATE_MANIFEST_URL ./scripts/build-flatpak.sh "$VER"
 
       - name: Upload flatpak artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gpui-starter-${{ steps.version.outputs.value }}-x86_64-flatpak
-          path: target/release/GPUI-Starter-${{ steps.version.outputs.value }}-x86_64.flatpak
+          name: gpui-starter-${{ needs.version.outputs.value }}-x86_64-flatpak
+          path: target/release/GPUI-Starter-${{ needs.version.outputs.value }}-x86_64.flatpak
           if-no-files-found: error
 
   ci-passed:
+    name: CI passed
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
       actions: read
     steps:
-      - name: Wait for ci on this commit
+      - name: Wait for CI on this commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          no_run_polls=0
+          max_no_run_polls=10
           while :; do
-            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=1" \
-              --jq '.workflow_runs[0] | "\(.status) \(.conclusion) \(.id)"') || run="api error"
-            echo "ci for $GITHUB_SHA: $run"
-            case "$run" in
-              "completed success "*) exit 0 ;;
-              completed*) echo "ci did not pass for $GITHUB_SHA — rerun it and re-tag" >&2; exit 1 ;;
+            if ! payload="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=10")"; then
+              echo "ci for $GITHUB_SHA: api error, retrying"
+              sleep 30
+              continue
+            fi
+            state="$(printf '%s' "$payload" | jq -r '
+              (.workflow_runs // []) as $runs |
+              ([$runs[] | select(.status == "completed" and .conclusion == "success")]) as $ok |
+              ([$runs[] | select(.status != "completed")]) as $active |
+              if ($runs | length) == 0 then
+                "none"
+              elif ($ok | length) > 0 then
+                "success \($ok[0].id)"
+              elif ($active | length) > 0 then
+                "pending \($active[0].status) \($active[0].id)"
+              else
+                "failed \($runs[0].conclusion // "unknown") \($runs[0].id)"
+              end
+            ')"
+            echo "ci for $GITHUB_SHA: $state"
+            case "$state" in
+              "success "*) exit 0 ;;
+              "pending "*) no_run_polls=0 ;;
+              "none")
+                no_run_polls=$((no_run_polls + 1))
+                if [ "$no_run_polls" -ge "$max_no_run_polls" ]; then
+                  echo "Error: no ci.yml push run appeared for $GITHUB_SHA after $((max_no_run_polls * 30))s" >&2
+                  exit 1
+                fi
+                ;;
+              "failed cancelled "*)
+                echo "Error: ci.yml push run was cancelled for $GITHUB_SHA — rerun it and re-tag" >&2
+                exit 1
+                ;;
+              "failed "*)
+                echo "Error: ci.yml did not pass for $GITHUB_SHA ($state) — rerun it and re-tag" >&2
+                exit 1
+                ;;
             esac
             sleep 30
           done
 
   publish-release:
     name: Publish Release
-    needs: [build-macos, build-linux, build-windows, build-flatpak, ci-passed]
+    needs: [version, build-macos, build-linux, build-windows, build-flatpak, ci-passed]
     runs-on: ubuntu-24.04
-
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      VER: ${{ needs.version.outputs.value }}
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Determine version
-        id: version
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            RAW="${{ inputs.version }}"
-          else
-            RAW="${GITHUB_REF_NAME}"
-          fi
-          VALUE="$(./scripts/normalize-version.sh "$RAW")"
-          CARGO_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          [ "$CARGO_VERSION" = "$VALUE" ] || { echo "Error: releasing $VALUE but Cargo.toml says $CARGO_VERSION" >&2; exit 1; }
-          echo "value=$VALUE" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Download DMG artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: macos-dmgs
           path: ./artifacts
 
       - name: Download packaging artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: gpui-starter-${{ steps.version.outputs.value }}-*
+          pattern: gpui-starter-${{ needs.version.outputs.value }}-*
           merge-multiple: true
           path: ./artifacts
 
       - name: Generate SHA256SUMS.txt
         run: |
+          set -euo pipefail
           cd artifacts
-          VER="${{ steps.version.outputs.value }}"
           sha256sum \
             "GPUI-Starter-${VER}.dmg" \
             "GPUI-Starter-${VER}-aarch64.dmg" \
@@ -564,82 +612,73 @@ jobs:
             > SHA256SUMS.txt
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
-          tag_name: v${{ steps.version.outputs.value }}
-          name: v${{ steps.version.outputs.value }}
+          tag_name: v${{ needs.version.outputs.value }}
+          name: v${{ needs.version.outputs.value }}
           generate_release_notes: true
           files: |
-            ./artifacts/GPUI-Starter-${{ steps.version.outputs.value }}.dmg
-            ./artifacts/GPUI-Starter-${{ steps.version.outputs.value }}-aarch64.dmg
-            ./artifacts/GPUI-Starter-${{ steps.version.outputs.value }}-x86_64.dmg
-            ./artifacts/gpui-starter-${{ steps.version.outputs.value }}-x86_64-linux.tar.gz
-            ./artifacts/gpui-starter-${{ steps.version.outputs.value }}-aarch64-linux.tar.gz
-            ./artifacts/gpui-starter_${{ steps.version.outputs.value }}-1_amd64.deb
-            ./artifacts/gpui-starter_${{ steps.version.outputs.value }}-1_arm64.deb
-            ./artifacts/gpui-starter-${{ steps.version.outputs.value }}-1.x86_64.rpm
-            ./artifacts/gpui-starter-${{ steps.version.outputs.value }}-1.aarch64.rpm
-            ./artifacts/GPUI-Starter-${{ steps.version.outputs.value }}-x86_64.AppImage
-            ./artifacts/GPUI-Starter-${{ steps.version.outputs.value }}-x86_64.AppImage.zsync
-            ./artifacts/GPUI-Starter-${{ steps.version.outputs.value }}-aarch64.AppImage
-            ./artifacts/GPUI-Starter-${{ steps.version.outputs.value }}-aarch64.AppImage.zsync
-            ./artifacts/GPUI-Starter-${{ steps.version.outputs.value }}-x86_64.flatpak
-            ./artifacts/GPUI-Starter-${{ steps.version.outputs.value }}-x86_64-windows.exe
-            ./artifacts/GPUI-Starter-${{ steps.version.outputs.value }}-x86_64-windows.zip
-            ./artifacts/GPUI-Starter-${{ steps.version.outputs.value }}-x86_64-windows-setup.exe
+            ./artifacts/GPUI-Starter-${{ needs.version.outputs.value }}.dmg
+            ./artifacts/GPUI-Starter-${{ needs.version.outputs.value }}-aarch64.dmg
+            ./artifacts/GPUI-Starter-${{ needs.version.outputs.value }}-x86_64.dmg
+            ./artifacts/gpui-starter-${{ needs.version.outputs.value }}-x86_64-linux.tar.gz
+            ./artifacts/gpui-starter-${{ needs.version.outputs.value }}-aarch64-linux.tar.gz
+            ./artifacts/gpui-starter_${{ needs.version.outputs.value }}-1_amd64.deb
+            ./artifacts/gpui-starter_${{ needs.version.outputs.value }}-1_arm64.deb
+            ./artifacts/gpui-starter-${{ needs.version.outputs.value }}-1.x86_64.rpm
+            ./artifacts/gpui-starter-${{ needs.version.outputs.value }}-1.aarch64.rpm
+            ./artifacts/GPUI-Starter-${{ needs.version.outputs.value }}-x86_64.AppImage
+            ./artifacts/GPUI-Starter-${{ needs.version.outputs.value }}-x86_64.AppImage.zsync
+            ./artifacts/GPUI-Starter-${{ needs.version.outputs.value }}-aarch64.AppImage
+            ./artifacts/GPUI-Starter-${{ needs.version.outputs.value }}-aarch64.AppImage.zsync
+            ./artifacts/GPUI-Starter-${{ needs.version.outputs.value }}-x86_64.flatpak
+            ./artifacts/GPUI-Starter-${{ needs.version.outputs.value }}-x86_64-windows.exe
+            ./artifacts/GPUI-Starter-${{ needs.version.outputs.value }}-x86_64-windows.zip
+            ./artifacts/GPUI-Starter-${{ needs.version.outputs.value }}-x86_64-windows-setup.exe
             ./artifacts/SHA256SUMS.txt
 
       - name: Generate and publish update manifest
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
-          GITHUB_REPO="${{ github.repository }}"
-
+          set -euo pipefail
           # why: ubuntu-24.04 lacks the cryptography module that generate-manifest.sh needs.
           if [ -n "${UPDATE_SIGNING_KEY:-}" ]; then
-            python3 -m pip install --user --break-system-packages cryptography
+            python3 -m pip install --user --break-system-packages cryptography==51.0.1
           fi
 
-          ./scripts/generate-manifest.sh \
-            "${{ steps.version.outputs.value }}" \
-            "$GITHUB_REPO" \
-            manifest.json
-
+          ./scripts/generate-manifest.sh "$VER" "$GITHUB_REPOSITORY" manifest.json
           cat manifest.json
 
           GH_PAGES_DIR="$(mktemp -d)"
-          trap 'rm -rf "$GH_PAGES_DIR"' EXIT
-
-          REMOTE_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPO}.git"
-
           CLONE_ERR="$(mktemp)"
-          if git clone --branch gh-pages --depth 1 "$REMOTE_URL" "$GH_PAGES_DIR" 2>"$CLONE_ERR"; then
-            rm -f "$CLONE_ERR"
+          trap 'rm -rf "$GH_PAGES_DIR" "$CLONE_ERR"' EXIT
+
+          REMOTE_URL="https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          AUTH_HEADER="http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH}"
+
+          if git -c "$AUTH_HEADER" clone --branch gh-pages --depth 1 "$REMOTE_URL" "$GH_PAGES_DIR" 2>"$CLONE_ERR"; then
+            :
           elif grep -q "Remote branch gh-pages not found" "$CLONE_ERR"; then
-            rm -f "$CLONE_ERR"
             rm -rf "$GH_PAGES_DIR"
             mkdir -p "$GH_PAGES_DIR"
             git init "$GH_PAGES_DIR"
-            cd "$GH_PAGES_DIR"
-            git checkout --orphan gh-pages
+            git -C "$GH_PAGES_DIR" checkout --orphan gh-pages
             # why: a fresh git init has no remotes, so git push origin fails with exit 128 without adding origin.
-            git remote add origin "$REMOTE_URL"
-            cd -
+            git -C "$GH_PAGES_DIR" remote add origin "$REMOTE_URL"
           else
             cat "$CLONE_ERR" >&2
-            rm -f "$CLONE_ERR"
             echo "FATAL: git clone of gh-pages failed for a reason other than 'branch not found'" >&2
             exit 1
           fi
 
           cp manifest.json "$GH_PAGES_DIR/manifest.json"
 
-          cd "$GH_PAGES_DIR"
-          git add manifest.json
-          git -c user.name="github-actions[bot]" \
+          git -C "$GH_PAGES_DIR" add manifest.json
+          git -C "$GH_PAGES_DIR" \
+              -c user.name="github-actions[bot]" \
               -c user.email="github-actions[bot]@users.noreply.github.com" \
-              commit -m "Update manifest.json for v${{ steps.version.outputs.value }}" \
-              --allow-empty
-          git push --force-with-lease origin gh-pages
-          cd -
+            commit -m "Update manifest.json for v${VER}" --allow-empty
+          git -C "$GH_PAGES_DIR" -c "$AUTH_HEADER" push --force-with-lease origin gh-pages

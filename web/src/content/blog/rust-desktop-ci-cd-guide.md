@@ -164,7 +164,7 @@ The workflow is set up to produce macOS, Linux and Windows packages. So far the 
 
 ## Test the pipeline safely
 
-- Build debug packages for pull requests, so reviewers can run a change. The template does this in `pr-builds.yml`.
+- Build debug packages on `master` pushes so testers can run the newest build. The template does this in `ci.yml`.
 - Try the release workflow in a fork or a private copy before the first real tag.
 - Download the finished file and open it on a clean machine. A green workflow does not prove that Gatekeeper accepts the app.
 - Pin third-party actions to a commit in workflows that handle signing keys.

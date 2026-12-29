@@ -8,8 +8,8 @@ The Cargo feature column is the feature name in generated projects. The five cor
 
 - `core`: locked pages and services. Always present, including the minimal build and every generated project.
 - `standard`: in the root starter by default. Generated projects can remove them.
-- `supported`: addable modules. The CLI prints this tier as `addable` ([docs/cli.md](cli.md)). Generated full projects build only on the nightly schedule (`.github/workflows/generated.yml`).
-- `experimental`: addable modules marked `experimental` in `list`, the wizard, and generated READMEs. A nightly job runs an add-then-remove round trip for them (`.github/workflows/generated.yml`).
+- `supported`: addable modules. The CLI prints this tier as `addable` ([docs/cli.md](cli.md)). Generated full projects build only on the nightly schedule (`.github/workflows/ci.yml`).
+- `experimental`: addable modules marked `experimental` in `list`, the wizard, and generated READMEs. A nightly job runs an add-then-remove round trip for them (`.github/workflows/ci.yml`).
 
 ## Root feature selections
 

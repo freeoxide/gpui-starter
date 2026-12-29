@@ -67,17 +67,17 @@ Run the gates for each package you touched:
 | Root tests | `cargo test -p gpui-starter --all-features` (`just test`) |
 | Workspace crates | `cargo clippy` with `-D warnings` and `cargo test` for `gpui-auth`, `collab-protocol`, and `collab-server` (`just clippy`, `just test`) |
 | Formatting | `cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple --check`, plus `--manifest-path` for `tools/cli` (see `.github/workflows/ci.yml`) |
-| Lean trees | `cargo tree -p gpui-starter --no-default-features` and `cargo tree -p gpui-starter` (`just tree-minimal`, `just tree-standard`). The `Check (minimal)` job in `ci.yml` lists the banned crates. |
+| Lean trees | `cargo tree -p gpui-starter --no-default-features` and `cargo tree -p gpui-starter` (`just tree-minimal`, `just tree-standard`). The `Linux` job in `ci.yml` lists the banned crates. |
 | Wasm, starter | `just wasm-check` (minimal and standard, `wasm32-unknown-unknown`) |
 | Wasm, showcase | `just wasm-check-showcase` (`--features full`) |
 | Generator | `just gen-check` and `just gen-test`, each with and without the default `tui` feature |
 | Documentation | `just docs-check`: links and paths in the docs resolve |
-| Demo wrappers | `cargo check -p gpui-starter-full`, then `cargo check -p gpui-starter-simple` in a separate invocation (CI `Check (demo)`) |
+| Demo wrappers | `cargo check -p gpui-starter-full`, then `cargo check -p gpui-starter-simple` in a separate invocation (CI `Linux`) |
 
-`just fmt` is write-mode formatting, not a check. CI jobs are defined in
-`.github/workflows/ci.yml` (9 standing jobs plus `Check (minimal)` and `Check (demo)`)
-and `.github/workflows/generated.yml`. Release builds are described in
-[docs/releasing.md](docs/releasing.md).
+`just fmt` is write-mode formatting, not a check. CI jobs (app checks, rolling
+`latest` builds on `master`, generator checks, nightly matrix, and weekly cache
+cleanup) are defined in `.github/workflows/ci.yml`. Release builds are described
+in [docs/releasing.md](docs/releasing.md).
 
 ## Code style
 
@@ -179,7 +179,7 @@ under 72 characters. The body explains why. The diff already shows what changed.
 Tests are scoped per package in CI. A full workspace test build is not a gate.
 Run `just test` and `just gen-test` locally. Existing tests keep their layout:
 cross-crate tests in `tests/`, unit tests next to the code under test. CI lanes:
-`Test (Linux)`, `Test (lib, Windows)`, and `Test (lib, macOS)` in `ci.yml`.
+`Linux`, `Windows`, and `macOS` in `ci.yml`.
 
 ## Architecture
 

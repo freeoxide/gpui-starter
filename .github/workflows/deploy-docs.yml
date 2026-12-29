@@ -46,13 +46,21 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: web/package.json
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('web/bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -97,23 +105,36 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: prod
+    permissions:
+      contents: read
+      actions: read
     concurrency:
       group: deploy-docs-prod
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # why: skip stale queued deploys when a newer commit landed on master.
-      - name: Ensure commit is tip of master
+      # why: skip stale queued deploys when a newer docs run landed on master.
+      - name: Skip if superseded by a newer master run
         id: guard
         working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          HEAD_SHA="$(git ls-remote origin refs/heads/master | awk '{print $1}')"
-          if [ "$HEAD_SHA" != "${GITHUB_SHA}" ]; then
+          set -euo pipefail
+          if [ "$EVENT_NAME" != "push" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          LATEST_RUN_ID="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-docs.yml/runs?branch=master&event=push&per_page=1" \
+            | jq -r '.workflow_runs[0].id // ""')"
+          if [ -n "$LATEST_RUN_ID" ] && [ "$LATEST_RUN_ID" != "$RUN_ID" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Skipping deploy: ${GITHUB_SHA} is behind master (${HEAD_SHA})."
+            echo "Skipping deploy: run ${RUN_ID} is superseded by ${LATEST_RUN_ID}."
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
@@ -122,6 +143,15 @@ jobs:
         if: steps.guard.outputs.skip != 'true'
         with:
           bun-version-file: web/package.json
+
+      - name: Restore Bun packages cache
+        if: steps.guard.outputs.skip != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('web/bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
 
       # why: the cf CLI needs Node 22.23+; install and build stay on Bun.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
