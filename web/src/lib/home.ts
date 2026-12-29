@@ -1,4 +1,4 @@
-import { softwareApplication, softwareSourceCode, webSite } from "@hmziqrs/brand-core/structured-data";
+import { jsonLdGraph, softwareApplication, softwareSourceCode, webSite } from "@hmziqrs/brand-core/structured-data";
 import { site_home_compare_col_capability } from "$paraglide/messages/site_home_compare_col_capability.js";
 import { site_home_compare_row_a11y } from "$paraglide/messages/site_home_compare_row_a11y.js";
 import { site_home_compare_row_browser } from "$paraglide/messages/site_home_compare_row_browser.js";
@@ -21,7 +21,7 @@ import { site_home_compare_val_themes_count } from "$paraglide/messages/site_hom
 import { site_home_compare_val_webview } from "$paraglide/messages/site_home_compare_val_webview.js";
 import { site_home_meta_description } from "$paraglide/messages/site_home_meta_description.js";
 import siteConfig, { repo } from "#src/site";
-import { latestVersion } from "./release";
+import { latestVersion } from "#src/lib/release";
 
 export const appPages = [
   { value: "home", label: "Home" },
@@ -92,7 +92,7 @@ const author = { name: "hmziqrs", url: "https://hmziq.rs" };
 
 export function homeStructuredData(locale: string) {
   const description = site_home_meta_description();
-  return [
+  return jsonLdGraph([
     webSite({ name: siteConfig.name, url: siteConfig.url, description, inLanguage: locale }),
     {
       ...softwareApplication({
@@ -119,5 +119,5 @@ export function homeStructuredData(locale: string) {
       description,
       author,
     }),
-  ];
+  ]);
 }

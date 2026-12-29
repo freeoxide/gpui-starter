@@ -1,130 +1,94 @@
 ---
 name: brand-migrate
-description: Build a new site on, or migrate an existing Astro or SvelteKit site to, the @hmziqrs/brand-* design system. Covers setup, the family look, proof by screenshot, and Cloudflare Workers deploys.
+description: Build a new site on, migrate an existing Astro or SvelteKit site to, or upgrade and modernize an existing site on the @hmziqrs/brand-* design system. Use whenever starting a brand website, moving an existing site onto the hmziq family look, upgrading brand packages or legacy toolchains (Bun 1.5, tsrs 7.1, bunfig.toml lint/fmt, brand-textures, brandLucide, Pagefind/Firebase CSP, parallel GitHub Actions CI, Cloudflare Workers static deploys), or running end-to-end screenshot QA against the family reference sites — even if the user only says "put this site on brand", "upgrade brand", "match the family", or "fix the site setup".
 ---
 
-# Put a site on `@hmziqrs/brand`
+# Put a Site on `@hmziqrs/brand`
 
-A site is done when it looks like part of the family next to `https://blog.hmziq.rs` and, for the landing page, `https://brand.hmziq.rs`. Passing checks do not show that. Three sites once passed every check and still needed about 13 rounds of corrections, because nobody compared them with a reference.
+A site is done when it matches the family next to `https://blog.hmziq.rs` and (for landing pages) `https://brand.hmziq.rs`, AND ships on the current lean stack (Bun 1.5+, `tsrs@7.1.0`, native `bun lint`/`bun fmt`/`bun check`, lazy runtime, parallel CI, Cloudflare Workers). Passing automated checks alone never proves visual family match — open side-by-side screenshots before finishing.
 
-## 1. What the owner rejects
+## Mode Selection & Reference Routing
 
-Every line below was shipped once and sent back. Do not ship it again, and never keep a rejected look as an option.
+Pick your mode, then load only the reference for the slice you own:
 
-| Rejected                                                                          | Do this                                                                                                                                               | Caught by                             |
-| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| A header that differs between pages or sites, or scrolls away                     | The kit `NavBar`, filled from `site.ts`, on every page including docs                                                                                 | `site-chrome`, `sticky-nav`           |
-| A plain or different footer per site                                              | `<SiteFooter />` with the `hmziq` preset, the install command and the version (section 5)                                                             | `site-chrome`                         |
-| An initiative's icon without its material, or a personal project's icon with one  | Initiative sites (freeoxide, `gpui-*`, supernsh, rustslop, oxlabs) use their material. Personal projects (hmziq, Blog, Labs, claude-multi) stay plain | `flat-mark`, `doctor`                 |
-| Gray filled cards, gray bands                                                     | `Card` on the page background. Never override `--card` in a site                                                                                      | `gray-band`, `grey-surface`, `doctor` |
-| Posts as plain vertical rows, on any page                                         | `PostList` pictures or cards, also on tag and category pages                                                                                          | `post-rows`                           |
-| A heading on the left with its text on the right                                  | People read top to bottom: heading first, content below it                                                                                            | `split-heading`                       |
-| A sentence under each section heading                                             | The heading, then the content                                                                                                                         | `section-lede`                        |
-| Materials on text cards, bands or many surfaces                                   | A material only behind a real object, as in section 2. No tints, washes or glows                                                                      | `material-use`                        |
-| A second version of something the kit already has: another card, FAQ or changelog | The one piece `hmziq-brand find` marks as the one to use                                                                                              | `hmziq-brand find`                    |
-| A hero window with invented output, or a terminal posing as the app               | The real product: its real screens or real command output                                                                                             | Screenshots                           |
-| Long pages of the same heading-plus-grid section                                  | Fewer sections with different layouts. Cut any section that says nothing new                                                                          | Screenshots                           |
-| Search that opens empty                                                           | Open search, type a word from the docs, see results                                                                                                   | `empty-search`, by hand               |
-| The template's favicon, or an old logo                                            | The family icon for this site's symbol                                                                                                                | `doctor`                              |
-| Missing "by <maker>"                                                              | Leave `maker` to the preset. Never set it to `false`                                                                                                  | `doctor`                              |
+- **New site:** Scaffold with `bun run new-project <astro|svelte> <folder>` (from `hmziqrs/brand`), or install matched `@hmziqrs/brand-*` packages and run `bunx hmziq-brand init`.
+- **Migrate existing site:** Inventory every route, doc, post, redirect, and download (`curl -I` each download link to catch dead URLs) before changing code.
+- **Upgrade / modernize existing brand site:** Start with `references/upgrade.md`, then apply any missing items from `references/toolchain-and-perf.md`, `references/site-architecture.md`, and `references/deploy-and-ci.md`.
 
-## 2. What good looks like
+| Slice                                                                    | Read                               |
+| ------------------------------------------------------------------------ | ---------------------------------- |
+| Multi-agent delegation, disjoint file locks, specialist briefs           | `references/subagents.md`          |
+| Bun 1.5, `tsrs@7.1.0`, `bunfig.toml`, perf, lazy islands, legacy cleanup | `references/toolchain-and-perf.md` |
+| `site.ts`, family roster, framework configs, pages, OG/covers, i18n, SEO | `references/site-architecture.md`  |
+| Cloudflare Workers `cf`, `_headers`, `_redirects`, parallel CI, security | `references/deploy-and-ci.md`      |
+| `hmziq-brand upgrade`, modernization index, local tarball testing        | `references/upgrade.md`            |
+| Component discovery (`find`/`show`), tokens, layout, author-level perf   | `brand-ui` skill                   |
+| Parallel per-page localization (`project.inlang` + Paraglide)            | `brand-translate` skill            |
+| Visual & structural RTL / SEO audit on built localized routes            | `brand-i18n-audit` skill           |
 
-The landing page at `https://brand.hmziq.rs` is the reference. Open it before designing one. Copy how it works, not its sections:
+## 1. Non-Negotiable Visual & Structural Rules
 
-- **Mostly plain.** The page is black with thin outlined tiles. Color is rare, so it stands out.
-- **A material is a stage.** It sits behind a real object: an app window, a phone, a code window. The caption goes on frosted glass or a solid plate, never on the material itself. In the kit this is `SurfaceTile`.
-- **Frosted glass over the material.** Captions, commands and text panels on a material or a picture use `Glass`, so the surface shows through and the text stays readable. Also for search, menus and the fixed header. On the plain page it is only a gray box, which is rejected. Never frame an opaque window in glass: nothing shows through, so it reads as a thick border. Give the window `shadow-overlay` instead. Never put glass on glass or over a colored gradient (`glass-ground`).
-- **Two materials at most.** One is the initiative's own (`copper-sweep` for freeoxide projects). A personal project has none of its own, so its icon stays plain. The second is quieter, such as the grayscale one behind the phone. No more than three material surfaces besides the hero.
-- **Tiles differ in size and content.** A window, a number, a question list and a command sit together. A row of identical text cards is the look to avoid.
-- **One solid orange tile and one orange closing band.** Each is a full, flat color.
-- **The pieces.** The hero is `HeroShell`: the app window in its `aside` slot, the material in `stage`. As the first thing in `<main>` it runs behind the header, so the frosted bar has the material under it from the top. The closing call to action is `<Section band="orange">`. Do not use `ProductHero`, `BrandHero` or `Hero`.
-- **Real screens, from real data.** When the repository holds the data behind a screen (theme files, locale strings, a module list), draw the window in HTML from those files at build time, so a new theme shows up without a new picture. Capture the real window only when there is no such data, once in dark and once in light, shown with `<ThemedImage image={{ src: light, alt }} dark={dark} />`. Never ship one screenshot per theme, and never invent output.
-- **Few words.** One heading per section, content below it.
+Every item below was shipped once and rejected by the owner. Never keep a rejected look as an option:
 
-It is a starting point, not a limit. When a site finds something better and the owner approves it, put it in the kit and update this section, so the next site starts from there.
+| Rejected                                                                | Required instead                                                                                                        | Caught by                             |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Different or non-sticky header; custom footer                           | Sticky kit `NavBar` + `<SiteFooter />` (`hmziq` preset, `footer.command`, changelog version) on every page incl. 404    | `site-chrome`, `sticky-nav`           |
+| Initiative icon without material, or personal project with one          | Initiatives use their assigned material; personal projects stay plain (see `references/site-architecture.md` §1)        | `flat-mark`, `doctor`                 |
+| Gray filled cards or gray bands                                         | `Card` on page background; dark `--card` equals `--background`                                                          | `gray-band`, `grey-surface`, `doctor` |
+| Plain post rows on any page (including tags/categories)                 | `PostList` `variant="pictures"` or `"cards"`                                                                            | `post-rows`                           |
+| Heading left + body right; lede under section headings                  | Top-to-bottom order (`layout="stack"` or `"center"`); visible ledes only on articles and error pages                    | `split-heading`, `section-lede`       |
+| Materials as wallpaper, tints, washes, glows, or >2 materials/3 tiles   | Material only in icon, hero `stage`, or behind a real object (`SurfaceTile`) with captions on `Glass` or solid plate    | `material-use`                        |
+| Frosted `Glass` on plain page, over gradients, nested, or around window | `Glass` only over material/photo or chrome overlays; use `shadow-overlay` around opaque windows                         | `glass-ground`                        |
+| Wrapping or copying a kit primitive                                     | Compose the single `USE` piece from `hmziq-brand find`                                                                  | `primitive-copy`, `wrapper`           |
+| Fake hero output or single-theme app screenshot                         | Real screens rendered in HTML from repo data, or real dark/light captures via `<ThemedImage>`                           | Screenshots                           |
+| Static/shared `og.png`, template favicon, or missing `by <maker>`       | Per-page `ogCardFor` + `renderOgPng`; site's own icon pack in `icons.dir`; leave `maker` to `hmziq` preset              | `shared-og`, `doctor`                 |
+| Landing without `HeroShell` + orange close, or empty/CSP-broken search  | `HeroShell` first in `<main>` (behind frosted nav), `<Section band="orange">` close; Pagefind CSP + tested search query | `empty-search`, screenshots           |
 
-## 3. Before writing code
+Design like `https://brand.hmziq.rs` (copy how the system works, not its exact sections): mostly plain black ground with thin outlined tiles, varied tile types (window, metric, Q&A, command) instead of repeated identical card grids, one orange tile, and one orange closing band.
 
-1. Install the latest published kit, the same version for every `@hmziqrs/brand-*` package. Do not start on an older one: fixes for rejected looks live in the kit.
-2. Run `bunx hmziq-brand review --url <site>` on the current site, if there is one, and on both references. Open the images.
-3. List what the site must contain: every page, post, doc, redirect, download and shipped binary or CLI. A new site also gets a blog. Request each download link: a migration once carried over links that had returned 404 for months.
-4. If the site is not in the family roster (`packages/brand-core/src/presets/hmziq.ts`), add it there first with its symbol and, for an initiative, its material. Otherwise its siblings do not link to it.
-5. **Several sites at once:** finish one, get the owner's approval on its screenshots, then use it as the reference for the rest. Do not run them in parallel from the start: three agents make three different headers.
-6. **Handing work to another agent:** tell it to follow this whole file. Do not paste your own shorter list of checks. That is how the screenshot step was lost.
+## 2. Sub-Agent Pipeline
 
-## 4. Runtime and packages
+Split work across **6 disjoint specialist roles** (full phase graph, file locks, and ready-to-paste briefs in `references/subagents.md`):
 
-- **Bun 1.5+ only:** `packageManager: "bun@1.5.0"`. Use `bun install`, `bun add`, `bun run`, `bunx`. Never `npm`, `npx`, `yarn`, `pnpm`, or `node`. Remove `.nvmrc`, and `actions/setup-node` from every CI job except the one that runs `cf`, which needs Node 22.23+.
-- **Monorepo orchestration:** Use native Bun workspaces (`bun run --filter <pkg> <script>`). Remove Turborepo (`turbo`, `turbo.json`, `.turbo`).
-- **Matched versions:** pin `@hmziqrs/brand-core`, `@hmziqrs/brand-astro` (or `@hmziqrs/brand-svelte`), and `@hmziqrs/brand-check` (devDependency) to one version (workspace `catalog` in monorepos). Install `@hmziqrs/brand-textures`: the family footer shows initiative marks, which need it.
-- **Testing an unpublished kit:** in `hmziqrs/brand`, run `bun scripts/ensure-built.ts`, then `bun pm pack --ignore-scripts --destination <new folder>` in each `packages/brand-*` folder the site uses. In the site's root `package.json`, point `overrides` for each package at its `file:<path>.tgz` and run `bun install`. Pack into a new folder each time. Never commit a `file:` path: remove the overrides and run `bun install` before you commit.
-- **Icons and fonts on demand:** import the 41 built-in glyphs from `@hmziqrs/brand-core/brand-icons`; install `simple-icons` only if extra company logos are needed. SvelteKit apps install `@fontsource-variable/onest`, `@fontsource-variable/jetbrains-mono`, and `@fontsource-variable/noto-sans-arabic` directly as needed (`@hmziqrs/brand-svelte` only bundles `@fontsource/doto`).
-- **Astro imports:** map `"#brand/*": "@hmziqrs/brand-astro/*"` in `package.json` `imports`.
-- **Published packages only (`tsdown`):** Use `tsdown` (`dts: true`, `sourcemap: process.env.SOURCEMAP === "1"`) for published npm libraries emitting `dist/`; private internal TS workspaces do not need a build step.
-- **Cleanup:** remove `daisyui`, `tailwind.config.*`, `@astrojs/tailwind`, standalone `oxlint`/`oxlint-tsgolint`/`oxfmt` packages (`oxlint.config.*`, `.oxfmtrc.json`), `turbo`/`turbo.json`, `.nvmrc`, and old `public/favicon*` / `public/site.webmanifest` once the family icons are in the `icons` folder that `site.ts` names. Open that folder and look: it must not hold the template's icons. Never edit `node_modules/@hmziqrs`; fix kit gaps in `hmziqrs/brand`.
+1. **Site Scout** (read-only) — route/asset/download inventory, roster status, reference screenshots, gap audit.
+2. **Toolchain & Config Engineer** (single writer) — `package.json`, `bunfig.toml`, `tsrs`, `site.ts`, layouts, stylesheets, static SEO/OG/LLM routes. _Barrier: install + typecheck + base build pass._
+3. **Content & Page Builders** (parallel per route group) + **CI & Deploy Engineer** (parallel: `.github/`, `cloudflare.config.ts`, `_headers`, `_redirects`). _Barrier: base build passes._
+4. **Localization Translators** (parallel per page via `brand-translate`, if multilingual). _Barrier: compile + `i18n:check` + fresh build._
+5. **Visual & QA Reviewer** (read-only) — full checks, `hmziq-brand review`, opened side-by-side screenshots, `brand-i18n-audit`.
 
-## 5. Config and tooling
+**Coordinator rules:** Never let concurrent sub-agents edit shared config files. For several sites at once, finish and get screenshot approval on one site first before migrating the rest. Always pass this `SKILL.md` plus the role's exact reference file — never a shortened checklist. Harnesses without sub-agents run Phases 1 → 5 sequentially.
 
-- **`site.ts` (`defineSite`):** `preset: hmziq`, then identity, `lang`, `url`, `basePath`, `nav`, `footer`, `socials`, `newsletter`, `feeds`, `og`, `icons: { dir: "./icons" }` (or `true`), `firebase`, `contactEmail`, and `sitemap: "/sitemap-index.xml"`. Use Paraglide message packs (`project.inlang/settings.json` + `messages/brand/{locale}.json`) or component `labels` props for copy overrides.
-- **Install command and version:** set `footer.command` in `site.ts`. Take the version from the changelog, in the layout: `const { latest } = changelogSummary(markdown)` (`@hmziqrs/brand-core/changelog`), then `footer={{ status: { label: latest.v, href: "/changelog/" } }}` on `SiteLayout` and `DocsLayout`. Never type a version in `site.ts`.
-- **`astro.config.ts`:** wire `brand({ site: "./src/site.ts", check: "error" })`; keep dev-only tools (e.g. `og-lab`) outside `src/` via `brand({ extensions: [...] })`.
-- **`brand.config.ts`:** `web` scope (`paths`, `html: "dist"`, `stylesheet`, `profile: "hmziq"`, `enable: ["comments"]`) and `repo` scope for `["comments", "suppressions"]`.
-- **Lint, format, types (`bunfig.toml`):** Put `[fmt]` and `[lint]` (`typeAware = true`, `denyWarnings = true`, matching `hmziqrs/brand/bunfig.toml`) in `bunfig.toml` instead of `oxlint.config.*` / `.oxfmtrc.json`. Extend `@hmziqrs/brand-check/tsconfig.strict.json` in `tsconfig.json`.
-- **Scripts:** `lint` (`bun lint --no-script --type-aware --deny-warnings --report-unused-disable-directives-severity=error`), `fmt` (`bun fmt --no-script`), `fmt:check` (`bun fmt --no-script --check`), `brand:check` (`bunx --bun hmziq-brand check`), `brand:check:source` (`bunx --bun hmziq-brand check --no-html`), `i18n:check` (`bunx --bun hmziq-brand i18n --project <inlang> --outdir <paraglide> --strict`), `doctor` (`bunx --bun hmziq-brand doctor`), `check-types` (`bun check --no-script -p tsconfig.json` for TS projects; `astro check --minimumFailingSeverity hint` for Astro), `test`.
-- **Agent rules & skills:** Ensure `AGENTS.md` (with `@AGENTS.md` in `CLAUDE.md`) and `.agents/skills/` + `.claude/skills/` copies of `brand-migrate` and `brand-ui` are present and up to date.
+## 3. Before Writing Code
 
-## 6. Stylesheet and tokens
+1. Install matched `@hmziqrs/brand-*` versions (include `@hmziqrs/brand-textures` whenever textured marks or static shader posters render).
+2. If an existing site is live, run `bunx hmziq-brand review --url <live-url>` and open the reference images first.
+3. Verify every existing route, redirect, and download URL (`curl -I`).
+4. If an hmziq family site is missing from `hmziqSites` (`packages/brand-core/src/presets/hmziq.ts` upstream), add it there first so sibling footers link to it.
 
-- Tailwind v4 CSS only. Astro: `@import "tailwindcss";` + `@import "#brand/styles/index.css";`. SvelteKit: `@import "tailwindcss";`, `@import "tw-animate-css";`, `@import "@hmziqrs/brand-core/theme.css";`, `@import "@hmziqrs/brand-svelte/styles/sources.css";`. Use `@source not` to exclude non-markup data or `.d.ts` folders from scanning.
-- Follow `skills/brand-ui/SKILL.md` §2 for tokens, radii, concentric nesting, and zero motion; remove legacy `base-*` classes.
-- Default dark mode (`<html class="dark">`); light mode must work cleanly.
+## 4. Mandatory Proof & Report
 
-## 7. Page rules
+Run every applicable check on a fresh build (`check` instead of `typecheck` on SvelteKit; `i18n:check` if `project.inlang` exists; `test` if tests exist) and fix all warnings:
 
-Load `skills/brand-ui/SKILL.md` for shared discovery, import, token, motion, `above-h1`, `footer-form`, `duplicate-lede`, i18n, and comment rules. Additionally:
+```sh
+bun run fmt:check && bun run lint && bun run typecheck && bun run build && bun run brand:check && bun run i18n:check && bun run doctor && bun run test
+```
 
-- **Footer:** the preset sets its look. Put subscribe forms in `<NewsletterBand />` or `/newsletter/`, never `SiteFooter`.
-- **Visible ledes:** omit on `SitePage` and `LegalDocument` (`About`, `Contact`, `Categories`, `Tags`, `Changelog`, `Newsletter`, `Unsubscribe`, `Privacy`, `Terms`); keep descriptions in `<head>` meta. Use visible ledes on editorial articles (`PostArticle`, newsletter issues) and error/status pages (`404`, `500`).
-- **Containers:** one `Container size="wide"` per section, aligned to header/footer; never nest. Put `max-w-[46rem]` on text elements, not page wrappers.
-- **Full-page embeds** (e.g. `/api-docs`): use `min-height`, never fixed `100vh`, so `SiteFooter` never overlaps overflow.
-- **URLs & SEO:** match internal links to trailing-slash canonical URLs; exclude drafts from production builds.
-- **Localization:** use real locale URL prefixes (`/ar/...`, `/zh/...`, base locale at `/`). Never use `localStorage`, cookies, or `?lang=` query params. Wire `createI18nMiddleware`, `[locale]` routes, default `LocaleSwitcher` URLs (do not override `hrefFor` to `?lang=` or `#` outside isolated component demos), `localizedSitemap`, and `siteChrome` with `brandkit_pages_nav_*` so nav, footer, and CTA labels translate per locale.
-- **Social images:** one per page (`shared-og`). The layout sets `image: { src: ogPathFor(path), ...OG_SIZE, alt: title }`, and the build draws each file at that path with `ogCardFor` and `renderOgPng`. All four are in `@hmziqrs/brand-core/og`.
-- **Changelog:** single root `CHANGELOG.md` (Keep a Changelog) via `changelogPage` (`@hmziqrs/brand-core/changelog`), driving the footer badge and CI release deploys.
+Install Playwright (`bun add -D playwright && bunx playwright install chromium`) and run `bunx hmziq-brand review` (adding landing, tag, category, and localized routes via `--path`):
 
-## 8. Deployment (Cloudflare Workers)
+1. **Open every screenshot** and compare side by side against `https://blog.hmziq.rs` and `https://brand.hmziq.rs`.
+2. Fix every visual discrepancy not explained by the site's content, rebuild, and re-capture until clean.
+3. Test interactively in a browser: search a docs word, mobile menu, dark/light toggle, tag link, code copy button, and `brand-i18n-audit` for localized routes.
 
-- Static assets-only Workers via `cf` (`cloudflare.config.ts`: `compatibilityDate: "2026-11-01"`, `previewUrls: true`, `htmlHandling: "force-trailing-slash"`, `notFoundHandling: "404-page"`; `domains` + `workersDev: false` with custom domain, else `workersDev: true`). Scripts: `deploy`, `deploy:preview` (`cf previews deploy`), `deploy:dry` (`cf deploy --dry-run`). Needs Node 22.23+, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
-- `_redirects`: explicit status on every rule; rules run before assets. 301 `/sitemap.xml` to `/sitemap-index.xml`.
-- `_headers`: CSP, HSTS, `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` (`X-Robots-Tag: noindex` on staging only). Separate blocks from `/*`: immutable `/_astro/*` and `/_app/immutable/*`, revalidate `version.json` (SvelteKit), `86400` stale-while-revalidate for og/covers/fonts/media, `3600` for manifest/robots/sitemap/feed/llms, `/*.md` as `text/markdown`. CSP allows Firebase Analytics (`www.gstatic.com` scripts with `'unsafe-inline'`; `www.googleapis.com`, `firebaseinstallations.googleapis.com`, `www.google-analytics.com` connects; `www.google-analytics.com` images).
-- **Analytics:** disclosed by default, mounted by `SiteLayout`. Configure via `site.ts` (`firebase`) or `.env.example` (`PUBLIC_ANALYTICS`, seven `PUBLIC_FIREBASE_*` keys, `PUBLIC_TURNSTILE_SITEKEY`); opt out with `PUBLIC_ANALYTICS=false` or `firebase: false`. Never mount page-local analytics. `firebase-analytics.ts` tracks locale automatically via `page_path` (e.g. `/ar/...`, `/zh/...`), `locale_change` (`from_locale` -> `to_locale`), and `search.locale`.
-- **Infra:** `/sitemap-index.xml` pointing to `/sitemap-0.xml` (no raw/media/token paths, linked in `<head>`), `robots.txt` naming the index, `/feed.xml`, per-page OG images, markdown/text twins, `/llms.txt`, and `404.html`.
-- **New projects:** `bun run new-project <svelte|astro> <folder>` (`--url`, `--domain`, `--worker`, `--redirects-file`, `--no-install`) scaffolds a static site and runs `hmziq-brand init`.
-- **Standard pages:** use `standardLegalDocs`, `standardContactPage`, `standardNotFoundPage`, `standardFaqIntro` with `pagesMessages`; keep project strings in `messages/`. Remove pricing and its links when unused.
-- **Pages cutover:** detach custom domain, delete leftover `CNAME` (`cf dns records delete`), deploy Worker, delete Pages project (`cf pages delete`).
+End with this report (never claim "matches the family" without inspecting opened screenshots):
 
-## 9. Repository and workflow security
+```markdown
+## Verification Report
 
-Follow `.github/REPOSITORY_STANDARD.md` for merge strategy, trigger trust boundaries, fork approval, Actions allowlist, default-branch environments and secrets, artifact verification, and passing event fields via `env:`.
+- **Checks:** pass/fail per command (`fmt:check`, `lint`, `typecheck`, `build`, `brand:check`, `i18n:check`, `doctor`, `test`)
+- **Review images:** `<path-to-output-dir>`
+- **Per-page comparison:** `/` | `/docs/...` | `/blog/...` | `/changelog/` & `/404` | localized routes — `<header, footer, hero/materials, tiles, mobile>`
+- **Interactive checks:** search, mobile menu, theme toggle, tag link, copy button
+- **Remaining differences / unchecked items:** `<list or "None">`
+```
 
-## 10. Proof
-
-Both parts are required. Checks cannot see most of section 1, and screenshots cannot see most of what checks find.
-
-**Checks**, all passing on a fresh build: `lint`, `fmt:check`, `check-types`, `build`, `brand:check`, `i18n:check`, `doctor`, `test`. Fix a warning or explain it in the report. Never tell a reviewer to ignore a finding.
-
-**Screenshots:** install Playwright first with `bun add -D playwright && bunx playwright install chromium`. `review` uses it when it is there. Without it, `review` falls back to `agent-browser`, which takes one page at a time. Then run `bunx hmziq-brand review` on the build. It captures the home page, a docs page, the blog index, a post, the changelog and the 404 at 1440 and 390 wide, dark and light, next to the reference sites, and the whole landing page of `https://brand.hmziq.rs`. If it lists pages it could not capture, run it again. Add tag, category and landing pages with `--path`.
-
-1. Open every image. An image nobody opened proves nothing.
-2. Compare with the reference and write one line per page: header, footer, cards, lists, headings, materials, mobile layout. Say what differs, not "looks right".
-3. Fix each difference that the site's content does not explain, then capture again.
-4. Use the page: open search and type, open the mobile menu, switch the theme, follow a tag link, copy a code block.
-
-**Report** the per-page lines, the image folder, every difference left and why, and anything not checked. Do not write "matches the family" unless the side-by-side images show it.
-
-When the owner corrects something, fix it on every page and sibling site, then fix the cause: remove the option from the kit first, a check second, a line in section 1 last.
-
-## 11. Keeping up with the kit
-
-The look lives in the kit, so a kit release changes every site. Do not restyle kit components or copy them into a site: a copy stops following the kit. Run `bunx hmziq-brand upgrade`, fix what the new version rejects, then repeat section 10.
+When the owner corrects something, fix it across every page and sibling site, then fix the root cause: kit first, `brand-check` rule second, skill last.

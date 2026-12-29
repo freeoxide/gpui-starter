@@ -1,5 +1,5 @@
 import { render } from "astro:content";
-import type { SiteEntry } from "@hmziqrs/brand-core/site-index";
+import { localizedEntryPath, type SiteEntry } from "@hmziqrs/brand-core/site-index";
 import { docsEntries, docsRawEntries } from "#src/lib/docs-site";
 import { faqEntries, faqPath } from "#src/lib/faq";
 import { baseLocale, hasLocalizedSitePath, locales } from "#src/lib/locale-paths";
@@ -119,6 +119,6 @@ export async function localizedEntryFor(entry: SiteEntry, locale: string): Promi
     title: raw.entry.data.title,
     description: raw.entry.data.description,
     body: raw.entry.body ?? entry.body,
-    path: `/${locale}${entry.path}`,
+    path: localizedEntryPath(entry, locale, baseLocale),
   };
 }

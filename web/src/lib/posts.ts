@@ -2,7 +2,7 @@ import { getCollection, type CollectionEntry } from "astro:content";
 import { parseMarkdown } from "@hmziqrs/brand-core/markdown/extract";
 import { artFor } from "@hmziqrs/brand-core/motion/line-art";
 import type { PostItem } from "@hmziqrs/brand-core/vocabulary";
-import { topicOf } from "./topics";
+import { topicOf } from "#src/lib/topics";
 
 export type BlogEntry = CollectionEntry<"blog">;
 

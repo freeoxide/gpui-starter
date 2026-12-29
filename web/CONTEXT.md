@@ -11,8 +11,9 @@ or `npx`.
 - `src/assets/app/`: real generator output. The app previews are HTML in
   `src/components/home/AppWindow.astro` and take their colors from `themes/`.
   Replace them with new captures, never with mock-ups.
-- `../src`, `../locales`, `../themes` and `../modules.toml`: `src/lib/` reads
-  excerpts, theme colors and the module list from them at build time.
+- `../src`, `../locales`, `../themes`, `../modules.toml` and `../CHANGELOG.md`:
+  the build reads excerpts, theme colors, the module list and the version from
+  them. Import them through `#repo/`, not `../`.
 - `node_modules/@hmziqrs/`: the design kit. Read-only.
 - `../.agents/skills/brand-ui/SKILL.md`: load it before UI work.
 
@@ -28,5 +29,8 @@ Look for a kit component before writing one:
 
 ## Check
 
-`bun run` each of `lint`, `fmt:check`, `check-types`, `build`, `brand:check`,
+`bun run` each of `fmt:check`, `lint`, `typecheck`, `build`, `brand:check`,
 `i18n:check`, `doctor` and `test`.
+
+`typecheck` reports errors only in files git lists here. The kit 0.7.0 `.astro`
+sources fail `noUncheckedIndexedAccess`, which this site keeps on.

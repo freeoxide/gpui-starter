@@ -10,8 +10,8 @@ description: "安装固定的 Rust nightly 工具链，克隆 gpui-starter，并
 
 - **Rust**：使用 `nightly-2026-10-31`，通过 `rustup toolchain install nightly-2026-10-31` 安装。CI 和 justfile 固定了该版本，因为从 2026-11-01 起的 nightly 构建 GPUI 会报 E0391 错误。Edition 2024。
 - **macOS** 是主要目标平台。**Linux**（X11 和 Wayland）与 **Windows** 在 CI 中构建和测试。
-- **Linux 系统包**：在 Debian 或 Ubuntu 上，从检出目录运行 `scripts/install-linux-deps.sh`。CI 在 Ubuntu 24.04 上使用该脚本。在 Fedora 和 Arch 上，脚本会退出并打印对应的 `dnf` 或 `pacman` 命令。Nix 环境配置见根目录 `README.md`。
-- **Windows**：安装包含 C++ 工作负载的 Visual Studio Build Tools。如需在 Git Bash 中构建，请参阅根目录 `README.md` 中的 Windows Development 章节。
+- **Linux 系统包**：在 Debian 或 Ubuntu 上，从检出目录运行 `scripts/install-linux-deps.sh`。CI 在 Ubuntu 24.04 上使用该脚本。在 Fedora 和 Arch 上，脚本会退出并打印对应的 `dnf` 或 `pacman` 命令。Nix 环境配置见 [CONTRIBUTING.md](https://github.com/freeoxide/gpui-starter/blob/master/CONTRIBUTING.md#linux)。
+- **Windows**：安装包含 C++ 工作负载的 Visual Studio Build Tools。如需在 Git Bash 中构建，请参阅 [CONTRIBUTING.md](https://github.com/freeoxide/gpui-starter/blob/master/CONTRIBUTING.md#windows) 的 Windows 部分。
 
 ## 快速开始
 

@@ -1,6 +1,6 @@
 ---
 import { render } from "astro:content";
-import { breadcrumbList, faqPage } from "@hmziqrs/brand-core/structured-data";
+import { breadcrumbList, faqPage, jsonLdGraph } from "@hmziqrs/brand-core/structured-data";
 import DocsPager from "#brand/blocks/content/docs-pager.astro";
 import Prose from "#brand/blocks/site/prose.astro";
 import SitePage from "#brand/blocks/site/site-page.astro";
@@ -28,7 +28,7 @@ const { Content } = await render(entry);
 const link = (item: typeof prev) => item && { title: item.data.question, href: faqPath(item.id) };
 
 const url = new URL(faqPath(entry.id), siteConfig.url).href;
-const structuredData = [
+const structuredData = jsonLdGraph([
   faqPage({
     name: entry.data.question,
     url,
@@ -40,7 +40,7 @@ const structuredData = [
     { name: "FAQ", url: `${siteConfig.url}/faq/` },
     { name: entry.data.question, url },
   ]),
-];
+]);
 ---
 
 <Site

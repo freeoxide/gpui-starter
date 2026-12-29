@@ -15,5 +15,13 @@ export default defineConfig({
       paths: ["astro.config.ts", "brand.config.ts", "cloudflare.config.ts", "test"],
       rules: ["comments", "suppressions"],
     },
+    {
+      name: "i18n",
+      paths: ["src"],
+      rules: [],
+      enable: ["messages", "locale-links", "intl", "rtl"],
+      warn: ["rtl"],
+      exempt: { "*": ["**/paraglide/**"] },
+    },
   ],
 });

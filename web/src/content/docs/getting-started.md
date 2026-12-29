@@ -10,8 +10,8 @@ To run gpui-starter, install the pinned Rust nightly and any system packages you
 
 - **Rust**: the nightly `nightly-2026-10-31`, installed with `rustup toolchain install nightly-2026-10-31`. CI and the justfile pin it because nightlies from 2026-11-01 on fail to build GPUI with error E0391. Edition 2024.
 - **macOS** is the primary target. **Linux** (X11 and Wayland) and **Windows** are built and tested in CI.
-- **Linux packages.** On Debian or Ubuntu, run `scripts/install-linux-deps.sh` from the checkout. CI uses it on Ubuntu 24.04. On Fedora and Arch, the script exits and prints the matching `dnf` or `pacman` command. The Nix setup is in the root `README.md`.
-- **Windows**: Visual Studio Build Tools with the C++ workload. For builds from Git Bash, see Windows Development in the root `README.md`.
+- **Linux packages.** On Debian or Ubuntu, run `scripts/install-linux-deps.sh` from the checkout. CI uses it on Ubuntu 24.04. On Fedora and Arch, the script exits and prints the matching `dnf` or `pacman` command. The Nix setup is in [CONTRIBUTING.md](https://github.com/freeoxide/gpui-starter/blob/master/CONTRIBUTING.md#linux).
+- **Windows**: Visual Studio Build Tools with the C++ workload. For builds from Git Bash, see the Windows section of [CONTRIBUTING.md](https://github.com/freeoxide/gpui-starter/blob/master/CONTRIBUTING.md#windows).
 
 ## Quick start
 

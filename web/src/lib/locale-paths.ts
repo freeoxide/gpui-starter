@@ -4,7 +4,7 @@ export const locales: readonly string[] = settings.locales;
 export const baseLocale: string = settings.baseLocale;
 export const localizedLocales: readonly string[] = locales.filter((locale) => locale !== baseLocale);
 
-export const LOCALIZED_SITE_PATHS: ReadonlySet<string> = new Set([
+const LOCALIZED_SITE_PATHS: ReadonlySet<string> = new Set([
   "/",
   "/download/",
   "/about/",

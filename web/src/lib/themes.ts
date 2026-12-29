@@ -2,7 +2,7 @@ interface ThemeFile {
   themes: { name: string; mode: "dark" | "light"; colors: Record<string, string> }[];
 }
 
-const files = import.meta.glob<ThemeFile>("../../../themes/*.json", { eager: true, import: "default" });
+const files = import.meta.glob<ThemeFile>("#repo/themes/*.json", { eager: true, import: "default" });
 
 const tokens = [
   ["--background", "background"],
