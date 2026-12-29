@@ -33,6 +33,20 @@ Choices the code cannot explain, and behaviour nobody has tested on real hardwar
 - **Accessibility:** form labels are not linked to inputs. Each input carries its own `aria_label`.
 - **Digit shortcuts:** `secondary-1` to `secondary-9` follow the order of `Page::all()`. Add new pages at the end.
 
+## Release and packaging limits
+
+- Release builds bake in an update URL but do not enable `updater`. Either enable the feature in the release build or drop the URL.
+- On Windows an update swap would fail. `rename_binary` in `src/services/updater/apply.rs` renames onto the running exe, which Windows refuses. The fix plan is in [packaging/windows/README.md](../packaging/windows/README.md).
+- CI never runs `scripts/gen-icons.sh`, and its real-tool path is untested. Releases use the committed icon files.
+- Flathub needs a different app id. Renaming `com.gpui-starter.app` is a project decision, not a packaging detail.
+- `resources/com.gpui-starter.app.metainfo.xml` has no screenshots. Flathub expects them.
+- The `linux-native` keyring backend (kernel keyutils) has not been checked inside the Flatpak sandbox.
+- Snap is not built.
+- winget is not submitted. The steps are in [packaging/windows/README.md](../packaging/windows/README.md).
+- The AppImage update information points at the `hmziqagent` fork's latest release. Override `APPIMAGE_UPDATE_INFORMATION` if releases move.
+- The glibc floor is the ubuntu-24.04 host's glibc 2.39. Lowering it needs a different build host.
+- The Inno `AppPublisherURL` and support URL point at `freeoxide/gpui-starter`, but releases run from the fork.
+
 ## Not tested on real hardware
 
 - Widget click-through on Windows, and on GNOME Wayland, where Mutter may ignore an empty input region.

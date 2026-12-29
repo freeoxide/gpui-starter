@@ -15,7 +15,7 @@ Every `gpui-starter` command, flag and exit code. Module definitions are in [fea
 | macOS and Linux | `curl -fsSL https://gpui-starter.freeoxide.com/install.sh \| sh` | Run the script again |
 | Windows (PowerShell) | `irm https://gpui-starter.freeoxide.com/install.ps1 \| iex` | Run the script again |
 
-The scripts read two environment variables: `CGS_VERSION`, the version to install (default: latest), and `CGS_INSTALL_DIR`, the target directory (default: `~/.local/bin`, or `%LOCALAPPDATA%\Programs\gpui-starter-cli` on Windows).
+The scripts read these environment variables: `CGS_VERSION`, the version to install (default: latest); `CGS_BASE_URL`, the download location (default: this repo's GitHub releases); and `CGS_INSTALL_DIR`, the target directory (default: `~/.local/bin`, or `%LOCALAPPDATA%\Programs\gpui-starter-cli` on Windows).
 
 Every method except `cargo install` uses a prebuilt binary, which needs no Rust to install. A generated project needs Rust to build. `npx` runs the CLI without putting `gpui-starter` on your `PATH`; run other commands as `npx gpui-starter@latest <command>`.
 

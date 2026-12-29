@@ -18,7 +18,7 @@ fi
 
 command -v flatpak >/dev/null 2>&1 || need flatpak "apt install flatpak"
 command -v flatpak-builder >/dev/null 2>&1 || need flatpak-builder "apt install flatpak-builder"
-command -v flatpak-cargo-generator >/dev/null 2>&1 || need flatpak-cargo-generator "pipx install flatpak-cargo-generator"
+command -v flatpak-cargo-generator >/dev/null 2>&1 || need flatpak-cargo-generator "pipx install flatpak-cargo-generator==0.1.5"
 
 VERSION="${1:-}"
 if [ -z "$VERSION" ]; then
