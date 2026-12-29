@@ -10,7 +10,7 @@ mac *args='':
 fmt:
     cargo sort-derives
     cargo fmt -p gpui-starter -p gpui-auth -p collab-protocol -p collab-server -p gpui-starter-full -p gpui-starter-simple
-    @for manifest in tools/cli/Cargo.toml; do if [ -f "$$manifest" ]; then cargo fmt --manifest-path "$$manifest"; fi; done
+    cargo fmt --manifest-path tools/cli/Cargo.toml
     taplo fmt
     rumdl fmt .
 
