@@ -81,8 +81,8 @@ gen-screen:
     cd tools/cli/ui && nsh check && nsh build --release && cp .nsh/out/bundle.js bundle.js
 
 gen-check:
-    cargo check --manifest-path tools/cli/Cargo.toml -p gpui-starter
-    cargo check --manifest-path tools/cli/Cargo.toml -p gpui-starter --no-default-features
+    cargo clippy --manifest-path tools/cli/Cargo.toml -p gpui-starter -- -D warnings
+    cargo clippy --manifest-path tools/cli/Cargo.toml -p gpui-starter --no-default-features -- -D warnings
 
 gen-test:
     cargo test --manifest-path tools/cli/Cargo.toml -p gpui-starter
