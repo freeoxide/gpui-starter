@@ -12,7 +12,7 @@ pub(crate) use native::{
     append_forwarded_link, create_forwarder_listener, drain_forwarded_links,
     filesystem_socket_path, forward_deep_link, ipc_name, link_path_for_log, lock_file_path,
     queue_file_path, read_bounded_line, request_raise, resolve_ipc_name, retry_until_single,
-    send_forwarded_link_via_ipc,
+    send_forwarded_link_via_ipc, start_forwarded_link_poller,
 };
 
 #[cfg(not(target_family = "wasm"))]
@@ -318,7 +318,7 @@ mod native {
         link.split('?').next().unwrap_or(link)
     }
 
-    fn start_forwarded_link_poller(queue_file: Option<PathBuf>, cx: &mut App) {
+    pub(crate) fn start_forwarded_link_poller(queue_file: Option<PathBuf>, cx: &mut App) {
         let Some(queue_file) = queue_file else {
             tracing::info!(target: LOG, "no app dirs; queue-file fallback disabled");
             return;

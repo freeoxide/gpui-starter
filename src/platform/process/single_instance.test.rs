@@ -13,7 +13,7 @@ use super::{
     append_forwarded_link, create_forwarder_listener, drain_forwarded_links,
     filesystem_socket_path, forward_deep_link, initial_deep_link, ipc_name, link_path_for_log,
     lock_file_path, queue_file_path, read_bounded_line, request_raise, resolve_ipc_name,
-    retry_until_single, send_forwarded_link_via_ipc,
+    retry_until_single, send_forwarded_link_via_ipc, start_forwarded_link_poller,
 };
 use crate::foundation::identity::APP_URL_SCHEME;
 use crate::ipc::{
@@ -39,6 +39,33 @@ fn forwarded_links_roundtrip_in_order() {
         ]
     );
     assert!(drain_forwarded_links(&queue).is_empty());
+}
+
+#[gpui_kit::test]
+fn the_poller_emits_every_forwarded_link_in_order(cx: &mut gpui_kit::TestAppContext) {
+    let dir = tempdir().expect("tempdir");
+    let queue = dir.path().join("forward.queue");
+    cx.update(|cx| {
+        cx.set_global(crate::events::AppEventQueue::default());
+        start_forwarded_link_poller(Some(queue.clone()), cx);
+    });
+
+    for batch in [&["a://1", "a://2"][..], &[], &["a://3"]] {
+        for link in batch {
+            append_forwarded_link(&queue, link);
+        }
+        cx.executor().advance_clock(Duration::from_millis(450));
+        cx.run_until_parked();
+        let received: Vec<String> = cx
+            .update(crate::events::drain)
+            .into_iter()
+            .filter_map(|event| match event.kind {
+                crate::events::AppEventKind::DeepLinkReceived(link) => Some(link),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(received, batch);
+    }
 }
 
 #[test]

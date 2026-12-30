@@ -1,5 +1,5 @@
 // why: a glob import pulls in gpui's test proc-macro, so bare #[test] recurses infinitely.
-use gpui_kit::{PathStyle, Pixels, point, px};
+use gpui_kit::{FillRule, PathStyle, Pixels, point, px};
 
 use super::grid_step;
 use super::rect_outline;
@@ -97,7 +97,7 @@ fn rect_outlines_bypass_the_stroker_only_when_solid_and_non_degenerate() {
     };
     let is_filled_ring = |width: f32, height: f32, stroke: &StrokeStyle| {
         let builder = rect_outline(px(width), px(height), stroke, 1.);
-        matches!(builder.style, PathStyle::Fill(_))
+        matches!(builder.style, PathStyle::Fill(options) if options.fill_rule == FillRule::EvenOdd)
     };
     assert!(is_filled_ring(10., 10., &solid));
     assert!(is_filled_ring(1., 10., &solid));

@@ -61,7 +61,8 @@ fn the_heavy_pages_are_created_on_the_first_visit_and_kept(cx: &mut TestAppConte
         assert_eq!(view_id(&root, page, &cx).is_none(), is_heavy, "{page:?}");
     }
 
-    for page in [Page::Gallery, Page::InfiniteCanvas] {
+    let built = Page::all().iter().copied();
+    for page in built.filter(|page| matches!(page, Page::Gallery | Page::InfiniteCanvas)) {
         visit(&root, page, &mut cx);
         let first = view_id(&root, page, &cx);
         assert!(first.is_some(), "{page:?}");
@@ -71,6 +72,7 @@ fn the_heavy_pages_are_created_on_the_first_visit_and_kept(cx: &mut TestAppConte
     }
 }
 
+#[cfg(feature = "gallery")]
 #[gpui_kit::test]
 fn a_restored_heavy_route_has_its_page_at_startup(cx: &mut TestAppContext) {
     let config = AppConfig {
