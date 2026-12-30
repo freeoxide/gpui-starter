@@ -192,6 +192,7 @@ impl ImageEditorDocument {
         cx: &mut Context<Self>,
     ) {
         let (w, h) = img.dimensions();
+        self.display_request.fetch_add(1, Ordering::SeqCst);
         self.filters = FilterSettings::default();
         self.history.clear();
         self.crop_rect = None;

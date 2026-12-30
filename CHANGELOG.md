@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `gpui-starter app` shows its window on macOS. It ran with an invisible window.
 - `gpui-starter app` renders real OS controls (`NSButton`, `NSSegmentedControl`, `NSTextField` on macOS; GTK 4 widgets on Linux; Win32 controls on Windows) instead of `shadcn-nsh`.
 - The wizard cursor no longer starts on a locked row where Space did nothing.
+- Opening an image in the Image Editor while a filter is still running no longer shows the previous image.
 
 ## [0.2.0] - 2026-06-18
 

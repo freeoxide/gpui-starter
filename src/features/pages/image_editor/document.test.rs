@@ -251,6 +251,27 @@ fn display_holds_the_bgra_bytes_of_the_latest_filters(cx: &mut TestAppContext) {
     assert_eq!(first_display_pixel(cx, &doc), Some([170, 150, 130, 255]));
 }
 
+#[gpui_kit::test]
+fn opening_an_image_drops_the_filter_result_of_the_previous_one(cx: &mut TestAppContext) {
+    let (canvas, doc) = opened_doc(cx);
+    let (events, _subscription) = collect_events(cx, &doc);
+    let opened = RgbaImage::from_pixel(4, 4, image::Rgba([1, 2, 3, 255]));
+    doc.update(cx, |doc, cx| {
+        doc.set_filters(
+            FilterSettings {
+                grayscale: true,
+                ..FilterSettings::default()
+            },
+            cx,
+        );
+        let display = super::rgba_to_render(opened.clone());
+        doc.apply_opened(opened, display, &canvas, cx);
+    });
+    cx.executor().run_until_parked();
+    assert_eq!(first_display_pixel(cx, &doc), Some([3, 2, 1, 255]));
+    assert!(!events.borrow().contains(&ImageEditorEvent::DisplayChanged));
+}
+
 fn seed_annotation(
     cx: &mut TestAppContext,
     canvas: &Entity<CanvasState>,
