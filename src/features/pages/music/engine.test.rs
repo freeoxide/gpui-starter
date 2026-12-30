@@ -179,6 +179,44 @@ fn paused_engine_consumes_ticks_without_moving(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_ticker_runs_only_while_playing(cx: &mut TestAppContext) {
+    let engine = engine(cx);
+    let ticking = |cx: &mut TestAppContext| cx.read(|cx| engine.read(cx).ticker.is_some());
+    let toggle = |cx: &mut TestAppContext| {
+        cx.update(|cx| engine.update(cx, |engine, cx| engine.toggle_playback(cx)))
+    };
+    let advance = |cx: &mut TestAppContext| {
+        cx.executor().advance_clock(Duration::from_millis(TICK_MS));
+        cx.run_until_parked();
+    };
+    assert!(!ticking(cx));
+
+    cx.update(|cx| engine.update(cx, |engine, cx| engine.play_queue(vec![T2], 0, cx)));
+    advance(cx);
+    assert!(ticking(cx));
+
+    toggle(cx);
+    toggle(cx);
+    advance(cx);
+    cx.read(|cx| {
+        assert_eq!(
+            engine.read(cx).position_ms(),
+            2 * TICK_MS,
+            "a quick pause and resume must not start a second loop"
+        );
+    });
+
+    toggle(cx);
+    advance(cx);
+    assert!(!ticking(cx), "a paused engine holds no timer");
+
+    toggle(cx);
+    assert!(ticking(cx));
+    advance(cx);
+    cx.read(|cx| assert_eq!(engine.read(cx).position_ms(), 3 * TICK_MS));
+}
+
+#[gpui_kit::test]
 fn next_at_the_last_index_stops_in_place(cx: &mut TestAppContext) {
     let engine = engine(cx);
     cx.update(|cx| {

@@ -41,6 +41,24 @@ fn forwarded_links_roundtrip_in_order() {
     assert!(drain_forwarded_links(&queue).is_empty());
 }
 
+#[test]
+fn an_absent_queue_leaves_a_stale_drained_file_harmless() {
+    let dir = tempdir().expect("tempdir");
+    let queue = dir.path().join("forward.queue");
+    let drained = dir.path().join("forward.drained");
+    std::fs::write(&drained, "gpui-starter://stale\n").expect("plant leftover");
+
+    assert!(drain_forwarded_links(&queue).is_empty());
+    assert!(drained.exists(), "an absent queue touches nothing else");
+
+    append_forwarded_link(&queue, "gpui-starter://settings");
+    assert_eq!(
+        drain_forwarded_links(&queue),
+        vec!["gpui-starter://settings".to_string()]
+    );
+    assert!(!drained.exists());
+}
+
 #[cfg(target_family = "unix")]
 #[test]
 fn drain_moves_a_planted_symlink_aside_without_clobbering_its_target() {

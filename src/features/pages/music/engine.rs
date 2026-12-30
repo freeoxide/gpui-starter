@@ -22,21 +22,11 @@ pub struct PlayerEngine {
     status: TransportStatus,
     position_ms: u64,
     volume: f32,
-    _tick: Task<()>,
+    ticker: Option<Task<()>>,
 }
 
 impl PlayerEngine {
-    pub fn new(library: Arc<Library>, cx: &mut Context<Self>) -> Self {
-        let tick = cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(TICK_MS))
-                    .await;
-                if this.update(cx, |engine, cx| engine.tick(cx)).is_err() {
-                    break;
-                }
-            }
-        });
+    pub fn new(library: Arc<Library>, _cx: &mut Context<Self>) -> Self {
         Self {
             library,
             queue: Vec::new(),
@@ -44,7 +34,7 @@ impl PlayerEngine {
             status: TransportStatus::Stopped,
             position_ms: 0,
             volume: 0.8,
-            _tick: tick,
+            ticker: None,
         }
     }
 
@@ -56,6 +46,7 @@ impl PlayerEngine {
         self.current = Some(start_ix);
         self.position_ms = 0;
         self.status = TransportStatus::Playing;
+        self.start_ticker(cx);
         cx.notify();
     }
 
@@ -66,6 +57,7 @@ impl PlayerEngine {
         self.current = Some(ix);
         self.position_ms = 0;
         self.status = TransportStatus::Playing;
+        self.start_ticker(cx);
         cx.notify();
     }
 
@@ -78,6 +70,7 @@ impl PlayerEngine {
             TransportStatus::Paused | TransportStatus::Stopped => {
                 if self.current.is_some() {
                     self.status = TransportStatus::Playing;
+                    self.start_ticker(cx);
                     cx.notify();
                 }
             }
@@ -176,6 +169,29 @@ impl PlayerEngine {
 
     pub fn current_ix(&self) -> Option<usize> {
         self.current
+    }
+
+    fn start_ticker(&mut self, cx: &mut Context<Self>) {
+        if self.ticker.is_some() {
+            return;
+        }
+        self.ticker = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(TICK_MS))
+                    .await;
+                let running = this.update(cx, |engine, cx| {
+                    engine.tick(cx);
+                    if engine.status != TransportStatus::Playing {
+                        engine.ticker = None;
+                    }
+                    engine.ticker.is_some()
+                });
+                if !running.unwrap_or(false) {
+                    break;
+                }
+            }
+        }));
     }
 
     pub(crate) fn tick(&mut self, cx: &mut Context<Self>) {

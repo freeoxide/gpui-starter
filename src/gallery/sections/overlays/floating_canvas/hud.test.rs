@@ -10,7 +10,7 @@ use super::{HUD_SAMPLE_CAP, HudMetrics, HudPanel, sample_value, sparkline_points
 #[gpui_kit::test]
 fn tick_grows_samples_and_caps_the_ring(cx: &mut TestAppContext) {
     let metrics = cx.new(HudMetrics::new);
-    metrics.update(cx, |metrics, _| metrics.set_open_huds(1));
+    metrics.update(cx, |metrics, cx| metrics.set_open_huds(1, cx));
     metrics.update(cx, |metrics, cx| {
         for _ in 0..200 {
             metrics.tick(cx);
@@ -56,10 +56,31 @@ async fn producer_idles_without_huds_and_ticks_on_demand(cx: &mut TestAppContext
         "the ticker must idle while no HUD is open"
     );
 
-    metrics.update(cx, |metrics, _| metrics.set_open_huds(1));
+    metrics.update(cx, |metrics, cx| metrics.set_open_huds(1, cx));
     cx.executor().advance_clock(Duration::from_millis(250 * 8));
     cx.run_until_parked();
     assert_eq!(cx.read(|cx| metrics.read(cx).samples().len()), 8);
+
+    metrics.update(cx, |metrics, cx| metrics.set_open_huds(0, cx));
+    cx.executor().advance_clock(Duration::from_millis(250 * 8));
+    cx.run_until_parked();
+    cx.read(|cx| {
+        assert_eq!(metrics.read(cx).samples().len(), 8);
+        assert!(
+            metrics.read(cx).ticker.is_none(),
+            "closing the last HUD must end the timer"
+        );
+    });
+
+    metrics.update(cx, |metrics, cx| metrics.set_open_huds(1, cx));
+    metrics.update(cx, |metrics, cx| metrics.set_open_huds(2, cx));
+    cx.executor().advance_clock(Duration::from_millis(250 * 2));
+    cx.run_until_parked();
+    assert_eq!(
+        cx.read(|cx| metrics.read(cx).samples().len()),
+        10,
+        "a second HUD must not start a second loop"
+    );
 }
 
 #[gpui_kit::test]
@@ -90,7 +111,7 @@ fn sparkline_points_span_the_bounds() {
 fn hud_panel_refresh_keeps_exactly_one_path(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::theme::init);
     let metrics = cx.new(HudMetrics::new);
-    metrics.update(cx, |metrics, _| metrics.set_open_huds(1));
+    metrics.update(cx, |metrics, cx| metrics.set_open_huds(1, cx));
     metrics.update(cx, |metrics, cx| {
         for _ in 0..8 {
             metrics.tick(cx);

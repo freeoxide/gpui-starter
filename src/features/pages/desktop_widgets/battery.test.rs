@@ -1,7 +1,10 @@
 use gpui_kit::component::IconName;
+use gpui_kit::{BorrowAppContext as _, TestAppContext};
 
-use super::battery_model;
-use crate::system_controls::{BatteryChargeState, BatteryStatus, ControlState};
+use super::{BatteryWidget, battery_model};
+use crate::system_controls::{
+    BatteryChargeState, BatteryStatus, ControlState, SystemControlsSnapshot, VolumeStatus,
+};
 
 fn ready(charge: f32, state: BatteryChargeState) -> ControlState<BatteryStatus> {
     ControlState::Ready(BatteryStatus {
@@ -9,6 +12,39 @@ fn ready(charge: f32, state: BatteryChargeState) -> ControlState<BatteryStatus> 
         state,
         low_power_mode: None,
     })
+}
+
+#[gpui_kit::test]
+fn only_a_battery_change_repaints_the_widget(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| cx.set_global(SystemControlsSnapshot::default()));
+    let (widget, cx) = cx.add_window_view(BatteryWidget::new);
+    cx.run_until_parked();
+    let notifications = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let counter = notifications.clone();
+    cx.update(|_, cx| {
+        cx.observe(&widget, move |_, _| counter.set(counter.get() + 1))
+            .detach();
+    });
+
+    cx.update(|_, cx| {
+        cx.update_global::<SystemControlsSnapshot, _>(|snapshot, _| {
+            snapshot.volume = ControlState::Ready(VolumeStatus {
+                level: 0.3,
+                muted: false,
+            });
+        })
+    });
+    cx.run_until_parked();
+    assert_eq!(notifications.get(), 0, "a volume change is not shown here");
+
+    cx.update(|_, cx| {
+        cx.update_global::<SystemControlsSnapshot, _>(|snapshot, _| {
+            snapshot.battery = ready(0.4, BatteryChargeState::Charging);
+        })
+    });
+    cx.run_until_parked();
+    assert_eq!(notifications.get(), 1);
 }
 
 #[test]

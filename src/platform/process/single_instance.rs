@@ -325,13 +325,23 @@ mod native {
         };
         tracing::info!(target: LOG, queue = %queue_file.display(), "starting deep-link forwarder poller");
         let bg = cx.background_executor().clone();
-        cx.spawn(async move |cx| {
+        let timers = bg.clone();
+        let (tx, rx) = flume::bounded::<Vec<String>>(1);
+        bg.spawn(async move {
             loop {
-                bg.timer(Duration::from_millis(450)).await;
-                let links = drain_forwarded_links(&queue_file);
-                if links.is_empty() {
-                    continue;
+                timers.timer(Duration::from_millis(450)).await;
+                if tx.is_disconnected() {
+                    break;
                 }
+                let links = drain_forwarded_links(&queue_file);
+                if !links.is_empty() && tx.send_async(links).await.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.spawn(async move |cx| {
+            while let Ok(links) = rx.recv_async().await {
                 cx.update(move |cx| {
                     for link in links {
                         tracing::info!(
@@ -621,6 +631,9 @@ mod native {
     }
 
     pub(crate) fn drain_forwarded_links(path: &Path) -> Vec<String> {
+        if fs::symlink_metadata(path).is_err() {
+            return Vec::new();
+        }
         let drained = path.with_extension("drained");
         // why: Windows rename refuses an existing target, so a crashed run's leftover would wedge every drain.
         let _ = fs::remove_file(&drained);
