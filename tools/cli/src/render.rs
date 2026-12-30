@@ -4,7 +4,7 @@ use crate::error::{GenError, GenResult};
 use crate::icon::{AppIcon, ICON_DIR};
 use crate::identity::Identity;
 use crate::manifest::{DepDef, Manifest, MigrationDef, ModuleDef};
-use crate::source::{FoundDep, Source, glob_match};
+use crate::source::{FoundDep, Source, glob_match, segment_match};
 
 #[derive(Debug, Clone)]
 pub struct RenderedFile {
@@ -135,38 +135,6 @@ pub fn toml_inline(value: &toml::Value) -> String {
             format!("{{ {} }}", inner.join(", "))
         }
     }
-}
-
-fn wildcard_match(pattern: &str, value: &str) -> bool {
-    let p: Vec<char> = pattern.chars().collect();
-    let v: Vec<char> = value.chars().collect();
-    wildcard_inner(&p, &v)
-}
-
-fn wildcard_inner(pattern: &[char], value: &[char]) -> bool {
-    let (mut p, mut v) = (0usize, 0usize);
-    let mut star: Option<usize> = None;
-    let mut mark = 0usize;
-    while v < value.len() {
-        if p < pattern.len() && (pattern[p] == '?' || pattern[p] == value[v]) {
-            p += 1;
-            v += 1;
-        } else if p < pattern.len() && pattern[p] == '*' {
-            star = Some(p);
-            mark = v;
-            p += 1;
-        } else if let Some(star_index) = star {
-            p = star_index + 1;
-            mark += 1;
-            v = mark;
-        } else {
-            return false;
-        }
-    }
-    while p < pattern.len() && pattern[p] == '*' {
-        p += 1;
-    }
-    p == pattern.len()
 }
 
 fn server_dirs(module: &ModuleDef, listing: &[String]) -> Vec<String> {
@@ -1275,7 +1243,7 @@ fn locale_pattern_matches(pattern: &str, leaf: &str) -> bool {
     if pattern.ends_with('_') && !pattern.contains('*') {
         return first.starts_with(pattern);
     }
-    wildcard_match(pattern, first)
+    segment_match(pattern, first)
 }
 
 fn filter_yaml(

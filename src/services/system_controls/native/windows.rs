@@ -1,4 +1,3 @@
-use brightness::blocking::Brightness as _;
 use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eConsole, eRender};
@@ -6,17 +5,16 @@ use windows::Win32::System::Com::{
     CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
 };
 
-use super::SystemOp;
+use super::{SystemOp, backlight};
 use crate::system_controls::{
-    BluetoothStatus, BrightnessStatus, ControlState, CoreControlsSnapshot,
-    REASON_WINDOWS_BLUETOOTH, VolumeStatus,
+    BluetoothStatus, ControlState, CoreControlsSnapshot, REASON_WINDOWS_BLUETOOTH, VolumeStatus,
 };
 
 pub(super) fn read_core() -> CoreControlsSnapshot {
     CoreControlsSnapshot {
         battery: super::read_battery(None),
         volume: read_volume(),
-        brightness: read_brightness(),
+        brightness: backlight::read(),
     }
 }
 
@@ -30,7 +28,7 @@ pub(super) fn apply(op: SystemOp) -> Result<(), String> {
     match op {
         SystemOp::Volume { level } => set_volume(level),
         SystemOp::VolumeMuted { muted } => set_volume_muted(muted),
-        SystemOp::Brightness { level } => apply_brightness(level),
+        SystemOp::Brightness { level } => backlight::apply(level),
         SystemOp::BluetoothPowered { .. } => {
             Err("no supported bluetooth backend for Windows".to_string())
         }
@@ -124,29 +122,4 @@ fn set_volume_muted(muted: bool) -> Result<(), String> {
         unsafe { endpoint.SetMute(muted, std::ptr::null()) }
     })
     .ok_or_else(|| "no default audio device".to_string())
-}
-
-fn read_brightness() -> ControlState<BrightnessStatus> {
-    match brightness_device() {
-        Ok(device) => match device.get() {
-            Ok(percent) => ControlState::Ready(BrightnessStatus {
-                level: (percent as f32 / 100.).clamp(0., 1.),
-            }),
-            Err(error) => unavailable(&error.to_string()),
-        },
-        Err(error) => unavailable(&error),
-    }
-}
-
-fn apply_brightness(level: f32) -> Result<(), String> {
-    let device = brightness_device()?;
-    device
-        .set((level.clamp(0., 1.) * 100.).round() as u32)
-        .map_err(|error| error.to_string())
-}
-
-fn brightness_device() -> Result<brightness::blocking::BrightnessDevice, String> {
-    brightness::blocking::brightness_devices()
-        .find_map(Result::ok)
-        .ok_or_else(|| "no backlight devices".to_string())
 }

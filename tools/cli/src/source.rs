@@ -347,7 +347,7 @@ fn glob_parts(pattern: &[&str], path: &[&str]) -> bool {
     dp[0][0]
 }
 
-fn segment_match(pattern: &str, value: &str) -> bool {
+pub(crate) fn segment_match(pattern: &str, value: &str) -> bool {
     let p: Vec<char> = pattern.chars().collect();
     let v: Vec<char> = value.chars().collect();
     segment_match_inner(&p, &v)

@@ -15,6 +15,8 @@ pub(crate) enum SystemOp {
     },
 }
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod backlight;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]

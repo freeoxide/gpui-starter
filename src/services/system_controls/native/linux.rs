@@ -9,12 +9,9 @@ use libpulse_binding::volume::{ChannelVolumes, Volume};
 use zbus::fdo::ManagedObjects;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
-use brightness::blocking::Brightness as _;
-
-use super::SystemOp;
+use super::{SystemOp, backlight};
 use crate::system_controls::{
-    BluetoothStatus, BrightnessStatus, ControlState, CoreControlsSnapshot, PairedDevice,
-    VolumeStatus,
+    BluetoothStatus, ControlState, CoreControlsSnapshot, PairedDevice, VolumeStatus,
 };
 
 const BLUEZ: &str = "org.bluez";
@@ -29,7 +26,7 @@ pub(super) fn read_core() -> CoreControlsSnapshot {
     CoreControlsSnapshot {
         battery: super::read_battery(None),
         volume: read_volume(),
-        brightness: read_brightness(),
+        brightness: backlight::read(),
     }
 }
 
@@ -46,34 +43,9 @@ pub(super) fn apply(op: SystemOp) -> Result<(), String> {
             let sink = session.default_sink_name()?;
             session.set_sink_muted(&sink, muted)
         }),
-        SystemOp::Brightness { level } => apply_brightness(level),
+        SystemOp::Brightness { level } => backlight::apply(level),
         SystemOp::BluetoothPowered { powered } => apply_bluetooth_powered(powered),
     }
-}
-
-fn read_brightness() -> ControlState<BrightnessStatus> {
-    match brightness_device() {
-        Ok(device) => match device.get() {
-            Ok(percent) => ControlState::Ready(BrightnessStatus {
-                level: (percent as f32 / 100.).clamp(0., 1.),
-            }),
-            Err(error) => unavailable(error.to_string()),
-        },
-        Err(error) => unavailable(error),
-    }
-}
-
-fn apply_brightness(level: f32) -> Result<(), String> {
-    let device = brightness_device()?;
-    device
-        .set((level.clamp(0., 1.) * 100.).round() as u32)
-        .map_err(|error| error.to_string())
-}
-
-fn brightness_device() -> Result<brightness::blocking::BrightnessDevice, String> {
-    brightness::blocking::brightness_devices()
-        .find_map(Result::ok)
-        .ok_or_else(|| "no backlight devices".to_string())
 }
 
 fn unavailable<T>(error: String) -> ControlState<T> {
