@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::Path;
 
@@ -63,6 +65,13 @@ enum Artwork {
     Vector(Box<Tree>),
 }
 
+struct Drawing<'a> {
+    image: Cow<'a, RgbaImage>,
+    png: Vec<u8>,
+}
+
+type Drawings<'a> = BTreeMap<u32, Drawing<'a>>;
+
 impl AppIcon {
     pub fn load(path: &Path) -> GenResult<Self> {
         let kind = Kind::of(path)?;
@@ -109,15 +118,16 @@ impl AppIcon {
 
     pub fn files(&self, crate_name: &str) -> GenResult<Vec<RenderedFile>> {
         let artwork = self.artwork()?;
+        let drawings = artwork.drawings()?;
         let mut files = vec![
             (self.source_path().to_string(), self.bytes.clone()),
-            (format!("{ICON_DIR}/{crate_name}.icns"), icns(&artwork)?),
-            (format!("{ICON_DIR}/{crate_name}.ico"), ico(&artwork)?),
+            (format!("{ICON_DIR}/{crate_name}.icns"), icns(&drawings)),
+            (format!("{ICON_DIR}/{crate_name}.ico"), ico(&drawings)),
         ];
         for pixels in HICOLOR_PIXELS {
             files.push((
                 format!("{ICON_DIR}/hicolor/{pixels}x{pixels}/apps/{crate_name}.png"),
-                png(&artwork.at(pixels)?)?,
+                drawings[&pixels].png.clone(),
             ));
         }
         if self.kind == Kind::Svg {
@@ -138,15 +148,32 @@ impl AppIcon {
 }
 
 impl Artwork {
-    fn at(&self, pixels: u32) -> GenResult<RgbaImage> {
+    fn drawings(&self) -> GenResult<Drawings<'_>> {
+        let sizes: BTreeSet<u32> = HICOLOR_PIXELS
+            .into_iter()
+            .chain(ICO_PIXELS)
+            .chain(ICNS_ENTRIES.into_iter().map(|(_, pixels)| pixels))
+            .filter(|&pixels| self.can_fill(pixels))
+            .collect();
+        sizes
+            .into_iter()
+            .map(|pixels| {
+                let image = self.at(pixels)?;
+                let png = png(&image)?;
+                Ok((pixels, Drawing { image, png }))
+            })
+            .collect()
+    }
+
+    fn at(&self, pixels: u32) -> GenResult<Cow<'_, RgbaImage>> {
         match self {
-            Self::Raster(image) if image.width() == pixels => Ok(image.clone()),
-            Self::Raster(image) => Ok(image::imageops::resize(
+            Self::Raster(image) if image.width() == pixels => Ok(Cow::Borrowed(image)),
+            Self::Raster(image) => Ok(Cow::Owned(image::imageops::resize(
                 image,
                 pixels,
                 pixels,
                 FilterType::Lanczos3,
-            )),
+            ))),
             Self::Vector(tree) => {
                 let failed = || GenError::io(format!("draw icon at {pixels} pixels"));
                 let mut pixmap = Pixmap::new(pixels, pixels).ok_or_else(failed)?;
@@ -164,7 +191,9 @@ impl Artwork {
                         [color.red(), color.green(), color.blue(), color.alpha()]
                     })
                     .collect();
-                RgbaImage::from_raw(pixels, pixels, rgba).ok_or_else(failed)
+                RgbaImage::from_raw(pixels, pixels, rgba)
+                    .map(Cow::Owned)
+                    .ok_or_else(failed)
             }
         }
     }
@@ -185,33 +214,32 @@ fn png(image: &RgbaImage) -> GenResult<Vec<u8>> {
     Ok(out.into_inner())
 }
 
-fn icns(artwork: &Artwork) -> GenResult<Vec<u8>> {
+fn icns(drawings: &Drawings) -> Vec<u8> {
     let mut entries = Vec::new();
     for (kind, pixels) in ICNS_ENTRIES {
-        if !artwork.can_fill(pixels) {
+        let Some(Drawing { png, .. }) = drawings.get(&pixels) else {
             continue;
-        }
-        let data = png(&artwork.at(pixels)?)?;
+        };
         entries.extend_from_slice(kind);
-        entries.extend_from_slice(&(data.len() as u32 + 8).to_be_bytes());
-        entries.extend_from_slice(&data);
+        entries.extend_from_slice(&(png.len() as u32 + 8).to_be_bytes());
+        entries.extend_from_slice(png);
     }
     let mut out = b"icns".to_vec();
     out.extend_from_slice(&(entries.len() as u32 + 8).to_be_bytes());
     out.extend_from_slice(&entries);
-    Ok(out)
+    out
 }
 
-fn ico(artwork: &Artwork) -> GenResult<Vec<u8>> {
+fn ico(drawings: &Drawings) -> Vec<u8> {
     let mut directory = Vec::new();
     let mut images = Vec::new();
     let first_offset = 6 + 16 * ICO_PIXELS.len();
     for pixels in ICO_PIXELS {
-        let image = artwork.at(pixels)?;
+        let drawing = &drawings[&pixels];
         let data = if pixels == 256 {
-            png(&image)?
+            Cow::Borrowed(drawing.png.as_slice())
         } else {
-            bitmap(&image)
+            Cow::Owned(bitmap(&drawing.image))
         };
         let side = (pixels % 256) as u8;
         directory.extend_from_slice(&[side, side, 0, 0, 1, 0, 32, 0]);
@@ -222,7 +250,7 @@ fn ico(artwork: &Artwork) -> GenResult<Vec<u8>> {
     let mut out = vec![0, 0, 1, 0, ICO_PIXELS.len() as u8, 0];
     out.extend_from_slice(&directory);
     out.extend_from_slice(&images);
-    Ok(out)
+    out
 }
 
 fn bitmap(image: &RgbaImage) -> Vec<u8> {
