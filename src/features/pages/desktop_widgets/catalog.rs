@@ -23,8 +23,7 @@ impl WidgetKind {
         }
     }
 
-    #[expect(clippy::should_implement_trait)]
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn from_id(s: &str) -> Option<Self> {
         match s {
             "clock" => Some(WidgetKind::Clock),
             "battery" => Some(WidgetKind::Battery),
@@ -126,7 +125,7 @@ pub(crate) fn placement_offset(placement: Placement9) -> Point<Pixels> {
 pub(crate) fn sanitize(raw: &[PersistedWidget]) -> Vec<PersistedWidget> {
     let mut out: Vec<PersistedWidget> = Vec::new();
     for entry in raw.iter().take(8) {
-        if WidgetKind::from_str(&entry.kind).is_none() || out.iter().any(|p| p.kind == entry.kind) {
+        if WidgetKind::from_id(&entry.kind).is_none() || out.iter().any(|p| p.kind == entry.kind) {
             continue;
         }
         let placement = placement_from_str(&entry.placement)

@@ -158,7 +158,7 @@ pub fn set_widget_layer(kind: WidgetKind, layer: &str, cx: &mut App) -> bool {
 pub fn spawn_persisted(cx: &mut App) {
     let open: Vec<FloatingWindowId> = floating_snapshot(cx).into_iter().map(|e| e.id).collect();
     for entry in catalog::widget_layout(cx) {
-        let Some(kind) = WidgetKind::from_str(&entry.kind) else {
+        let Some(kind) = WidgetKind::from_id(&entry.kind) else {
             continue;
         };
         if !entry.enabled || !catalog::available_kinds().contains(&kind) {

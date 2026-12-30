@@ -14,9 +14,9 @@ fn entry(kind: &str, placement: &str, layer: &str) -> PersistedWidget {
 #[test]
 fn kind_strings_round_trip_for_all_kinds() {
     for kind in available_kinds() {
-        assert_eq!(WidgetKind::from_str(kind.as_str()), Some(kind));
+        assert_eq!(WidgetKind::from_id(kind.as_str()), Some(kind));
     }
-    assert_eq!(WidgetKind::from_str("nope"), None);
+    assert_eq!(WidgetKind::from_id("nope"), None);
 }
 
 #[test]

@@ -89,7 +89,7 @@ pub(crate) fn build_router() -> Router {
                         let Some(origin) = guard.sockets.remove(&s.id.to_string()) else {
                             return;
                         };
-                        // why: a reconnect registers its new socket before the old one disconnects; evict on the last.
+                        // why: a Socket.IO client can reconnect on a new socket before the server sees the old one close.
                         if guard.sockets.values().any(|&id| id == origin) {
                             return;
                         }
