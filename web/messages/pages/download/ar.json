@@ -7,7 +7,7 @@
   "site_download_cli_description": "أنشئ تطبيقك بالأجزاء التي تختارها فقط.",
   "site_download_demo_heading": "التطبيق التجريبي",
   "site_download_demo_description": "تعرّف على شكل القالب قبل أن تبني به.",
-  "site_download_demo_note": "إصدارات تصحيح أخطاء غير موثّقة. يحتاج Windows إلى بيئة تشغيل VC++.",
+  "site_download_demo_note": "إصدارات تصحيح أخطاء غير موثّقة. يحتاج Windows إلى بيئة تشغيل VC++\u200e.",
   "site_download_modes_title": "مولّد واحد وثلاث طرق لاستخدامه",
   "site_download_cta_guide": "دليل مولّد المشاريع",
   "site_download_cta_source": "البناء من المصدر",
