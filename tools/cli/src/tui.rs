@@ -24,6 +24,7 @@ use crate::manifest::Manifest;
 use crate::plan::Wizard;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
+const MAX_UNDRAWN_EVENTS: usize = 64;
 const MAX_WIDTH: usize = 88;
 const LABEL_WIDTH: usize = 36;
 const FULL_LAYOUT_MIN_HEIGHT: usize = 14;
@@ -921,7 +922,7 @@ fn handle_key(picker: &mut Picker, key: &KeyEvent) -> Option<Outcome> {
     None
 }
 
-fn handle_mouse(picker: &mut Picker, mouse: &MouseEvent, map: &HitMap) {
+fn handle_mouse(picker: &mut Picker, mouse: &MouseEvent, map: &HitMap) -> bool {
     match mouse.kind {
         MouseEventKind::ScrollDown => {
             if !picker.editing_details {
@@ -947,13 +948,13 @@ fn handle_mouse(picker: &mut Picker, mouse: &MouseEvent, map: &HitMap) {
                 {
                     details.focus = *field;
                 }
-                return;
+                return true;
             }
             if map.preset_row == Some(row) {
                 for &(preset, start, end) in &map.presets {
                     if (start..end).contains(&col) {
                         apply_preset(picker, preset);
-                        return;
+                        return true;
                     }
                 }
             }
@@ -964,8 +965,9 @@ fn handle_mouse(picker: &mut Picker, mouse: &MouseEvent, map: &HitMap) {
                 toggle(picker);
             }
         }
-        _ => {}
+        _ => return false,
     }
+    true
 }
 
 fn restore_terminal() -> io::Result<()> {
@@ -1129,34 +1131,95 @@ fn pick(picker: &mut Picker, #[cfg(unix)] signals: &SignalFlags) -> GenResult<Lo
         event::EnableMouseCapture
     )?;
     let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
-    let mut hit_map = HitMap::default();
-    loop {
-        #[cfg(unix)]
-        if let Some(signal) = signals.triggered() {
-            return Ok(LoopOutcome::Signalled(signal));
-        }
-        terminal.draw(|frame| {
-            let area = frame.area();
-            let (lines, map) = view_with_map(picker, area.width.into(), area.height.into());
-            hit_map = map;
-            frame.render_widget(Text::from(lines), area);
-        })?;
-        let ready = match event::poll(POLL_INTERVAL) {
-            Err(error) if error.kind() != io::ErrorKind::Interrupted => return Err(error.into()),
-            ready => ready.unwrap_or(false),
-        };
-        if ready {
-            match event::read()? {
-                Event::Key(key) => {
-                    if let Some(outcome) = handle_key(picker, &key) {
-                        return Ok(LoopOutcome::Finished(outcome));
-                    }
-                }
-                Event::Mouse(mouse) => {
-                    handle_mouse(picker, &mouse, &hit_map);
-                }
-                _ => {}
+    let mut size = terminal::size()?;
+    event_loop(
+        picker,
+        |wait| {
+            // why: crossterm loses a resize signal that becomes ready in the same poll as input.
+            let current = terminal::size()?;
+            if current != size {
+                size = current;
+                return Ok(Some(Event::Resize(current.0, current.1)));
             }
+            next_event(wait)
+        },
+        |picker| {
+            let mut hit_map = HitMap::default();
+            terminal.draw(|frame| {
+                let area = frame.area();
+                let (lines, map) = view_with_map(picker, area.width.into(), area.height.into());
+                hit_map = map;
+                frame.render_widget(Text::from(lines), area);
+            })?;
+            Ok(hit_map)
+        },
+        || {
+            #[cfg(unix)]
+            if let Some(signal) = signals.triggered() {
+                return Some(LoopOutcome::Signalled(signal));
+            }
+            None
+        },
+    )
+}
+
+fn next_event(wait: Duration) -> GenResult<Option<Event>> {
+    let ready = match event::poll(wait) {
+        Err(error) if error.kind() != io::ErrorKind::Interrupted => return Err(error.into()),
+        ready => ready.unwrap_or(false),
+    };
+    Ok(if ready { Some(event::read()?) } else { None })
+}
+
+fn event_loop(
+    picker: &mut Picker,
+    mut next_event: impl FnMut(Duration) -> GenResult<Option<Event>>,
+    mut draw: impl FnMut(&Picker) -> GenResult<HitMap>,
+    mut interrupted: impl FnMut() -> Option<LoopOutcome>,
+) -> GenResult<LoopOutcome> {
+    let mut hit_map = HitMap::default();
+    let mut undrawn = MAX_UNDRAWN_EVENTS;
+    loop {
+        if let Some(outcome) = interrupted() {
+            return Ok(outcome);
+        }
+        let waiting = if (1..MAX_UNDRAWN_EVENTS).contains(&undrawn) {
+            next_event(Duration::ZERO)?
+        } else {
+            None
+        };
+        let event = match waiting {
+            Some(event) => Some(event),
+            None => {
+                if undrawn > 0 {
+                    hit_map = draw(picker)?;
+                    undrawn = 0;
+                }
+                next_event(POLL_INTERVAL)?
+            }
+        };
+        let Some(event) = event else {
+            continue;
+        };
+        let changed = match event {
+            Event::Key(key) => {
+                if let Some(outcome) = handle_key(picker, &key) {
+                    return Ok(LoopOutcome::Finished(outcome));
+                }
+                key.kind != KeyEventKind::Release
+            }
+            Event::Mouse(mouse) => {
+                if undrawn > 0 && mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+                    hit_map = draw(picker)?;
+                    undrawn = 0;
+                }
+                handle_mouse(picker, &mouse, &hit_map)
+            }
+            Event::Resize(..) => true,
+            _ => false,
+        };
+        if changed || undrawn > 0 {
+            undrawn += 1;
         }
     }
 }
@@ -1485,6 +1548,125 @@ mod tests {
         assert!(picker.desired.len() > minimal_len);
         press(&mut picker, KeyCode::Char('3'), KeyModifiers::NONE);
         assert_eq!(picker.preset, "full");
+    }
+
+    fn key(code: KeyCode) -> Event {
+        Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
+    }
+
+    fn mouse(kind: MouseEventKind, column: usize, row: usize) -> Event {
+        Event::Mouse(MouseEvent {
+            kind,
+            column: column as u16,
+            row: row as u16,
+            modifiers: KeyModifiers::NONE,
+        })
+    }
+
+    fn frames_drawn(picker: &mut Picker, script: Vec<Option<Event>>) -> usize {
+        let mut script = script.into_iter();
+        let mut frames = 0;
+        event_loop(
+            picker,
+            |_| Ok(script.next().unwrap_or_else(|| Some(key(KeyCode::Esc)))),
+            |picker| {
+                frames += 1;
+                Ok(view_with_map(picker, 88, 36).1)
+            },
+            || None,
+        )
+        .unwrap();
+        frames
+    }
+
+    fn apart(events: impl IntoIterator<Item = Event>) -> Vec<Option<Event>> {
+        events
+            .into_iter()
+            .flat_map(|event| [Some(event), None])
+            .collect()
+    }
+
+    fn together(events: impl IntoIterator<Item = Event>) -> Vec<Option<Event>> {
+        events.into_iter().map(Some).chain([None]).collect()
+    }
+
+    #[test]
+    fn motion_and_key_releases_draw_nothing() {
+        let mut picker = test_picker(BTreeSet::new());
+        let motion = (0..100).map(|column| mouse(MouseEventKind::Moved, column, 5));
+        let release = Event::Key(KeyEvent::new_with_kind(
+            KeyCode::Down,
+            KeyModifiers::NONE,
+            KeyEventKind::Release,
+        ));
+        let ignored = motion.chain([release, mouse(MouseEventKind::Up(MouseButton::Left), 1, 1)]);
+        assert_eq!(frames_drawn(&mut picker, apart(ignored)), 1);
+        assert_eq!(picker.cursor, 0);
+        let resized = apart([Event::Resize(88, 36)]);
+        assert_eq!(frames_drawn(&mut picker, resized), 2);
+    }
+
+    #[test]
+    fn waiting_events_end_in_the_same_state_and_draw_once() {
+        let events = || {
+            let codes = [KeyCode::Char('1'), KeyCode::Down, KeyCode::Char(' ')];
+            codes.into_iter().cycle().take(30).map(key)
+        };
+        let mut one_by_one = test_picker(BTreeSet::new());
+        let mut batched = test_picker(BTreeSet::new());
+        assert_eq!(frames_drawn(&mut one_by_one, apart(events())), 31);
+        assert_eq!(frames_drawn(&mut batched, together(events())), 1 + 1);
+        assert_eq!(batched.cursor, one_by_one.cursor);
+        assert_eq!(batched.desired, one_by_one.desired);
+        assert_eq!(batched.preset, one_by_one.preset);
+    }
+
+    #[test]
+    fn a_click_after_an_undrawn_change_uses_a_fresh_map() {
+        let mut picker = test_picker(BTreeSet::new());
+        let (_, stale) = view_with_map(&picker, 88, 36);
+        picker.cursor = 30;
+        let (_, fresh) = view_with_map(&picker, 88, 36);
+        picker.cursor = 0;
+        let (offset, row) = fresh
+            .row_at_body_offset
+            .iter()
+            .enumerate()
+            .find_map(|(offset, row)| {
+                row.filter(|_| stale.row_at_body_offset[offset] != *row)
+                    .map(|row| (offset, row))
+            })
+            .unwrap();
+        let click = mouse(
+            MouseEventKind::Down(MouseButton::Left),
+            6,
+            fresh.body_start + offset,
+        );
+        let moves = (0..30).map(|_| key(KeyCode::Down));
+        frames_drawn(&mut picker, together(moves.chain([click])));
+        assert_eq!(picker.cursor, row);
+        assert!(picker.desired.contains(&picker.rows[row].id));
+    }
+
+    #[test]
+    fn input_that_never_pauses_still_draws_and_can_be_interrupted() {
+        let mut picker = test_picker(BTreeSet::new());
+        let mut frames = 0;
+        let mut turns = 0;
+        event_loop(
+            &mut picker,
+            |_| Ok(Some(key(KeyCode::Down))),
+            |picker| {
+                frames += 1;
+                Ok(view_with_map(picker, 88, 36).1)
+            },
+            || {
+                turns += 1;
+                (turns > 10 * MAX_UNDRAWN_EVENTS).then_some(LoopOutcome::Finished(Outcome::Quit))
+            },
+        )
+        .unwrap();
+        assert_eq!(frames, 10);
     }
 
     #[cfg(unix)]

@@ -171,21 +171,81 @@ fn module_copy_patterns(module: &ModuleDef) -> Vec<String> {
     out
 }
 
-fn matched_for_patterns(
-    patterns: &[String],
-    excludes: &[String],
-    listing: &[String],
-) -> Vec<String> {
-    let mut out: BTreeSet<String> = BTreeSet::new();
+struct Pattern<'a> {
+    text: &'a str,
+    literal: &'a str,
+}
+
+impl<'a> Pattern<'a> {
+    fn new(text: &'a str) -> Self {
+        let end = text.find(['*', '?']).unwrap_or(text.len());
+        let literal = text[..end].strip_suffix('/').unwrap_or(&text[..end]);
+        Self { text, literal }
+    }
+
+    fn matches(&self, path: &str) -> bool {
+        path.starts_with(self.literal) && glob_match(self.text, path)
+    }
+}
+
+struct ModuleMatch<'a> {
+    server_dirs: Vec<String>,
+    paths: BTreeSet<&'a str>,
+    unmatched: BTreeSet<String>,
+}
+
+fn match_module<'a>(module: &ModuleDef, listing: &'a [String]) -> ModuleMatch<'a> {
+    let server_dirs = server_dirs(module, listing);
+    let mut texts = module_copy_patterns(module);
+    texts.extend(server_dirs.iter().map(|dir| format!("{dir}/**")));
+    let patterns: Vec<Pattern> = texts.iter().map(|text| Pattern::new(text)).collect();
+    let excludes: Vec<Pattern> = module.exclude.iter().map(|t| Pattern::new(t)).collect();
+    let mut used = vec![false; patterns.len()];
+    let mut paths = BTreeSet::new();
     for path in listing {
-        if excludes.iter().any(|pattern| glob_match(pattern, path)) {
-            continue;
+        let mut claimed = false;
+        for (pattern, used) in patterns.iter().zip(&mut used) {
+            if (!claimed || !*used) && pattern.matches(path) {
+                *used = true;
+                claimed = true;
+            }
         }
-        if patterns.iter().any(|pattern| glob_match(pattern, path)) {
-            out.insert(path.clone());
+        if claimed && !excludes.iter().any(|pattern| pattern.matches(path)) {
+            paths.insert(path.as_str());
         }
     }
-    out.into_iter().collect()
+    let unmatched = texts
+        .into_iter()
+        .zip(used)
+        .filter_map(|(text, used)| (!used).then_some(text))
+        .collect();
+    ModuleMatch {
+        server_dirs,
+        paths,
+        unmatched,
+    }
+}
+
+fn check_patterns(
+    module: &ModuleDef,
+    found: &ModuleMatch,
+    warnings: &mut Vec<String>,
+) -> GenResult<()> {
+    if let Some(pattern) = module.files.iter().find(|p| found.unmatched.contains(*p)) {
+        return Err(GenError::resolution(format!(
+            "module {}: file pattern matched nothing in source: {pattern}",
+            module.id
+        )));
+    }
+    for (kind, patterns) in [("asset", &module.assets), ("test", &module.tests)] {
+        for pattern in patterns.iter().filter(|p| found.unmatched.contains(*p)) {
+            warnings.push(format!(
+                "module {}: {kind} pattern matched nothing: {pattern}",
+                module.id
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn vendored_dir_of(path: &str) -> Option<String> {
@@ -1512,56 +1572,27 @@ pub fn render_all(
     if fallback_render.is_empty() {
         warnings.push("source wiring is cfg-driven; copying page and AppRoot as-is".to_string());
     }
-    let mut all_claimed: BTreeSet<String> = BTreeSet::new();
-    for module in manifest.modules.values() {
-        let mut patterns = module_copy_patterns(module);
-        for dir in server_dirs(module, &listing) {
-            patterns.push(format!("{dir}/**"));
-        }
-        for path in matched_for_patterns(&patterns, &module.exclude, &listing) {
-            all_claimed.insert(path);
-        }
-    }
-    let mut matched_by_module: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut claimed_by: BTreeMap<String, String> = BTreeMap::new();
+    let matches: BTreeMap<&str, ModuleMatch> = manifest
+        .modules
+        .values()
+        .map(|module| (module.id.as_str(), match_module(module, &listing)))
+        .collect();
+    let all_claimed: BTreeSet<&str> = matches
+        .values()
+        .flat_map(|found| found.paths.iter().copied())
+        .collect();
+    let mut claimed_by: BTreeMap<&str, &str> = BTreeMap::new();
     for module in manifest.sorted_modules() {
         if !resolved.contains(&module.id) {
             continue;
         }
-        for pattern in &module.files {
-            if !listing.iter().any(|path| glob_match(pattern, path)) {
-                return Err(GenError::resolution(format!(
-                    "module {}: file pattern matched nothing in source: {pattern}",
-                    module.id
-                )));
-            }
-        }
-        for pattern in &module.assets {
-            if !listing.iter().any(|path| glob_match(pattern, path)) {
-                warnings.push(format!(
-                    "module {}: asset pattern matched nothing: {pattern}",
-                    module.id
-                ));
-            }
-        }
-        for pattern in &module.tests {
-            if !listing.iter().any(|path| glob_match(pattern, path)) {
-                warnings.push(format!(
-                    "module {}: test pattern matched nothing: {pattern}",
-                    module.id
-                ));
-            }
-        }
-        let mut patterns = module_copy_patterns(module);
-        for dir in server_dirs(module, &listing) {
-            patterns.push(format!("{dir}/**"));
-        }
-        let matched = matched_for_patterns(&patterns, &module.exclude, &listing);
-        for path in &matched {
+        let found = &matches[module.id.as_str()];
+        check_patterns(module, found, &mut warnings)?;
+        for &path in &found.paths {
             if is_always_generated(path) || fallback_render.contains(path) {
                 continue;
             }
-            if let Some(other) = claimed_by.insert(path.clone(), module.id.clone())
+            if let Some(other) = claimed_by.insert(path, &module.id)
                 && other != module.id
             {
                 return Err(GenError::resolution(format!(
@@ -1570,34 +1601,36 @@ pub fn render_all(
                 )));
             }
         }
-        matched_by_module.insert(module.id.clone(), matched);
     }
     let mut files: BTreeMap<String, RenderedFile> = BTreeMap::new();
     let mut vendored_dirs: BTreeSet<String> = BTreeSet::new();
-    for (module_id, paths) in &matched_by_module {
-        for path in paths {
+    for (&module_id, found) in &matches {
+        if !resolved.contains(module_id) {
+            continue;
+        }
+        for &path in &found.paths {
             if is_always_generated(path) || fallback_render.contains(path) {
                 continue;
             }
             if let Some(bytes) = source.read_file(path)? {
                 let owner = if vendored_dir_of(path).is_some()
-                    || server_dirs(&manifest.modules[module_id], &listing)
-                        .iter()
-                        .any(|dir| path.starts_with(&format!("{dir}/")))
-                {
+                    || found.server_dirs.iter().any(|dir| {
+                        path.strip_prefix(dir.as_str())
+                            .is_some_and(|rest| rest.starts_with('/'))
+                    }) {
                     format!("vendored:{module_id}")
                 } else if module_id == "core" {
                     "core".to_string()
                 } else {
-                    module_id.clone()
+                    module_id.to_string()
                 };
                 if let Some(dir) = vendored_dir_of(path) {
                     vendored_dirs.insert(dir);
                 }
                 files.insert(
-                    path.clone(),
+                    path.to_string(),
                     RenderedFile {
-                        path: path.clone(),
+                        path: path.to_string(),
                         owner,
                         bytes,
                     },
@@ -1608,17 +1641,12 @@ pub fn render_all(
                 )));
             }
         }
-    }
-    for module in manifest.sorted_modules() {
-        if !resolved.contains(&module.id) {
-            continue;
-        }
-        for dir in server_dirs(module, &listing) {
-            vendored_dirs.insert(dir);
-        }
+        vendored_dirs.extend(found.server_dirs.iter().cloned());
     }
     for path in &listing {
-        if is_always_generated(path) || fallback_render.contains(path) || all_claimed.contains(path)
+        if is_always_generated(path)
+            || fallback_render.contains(path)
+            || all_claimed.contains(path.as_str())
         {
             continue;
         }

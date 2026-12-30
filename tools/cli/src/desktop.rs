@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use nsh_base::alert_dialog;
 use nsh_core::element::Registry;
 use nsh_core::file_dialog::{FileFilter, OpenDialog};
 use nsh_core::prelude::*;
@@ -397,20 +398,31 @@ impl Generator {
 
     pub async fn reveal(path: String) {
         if let Err(error) = reveal_path(PathBuf::from(path)).await {
-            errln(format_args!("show in folder: {error}"));
+            report("show in folder", "Could not show the folder", error).await;
         }
     }
 }
 
 async fn chosen(dialog: OpenDialog) -> String {
-    let paths = pick_paths(dialog)
-        .await
-        .unwrap_or_else(|error| {
-            errln(format_args!("open file dialog: {error}"));
-            None
-        })
-        .unwrap_or_default();
+    let paths = match pick_paths(dialog).await {
+        Ok(paths) => paths.unwrap_or_default(),
+        Err(error) => {
+            report("open file dialog", "Could not open the file dialog", error).await;
+            Vec::new()
+        }
+    };
     text_of(paths.first().map(PathBuf::as_path))
+}
+
+async fn report(context: &str, title: &'static str, error: String) {
+    errln(format_args!("{context}: {error}"));
+    let _ = alert_dialog()
+        .title(title)
+        .description(error)
+        .action("ok", "OK")
+        .close_on_escape(true)
+        .show()
+        .await;
 }
 
 fn screen() -> Bundle {
@@ -627,6 +639,92 @@ mod tests {
         let state = ProjectState::load(&project).unwrap();
         assert!(state.requested_modules.contains(&"music".to_string()));
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn time_call<T>(label: &str, mut call: impl FnMut() -> T) {
+        const RUNS: u32 = 500;
+        std::hint::black_box(call());
+        let started = std::time::Instant::now();
+        for _ in 0..RUNS {
+            std::hint::black_box(call());
+        }
+        println!("{label}: {:?}", started.elapsed() / RUNS);
+    }
+
+    #[test]
+    #[ignore = "timing probe: run alone with --release --nocapture"]
+    fn time_the_calls_the_window_makes() {
+        let parent = std::env::temp_dir().display().to_string();
+        time_call("parse_manifest", manifest);
+        time_call("preview_launch", preview_launch);
+        time_call("screen", screen);
+        time_call("ui_sets", ui_sets);
+        time_call("launch", Generator::launch);
+        for preset in ["minimal", "standard", "full"] {
+            let form = Form {
+                name: DEFAULT_NAME.to_string(),
+                parent: parent.clone(),
+                app_id: String::new(),
+                icon: String::new(),
+                preset: preset.to_string(),
+                requested: Generator::preset_modules(preset.to_string()),
+            };
+            println!("{preset}: {} requested", form.requested.len());
+            time_call("inspect", || Generator::inspect(form.clone()));
+            time_call("modules_error", || {
+                Generator::modules_error(form.requested.clone())
+            });
+            time_call("preset_modules", || {
+                Generator::preset_modules(preset.to_string())
+            });
+            time_call("create, part on the UI thread", || {
+                launch().draft_of(form.clone())
+            });
+        }
+        time_call("name_error", || {
+            Generator::name_error(DEFAULT_NAME.to_string(), parent.clone())
+        });
+        time_call("app_id_error", || {
+            Generator::app_id_error("org.acme.notes".to_string())
+        });
+        let icon =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/app-icon/gpui-starter.svg");
+        time_call("icon_error, background part", || AppIcon::load(&icon));
+    }
+
+    #[component]
+    fn FailingFileRequests() -> impl IntoElement {
+        spawn(async {
+            chosen(OpenDialog::folders()).await;
+            Generator::reveal("relative".to_string()).await;
+        });
+        view()
+    }
+
+    #[test]
+    fn a_dialog_or_folder_that_cannot_open_raises_an_alert() {
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_testing::windowed_root::<FailingFileRequests>(),
+        ))
+        .unwrap();
+        app.answer_dialogs_myself();
+        for title in [
+            "Could not open the file dialog",
+            "Could not show the folder",
+        ] {
+            app.idle(std::time::Duration::from_millis(100)).unwrap();
+            let shown = app.pending_dialog().unwrap();
+            assert_eq!(shown.title.as_deref(), Some(title));
+            assert!(
+                shown
+                    .message
+                    .as_deref()
+                    .is_some_and(|text| !text.is_empty())
+            );
+            app.answer_dialog(nsh_testing::DialogAnswer::Press("OK".to_string()))
+                .unwrap();
+        }
+        assert!(app.pending_dialog().is_none());
     }
 
     #[test]

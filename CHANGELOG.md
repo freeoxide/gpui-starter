@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Model Viewer and Image Editor convert pixels in the background, so large images no longer hold up the window.
 - Forms use koruma 0.16.1, because 0.9 was yanked from crates.io. It needs Rust 1.101 or newer. In your own forms, drop `::builder()` from validators, rename `...KorumaValidator` to `...KorumaValidatorRef` and read `all()` as an iterator.
 - An idle app wakes less often. The music player and the canvas HUD run their timers only while they are in use, and the clock and battery widgets repaint only when their text changes.
+- The generator writes projects faster, most of all on macOS, where it emptied the drive's cache after every file.
 
 ### Fixed
 
@@ -48,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `gpui-starter app` shows its window on macOS. It ran with an invisible window.
 - `gpui-starter app` renders real OS controls (`NSButton`, `NSSegmentedControl`, `NSTextField` on macOS; GTK 4 widgets on Linux; Win32 controls on Windows) instead of `shadcn-nsh`.
 - The wizard cursor no longer starts on a locked row where Space did nothing.
+- `gpui-starter app` shows an alert when a file dialog or "Show in folder" fails. It only wrote to the terminal.
 - Opening an image in the Image Editor while a filter is still running no longer shows the previous image.
 
 ## [0.2.0] - 2026-06-18

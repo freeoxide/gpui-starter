@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use include_dir::{Dir, DirEntry, include_dir};
+use include_dir::{Dir, DirEntry, File, include_dir};
 
 use crate::error::{GenError, GenResult};
 use crate::paths::validate_relative_path;
@@ -177,6 +177,18 @@ impl Source for FsSource {
 
 pub struct EmbeddedSource;
 
+fn embedded_file(mut dir: &'static Dir<'static>, rel: &str) -> Option<&'static File<'static>> {
+    let mut segments = rel.split('/');
+    let name = segments.next_back()?;
+    for segment in segments {
+        dir = dir
+            .dirs()
+            .find(|sub| sub.path().file_name() == Some(segment.as_ref()))?;
+    }
+    dir.files()
+        .find(|file| file.path().file_name() == Some(name.as_ref()))
+}
+
 fn embedded_walk(dir: &Dir<'static>, prefix: &str, out: &mut Vec<String>) {
     for entry in dir.entries() {
         match entry {
@@ -210,17 +222,15 @@ fn embedded_walk(dir: &Dir<'static>, prefix: &str, out: &mut Vec<String>) {
     }
 }
 
-fn embedded_trees() -> Vec<(&'static Dir<'static>, &'static str)> {
-    vec![
-        (&ROOT_SRC, "src"),
-        (&ROOT_ASSETS, "assets"),
-        (&ROOT_LOCALES, "locales"),
-        (&ROOT_THEMES, "themes"),
-        (&ROOT_AUTH, "crates/gpui-auth"),
-        (&ROOT_COLLAB_PROTOCOL, "demo/collab-protocol"),
-        (&ROOT_COLLAB_SERVER, "demo/collab-server"),
-    ]
-}
+static EMBEDDED_TREES: [(&Dir<'static>, &str); 7] = [
+    (&ROOT_SRC, "src"),
+    (&ROOT_ASSETS, "assets"),
+    (&ROOT_LOCALES, "locales"),
+    (&ROOT_THEMES, "themes"),
+    (&ROOT_AUTH, "crates/gpui-auth"),
+    (&ROOT_COLLAB_PROTOCOL, "demo/collab-protocol"),
+    (&ROOT_COLLAB_SERVER, "demo/collab-server"),
+];
 
 impl Source for EmbeddedSource {
     fn manifest_bytes(&self) -> GenResult<Vec<u8>> {
@@ -244,16 +254,19 @@ impl Source for EmbeddedSource {
         if posix == "build.rs" {
             return Ok(Some(EMBEDDED_BUILD_RS.as_bytes().to_vec()));
         }
-        for (dir, prefix) in embedded_trees() {
-            if let Some(rest) = posix.strip_prefix(&format!("{prefix}/")) {
-                return Ok(dir.get_file(rest).map(|file| file.contents().to_vec()));
+        for (dir, prefix) in EMBEDDED_TREES {
+            if let Some(rest) = posix
+                .strip_prefix(prefix)
+                .and_then(|rest| rest.strip_prefix('/'))
+            {
+                return Ok(embedded_file(dir, rest).map(|file| file.contents().to_vec()));
             }
         }
         Ok(None)
     }
     fn list_files(&self) -> GenResult<Vec<String>> {
         let mut out = Vec::new();
-        for (dir, prefix) in embedded_trees() {
+        for (dir, prefix) in EMBEDDED_TREES {
             embedded_walk(dir, prefix, &mut out);
         }
         out.push("Cargo.toml".to_string());
@@ -326,55 +339,183 @@ pub fn resolve_source(explicit: Option<&Path>) -> GenResult<std::sync::Arc<dyn S
 }
 
 pub fn glob_match(pattern: &str, path: &str) -> bool {
-    let pattern_parts: Vec<&str> = pattern.split('/').collect();
-    let path_parts: Vec<&str> = path.split('/').collect();
-    glob_parts(&pattern_parts, &path_parts)
-}
-
-fn glob_parts(pattern: &[&str], path: &[&str]) -> bool {
-    let (n, m) = (pattern.len(), path.len());
-    let mut dp = vec![vec![false; m + 1]; n + 1];
-    dp[n][m] = true;
-    for i in (0..n).rev() {
-        for j in (0..=m).rev() {
-            dp[i][j] = if pattern[i] == "**" {
-                dp[i + 1][j] || (j < m && dp[i][j + 1])
-            } else {
-                j < m && segment_match(pattern[i], path[j]) && dp[i + 1][j + 1]
-            };
-        }
-    }
-    dp[0][0]
+    wildcard_match(
+        pattern.split('/'),
+        path.split('/'),
+        |part| part == "**",
+        |part, segment| part != "**" && segment_match(part, segment),
+    )
 }
 
 pub(crate) fn segment_match(pattern: &str, value: &str) -> bool {
-    let p: Vec<char> = pattern.chars().collect();
-    let v: Vec<char> = value.chars().collect();
-    segment_match_inner(&p, &v)
+    wildcard_match(
+        pattern.chars(),
+        value.chars(),
+        |part| part == '*',
+        |part, ch| part == '?' || part == ch,
+    )
 }
 
-fn segment_match_inner(pattern: &[char], value: &[char]) -> bool {
-    let (mut p, mut v) = (0usize, 0usize);
-    let mut star: Option<usize> = None;
-    let mut mark = 0usize;
-    while v < value.len() {
-        if p < pattern.len() && (pattern[p] == '?' || pattern[p] == value[v]) {
-            p += 1;
-            v += 1;
-        } else if p < pattern.len() && pattern[p] == '*' {
-            star = Some(p);
-            mark = v;
-            p += 1;
-        } else if let Some(star_index) = star {
-            p = star_index + 1;
-            mark += 1;
-            v = mark;
-        } else {
-            return false;
+fn wildcard_match<P, V>(
+    mut pattern: P,
+    mut value: V,
+    is_star: impl Fn(P::Item) -> bool + Copy,
+    matches: impl Fn(P::Item, V::Item) -> bool,
+) -> bool
+where
+    P: Iterator + Clone,
+    V: Iterator + Clone,
+    P::Item: Copy,
+{
+    let mut star: Option<(P, V)> = None;
+    loop {
+        let mut value_rest = value.clone();
+        let Some(item) = value_rest.next() else {
+            return pattern.all(is_star);
+        };
+        let mut pattern_rest = pattern.clone();
+        match pattern_rest.next() {
+            Some(part) if matches(part, item) => {
+                pattern = pattern_rest;
+                value = value_rest;
+            }
+            Some(part) if is_star(part) => {
+                pattern = pattern_rest;
+                star = Some((pattern.clone(), value.clone()));
+            }
+            _ => {
+                let Some((after_star, resume)) = &mut star else {
+                    return false;
+                };
+                resume.next();
+                pattern = after_star.clone();
+                value = resume.clone();
+            }
         }
     }
-    while p < pattern.len() && pattern[p] == '*' {
-        p += 1;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reference_glob(pattern: &str, path: &str) -> bool {
+        let pattern: Vec<&str> = pattern.split('/').collect();
+        let path: Vec<&str> = path.split('/').collect();
+        let (n, m) = (pattern.len(), path.len());
+        let mut dp = vec![vec![false; m + 1]; n + 1];
+        dp[n][m] = true;
+        for i in (0..n).rev() {
+            for j in (0..=m).rev() {
+                dp[i][j] = if pattern[i] == "**" {
+                    dp[i + 1][j] || (j < m && dp[i][j + 1])
+                } else {
+                    j < m && reference_segment(pattern[i], path[j]) && dp[i + 1][j + 1]
+                };
+            }
+        }
+        dp[0][0]
     }
-    p == pattern.len()
+
+    fn reference_segment(pattern: &str, value: &str) -> bool {
+        let pattern: Vec<char> = pattern.chars().collect();
+        let value: Vec<char> = value.chars().collect();
+        let (mut p, mut v) = (0usize, 0usize);
+        let mut star: Option<usize> = None;
+        let mut mark = 0usize;
+        while v < value.len() {
+            if p < pattern.len() && (pattern[p] == '?' || pattern[p] == value[v]) {
+                p += 1;
+                v += 1;
+            } else if p < pattern.len() && pattern[p] == '*' {
+                star = Some(p);
+                mark = v;
+                p += 1;
+            } else if let Some(star_index) = star {
+                p = star_index + 1;
+                mark += 1;
+                v = mark;
+            } else {
+                return false;
+            }
+        }
+        while p < pattern.len() && pattern[p] == '*' {
+            p += 1;
+        }
+        p == pattern.len()
+    }
+
+    fn joined(parts: &[&str], separator: &str, max: u32) -> Vec<String> {
+        let mut out = vec![String::new()];
+        let mut last = vec![String::new()];
+        for length in 1..=max {
+            last = last
+                .iter()
+                .flat_map(|head| {
+                    parts.iter().map(move |part| {
+                        if length == 1 {
+                            part.to_string()
+                        } else {
+                            format!("{head}{separator}{part}")
+                        }
+                    })
+                })
+                .collect();
+            out.extend(last.iter().cloned());
+        }
+        out
+    }
+
+    #[test]
+    fn embedded_file_agrees_with_get_file() {
+        let listing = EmbeddedSource.list_files().expect("embedded listing");
+        for (dir, prefix) in EMBEDDED_TREES {
+            for path in &listing {
+                let Some(rest) = path
+                    .strip_prefix(prefix)
+                    .and_then(|rest| rest.strip_prefix('/'))
+                else {
+                    continue;
+                };
+                let parent = rest.rsplit_once('/').map_or("", |(parent, _)| parent);
+                for wanted in [rest, parent, &format!("{rest}/x"), &format!("x/{rest}")] {
+                    assert_eq!(
+                        embedded_file(dir, wanted).map(File::path),
+                        dir.get_file(wanted).map(File::path),
+                        "{prefix}: {wanted:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn segment_match_agrees_with_the_reference() {
+        let patterns = joined(&["a", "b", "é", "界", "*", "?"], "", 4);
+        let values = joined(&["a", "b", "é", "界", "*", "?"], "", 3);
+        for pattern in &patterns {
+            for value in &values {
+                assert_eq!(
+                    segment_match(pattern, value),
+                    reference_segment(pattern, value),
+                    "{pattern:?} against {value:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn glob_match_agrees_with_the_reference() {
+        let patterns = joined(&["", "a", "é界", "**", "*?", "?*", "a*"], "/", 4);
+        let paths = joined(&["", "a", "ab", "é界", "**"], "/", 3);
+        for pattern in &patterns {
+            for path in &paths {
+                assert_eq!(
+                    glob_match(pattern, path),
+                    reference_glob(pattern, path),
+                    "{pattern:?} against {path:?}"
+                );
+            }
+        }
+    }
 }

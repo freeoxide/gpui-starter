@@ -27,18 +27,28 @@ impl Identity {
 
     pub fn rewrite(&self, text: &str) -> String {
         let mut out = String::with_capacity(text.len());
-        let mut rest = text;
+        let mut copied = 0;
+        let mut next = self
+            .replacements
+            .each_ref()
+            .map(|(from, _)| text.find(from));
         while let Some((at, from, to)) = self
             .replacements
             .iter()
-            .filter_map(|(from, to)| rest.find(from).map(|at| (at, *from, to)))
+            .zip(next)
+            .filter_map(|((from, to), at)| at.map(|at| (at, *from, to)))
             .min_by_key(|(at, from, _)| (*at, std::cmp::Reverse(from.len())))
         {
-            out.push_str(&rest[..at]);
+            out.push_str(&text[copied..at]);
             out.push_str(to);
-            rest = &rest[at + from.len()..];
+            copied = at + from.len();
+            for ((from, _), found) in self.replacements.iter().zip(&mut next) {
+                if found.is_some_and(|found| found < copied) {
+                    *found = text[copied..].find(from).map(|at| copied + at);
+                }
+            }
         }
-        out.push_str(rest);
+        out.push_str(&text[copied..]);
         out
     }
 }
@@ -72,6 +82,55 @@ mod tests {
             ("Welcome to GPUI Starter", "Welcome to Field Notes"),
         ] {
             assert_eq!(identity.rewrite(from), to);
+        }
+    }
+
+    fn reference_rewrite(identity: &Identity, text: &str) -> String {
+        let mut out = String::new();
+        let mut rest = text;
+        while let Some((at, from, to)) = identity
+            .replacements
+            .iter()
+            .filter_map(|(from, to)| rest.find(from).map(|at| (at, *from, to)))
+            .min_by_key(|(at, from, _)| (*at, std::cmp::Reverse(from.len())))
+        {
+            out.push_str(&rest[..at]);
+            out.push_str(to);
+            rest = &rest[at + from.len()..];
+        }
+        out.push_str(rest);
+        out
+    }
+
+    #[test]
+    fn rewrite_agrees_with_the_reference_on_overlapping_needles() {
+        let identity = Identity::new("GPUI_STARTER é", "gpui-starter-界", "com.gpui-starter.mine");
+        let parts = [
+            SOURCE_PROJECT_DIRS,
+            SOURCE_APP_ID,
+            SOURCE_NAME,
+            SOURCE_CRATE,
+            SOURCE_LIB,
+            SOURCE_ENV,
+            "\"com\", ",
+            "com.",
+            "gpui",
+            "-starter",
+            "GPUI ",
+            "é界 ",
+        ];
+        for a in parts {
+            for b in parts {
+                for c in parts {
+                    for text in [format!("{a}{b}{c}"), format!("é{a} {b}界{c}{a}")] {
+                        assert_eq!(
+                            identity.rewrite(&text),
+                            reference_rewrite(&identity, &text),
+                            "{text:?}"
+                        );
+                    }
+                }
+            }
         }
     }
 
