@@ -117,7 +117,7 @@ One-time manual step: enable GitHub Pages on the `gh-pages` branch. Until then t
 
 ### Update manifest
 
-`manifest.json` on gh-pages has three rows, keyed like `platform_key()` in `src/services/updater/types.rs`:
+`manifest.json` on gh-pages has three rows, keyed by operating system and architecture:
 
 - `macos-aarch64` and `macos-x86_64` both point at the universal DMG, which has one signature.
 - `windows-x86_64` points at the bare exe, because the swap code replaces a single file, not an archive.
@@ -133,7 +133,7 @@ What the in-app updater does with the manifest, and what it does not do, is in [
   "version": "0.2.1",              // semver of the release
   "release_notes": "...",          // shown to the user
   "platforms": {
-    "<os>-<arch>": {               // see platform_key()
+    "<os>-<arch>": {
       "url": "https://.../asset",
       "signature": "<base64>",     // Ed25519 over the asset's SHA-256
       "size": 0                    // bytes

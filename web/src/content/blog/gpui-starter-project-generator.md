@@ -38,7 +38,7 @@ Both spellings work in every command. To locate the source tree, the generator c
 
 ## App identity and icons
 
-Each generated app gets its own runtime identity. `src/identity.rs` rewrites every form of GPUI Starter's name inside copied `src/` files, `build.rs`, and icon filenames:
+Each generated app gets its own runtime identity. `tools/cli/src/identity.rs` rewrites every form of GPUI Starter's name inside copied `src/` files, `build.rs`, and icon filenames:
 
 | Item | Value |
 |---|---|
