@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The updater verifies Ed25519 signatures strictly. With the placeholder all-zero public key, it accepted forged signatures.
 - Navigate in the sidebar context menu opens the page you clicked. In the default build, Error Playground opened About.
 - After a crash on macOS, a second launch can forward its deep link again. The forwarding socket moved from `/tmp` to a private per-user directory.
+- The single-instance socket refuses a peer whose account it cannot read. It used to accept one.
 - A telemetry mode set without consent is no longer enabled at the next launch.
 - Crash reports include a backtrace without `RUST_BACKTRACE`.
 - `wasm/build.sh --standard` passes `--features standard` instead of a flag Cargo does not have.

@@ -515,10 +515,10 @@ mod native {
 
     #[cfg(target_family = "unix")]
     fn peer_is_same_user(conn: &Stream) -> bool {
-        match conn.peer_creds().ok().and_then(|creds| creds.euid()) {
-            Some(euid) => euid == unsafe { libc::geteuid() },
-            None => true,
-        }
+        conn.peer_creds()
+            .ok()
+            .and_then(|creds| creds.euid())
+            .is_some_and(|euid| euid == unsafe { libc::geteuid() })
     }
 
     #[cfg(not(target_family = "unix"))]
