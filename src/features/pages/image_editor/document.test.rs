@@ -223,6 +223,34 @@ fn rapid_filter_changes_emit_one_display_update(cx: &mut TestAppContext) {
     assert_eq!(cx.read(|cx| doc.read(cx).history_len()), 2);
 }
 
+fn first_display_pixel(cx: &TestAppContext, doc: &Entity<ImageEditorDocument>) -> Option<[u8; 4]> {
+    cx.read(|cx| {
+        let bytes = doc.read(cx).display()?.as_bytes(0)?;
+        bytes.first_chunk::<4>().copied()
+    })
+}
+
+#[gpui_kit::test]
+fn display_holds_the_bgra_bytes_of_the_latest_filters(cx: &mut TestAppContext) {
+    let (_canvas, doc) = opened_doc(cx);
+    assert_eq!(first_display_pixel(cx, &doc), Some([160, 140, 120, 255]));
+
+    for filters in [
+        FilterSettings {
+            grayscale: true,
+            ..FilterSettings::default()
+        },
+        FilterSettings {
+            brightness: 10,
+            ..FilterSettings::default()
+        },
+    ] {
+        doc.update(cx, |doc, cx| doc.set_filters(filters, cx));
+    }
+    cx.executor().run_until_parked();
+    assert_eq!(first_display_pixel(cx, &doc), Some([170, 150, 130, 255]));
+}
+
 fn seed_annotation(
     cx: &mut TestAppContext,
     canvas: &Entity<CanvasState>,

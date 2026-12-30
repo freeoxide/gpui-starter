@@ -162,13 +162,17 @@ impl ImageEditorDocument {
         self._open = Some(cx.spawn(async move |this, cx| {
             let decoded = cx
                 .background_spawn(async move {
-                    image::load_from_memory(&bytes).map(|img| img.to_rgba8())
+                    image::load_from_memory(&bytes).map(|img| {
+                        let img = img.into_rgba8();
+                        let display = rgba_to_render(img.clone());
+                        (img, display)
+                    })
                 })
                 .await;
             this.update(cx, |doc, cx| {
                 doc.loading = false;
                 match decoded {
-                    Ok(img) => doc.apply_opened(img, &canvas, cx),
+                    Ok((img, display)) => doc.apply_opened(img, display, &canvas, cx),
                     Err(err) => {
                         doc.last_error = Some(err.to_string());
                         cx.notify();
@@ -183,11 +187,11 @@ impl ImageEditorDocument {
     fn apply_opened(
         &mut self,
         img: RgbaImage,
+        display: Arc<RenderImage>,
         canvas: &Entity<CanvasState>,
         cx: &mut Context<Self>,
     ) {
         let (w, h) = img.dimensions();
-        let display = rgba_to_render(img.clone());
         self.filters = FilterSettings::default();
         self.history.clear();
         self.crop_rect = None;
@@ -475,19 +479,20 @@ impl ImageEditorDocument {
         let generation = self.display_request.clone();
         let filters = self.filters;
         self._derive = Some(cx.spawn(async move |this, cx| {
-            let derived = cx
+            let display = cx
                 .background_spawn(async move {
-                    apply_filters_until(&base, &filters, &mut || {
-                        generation.load(Ordering::SeqCst) != request
-                    })
+                    let mut superseded = || generation.load(Ordering::SeqCst) != request;
+                    apply_filters_until(&base, &filters, &mut superseded)
+                        .filter(|_| !superseded())
+                        .map(rgba_to_render)
                 })
                 .await;
             this.update(cx, |doc, cx| {
                 if doc.display_request.load(Ordering::SeqCst) != request {
                     return;
                 }
-                if let Some(derived) = derived {
-                    doc.display = Some(rgba_to_render(derived));
+                if let Some(display) = display {
+                    doc.display = Some(display);
                     cx.emit(ImageEditorEvent::DisplayChanged);
                     cx.notify();
                 }

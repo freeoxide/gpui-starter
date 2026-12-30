@@ -45,7 +45,7 @@ pub(crate) fn apply_filters_until(
         }
         img = img.blur(filters.blur_sigma);
     }
-    Some(img.to_rgba8())
+    Some(img.into_rgba8())
 }
 
 #[cfg(not(target_family = "wasm"))]

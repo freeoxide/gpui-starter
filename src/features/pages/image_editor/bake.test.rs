@@ -1,5 +1,5 @@
 use gpui_kit::{Bounds, Hsla, Pixels, Point, black, point, px, white};
-use image::RgbaImage;
+use image::{DynamicImage, RgbaImage};
 
 use super::{
     apply_filters, apply_filters_until, compose_export, fill_circle, hsla_to_rgba, rasterize_shape,
@@ -118,6 +118,54 @@ fn apply_filters_until_with_never_superseded_matches_apply_filters() {
     let expected = apply_filters(&base, &filters);
     let out = apply_filters_until(&base, &filters, &mut || false).unwrap();
     assert_eq!(out.as_raw(), expected.as_raw());
+}
+
+#[test]
+fn apply_filters_matches_the_dynamic_image_composition() {
+    let base = RgbaImage::from_fn(5, 3, |x, y| {
+        image::Rgba([
+            (x * 50) as u8,
+            (y * 90) as u8,
+            ((x + y) * 30) as u8,
+            (40 + x * 40 + y) as u8,
+        ])
+    });
+    let none = FilterSettings::default();
+    for filters in [
+        FilterSettings {
+            grayscale: true,
+            ..none
+        },
+        FilterSettings {
+            brightness: -25,
+            ..none
+        },
+        FilterSettings {
+            blur_sigma: 1.5,
+            ..none
+        },
+        FilterSettings {
+            grayscale: true,
+            brightness: 25,
+            blur_sigma: 1.5,
+        },
+    ] {
+        let mut expected = DynamicImage::ImageRgba8(base.clone());
+        if filters.grayscale {
+            expected = expected.grayscale();
+        }
+        if filters.brightness != 0 {
+            expected = expected.brighten(filters.brightness);
+        }
+        if filters.blur_sigma > 0. {
+            expected = expected.blur(filters.blur_sigma);
+        }
+        assert_eq!(
+            apply_filters(&base, &filters).as_raw(),
+            expected.to_rgba8().as_raw(),
+            "{filters:?}"
+        );
+    }
 }
 
 #[test]
