@@ -90,7 +90,12 @@ const pages = still ? appPages.filter(({ value }) => value === page) : appPages;
     </div>
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       <p data-app-title aria-live="polite" class="shrink-0 border-b px-4 py-3 text-lg font-semibold">{t.pages[page]}</p>
-      <div class={cn("min-h-0 flex-1", still ? "overflow-hidden" : "overflow-y-auto")}>
+      <div
+        role="group"
+        aria-label="App page"
+        tabindex={still ? undefined : 0}
+        class={cn("min-h-0 flex-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset", still ? "overflow-hidden" : "overflow-y-auto")}
+      >
         {
           pages.map(({ value }) => (
             <div data-app-screen={value} hidden={value !== page} inert class="flex min-h-full flex-col p-4 @2xl:p-6">
