@@ -15,7 +15,9 @@ use nsh_platform_windows::windows::Win32::UI::WindowsAndMessaging::{
 use nsh_platform_windows::windows::core::{PCWSTR, w};
 use nsh_platform_windows::{ComponentContext, Components, FocusDirection, NativeComponent};
 
-use super::{NATIVE_BUTTON, NATIVE_CHECKBOX, NATIVE_SEGMENTED, NATIVE_TEXT_FIELD};
+use super::{
+    NATIVE_BUTTON, NATIVE_CHECKBOX, NATIVE_SEGMENTED, NATIVE_TEXT_FIELD, bool_val, str_val,
+};
 
 const BM_SETSTYLE: u32 = 0x00F4;
 const EM_SETCUEBANNER: u32 = 0x1501;
@@ -42,17 +44,6 @@ fn read_text(hwnd: HWND) -> String {
         let copied = GetWindowTextW(hwnd, &mut buf);
         String::from_utf16_lossy(&buf[..copied as usize])
     }
-}
-
-fn str_val(value: Option<&JsonValue>) -> String {
-    value
-        .and_then(JsonValue::as_str)
-        .unwrap_or_default()
-        .to_owned()
-}
-
-fn bool_val(value: Option<&JsonValue>) -> bool {
-    value.and_then(JsonValue::as_bool).unwrap_or(false)
 }
 
 unsafe extern "system" fn command_proc(

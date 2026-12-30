@@ -6,18 +6,9 @@ use nsh_platform_linux::gtk4 as gtk;
 use nsh_platform_linux::gtk4::prelude::*;
 use nsh_platform_linux::{ComponentContext, Components, FocusDirection, NativeComponent};
 
-use super::{NATIVE_BUTTON, NATIVE_CHECKBOX, NATIVE_SEGMENTED, NATIVE_TEXT_FIELD};
-
-fn str_val(value: Option<&JsonValue>) -> String {
-    value
-        .and_then(JsonValue::as_str)
-        .unwrap_or_default()
-        .to_owned()
-}
-
-fn bool_val(value: Option<&JsonValue>) -> bool {
-    value.and_then(JsonValue::as_bool).unwrap_or(false)
-}
+use super::{
+    NATIVE_BUTTON, NATIVE_CHECKBOX, NATIVE_SEGMENTED, NATIVE_TEXT_FIELD, bool_val, str_val,
+};
 
 struct Button {
     widget: gtk::Button,

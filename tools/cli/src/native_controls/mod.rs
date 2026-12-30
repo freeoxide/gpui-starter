@@ -12,6 +12,19 @@ pub const NATIVE_CHECKBOX: &str = "gpui-starter/native-checkbox";
 pub const NATIVE_SEGMENTED: &str = "gpui-starter/native-segmented";
 pub const NATIVE_TEXT_FIELD: &str = "gpui-starter/native-text-field";
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn str_val(value: Option<&JsonValue>) -> String {
+    value
+        .and_then(JsonValue::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn bool_val(value: Option<&JsonValue>) -> bool {
+    value.and_then(JsonValue::as_bool).unwrap_or(false)
+}
+
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct NativeButtonProps {
     pub title: Prop<SharedString>,
