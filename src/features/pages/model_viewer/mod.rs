@@ -490,18 +490,19 @@ async fn frame_task(
     let frame = cx
         .background_executor()
         .spawn(async move {
-            engine.render_fenced(move || {
-                let mut guard = renderer
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                guard.render(job)
-            })
+            engine
+                .render_fenced(move || {
+                    let mut guard = renderer
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    guard.render(job)
+                })
+                .map(|bytes| crate::features::wgpu::rgba_to_render_image(width, height, bytes))
         })
         .await;
 
     match frame {
-        Ok(bytes) => {
-            let image = crate::features::wgpu::rgba_to_render_image(width, height, bytes);
+        Ok(image) => {
             state.update(cx, |s, cx| s.frame_done(Instant::now(), image, cx));
         }
         Err(err) => {

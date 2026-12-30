@@ -27,12 +27,11 @@ pub fn bgra_to_render_image(width: u32, height: u32, bgra: Vec<u8>) -> Arc<Rende
 }
 
 #[cfg(not(target_family = "wasm"))]
-pub fn rgba_to_render_image(width: u32, height: u32, rgba: Vec<u8>) -> Arc<RenderImage> {
-    let mut bgra = Vec::with_capacity(rgba.len());
-    for chunk in rgba.as_chunks::<4>().0 {
-        bgra.extend_from_slice(&[chunk[2], chunk[1], chunk[0], chunk[3]]);
+pub fn rgba_to_render_image(width: u32, height: u32, mut rgba: Vec<u8>) -> Arc<RenderImage> {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
     }
-    bgra_to_render_image(width, height, bgra)
+    bgra_to_render_image(width, height, rgba)
 }
 
 pub struct FpsTracker {
