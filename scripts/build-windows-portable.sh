@@ -28,7 +28,7 @@ if [ -z "$VERSION" ]; then
 fi
 
 TARGET="x86_64-pc-windows-msvc"
-cargo build --release -p gpui-starter --target "$TARGET"
+cargo build --release --locked -p gpui-starter --target "$TARGET"
 
 EXE="target/$TARGET/release/gpui-starter.exe"
 [ -f "$EXE" ] || { echo "Error: no exe at $EXE" >&2; exit 1; }

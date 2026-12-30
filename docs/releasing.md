@@ -12,7 +12,7 @@ Do not point a release at a demo wrapper. The showcase (`--all-features`, `demo/
 Release-path builds name the package explicitly:
 
 - `release.yml` runs `cargo build --release --locked -p gpui-starter` in each platform job, with `--target` where needed.
-- `scripts/build-deb.sh`, `build-rpm.sh` and `build-windows-portable.sh` run the same command.
+- `scripts/build-deb.sh`, `build-rpm.sh`, `build-appimage.sh` and `build-windows-portable.sh` run the same command.
 - The Flatpak manifest, `packaging/flatpak/com.gpui-starter.app.yml`, adds `--features notifications-portal`.
 - `ci.yml` builds master debug binaries with `cargo build -p gpui-starter --features artifact --locked`.
 
@@ -113,7 +113,7 @@ One-time manual step: enable GitHub Pages on the `gh-pages` branch. Until then t
 `GPUI_UPDATE_MANIFEST_URL` is read at compile time by `option_env!` in `src/services/updater/types.rs`, which compiles only with the `updater` feature. Release builds do not enable that feature, so the URL currently has no effect in them. The build scripts still enforce this policy:
 
 - Set: the macOS build job, the AppImage, and the Windows builds. `build-appimage.sh` and `build-windows-portable.sh` refuse to run without it.
-- Unset: the tarball, deb, rpm and Flatpak builds. `build-deb.sh`, `build-rpm.sh` and `build-flatpak.sh` refuse to run with it set. The workflow runs them under `env -u`.
+- Unset: the tarball, deb, rpm and Flatpak builds. `build-deb.sh`, `build-rpm.sh` and `build-flatpak.sh` refuse to run with it set. `release.yml` runs the deb and rpm scripts under `env -u`; its Flatpak job never sets the variable.
 
 ### Update manifest
 

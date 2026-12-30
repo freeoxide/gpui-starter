@@ -19,7 +19,7 @@ fi
 command -v patchelf >/dev/null 2>&1 || need patchelf "apt install patchelf | brew install patchelf"
 cargo deb --version >/dev/null 2>&1 || need cargo-deb "cargo install cargo-deb --locked"
 
-cargo build --release -p gpui-starter
+cargo build --release --locked -p gpui-starter
 
 STAGE="$ROOT_DIR/target/deb-stage"
 rm -rf "$STAGE"
