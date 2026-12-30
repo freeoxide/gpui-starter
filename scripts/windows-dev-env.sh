@@ -4,6 +4,8 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 XWIN_SPLAT="${XWIN_SPLAT:-$REPO_ROOT/../.xwin/splat}"
+XWIN_SHA256="96e83665ef5c1406aabd0be603a8d08e67e604f36fda630b6807ee948a614e26"
+BUILDTOOLS_SHA512="6346ef1d9fa7f9d0438c991d1e3ca964790800916a25b9e398982d64874ecae4ade93fefdc86a2391b5fb65e8866fd7a4cd52da7bab0a26cb527d93ab1c8b03e"
 VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
 
 fail() { echo "windows-dev-env: $*" >&2; exit 1; }
@@ -42,9 +44,11 @@ if [ "${1:-}" = "--setup" ]; then
   command -v xwin >/dev/null 2>&1 || {
     echo "==> Downloading xwin (prebuilt) to ~/.local-tools"
     mkdir -p "$HOME/.local-tools"
-    curl -sL -o "$HOME/.local-tools/xwin.tar.gz" \
+    curl -fsSL -o "$HOME/.local-tools/xwin.tar.gz" \
       "https://github.com/Jake-Shadle/xwin/releases/download/0.10.0/xwin-0.10.0-x86_64-pc-windows-msvc.tar.gz" \
       || fail "xwin download failed; check network or install xwin via cargo"
+    echo "$XWIN_SHA256  $HOME/.local-tools/xwin.tar.gz" | sha256sum -c - >/dev/null \
+      || fail "xwin checksum mismatch"
     tar xzf "$HOME/.local-tools/xwin.tar.gz" -C "$HOME/.local-tools" --strip-components=1 \
       xwin-*-x86_64-pc-windows-msvc/xwin.exe
     rm "$HOME/.local-tools/xwin.tar.gz"
@@ -60,9 +64,11 @@ if [ "${1:-}" = "--setup" ]; then
   if [ ! -x "$RC_DIR/rc.exe" ]; then
     echo "==> Fetching rc.exe from the Windows SDK BuildTools package"
     mkdir -p "$RC_DIR"
-    curl -sL -o "$RC_DIR/buildtools.nupkg" \
-      "https://download.visualstudio.microsoft.com/download/pr/42786999-d45b-4428-b946-248bb9676505/db432106a12e44fc1055f520b147df183c86963ab79baf81d8a4a9dd867e6606/microsoft.windows.sdk.buildtools.10.0.26100.1742.nupkg" \
+    curl -fsSL -o "$RC_DIR/buildtools.nupkg" \
+      "https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/10.0.26100.1742/microsoft.windows.sdk.buildtools.10.0.26100.1742.nupkg" \
       || fail "SDK BuildTools download failed"
+    echo "$BUILDTOOLS_SHA512  $RC_DIR/buildtools.nupkg" | sha512sum -c - >/dev/null \
+      || fail "SDK BuildTools checksum mismatch"
     unzip -o -q "$RC_DIR/buildtools.nupkg" "bin/*/x64/rc.exe" "bin/*/x64/rcdll.dll" -d "$RC_DIR"
     mv "$RC_DIR"/bin/*/x64/{rc.exe,rcdll.dll} "$RC_DIR/" && rm -r "$RC_DIR/bin" "$RC_DIR/buildtools.nupkg"
   fi
