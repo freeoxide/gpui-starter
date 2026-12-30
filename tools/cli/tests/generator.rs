@@ -1248,3 +1248,62 @@ fn unreadable_state_at_commit_preserves_original_backup() -> GenResult<()> {
     assert!(!project.join(JOURNAL_FILE).exists());
     Ok(())
 }
+
+#[cfg(target_family = "unix")]
+fn files_under(root: &std::path::Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = std::collections::BTreeMap::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).expect("read project directory") {
+            let path = entry.expect("read project entry").path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                let bytes = std::fs::read(&path).expect("read project file");
+                found.insert(path, bytes);
+            }
+        }
+    }
+    found
+}
+
+#[cfg(target_family = "unix")]
+#[test]
+fn a_write_that_fails_last_undoes_every_earlier_write() -> GenResult<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let source = repo_source();
+    let root = TempRoot::new("last-write-fails")?;
+    let project = root.path.join("app");
+    let wizard = new_wizard(&source, project.clone(), "minimal")?;
+    apply::apply_plan(&wizard.plan_new(PlanOptions { force: false })?)?;
+    let sealed = project.join("sealed");
+    std::fs::create_dir(&sealed).map_err(|e| GenError::io(e.to_string()))?;
+    std::fs::write(sealed.join("keep.txt"), b"keep").map_err(|e| GenError::io(e.to_string()))?;
+    let before = files_under(&project);
+
+    let wizard = existing_wizard(&source, project.clone())?;
+    let mut plan = wizard.plan_add(&["music".to_string()], PlanOptions { force: false })?;
+    assert!(
+        plan.writes
+            .iter()
+            .any(|file| before.contains_key(&project.join(&file.path)))
+    );
+    assert!(
+        plan.writes
+            .iter()
+            .any(|file| !before.contains_key(&project.join(&file.path)))
+    );
+    let mut blocked = plan.writes[0].clone();
+    blocked.path = "sealed/blocked.txt".to_string();
+    plan.writes.push(blocked);
+    std::fs::set_permissions(&sealed, std::fs::Permissions::from_mode(0o555))
+        .map_err(|e| GenError::io(e.to_string()))?;
+    let result = apply::apply_plan(&plan);
+    std::fs::set_permissions(&sealed, std::fs::Permissions::from_mode(0o755))
+        .map_err(|e| GenError::io(e.to_string()))?;
+
+    assert!(result.is_err());
+    assert!(files_under(&project) == before, "the project changed");
+    assert!(!apply::staging_path(&project).exists());
+    Ok(())
+}

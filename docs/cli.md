@@ -206,7 +206,7 @@ The state file is `.gpui-starter.json` in the project root. It has schema versio
 
 Before a plan writes or deletes a tracked file, the generator checks that file's hash. A mismatch blocks the plan with exit 3. `--force` skips the check. It writes only the files in the plan and never deletes untracked files.
 
-A mutating command holds a project lock, `.gpui-starter.lock`. On Unix, a lock left by a dead process is broken automatically. Changes are staged in `<project>.gpui-starter-staging/`, and a journal, `.gpui-starter.journal.json`, records the backups. A failed apply rolls back from the journal. An interrupted apply is recovered on the next `add`, `remove`, `regen`, or `wizard` run, or on the next `new` for the same directory.
+A mutating command holds a project lock, `.gpui-starter.lock`. On Unix, a lock left by a dead process is broken automatically. Backups of the files it changes go in `<project>.gpui-starter-staging/`, and a journal, `.gpui-starter.journal.json`, records them. A failed apply rolls back from the journal. An interrupted apply is recovered on the next `add`, `remove`, `regen`, or `wizard` run, or on the next `new` for the same directory.
 
 If rollback fails, the journal stays on disk and the error says what failed. Fix the cause and retry, or delete the journal and staging directory by hand.
 

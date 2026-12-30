@@ -48,7 +48,43 @@ fn remove_dir_all_if_exists(path: &Path) -> GenResult<()> {
 const TMP_SUFFIX: &str = ".gpui-starter-tmp";
 const STAGING_MARKER: &str = ".gpui-starter-staging";
 
-fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> GenResult<()> {
+#[derive(Clone, Copy)]
+enum Flush {
+    ToDrive,
+    ToStorage,
+}
+
+impl Flush {
+    fn run(self, file: &std::fs::File) -> std::io::Result<()> {
+        match self {
+            Self::ToDrive => hand_to_drive(file),
+            Self::ToStorage => file.sync_all(),
+        }
+    }
+}
+
+// why: on macOS sync_all empties the drive's whole cache, so one after many plain fsyncs makes them all durable.
+#[cfg(target_os = "macos")]
+fn hand_to_drive(file: &std::fs::File) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    loop {
+        // SAFETY: fsync takes no pointers, and `file` keeps the descriptor open for the whole call.
+        if unsafe { libc::fsync(file.as_raw_fd()) } == 0 {
+            return Ok(());
+        }
+        let error = std::io::Error::last_os_error();
+        if error.kind() != std::io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn hand_to_drive(file: &std::fs::File) -> std::io::Result<()> {
+    file.sync_all()
+}
+
+fn write_bytes_atomic(path: &Path, bytes: &[u8], flush: Flush) -> GenResult<()> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -69,8 +105,7 @@ fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> GenResult<()> {
         use std::io::Write;
         let mut file = std::fs::File::create(&tmp_path)?;
         file.write_all(bytes)?;
-        file.sync_all()?;
-        Ok(())
+        flush.run(&file)
     })();
     if let Err(e) = write_result {
         let _ = remove_if_present(&tmp_path);
@@ -320,7 +355,7 @@ fn write_journal_direct(path: &Path, bytes: &[u8]) -> GenResult<()> {
 fn write_journal(project_dir: &Path, journal: &Journal) -> GenResult<()> {
     let mut bytes = serde_json::to_vec_pretty(journal)?;
     bytes.push(b'\n');
-    match write_bytes_atomic(&journal_path(project_dir), &bytes) {
+    match write_bytes_atomic(&journal_path(project_dir), &bytes, Flush::ToStorage) {
         Ok(()) => Ok(()),
         Err(_) => write_journal_direct(&journal_path(project_dir), &bytes),
     }
@@ -377,7 +412,7 @@ fn rollback(project_dir: &Path, staging: &Path, journal: &Journal) -> GenResult<
             } else if let Some(backup_name) = &entry.backup {
                 let backup_path = backup_root.join(backup_name);
                 let bytes = read_backup_file(&backup_path)?;
-                write_bytes_atomic(&full, &bytes)?;
+                write_bytes_atomic(&full, &bytes, Flush::ToStorage)?;
             } else {
                 return Err(GenError::io(format!(
                     "journal entry {} has no backup",
@@ -400,7 +435,7 @@ fn rollback(project_dir: &Path, staging: &Path, journal: &Journal) -> GenResult<
         } else {
             let backup_path = backup_root.join("state");
             let bytes = read_backup_file(&backup_path)?;
-            write_bytes_atomic(&state_full, &bytes)?;
+            write_bytes_atomic(&state_full, &bytes, Flush::ToStorage)?;
         }
     } else if !state_is_dir {
         remove_if_present(&state_full)?;
@@ -662,13 +697,10 @@ pub fn apply_plan(plan: &Plan) -> GenResult<()> {
         .map_err(|e| GenError::io(format!("create {}: {e}", staging.display())))?;
     std::fs::write(staging.join(STAGING_MARKER), b"gpui-starter\n")
         .map_err(|e| GenError::io(format!("create staging marker: {e}")))?;
-    let rendered_root = staging.join("rendered");
     let backup_root = staging.join("backup");
-    std::fs::create_dir_all(&rendered_root)
-        .map_err(|e| GenError::io(format!("create {}: {e}", rendered_root.display())))?;
     std::fs::create_dir_all(&backup_root)
         .map_err(|e| GenError::io(format!("create {}: {e}", backup_root.display())))?;
-    let attempt = apply_inner(plan, project_dir, &staging, &rendered_root, &backup_root);
+    let attempt = apply_inner(plan, project_dir, &staging, &backup_root);
     if let Err(err) = attempt {
         match read_journal(project_dir) {
             Ok(Some(journal)) => {
@@ -709,7 +741,6 @@ fn validate_backup_root(backup_root: &Path) -> GenResult<()> {
 }
 
 fn copy_backup_exclusive(src: &Path, dst: &Path) -> GenResult<()> {
-    use std::io::Write;
     if let Some(parent) = dst.parent() {
         validate_backup_root(parent)?;
     }
@@ -722,7 +753,8 @@ fn copy_backup_exclusive(src: &Path, dst: &Path) -> GenResult<()> {
         .map_err(|e| GenError::io(format!("create {}: {e}", dst.display())))?;
     std::io::copy(&mut input, &mut out)
         .map_err(|e| GenError::io(format!("backup {}: {e}", dst.display())))?;
-    out.flush()
+    Flush::ToDrive
+        .run(&out)
         .map_err(|e| GenError::io(format!("write {}: {e}", dst.display())))?;
     Ok(())
 }
@@ -824,7 +856,6 @@ fn apply_inner(
     plan: &Plan,
     project_dir: &Path,
     staging: &Path,
-    rendered_root: &Path,
     backup_root: &Path,
 ) -> GenResult<()> {
     let mut seen_writes: BTreeSet<String> = BTreeSet::new();
@@ -841,11 +872,11 @@ fn apply_inner(
             delete_paths.push(rel);
         }
     }
-    let mut affected_check: Vec<String> = write_files.iter().map(|f| f.path.clone()).collect();
-    affected_check.extend(delete_paths.iter().map(|s| (*s).clone()));
-    affected_check.sort();
-    affected_check.dedup();
-    for rel in &affected_check {
+    let mut affected: Vec<String> = write_files.iter().map(|f| f.path.clone()).collect();
+    affected.extend(delete_paths.iter().map(|s| (*s).clone()));
+    affected.sort();
+    affected.dedup();
+    for rel in &affected {
         crate::paths::validate_no_symlink_ancestors(project_dir, rel)?;
     }
     if !plan.force {
@@ -881,7 +912,7 @@ fn apply_inner(
     if !plan.force
         && let Some(state) = &plan.before_state
     {
-        let problems = state.verify_paths(project_dir, &affected_check);
+        let problems = state.verify_paths(project_dir, &affected);
         if !problems.is_empty() {
             return Err(GenError::blocked(format!(
                 "modified generated files block this operation (pass --force to discard edits): {}",
@@ -911,30 +942,7 @@ fn apply_inner(
             }
         }
     }
-    for file in &write_files {
-        crate::paths::validate_relative_path(&file.path)?;
-        let staged = rendered_root.join(&file.path);
-        if let Some(parent) = staged.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| GenError::io(format!("create {}: {e}", parent.display())))?;
-        }
-        {
-            use std::io::Write;
-            let mut staged_file = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&staged)
-                .map_err(|e| GenError::io(format!("write {}: {e}", staged.display())))?;
-            staged_file
-                .write_all(&file.bytes)
-                .map_err(|e| GenError::io(format!("write {}: {e}", staged.display())))?;
-        }
-    }
     let mut entries: Vec<JournalEntry> = Vec::new();
-    let mut affected: Vec<String> = write_files.iter().map(|f| f.path.clone()).collect();
-    affected.extend(delete_paths.iter().map(|s| (*s).clone()));
-    affected.sort();
-    affected.dedup();
     for (index, rel) in affected.iter().enumerate() {
         crate::paths::validate_relative_path(rel)?;
         let full = project_dir.join(rel);
@@ -1069,10 +1077,7 @@ fn apply_inner(
                 }
             }
         }
-        let staged = rendered_root.join(&file.path);
-        let bytes = std::fs::read(&staged)
-            .map_err(|e| GenError::io(format!("read staged {}: {e}", staged.display())))?;
-        write_bytes_atomic(&project_dir.join(&file.path), &bytes)?;
+        write_bytes_atomic(&project_dir.join(&file.path), &file.bytes, Flush::ToDrive)?;
     }
     for rel in delete_paths {
         crate::paths::validate_no_symlink_ancestors(project_dir, rel)?;
@@ -1210,7 +1215,7 @@ fn apply_inner(
         }
     }
     let state_bytes = plan.new_state.to_bytes()?;
-    write_bytes_atomic(&state_full, &state_bytes)?;
+    write_bytes_atomic(&state_full, &state_bytes, Flush::ToStorage)?;
     let committed = Journal {
         phase: "committed".to_string(),
         entries,
