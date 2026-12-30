@@ -1,9 +1,11 @@
 // why: a glob import pulls in gpui's test proc-macro, so bare #[test] recurses infinitely.
-use gpui_kit::{Pixels, point, px};
+use gpui_kit::{PathStyle, Pixels, point, px};
 
 use super::grid_step;
+use super::rect_outline;
 use super::scaled_stroke_points;
 use super::smoothed_segments;
+use crate::ui::canvas::StrokeStyle;
 
 fn assert_px_eq(actual: Pixels, expected: Pixels) {
     assert!(
@@ -77,4 +79,30 @@ fn stroke_points_scale_by_zoom_around_the_doc_bounds_origin() {
     assert_px_eq(scaled[1].y, px(2.));
     assert_px_eq(scaled[2].x, px(102.));
     assert_px_eq(scaled[2].y, px(102.));
+}
+
+#[test]
+fn rect_outlines_bypass_the_stroker_only_when_solid_and_non_degenerate() {
+    let solid = StrokeStyle {
+        width: px(2.),
+        ..Default::default()
+    };
+    let dashed = StrokeStyle {
+        dash: Some(vec![px(4.)]),
+        ..solid.clone()
+    };
+    let invisible = StrokeStyle {
+        width: px(0.),
+        ..solid.clone()
+    };
+    let is_filled_ring = |width: f32, height: f32, stroke: &StrokeStyle| {
+        let builder = rect_outline(px(width), px(height), stroke, 1.);
+        matches!(builder.style, PathStyle::Fill(_))
+    };
+    assert!(is_filled_ring(10., 10., &solid));
+    assert!(is_filled_ring(1., 10., &solid));
+    assert!(!is_filled_ring(10., 10., &dashed));
+    assert!(!is_filled_ring(10., 10., &invisible));
+    assert!(!is_filled_ring(0., 10., &solid));
+    assert!(!is_filled_ring(-10., 10., &solid));
 }

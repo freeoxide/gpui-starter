@@ -143,12 +143,28 @@ fn stroke_into(builder: &mut PathBuilder, scaled: &[Point<Pixels>]) {
     builder.line_to(scaled[scaled.len() - 1]);
 }
 
-fn rect_outline_into(builder: &mut PathBuilder, width: Pixels, height: Pixels) {
-    builder.move_to(point(px(0.), px(0.)));
-    builder.line_to(point(width, px(0.)));
-    builder.line_to(point(width, height));
-    builder.line_to(point(px(0.), height));
+fn rect_into(builder: &mut PathBuilder, inset: Pixels, width: Pixels, height: Pixels) {
+    builder.move_to(point(inset, inset));
+    builder.line_to(point(width - inset, inset));
+    builder.line_to(point(width - inset, height - inset));
+    builder.line_to(point(inset, height - inset));
     builder.close();
+}
+
+fn rect_outline(width: Pixels, height: Pixels, stroke: &StrokeStyle, zoom: f32) -> PathBuilder {
+    let line = stroke.width * zoom;
+    let is_plain = stroke.dash.is_none() && line > px(0.) && width > px(0.) && height > px(0.);
+    if !is_plain {
+        let mut builder = stroke_builder(stroke, zoom);
+        rect_into(&mut builder, px(0.), width, height);
+        return builder;
+    }
+    let mut builder = PathBuilder::fill();
+    rect_into(&mut builder, line * -0.5, width, height);
+    if width > line && height > line {
+        rect_into(&mut builder, line * 0.5, width, height);
+    }
+    builder
 }
 
 fn triangle_outline_into(builder: &mut PathBuilder, width: Pixels, height: Pixels) {
@@ -244,11 +260,7 @@ pub(crate) fn paint_shape(
                     generation,
                     || shape_key(shape, zoom),
                     origin,
-                    || {
-                        let mut builder = stroke_builder(stroke, zoom);
-                        rect_outline_into(&mut builder, width, height);
-                        builder
-                    },
+                    || rect_outline(width, height, stroke, zoom),
                 ) {
                     window.paint_path(path, stroke.color);
                 }
@@ -421,6 +433,7 @@ pub(crate) fn paint_selection(
     cx: &mut App,
 ) {
     let color = cx.theme().primary;
+    let outline = StrokeStyle::default();
     for (ix, id) in selection.iter().enumerate() {
         let Some(shape) = document.shape(*id) else {
             continue;
@@ -433,11 +446,7 @@ pub(crate) fn paint_selection(
             selection_generation(doc_generation, *id),
             || selection_key(*id, width, height),
             origin,
-            || {
-                let mut builder = PathBuilder::stroke(px(1.));
-                rect_outline_into(&mut builder, width, height);
-                builder
-            },
+            || rect_outline(width, height, &outline, 1.),
         ) {
             window.paint_path(path, color);
         }
