@@ -124,9 +124,9 @@ full = [
 ]
 form = ["gpui-form"]
 sign-in = ["auth-core", "auth-social", "gpui-form"]
-notifications = ["dep:notify-rust", "dep:user-notify"]
-auth-core = ["dep:gpui-auth", "dep:keyring"]
-storage-sqlite = ["dep:rusqlite"]
+notifications = ["dep:async-trait", "dep:notify-rust", "dep:user-notify"]
+auth-core = ["dep:async-trait", "dep:gpui-auth", "dep:keyring"]
+storage-sqlite = ["dep:async-trait", "dep:rusqlite"]
 platform-pack = [
     "dep:tray-icon",
     "dep:crossbeam-channel",
@@ -176,6 +176,9 @@ gallery = [
     "gpui-kit/tree-sitter-typescript",
     "gpui-kit/tree-sitter-zig",
     "tutorial",
+    "dep:jiff",
+    "dep:lsp-types",
+    "dep:regex",
 ]
 canvas = []
 canvas-showcase = ["canvas"]
@@ -208,7 +211,7 @@ gpui.workspace = true
 gpui-query = { version = "0.3", features = ["hook"], optional = true }
 gpui-kit.workspace = true
 # why: the kit uses lsp-types 0.97.
-lsp-types = "0.97"
+lsp-types = { version = "0.97", optional = true }
 gpui-devtools = { version = "0.8.0", optional = true }
 anyhow.workspace = true
 serde.workspace = true
@@ -216,17 +219,17 @@ serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 tokio.workspace = true
-async-trait.workspace = true
+async-trait = { workspace = true, optional = true }
 rust-i18n.workspace = true
 unic-langid = { workspace = true, optional = true }
-regex.workspace = true
+regex = { workspace = true, optional = true }
 koruma = { workspace = true, optional = true }
 koruma-collection = { workspace = true, optional = true }
 gpui-form = { workspace = true, optional = true }
 thiserror = "2.0.18"
 uuid = { version = "1.23.1", features = ["v4", "serde"] }
 chrono = { version = "0.4.44", features = ["serde"] }
-jiff.workspace = true
+jiff = { workspace = true, optional = true }
 url = "2.5.8"
 directories = "6.0.0"
 atomic-write-file = "0.3.0"
