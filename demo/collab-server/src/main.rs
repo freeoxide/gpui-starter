@@ -17,6 +17,12 @@ struct ServerState {
     sockets: HashMap<String, ClientId>,
 }
 
+fn warn_if_unsent<E: std::fmt::Display>(event: &str, sent: Result<(), E>) {
+    if let Err(error) = sent {
+        tracing::warn!(event, %error, "could not send to every peer");
+    }
+}
+
 pub(crate) fn build_router() -> Router {
     let (layer, io) = SocketIo::new_layer();
     let shared = Arc::new(Mutex::new(ServerState::default()));
@@ -43,8 +49,8 @@ pub(crate) fn build_router() -> Router {
                     tombstones: guard.board.tombstones().collect(),
                 }
             };
-            s.emit("snapshot", &snapshot).ok();
-            s.broadcast().emit("peer_join", &hello).await.ok();
+            warn_if_unsent("snapshot", s.emit("snapshot", &snapshot));
+            warn_if_unsent("peer_join", s.broadcast().emit("peer_join", &hello).await);
 
             let op_state = shared.clone();
             s.on("op", move |s: SocketRef, Data(op): Data<WireOp>| {
@@ -62,7 +68,7 @@ pub(crate) fn build_router() -> Router {
                         guard.board.integrate(op.key(), op.version(), change)
                     };
                     if accepted {
-                        s.broadcast().emit("op", &op).await.ok();
+                        warn_if_unsent("op", s.broadcast().emit("op", &op).await);
                     }
                 }
             });
@@ -91,10 +97,11 @@ pub(crate) fn build_router() -> Router {
                     };
                     if let Some(peer) = left {
                         tracing::info!(peer = %peer.name, "peer left");
-                        s.broadcast()
-                            .emit("peer_leave", &PeerLeaveMsg { id: peer.id })
-                            .await
-                            .ok();
+                        let leave = PeerLeaveMsg { id: peer.id };
+                        warn_if_unsent(
+                            "peer_leave",
+                            s.broadcast().emit("peer_leave", &leave).await,
+                        );
                     }
                 }
             });
