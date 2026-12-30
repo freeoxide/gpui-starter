@@ -115,7 +115,8 @@ in [docs/releasing.md](docs/releasing.md).
 ## Code style
 
 - Run `just fmt` before committing. rustfmt decides formatting.
-- Fix every warning from the per-package clippy gate. CI rejects any warning.
+- Fix every warning from the per-package clippy gate. CI runs it on Linux and
+  macOS and rejects any warning. It does not lint Windows-only code.
 - Match nearby code for imports, module layout, error handling, and naming.
 - Module and wiring changes add no new Rust tests or comments. Put the reason in
   the commit message.

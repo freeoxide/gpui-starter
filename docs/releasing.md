@@ -76,7 +76,7 @@ The justfile release recipes target the fork `hmziqagent/gpui-starter` through t
 | `just watch-release [runid]` | Watches the latest Release run, or `runid`. Exits non-zero if the run fails. |
 | `just release-runs [limit]` | Lists recent Release runs on the fork. |
 
-`publish-release` needs `ci-passed`, which runs only on a tag push. A dispatched run therefore builds the artifacts and skips publishing. Only `just force-release` publishes.
+`publish-release` needs `ci-passed`, which runs only on a tag push. A dispatched run therefore builds the artifacts and skips publishing. Pushing a `v*` tag publishes, and `just force-release` pushes one.
 
 Re-publishing a tag is an upsert. `softprops/action-gh-release` replaces the assets and regenerates the notes on the existing release, so delete nothing by hand.
 
