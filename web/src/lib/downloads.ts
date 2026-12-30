@@ -1,5 +1,4 @@
-import { siApple, siLinux, siNpm, siWindows } from "@hmziqrs/brand-core/brand-icons";
-import { siBun, siRust } from "simple-icons";
+import { siApple, siBun, siLinux, siNpm, siRust, siWindows } from "@hmziqrs/brand-core/brand-icons";
 import { installCli, repo } from "#src/site";
 
 const demo = `${repo}/releases/download/latest`;

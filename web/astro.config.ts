@@ -14,9 +14,6 @@ export default defineConfig({
     resolve: {
       alias: { "#repo": fileURLToPath(new URL("..", import.meta.url)) },
     },
-    optimizeDeps: {
-      exclude: ["simple-icons"],
-    },
     build: {
       assetsInlineLimit: (filePath) => (filePath.endsWith(".woff2") || filePath.endsWith(".woff") ? false : undefined),
     },

@@ -4,7 +4,7 @@ Author components and pages with these lean defaults so bundles stay small and d
 
 ## 1. Icons & Visual Media
 
-- **Built-in brand glyphs:** Import the 41 built-in company/chain logos from `@hmziqrs/brand-core/brand-icons` (`siGithub`, `siX`, `siNpm`, `siDiscord`, `siLinux`, etc.) for `<BrandIcon>` instead of installing `simple-icons`. If `simple-icons` is needed for an unlisted logo, exclude it from Vite `optimizeDeps`.
+- **Built-in brand glyphs:** Import the 44 built-in company/chain logos from `@hmziqrs/brand-core/brand-icons` (`siGithub`, `siX`, `siNpm`, `siDiscord`, `siLinux`, etc.) for `<BrandIcon>` instead of installing `simple-icons`. If `simple-icons` is needed for an unlisted logo, exclude it from Vite `optimizeDeps`.
 - **Lucide:** Import named icons from `@lucide/astro` or `@lucide/svelte` — `brand()` (Astro, rewriting both `@lucide/astro` and `@lucide/svelte`) and `brandLucide()` (SvelteKit) rewrite barrel imports to per-icon files automatically.
 - **Shader textures & hero priority:**
   - `Mark` renders flat at `<= 20px` (`INGOT_FLAT_MAX = 20`) and loads smaller textures up to `56px` (cutting footer family textures from 379 KB to 80 KB).

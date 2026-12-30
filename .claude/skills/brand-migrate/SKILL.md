@@ -15,16 +15,16 @@ Pick your mode, then load only the reference for the slice you own:
 - **Migrate existing site:** Inventory every route, doc, post, redirect, and download (`curl -I` each download link to catch dead URLs) before changing code.
 - **Upgrade / modernize existing brand site:** Start with `references/upgrade.md`, then apply any missing items from `references/toolchain-and-perf.md`, `references/site-architecture.md`, and `references/deploy-and-ci.md`.
 
-| Slice                                                                    | Read                               |
-| ------------------------------------------------------------------------ | ---------------------------------- |
-| Multi-agent delegation, disjoint file locks, specialist briefs           | `references/subagents.md`          |
-| Bun 1.5, `tsrs@7.1.0`, `bunfig.toml`, perf, lazy islands, legacy cleanup | `references/toolchain-and-perf.md` |
-| `site.ts`, family roster, framework configs, pages, OG/covers, i18n, SEO | `references/site-architecture.md`  |
-| Cloudflare Workers `cf`, `_headers`, `_redirects`, parallel CI, security | `references/deploy-and-ci.md`      |
-| `hmziq-brand upgrade`, modernization index, local tarball testing        | `references/upgrade.md`            |
-| Component discovery (`find`/`show`), tokens, layout, author-level perf   | `brand-ui` skill                   |
-| Parallel per-page localization (`project.inlang` + Paraglide)            | `brand-translate` skill            |
-| Visual & structural RTL / SEO audit on built localized routes            | `brand-i18n-audit` skill           |
+| Slice                                                                          | Read                               |
+| ------------------------------------------------------------------------------ | ---------------------------------- |
+| Multi-agent delegation, disjoint file locks, specialist briefs                 | `references/subagents.md`          |
+| Bun 1.5, `tsrs@7.1.0`, `bunfig.toml`, perf, lazy islands, legacy cleanup, TLA+ | `references/toolchain-and-perf.md` |
+| `site.ts`, family roster, framework configs, pages, OG/covers, i18n, SEO       | `references/site-architecture.md`  |
+| Cloudflare Workers `cf`, `_headers`, `_redirects`, parallel CI, security       | `references/deploy-and-ci.md`      |
+| `hmziq-brand upgrade`, modernization index, local tarball testing              | `references/upgrade.md`            |
+| Component discovery (`find`/`show`), tokens, layout, author-level perf         | `brand-ui` skill                   |
+| Parallel per-page localization (`project.inlang` + Paraglide)                  | `brand-translate` skill            |
+| Visual & structural RTL / SEO audit on built localized routes                  | `brand-i18n-audit` skill           |
 
 ## 1. Non-Negotiable Visual & Structural Rules
 

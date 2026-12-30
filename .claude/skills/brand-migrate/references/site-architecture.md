@@ -35,7 +35,7 @@ Use `defineSite` from `@hmziqrs/brand-core/site`:
 - **`brand.config.ts`:** Configure `ui`/`web` (`paths: ["src"]`, `html: "dist"` or `"build"`, `stylesheet`, `profile: "hmziq"`, `enable: ["comments"]`), `repo` (`rules: ["suppressions"]`, `enable: ["comments"]`), and `i18n` (`enable: ["messages", "locale-links", "intl", "rtl", "literal-text"]`, `warn: ["rtl", "literal-text"]`, `exempt: { "*": ["**/paraglide/**"] }`) when `project.inlang/settings.json` exists.
 - **Tailwind v4 stylesheets (zero legacy `base-*` classes; default `<html class="dark">`):**
   - Astro (`src/styles/app.css`): `@import "tailwindcss"; @import "#brand/styles/index.css";`
-  - SvelteKit (`src/app.css`): `@import "tailwindcss"; @import "tw-animate-css"; @import "@hmziqrs/brand-core/theme.css"; @import "@hmziqrs/brand-svelte/styles/sources.css";`
+  - SvelteKit (`src/app.css`): `@import "tailwindcss"; @import "tw-animate-css"; @import "@hmziqrs/brand-core/theme.css"; @import "@hmziqrs/brand-svelte/styles/sources.css";`. For a smaller stylesheet, use `brandI18n()` without `{ sources: false }` and replace the last import with `@hmziqrs/brand-core/sources.css`, `@hmziqrs/brand-svelte/styles/variants.css` and the generated `./brand-sources.css`.
 
 ## 3. Page Rules & Social Images
 

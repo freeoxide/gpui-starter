@@ -18,8 +18,7 @@
       "./messages/pages/home/{locale}.json",
       "./messages/pages/download/{locale}.json",
       "./messages/pages/about/{locale}.json",
-      "./messages/pages/legal/{locale}.json",
-      "./messages/{locale}.json"
+      "./messages/pages/legal/{locale}.json"
     ]
   }
 }

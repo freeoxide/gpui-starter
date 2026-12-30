@@ -24,29 +24,28 @@
     "brand:check:source": "bunx --bun hmziq-brand check --no-html",
     "i18n:check": "bunx --bun hmziq-brand i18n --project project.inlang --outdir src/paraglide --term search --term previous --strict",
     "doctor": "bunx --bun hmziq-brand doctor",
-    "typecheck": "astro sync && bun check --no-script --runExternalCode --no-follow-imports $(git ls-files -co --exclude-standard '*.ts' '*.astro')",
+    "typecheck": "astro sync && bun check --no-script --runExternalCode",
     "test": "bun test"
   },
   "trustedDependencies": [
     "sharp"
   ],
   "dependencies": {
-    "@hmziqrs/brand-astro": "0.7.0",
-    "@hmziqrs/brand-core": "0.7.0",
-    "@hmziqrs/brand-textures": "0.7.0",
+    "@hmziqrs/brand-astro": "0.7.1",
+    "@hmziqrs/brand-core": "0.7.1",
+    "@hmziqrs/brand-textures": "0.7.1",
     "@inlang/paraglide-js": "3.5.1",
-    "@lucide/astro": "^1.94.0",
+    "@lucide/astro": "^1.96.0",
     "@tailwindcss/vite": "^4.3.5",
-    "astro": "^7.5.2",
-    "simple-icons": "^16.41.0",
+    "astro": "^7.5.4",
     "smol-toml": "1.9.1",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@astrojs/ts-content-mapper": "^0.2.1",
-    "@hmziqrs/brand-check": "0.7.0",
+    "@hmziqrs/brand-check": "0.7.1",
     "@resvg/resvg-js": "^2.6.2",
-    "bun-types": "^1.4.5",
+    "bun-types": "^1.5.0",
     "cf": "1.1.0",
     "pagefind": "^1.6.0",
     "playwright": "^1.66.1",

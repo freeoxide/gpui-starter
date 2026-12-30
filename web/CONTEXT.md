@@ -31,6 +31,3 @@ Look for a kit component before writing one:
 
 `bun run` each of `fmt:check`, `lint`, `typecheck`, `build`, `brand:check`,
 `i18n:check`, `doctor` and `test`.
-
-`typecheck` reports errors only in files git lists here. The kit 0.7.0 `.astro`
-sources fail `noUncheckedIndexedAccess`, which this site keeps on.
