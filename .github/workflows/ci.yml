@@ -839,6 +839,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: "v3-generated-os-${{ matrix.os }}"
+          workspaces: tools/cli
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Generate and check minimal and standard (Linux)
