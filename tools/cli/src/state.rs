@@ -54,13 +54,12 @@ pub fn normalize_for_hash(bytes: &[u8]) -> Vec<u8> {
 }
 
 pub fn hash_bytes(bytes: &[u8]) -> String {
-    let normalized = normalize_for_hash(bytes);
-    let digest = Sha256::digest(&normalized);
-    let mut hex = String::with_capacity(64);
-    for byte in digest {
-        hex.push_str(&format!("{:02x}", byte));
-    }
-    hex
+    let digest = if bytes.contains(&b'\r') {
+        Sha256::digest(normalize_for_hash(bytes))
+    } else {
+        Sha256::digest(bytes)
+    };
+    format!("{digest:x}")
 }
 
 pub fn state_path(project_dir: &Path) -> PathBuf {
@@ -134,5 +133,45 @@ impl ProjectState {
     pub fn find_mismatches(&self, project_dir: &Path) -> Vec<String> {
         let paths: Vec<String> = self.files.keys().cloned().collect();
         self.verify_paths(project_dir, &paths)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reference_hash(bytes: &[u8]) -> String {
+        let mut normalized = Vec::new();
+        let mut i = 0usize;
+        while i < bytes.len() {
+            if bytes[i] == b'\r' {
+                normalized.push(b'\n');
+                if i + 1 < bytes.len() && bytes[i + 1] == b'\n' {
+                    i += 1;
+                }
+            } else {
+                normalized.push(bytes[i]);
+            }
+            i += 1;
+        }
+        Sha256::digest(&normalized)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    #[test]
+    fn hash_bytes_agrees_with_the_reference_for_every_line_ending() {
+        let parts: [&[u8]; 6] = [b"", b"a", b"\r", b"\n", b"\r\n", b"\r\r\n"];
+        let mut inputs = vec![Vec::new()];
+        for _ in 0..4 {
+            inputs = inputs
+                .iter()
+                .flat_map(|head| parts.iter().map(move |part| [head, *part].concat()))
+                .collect();
+            for input in &inputs {
+                assert_eq!(hash_bytes(input), reference_hash(input), "{input:?}");
+            }
+        }
     }
 }
