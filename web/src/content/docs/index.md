@@ -6,7 +6,7 @@ description: "Documentation index for gpui-starter, a Rust desktop app template 
 
 ## What is gpui-starter
 
-gpui-starter is a Rust starter for [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), the GPU-accelerated UI framework behind the Zed editor. The default build includes multi-page navigation, 40 theme variants, English and Simplified Chinese, form validation, a command launcher, SQLite storage, secure storage in the OS keyring, crash reports, and AccessKit support.
+gpui-starter is a Rust starter for [GPUI](https://github.com/zed-industries/gpui), the GPU-accelerated UI framework behind the Zed editor. The default build includes multi-page navigation, 40 theme variants, English and Simplified Chinese, form validation, a command launcher, SQLite storage, secure storage in the OS keyring, crash reports, and AccessKit support.
 
 The `full` feature adds the 25-page showcase, the tray (macOS and Windows), Windows deep-link registration, and the updater. The app crate is not on crates.io. Clone the [repository](https://github.com/freeoxide/gpui-starter) or create a project with the [project generator](/docs/cli/).
 

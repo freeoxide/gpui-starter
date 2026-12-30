@@ -6,7 +6,7 @@ description: "gpui-starter 文档索引：基于 GPUI 的 Rust 桌面应用模�
 
 ## 什么是 gpui-starter
 
-gpui-starter 是面向 [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) 的 Rust 启动模板。GPUI 是驱动 Zed 编辑器的 GPU 加速 UI 框架。默认构建包含多页面导航、40 种主题变体、英文和简体中文、表单验证、命令启动器、SQLite 存储、操作系统密钥环安全存储、崩溃报告以及 AccessKit 支持。
+gpui-starter 是面向 [GPUI](https://github.com/zed-industries/gpui) 的 Rust 启动模板。GPUI 是驱动 Zed 编辑器的 GPU 加速 UI 框架。默认构建包含多页面导航、40 种主题变体、英文和简体中文、表单验证、命令启动器、SQLite 存储、操作系统密钥环安全存储、崩溃报告以及 AccessKit 支持。
 
 `full` 特性添加了 25 页展示、系统托盘（macOS 和 Windows）、Windows 深层链接注册和更新器。该应用 crate 未发布在 crates.io 上。请克隆[仓库](https://github.com/freeoxide/gpui-starter)或使用[项目生成器](/zh/docs/cli/)创建项目。
 

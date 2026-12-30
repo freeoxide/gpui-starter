@@ -83,7 +83,7 @@ async function build(): Promise<DocsSiteData> {
       id: entry.id,
       locale,
       slugPath,
-      filePath: `${entry.id}.md`,
+      filePath: entry.filePath ?? "",
       data: { title: entry.data.label, lede: entry.data.description, section: groupLabel(group, locale), order },
     };
   });
@@ -92,7 +92,7 @@ async function build(): Promise<DocsSiteData> {
     base: site.url,
     github: site.github ?? "",
     branch: "master",
-    contentDir: "web/src/content/docs",
+    contentDir: "web",
     locales: [...locales],
     trailingSlash: site.trailingSlash,
   });
