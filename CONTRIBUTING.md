@@ -14,9 +14,7 @@ rules are in [AGENTS.md](AGENTS.md).
 - For the wasm target: `clang`, `jq`, and an archiver (`llvm-ar` or GNU `ar`).
   `scripts/wasm-cc-env.sh` wires them up.
 
-**Toolchain note.** Builds end with a future-incompat warning for `proc-macro-error2`
-2.0.1, which enters through `koruma-derive` 0.9.0. Do not patch this alone. Revisit when the nightly
-pin moves or gpui-form and koruma leave 0.9.
+**Toolchain note.** koruma 0.16.1 needs Rust 1.101 or newer. The pinned nightly is 1.101.
 
 **Install the pinned toolchain and build:**
 

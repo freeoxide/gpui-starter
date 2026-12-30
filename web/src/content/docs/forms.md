@@ -28,23 +28,23 @@ use koruma_collection::{
 #[gpui_form(koruma(fluent))]
 pub struct RegistrationForm {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub name: String,
 
     #[gpui_form(component(input))]
-    #[koruma(EmailValidation::<_>::builder())]
+    #[koruma(EmailValidation::<_>)]
     pub email: String,
 
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub password: String,
 
     #[gpui_form(component(input))]
-    #[koruma(PhoneNumberValidation::<_>::builder())]
+    #[koruma(PhoneNumberValidation::<_>)]
     pub phone: String,
 
     #[gpui_form(component(input))]
-    #[koruma(UrlValidation::<_>::builder())]
+    #[koruma(UrlValidation::<_>)]
     pub website: Option<String>,
 }
 ```
@@ -70,7 +70,7 @@ pub struct RegistrationForm {
 
 The email, phone and URL validators need the `email`, `phone-number` and `url` features of `koruma-collection`. The root `Cargo.toml` enables them.
 
-Configure a validator with builder setters, for example `RangeValidation::<_>::builder().min(18).max(120)` from `koruma_collection::numeric`. In the value holder, fields typed `String` also get a required check. A cleared input is stored as `None` and fails that check.
+Configure a validator with setters, for example `RangeValidation::<_>.min(18).max(120)` from `koruma_collection::numeric`. In the value holder, fields typed `String` also get a required check. A cleared input is stored as `None` and fails that check.
 
 ## Wiring input state
 
@@ -169,11 +169,11 @@ The page uses the error keys `validation.required`, `validation.non_empty`, `val
 
 ```rust
 self.cached_errors[FormField::Name as usize] =
-    field_error_keys(&e.name().all(), |v| match v {
-        RegistrationFormFormValueHolderNameKorumaValidator::RequiredValidation(_) => {
+    field_error_keys(e.name().all(), |v| match v {
+        RegistrationFormFormValueHolderNameKorumaValidatorRef::RequiredValidation(_) => {
             "validation.required"
         }
-        RegistrationFormFormValueHolderNameKorumaValidator::NonEmptyValidation(_) => {
+        RegistrationFormFormValueHolderNameKorumaValidatorRef::NonEmptyValidation(_) => {
             "validation.non_empty"
         }
     });

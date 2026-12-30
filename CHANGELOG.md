@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The app starts faster. Gallery and Infinite Canvas are built the first time you open them, unless the app reopens on that page.
 - Panning and zooming a canvas with many rectangles takes less work per frame.
 - The Model Viewer and Image Editor convert pixels in the background, so large images no longer hold up the window.
+- Forms use koruma 0.16.1, because 0.9 was yanked from crates.io. It needs Rust 1.101 or newer. In your own forms, drop `::builder()` from validators, rename `...KorumaValidator` to `...KorumaValidatorRef` and read `all()` as an iterator.
 - An idle app wakes less often. The music player and the canvas HUD run their timers only while they are in use, and the clock and battery widgets repaint only when their text changes.
 
 ### Fixed

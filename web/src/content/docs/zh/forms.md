@@ -28,23 +28,23 @@ use koruma_collection::{
 #[gpui_form(koruma(fluent))]
 pub struct RegistrationForm {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub name: String,
 
     #[gpui_form(component(input))]
-    #[koruma(EmailValidation::<_>::builder())]
+    #[koruma(EmailValidation::<_>)]
     pub email: String,
 
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub password: String,
 
     #[gpui_form(component(input))]
-    #[koruma(PhoneNumberValidation::<_>::builder())]
+    #[koruma(PhoneNumberValidation::<_>)]
     pub phone: String,
 
     #[gpui_form(component(input))]
-    #[koruma(UrlValidation::<_>::builder())]
+    #[koruma(UrlValidation::<_>)]
     pub website: Option<String>,
 }
 ```
@@ -70,7 +70,7 @@ pub struct RegistrationForm {
 
 邮箱、电话和 URL 校验器需要开启 `koruma-collection` 的 `email`、`phone-number` 和 `url` feature，根 `Cargo.toml` 已启用它们。
 
-可以通过构建器方法配置校验器，例如 `koruma_collection::numeric` 中的 `RangeValidation::<_>::builder().min(18).max(120)`。在值持有者中，`String` 类型的字段还会自动附加必填校验。被清空的输入框会存为 `None`，并触发必填校验失败。
+可以通过设置方法配置校验器，例如 `koruma_collection::numeric` 中的 `RangeValidation::<_>.min(18).max(120)`。在值持有者中，`String` 类型的字段还会自动附加必填校验。被清空的输入框会存为 `None`，并触发必填校验失败。
 
 ## 绑定输入状态
 
@@ -169,11 +169,11 @@ validation:
 
 ```rust
 self.cached_errors[FormField::Name as usize] =
-    field_error_keys(&e.name().all(), |v| match v {
-        RegistrationFormFormValueHolderNameKorumaValidator::RequiredValidation(_) => {
+    field_error_keys(e.name().all(), |v| match v {
+        RegistrationFormFormValueHolderNameKorumaValidatorRef::RequiredValidation(_) => {
             "validation.required"
         }
-        RegistrationFormFormValueHolderNameKorumaValidator::NonEmptyValidation(_) => {
+        RegistrationFormFormValueHolderNameKorumaValidatorRef::NonEmptyValidation(_) => {
             "validation.non_empty"
         }
     });

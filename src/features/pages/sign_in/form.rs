@@ -6,11 +6,11 @@ use koruma_collection::{collection::NonEmptyValidation, format::EmailValidation}
 #[gpui_form(koruma(fluent))]
 pub(crate) struct SignInForm {
     #[gpui_form(component(input))]
-    #[koruma(EmailValidation::<_>::builder())]
+    #[koruma(EmailValidation::<_>)]
     pub email: String,
 
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub password: String,
 }
 
@@ -44,10 +44,11 @@ impl SignInField {
 }
 
 pub(crate) fn error_keys<E>(
-    errs: &[E],
-    key_of: impl Fn(&E) -> &'static str,
+    errs: impl Iterator<Item = E>,
+    key_of: impl Fn(E) -> &'static str,
 ) -> Option<Vec<&'static str>> {
-    (!errs.is_empty()).then(|| errs.iter().map(key_of).collect())
+    let keys: Vec<_> = errs.map(key_of).collect();
+    (!keys.is_empty()).then_some(keys)
 }
 
 #[cfg(test)]

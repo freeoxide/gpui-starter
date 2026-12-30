@@ -9,7 +9,7 @@ The UI stack is [gpui-kit](https://github.com/longbridge/gpui-kit) 1.1.0 from cr
 Do not vendor dependencies into this repo as path dependencies. Pins point at a remote revision.
 
 - **`gpui = "=0.3.0"`** (root `Cargo.toml`). The kit re-exports gpui's accesskit 0.24.x, and a separately versioned copy is type-incompatible. Move it only together with gpui-kit.
-- **gpui-form** (`freeoxide-gpui-form`, git rev `e967e8f` on the hmziqagent fork). Freeoxide `master` pins gpui-pre 0.3.16 and kit 0.13.0, which cannot unify with kit 1.1.0. Re-pin to freeoxide `master` once its tracking merge lands. `tests/qa_migration.rs` fails if the pin changes or a `[patch]` table for it returns.
+- **gpui-form** (`freeoxide-gpui-form`, git rev `f66fc4e` on freeoxide `master`). It builds on kit 1.1.0 and koruma 0.16.1, so move the rev, `koruma` and `koruma-collection` together. `tests/qa_migration.rs` fails if the pin changes or a `[patch]` table for it returns.
 - **gpui-query** (`[patch.crates-io]` in root `Cargo.toml`, fork commit `fc622eb`). The published gpui-query requires gpui 0.2.2, which would build a second engine. The fork commit changes only that requirement to gpui 0.3.0. Delete the patch when gpui-query ships gpui 0.3 support on crates.io.
 - **`wgpu = "=31.0.1"`** (optional). The exact pin shares the wgpu build made for `gpui_renderer_wgpu`. Change it together with that crate's wgpu version.
 - **`wasm-bindgen = "=0.2.129"`** (wasm target). The `wasm-bindgen` CLI must match this version. Bump both together.

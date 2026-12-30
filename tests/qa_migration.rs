@@ -227,10 +227,10 @@ fn gpui_form_pins_migrated_freeoxide_repo() {
     let manifest = repo_file("Cargo.toml");
     assert!(
         manifest.contains(
-            "gpui-form = { package = \"freeoxide-gpui-form\", git = \"https://github.com/hmziqagent/gpui-form\", \
-             rev = \"e967e8fa7127cd983f6fe9d524c839e00c92aa0e\" }"
+            "gpui-form = { package = \"freeoxide-gpui-form\", git = \"https://github.com/freeoxide/gpui-form\", \
+             rev = \"f66fc4e4d6d4319c48626d3a741f62f90e170353\" }"
         ),
-        "gpui-form must pin the hmziqagent kit-1.0.0 tracking branch byte-exact \
+        "gpui-form must pin the freeoxide master commit byte-exact \
          (package renamed freeoxide-gpui-form; lib name gpui_form)"
     );
     assert!(
@@ -318,8 +318,8 @@ fn satellites_stay_on_form_repo_registry_lines() {
             "{name} must exist as exactly one copy in Cargo.lock"
         );
         assert!(
-            block.contains("\nversion = \"0.9.0\""),
-            "{name} must resolve to 0.9.0"
+            block.contains("\nversion = \"0.16.1\""),
+            "{name} must resolve to 0.16.1"
         );
         assert!(
             block.contains("source = \"registry+https://github.com/rust-lang/crates.io-index\""),
@@ -349,7 +349,7 @@ fn satellites_stay_on_form_repo_registry_lines() {
         es_fluent,
         ["es-fluent-build", "es-fluent-shared", "es-fluent-toml"],
         "the app-facing es-fluent crates left with the rust-i18n migration; only \
-         koruma-collection 0.9.0's non-optional build chain legitimately remains"
+         koruma-collection 0.16.1's non-optional build chain legitimately remains"
     );
     for name in es_fluent {
         let blocks = lock_blocks(&lock, name);
@@ -382,7 +382,7 @@ fn satellites_stay_on_form_repo_registry_lines() {
 fn gpui_form_resolves_from_freeoxide_git_unpatched() {
     let manifest = repo_file("Cargo.toml");
     assert!(
-        !manifest.contains("[patch.\"https://github.com/hmziqagent/gpui-form\"]"),
+        !manifest.contains("/gpui-form\"]"),
         "the retired gpui-form [patch] table must not reappear; the pinned \
          rev is reachable upstream and resolves from git without it"
     );
@@ -396,9 +396,9 @@ fn gpui_form_resolves_from_freeoxide_git_unpatched() {
     );
     assert!(
         blocks[0].contains(
-            "source = \"git+https://github.com/hmziqagent/gpui-form?rev=e967e8fa7127cd983f6fe9d524c839e00c92aa0e"
+            "source = \"git+https://github.com/freeoxide/gpui-form?rev=f66fc4e4d6d4319c48626d3a741f62f90e170353"
         ),
-        "gpui-form must resolve from the hmziqagent git source at the pinned rev"
+        "gpui-form must resolve from the freeoxide git source at the pinned rev"
     );
 }
 

@@ -28,23 +28,23 @@ use koruma_collection::{
 #[gpui_form(koruma(fluent))]
 pub struct RegistrationForm {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub name: String,
 
     #[gpui_form(component(input))]
-    #[koruma(EmailValidation::<_>::builder())]
+    #[koruma(EmailValidation::<_>)]
     pub email: String,
 
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub password: String,
 
     #[gpui_form(component(input))]
-    #[koruma(PhoneNumberValidation::<_>::builder())]
+    #[koruma(PhoneNumberValidation::<_>)]
     pub phone: String,
 
     #[gpui_form(component(input))]
-    #[koruma(UrlValidation::<_>::builder())]
+    #[koruma(UrlValidation::<_>)]
     pub website: Option<String>,
 }
 ```
@@ -70,7 +70,7 @@ pub struct RegistrationForm {
 
 تحتاج مدققات البريد الإلكتروني والهاتف والروابط إلى ميزات `email` و`phone-number` و`url` في `koruma-collection`. يفعّلها ملف `Cargo.toml` الجذري.
 
-يمكن ضبط المدقق باستخدام دوال الباني (builder)، مثل `RangeValidation::<_>::builder().min(18).max(120)` من `koruma_collection::numeric`. في حامل القيم، تخضع الحقول من النوع `String` أيضاً للتحقق من أنها مطلوبة. يُخزَّن الحقل المفرَّغ كقيمة `None` ويفشل ذلك التحقق.
+يمكن ضبط المدقق باستخدام دوال الضبط، مثل `RangeValidation::<_>.min(18).max(120)` من `koruma_collection::numeric`. في حامل القيم، تخضع الحقول من النوع `String` أيضاً للتحقق من أنها مطلوبة. يُخزَّن الحقل المفرَّغ كقيمة `None` ويفشل ذلك التحقق.
 
 ## ربط حالة الإدخال
 
@@ -169,11 +169,11 @@ validation:
 
 ```rust
 self.cached_errors[FormField::Name as usize] =
-    field_error_keys(&e.name().all(), |v| match v {
-        RegistrationFormFormValueHolderNameKorumaValidator::RequiredValidation(_) => {
+    field_error_keys(e.name().all(), |v| match v {
+        RegistrationFormFormValueHolderNameKorumaValidatorRef::RequiredValidation(_) => {
             "validation.required"
         }
-        RegistrationFormFormValueHolderNameKorumaValidator::NonEmptyValidation(_) => {
+        RegistrationFormFormValueHolderNameKorumaValidatorRef::NonEmptyValidation(_) => {
             "validation.non_empty"
         }
     });

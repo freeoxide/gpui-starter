@@ -15,29 +15,36 @@ use koruma_collection::{
     format::{EmailValidation, PhoneNumberValidation, UrlValidation},
 };
 
+use self::{
+    RegistrationFormFormValueHolderEmailKorumaValidatorRef as EmailError,
+    RegistrationFormFormValueHolderNameKorumaValidatorRef as NameError,
+    RegistrationFormFormValueHolderPasswordKorumaValidatorRef as PasswordError,
+    RegistrationFormFormValueHolderPhoneKorumaValidatorRef as PhoneError,
+    RegistrationFormFormValueHolderWebsiteKorumaValidatorRef as WebsiteError,
+};
 use crate::accessibility::A11yExt as _;
 
 #[derive(Clone, Debug, Default, GpuiForm, Koruma)]
 #[gpui_form(koruma(fluent))]
 pub struct RegistrationForm {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub name: String,
 
     #[gpui_form(component(input))]
-    #[koruma(EmailValidation::<_>::builder())]
+    #[koruma(EmailValidation::<_>)]
     pub email: String,
 
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub password: String,
 
     #[gpui_form(component(input))]
-    #[koruma(PhoneNumberValidation::<_>::builder())]
+    #[koruma(PhoneNumberValidation::<_>)]
     pub phone: String,
 
     #[gpui_form(component(input))]
-    #[koruma(UrlValidation::<_>::builder())]
+    #[koruma(UrlValidation::<_>)]
     pub website: Option<String>,
 }
 
@@ -91,10 +98,11 @@ impl FormField {
 }
 
 fn field_error_keys<E>(
-    errs: &[E],
-    key_of: impl Fn(&E) -> &'static str,
+    errs: impl Iterator<Item = E>,
+    key_of: impl Fn(E) -> &'static str,
 ) -> Option<Vec<&'static str>> {
-    (!errs.is_empty()).then(|| errs.iter().map(key_of).collect())
+    let keys: Vec<_> = errs.map(key_of).collect();
+    (!keys.is_empty()).then_some(keys)
 }
 
 pub struct FormPage {
@@ -209,46 +217,28 @@ impl FormPage {
     fn recompute_validation(&mut self) {
         if let Some(e) = self.current_data.validate().err() {
             self.cached_errors[FormField::Name as usize] =
-                field_error_keys(&e.name().all(), |v| match v {
-                    RegistrationFormFormValueHolderNameKorumaValidator::RequiredValidation(_) => {
-                        "validation.required"
-                    }
-                    RegistrationFormFormValueHolderNameKorumaValidator::NonEmptyValidation(_) => {
-                        "validation.non_empty"
-                    }
+                field_error_keys(e.name().all(), |v| match v {
+                    NameError::RequiredValidation(_) => "validation.required",
+                    NameError::NonEmptyValidation(_) => "validation.non_empty",
                 });
             self.cached_errors[FormField::Email as usize] =
-                field_error_keys(&e.email().all(), |v| match v {
-                    RegistrationFormFormValueHolderEmailKorumaValidator::RequiredValidation(_) => {
-                        "validation.required"
-                    }
-                    RegistrationFormFormValueHolderEmailKorumaValidator::EmailValidation(_) => {
-                        "validation.email"
-                    }
+                field_error_keys(e.email().all(), |v| match v {
+                    EmailError::RequiredValidation(_) => "validation.required",
+                    EmailError::EmailValidation(_) => "validation.email",
                 });
             self.cached_errors[FormField::Password as usize] =
-                field_error_keys(&e.password().all(), |v| match v {
-                    RegistrationFormFormValueHolderPasswordKorumaValidator::RequiredValidation(
-                        _,
-                    ) => "validation.required",
-                    RegistrationFormFormValueHolderPasswordKorumaValidator::NonEmptyValidation(
-                        _,
-                    ) => "validation.non_empty",
+                field_error_keys(e.password().all(), |v| match v {
+                    PasswordError::RequiredValidation(_) => "validation.required",
+                    PasswordError::NonEmptyValidation(_) => "validation.non_empty",
                 });
             self.cached_errors[FormField::Phone as usize] =
-                field_error_keys(&e.phone().all(), |v| match v {
-                    RegistrationFormFormValueHolderPhoneKorumaValidator::RequiredValidation(_) => {
-                        "validation.required"
-                    }
-                    RegistrationFormFormValueHolderPhoneKorumaValidator::PhoneNumberValidation(
-                        _,
-                    ) => "validation.phone_number",
+                field_error_keys(e.phone().all(), |v| match v {
+                    PhoneError::RequiredValidation(_) => "validation.required",
+                    PhoneError::PhoneNumberValidation(_) => "validation.phone_number",
                 });
             self.cached_errors[FormField::Website as usize] =
-                field_error_keys(&e.website().all(), |v| match v {
-                    RegistrationFormFormValueHolderWebsiteKorumaValidator::UrlValidation(_) => {
-                        "validation.url"
-                    }
+                field_error_keys(e.website().all(), |v| match v {
+                    WebsiteError::UrlValidation(_) => "validation.url",
                 });
         } else {
             self.cached_errors = Default::default();

@@ -18,8 +18,8 @@ pub(crate) mod providers;
 
 use form::{
     SignInField, SignInFormFormComponents, SignInFormFormFields, SignInFormFormValueHolder,
-    SignInFormFormValueHolderEmailKorumaValidator,
-    SignInFormFormValueHolderPasswordKorumaValidator, error_keys,
+    SignInFormFormValueHolderEmailKorumaValidatorRef,
+    SignInFormFormValueHolderPasswordKorumaValidatorRef, error_keys,
 };
 use providers::{ProviderKind, is_available, providers};
 
@@ -127,20 +127,20 @@ impl SignInPage {
     fn recompute_validation(&mut self) {
         if let Some(errors) = self.current_data.validate().err() {
             self.cached_errors[SignInField::Email as usize] =
-                error_keys(&errors.email().all(), |v| match v {
-                    SignInFormFormValueHolderEmailKorumaValidator::RequiredValidation(_) => {
+                error_keys(errors.email().all(), |v| match v {
+                    SignInFormFormValueHolderEmailKorumaValidatorRef::RequiredValidation(_) => {
                         "validation.required"
                     }
-                    SignInFormFormValueHolderEmailKorumaValidator::EmailValidation(_) => {
+                    SignInFormFormValueHolderEmailKorumaValidatorRef::EmailValidation(_) => {
                         "validation.email"
                     }
                 });
             self.cached_errors[SignInField::Password as usize] =
-                error_keys(&errors.password().all(), |v| match v {
-                    SignInFormFormValueHolderPasswordKorumaValidator::RequiredValidation(_) => {
+                error_keys(errors.password().all(), |v| match v {
+                    SignInFormFormValueHolderPasswordKorumaValidatorRef::RequiredValidation(_) => {
                         "validation.required"
                     }
-                    SignInFormFormValueHolderPasswordKorumaValidator::NonEmptyValidation(_) => {
+                    SignInFormFormValueHolderPasswordKorumaValidatorRef::NonEmptyValidation(_) => {
                         "validation.non_empty"
                     }
                 });

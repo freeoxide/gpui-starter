@@ -2,7 +2,7 @@
 title: "Rust form validation in GPUI with koruma"
 description: "Build a validated GPUI form with gpui-form and koruma: derive the model, sync inputs, show localized errors after submit, and write a custom validator."
 date: 2026-06-05
-updated: 2026-12-22
+updated: 2026-12-30
 tags: [Rust, GPUI, forms, tutorial]
 draft: false
 ---
@@ -15,9 +15,9 @@ You need the `form` feature, which the default build enables. For a shorter refe
 
 ```toml
 [dependencies]
-koruma = "0.9"
-koruma-collection = { version = "0.9", features = ["email", "phone-number", "url"] }
-gpui-form = { package = "freeoxide-gpui-form", git = "https://github.com/hmziqagent/gpui-form", rev = "e967e8fa7127cd983f6fe9d524c839e00c92aa0e" }
+koruma = "0.16.1"
+koruma-collection = { version = "0.16.1", features = ["email", "phone-number", "url"] }
+gpui-form = { package = "freeoxide-gpui-form", git = "https://github.com/freeoxide/gpui-form", rev = "f66fc4e4d6d4319c48626d3a741f62f90e170353" }
 ```
 
 The starter pins `gpui-form` to that commit so it builds against the same GPUI version as the rest of the app. Copy the pin from the current `Cargo.toml`, not from this page.
@@ -36,23 +36,23 @@ use koruma_collection::{
 #[gpui_form(koruma(fluent))]
 pub struct RegistrationForm {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub name: String,
 
     #[gpui_form(component(input))]
-    #[koruma(EmailValidation::<_>::builder())]
+    #[koruma(EmailValidation::<_>)]
     pub email: String,
 
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub password: String,
 
     #[gpui_form(component(input))]
-    #[koruma(PhoneNumberValidation::<_>::builder())]
+    #[koruma(PhoneNumberValidation::<_>)]
     pub phone: String,
 
     #[gpui_form(component(input))]
-    #[koruma(UrlValidation::<_>::builder())]
+    #[koruma(UrlValidation::<_>)]
     pub website: Option<String>,
 }
 ```
@@ -127,11 +127,11 @@ fn subscribe_field(
 ```rust
 if let Some(e) = self.current_data.validate().err() {
     self.cached_errors[FormField::Email as usize] =
-        field_error_keys(&e.email().all(), |v| match v {
-            RegistrationFormFormValueHolderEmailKorumaValidator::RequiredValidation(_) => {
+        field_error_keys(e.email().all(), |v| match v {
+            RegistrationFormFormValueHolderEmailKorumaValidatorRef::RequiredValidation(_) => {
                 "validation.required"
             }
-            RegistrationFormFormValueHolderEmailKorumaValidator::EmailValidation(_) => {
+            RegistrationFormFormValueHolderEmailKorumaValidatorRef::EmailValidation(_) => {
                 "validation.email"
             }
         });
@@ -202,13 +202,13 @@ List several rules in one attribute. `validate()` runs them all, so the user see
 
 ```rust
 #[koruma(
-    NonEmptyValidation::<_>::builder(),
-    PhoneNumberValidation::<_>::builder()
+    NonEmptyValidation::<_>,
+    PhoneNumberValidation::<_>
 )]
 pub phone: String,
 ```
 
-`koruma-collection` 0.9 also has length, numeric range, pattern, prefix, suffix, alphanumeric, IP address and credit card validators. Rules with options take builder calls, such as `RangeValidation::<_>::builder().min(18).max(120)`.
+`koruma-collection` 0.16 also has length, numeric range, pattern, prefix, suffix, alphanumeric, IP address and credit card validators. Rules with options take setter calls, such as `RangeValidation::<_>.min(18).max(120)`.
 
 ## Write a custom validator
 
@@ -235,7 +235,7 @@ impl Validate<String> for UsernameValidation {
 Use it like the built-in ones:
 
 ```rust
-#[koruma(UsernameValidation::builder())]
+#[koruma(UsernameValidation)]
 pub username: String,
 ```
 

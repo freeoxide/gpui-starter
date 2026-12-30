@@ -23,28 +23,28 @@ use koruma_collection::{
 #[gpui_form(koruma(fluent))]
 pub struct RegistrationForm {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub name: String,
 
     #[gpui_form(component(input))]
-    #[koruma(EmailValidation::<_>::builder())]
+    #[koruma(EmailValidation::<_>)]
     pub email: String,
 
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub password: String,
 
     #[gpui_form(component(input))]
-    #[koruma(PhoneNumberValidation::<_>::builder())]
+    #[koruma(PhoneNumberValidation::<_>)]
     pub phone: String,
 
     #[gpui_form(component(input))]
-    #[koruma(UrlValidation::<_>::builder())]
+    #[koruma(UrlValidation::<_>)]
     pub website: Option<String>,
 }
 ```
 
-`GpuiForm` creates the input entities and the value holder. `Koruma` generates `validate()`, which returns an error that lists the failed rules for each field. Attach a rule to a field with `#[koruma(...)]` and a builder chain such as `NonEmptyValidation::<_>::builder()`.
+`GpuiForm` creates the input entities and the value holder. `Koruma` generates `validate()`, which returns an error that lists the failed rules for each field. Attach a rule to a field with `#[koruma(...)]` and a validator such as `NonEmptyValidation::<_>`.
 
 ## Built-in validators
 
