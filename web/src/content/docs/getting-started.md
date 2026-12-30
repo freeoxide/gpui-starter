@@ -4,7 +4,7 @@ label: Getting started
 description: "Install the pinned Rust nightly, clone gpui-starter, and run the GPUI desktop app on macOS, Linux or Windows. Covers feature flags and project layout."
 ---
 
-To run gpui-starter, install the pinned Rust nightly and any system packages your platform needs, clone the repository, and run `cargo run`. The latest published release, v0.2.0, has only a macOS Apple Silicon DMG, so other platforms build from source.
+To run gpui-starter, install the pinned Rust nightly and any system packages your platform needs, clone the repository, and run `cargo run`. To try the app without building it, get a debug build from the [download page](/download/).
 
 ## Prerequisites
 

@@ -4,7 +4,7 @@ label: 入门指南
 description: "安装固定的 Rust nightly 工具链，克隆 gpui-starter，并在 macOS、Linux 或 Windows 上运行 GPUI 桌面应用。涵盖特性标志和项目布局。"
 ---
 
-要运行 gpui-starter，请安装固定的 Rust nightly 工具链以及平台所需的系统包，克隆仓库，然后运行 `cargo run`。最新发布版本 v0.2.0 仅提供 macOS Apple Silicon DMG，其他平台需要从源码构建。
+要运行 gpui-starter，请安装固定的 Rust nightly 工具链以及平台所需的系统包，克隆仓库，然后运行 `cargo run`。如果想免构建试用应用，请从[下载页面](/zh/download/)获取调试构建。
 
 ## 先决条件
 

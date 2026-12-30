@@ -115,7 +115,6 @@ full = [
     "shader-canvas",
     "canvas",
     "waveform",
-    "sqlite",
     "tutorial",
     "platform-pack",
     "updater",
@@ -194,7 +193,6 @@ system-controls = [
     "dep:objc2-core-audio",
     "dep:objc2-io-bluetooth",
 ]
-sqlite = ["storage-sqlite"]
 floating-ui = ["dep:x11rb"]
 image-editor = ["canvas"]
 model-viewer = ["wgpu"]

@@ -143,15 +143,15 @@ Every generated project has these recipes.
 
 | Flag | Values | Notes |
 |---|---|---|
-| `--preset` | `minimal`, `standard` (alias `default`), `full` (alias `all`) | Case-sensitive. `new` and `wizard` only. Last one wins. |
-| `--features` | Module ids or feature names | Repeatable and comma-separated. Aliases: `--feature`, `--modules`. Accepted by `new`, `add`, `remove`, and `wizard`. |
+| `--preset` | `minimal`, `standard` (alias `default`), `full` (alias `all`) | Case-sensitive. `new`, `wizard` and `app` only. Last one wins. |
+| `--features` | Module ids or feature names | Repeatable and comma-separated. Aliases: `--feature`, `--modules`. Accepted by `new`, `add`, `remove`, `wizard` and `app`. |
 | `--app-id` | Bundle ID | `new`, `regen`, `wizard`, `app`. See [App identity](#app-identity). |
 | `--icon` | `.svg` or `.png` file | `new`, `regen`, `wizard`, `app`. See [Icon](#icon). |
 | `--project` | `DIR` | Project or target directory. Last one wins. |
 | `--source` | `PATH` | A source directory or a `modules.toml` file. Rejected by `status`. See [Source resolution](#source-resolution). |
-| `--dry-run` | | Print the plan and write nothing. Rejected by `list` and `status`. |
-| `--yes`, `-y` | | Skip the confirmation prompt. Rejected by `list` and `status`. |
-| `--force` | | Skip the tracked-file check for files the plan would write or delete. Rejected by `list` and `status`. |
+| `--dry-run` | | Print the plan and write nothing. Rejected by `list`, `status` and `app`. |
+| `--yes`, `-y` | | Skip the confirmation prompt. Rejected by `list`, `status` and `app`. |
+| `--force` | | Skip the tracked-file check for files the plan would write or delete. Rejected by `list`, `status` and `app`. |
 | `--with-dependents` | | `remove` only. Also removes modules that require a removed module. |
 | `--json` | | Machine-readable output. See [JSON output](#json-output). |
 | `--tui`, `--wizard` | | Open the wizard. Overrides any subcommand. |

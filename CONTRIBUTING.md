@@ -145,8 +145,7 @@ The generator (`tools/cli`) embeds the root source and `modules.toml`.
 
 ## Commit Messages
 
-Use [Conventional Commits](https://www.conventionalcommits.org/), with a subject
-under 72 characters. The body explains why. The diff already shows what changed.
+Follow the commit rule in [AGENTS.md](AGENTS.md#rules).
 
 ## How to Add Things
 

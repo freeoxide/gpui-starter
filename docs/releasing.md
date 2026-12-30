@@ -2,7 +2,7 @@
 
 What the release workflow builds, how to cut a release, and what the update manifest contains. Local packaging recipes are in [Per-format notes](#per-format-notes).
 
-The latest published release is [v0.2.0](https://github.com/freeoxide/gpui-starter/releases/tag/v0.2.0), with one asset: `GPUI-Starter-0.2.0.dmg` for Apple Silicon. The other formats below are built by `release.yml` for the next release and cannot be downloaded yet.
+What users can download today is in the [README](../README.md#downloads). `release.yml` builds every format below.
 
 ## Package layout
 
