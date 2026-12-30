@@ -80,8 +80,13 @@ impl AppRoot {
         let title_bar = cx.new(|cx| AppTitleBar::new(title, cx));
         #[cfg(feature = "floating-ui")]
         let floating_host = cx.new(|cx| crate::ui::floating::OverlayFloatHost::new(window, cx));
+        let (active_route, collapsed) =
+            crate::app_state::with_config(cx, |c| (c.active_route.clone(), c.sidebar_collapsed));
         let mut pages = std::collections::HashMap::new();
         for &page in Page::all() {
+            if is_created_on_first_visit(page) && page != active_route.page_for_render() {
+                continue;
+            }
             if let Some(view) = create_page(page, window, cx) {
                 pages.insert(page, view);
             }
@@ -209,8 +214,6 @@ impl AppRoot {
         })
         .detach();
 
-        let (active_route, collapsed) =
-            crate::app_state::with_config(cx, |c| (c.active_route.clone(), c.sidebar_collapsed));
         let last_active_tasks = crate::tasks::active_count(cx);
 
         let all_pages = Page::all();
@@ -300,6 +303,12 @@ impl AppRoot {
         }
         let route_url = route.to_url();
         tracing::info!(target: "gpui_starter::root", route = ?route, route_url, "navigating");
+        let page = route.page_for_render();
+        if !self.pages.contains_key(&page)
+            && let Some(view) = create_page(page, window, cx)
+        {
+            self.pages.insert(page, view);
+        }
         self.active_route = route.clone();
         self.render_error = false;
         self.error_page = None;
@@ -313,8 +322,16 @@ impl AppRoot {
     }
 }
 
+fn is_created_on_first_visit(page: Page) -> bool {
+    matches!(page, Page::Gallery | Page::InfiniteCanvas)
+}
+
 #[allow(unreachable_patterns)]
-fn create_page(page: Page, window: &mut Window, cx: &mut Context<AppRoot>) -> Option<AnyView> {
+pub(super) fn create_page(
+    page: Page,
+    window: &mut Window,
+    cx: &mut Context<AppRoot>,
+) -> Option<AnyView> {
     match page {
         Page::Home => Some(cx.new(|_| HomePage::new()).into()),
         #[cfg(feature = "form")]
