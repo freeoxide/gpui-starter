@@ -35,17 +35,12 @@ The exe icon comes from `build.rs`, which embeds `assets/app-icon/gpui-starter.i
 
 `src/services/updater/apply.rs` swaps the new binary in with `std::fs::rename`. Only the macOS path has its own branch. Windows does not allow replacing a running exe, so on Windows the updater verifies a staged build, then fails at the swap. It never downloads the build itself. Treat Windows updates as check-and-verify only until this is fixed.
 
-The fix belongs in `src/`. Rename the running `gpui-starter.exe` to `gpui-starter.exe.old`, move the new exe into place, and delete the `.old` file on the next launch.
-
 ## Code signing
 
 Release builds are unsigned. The release also publishes `SHA256SUMS.txt` and a `manifest.json` with an Ed25519 signature for each file. Unsigned exes show a SmartScreen warning until the download builds reputation.
 
-To turn signing on, pass `/DSignToolName=<name>` and `/S<name>=<sign command>` to ISCC. Options:
-
-- Azure Artifact Signing (formerly Trusted Signing): Microsoft-trusted certificates that build SmartScreen reputation. Check current pricing and onboarding rules before you commit. Gate the CI step on the `AZURE_*` secrets.
-- A self-made certificate (osslsigncode) adds warnings and builds no reputation. Do not use it.
+To turn signing on, pass `/DSignToolName=<name>` and `/S<name>=<sign command>` to ISCC. Use a certificate that Windows trusts, such as one from Azure Artifact Signing. A self-made certificate adds warnings and builds no reputation.
 
 ## winget
 
-Submit after the first stable tagged release and a stable download URL exist. The listing is a PR to `microsoft/winget-pkgs` with `PackageIdentifier` (`Publisher.Package`), `InstallerUrl`, and `InstallerSha256`. winget accepts ZIP portable packages, so point `InstallerUrl` at the portable zip. The hash must match the hosted zip byte for byte. Take it from the release's `.sha256` sidecar.
+The listing needs a stable release with a fixed download URL. It is a PR to `microsoft/winget-pkgs` with `PackageIdentifier` (`Publisher.Package`), `InstallerUrl`, and `InstallerSha256`. winget accepts ZIP portable packages, so point `InstallerUrl` at the portable zip. The hash must match the hosted zip byte for byte. Take it from the release's `.sha256` sidecar.

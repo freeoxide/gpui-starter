@@ -65,9 +65,9 @@ GPUI needs development libraries on Linux for windowing, fonts and input. `scrip
 
 ### What GPUI Starter checks
 
-The template splits this into separate jobs: `check`, `clippy` and `test` variants per platform, plus `fmt`, `check-wasm`, `check-minimal` and `check-demo`. `check-minimal` builds with `--no-default-features`, which finds code that forgot to declare its feature.
+The template runs one job per platform: `linux`, `macos`, `windows` and `wasm`. The desktop jobs run the tests, and `wasm` checks that the browser build compiles. The `linux` job also checks formatting and builds with `--no-default-features`, which finds code that forgot to declare its feature.
 
-It pins the toolchain to `nightly-2026-10-31`, because the browser build needs a nightly feature. If you use nightly, pin a date. A floating nightly can break the build on a day when you changed nothing. The template's `release.yml` still uses unpinned nightly, so pin that too if you copy it.
+It pins the toolchain to `nightly-2026-10-31`, because the browser build needs a nightly feature. If you use nightly, pin a date. A floating nightly can break the build on a day when you changed nothing.
 
 ## Cache dependencies
 

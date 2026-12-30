@@ -36,7 +36,7 @@ Choices the code cannot explain, and behaviour nobody has tested on real hardwar
 ## Release and packaging limits
 
 - Release builds bake in an update URL but do not enable `updater`. Either enable the feature in the release build or drop the URL.
-- On Windows an update swap would fail. `rename_binary` in `src/services/updater/apply.rs` renames onto the running exe, which Windows refuses. The fix plan is in [packaging/windows/README.md](../packaging/windows/README.md).
+- On Windows an update swap would fail. `rename_binary` in `src/services/updater/apply.rs` renames onto the running exe, which Windows refuses. Windows does allow renaming the running exe first. See [packaging/windows/README.md](../packaging/windows/README.md).
 - CI never runs `scripts/gen-icons.sh`, and its real-tool path is untested. Releases use the committed icon files.
 - Flathub needs a different app id. Renaming `com.gpui-starter.app` is a project decision, not a packaging detail.
 - `resources/com.gpui-starter.app.metainfo.xml` has no screenshots. Flathub expects them.
