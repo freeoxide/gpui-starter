@@ -156,7 +156,10 @@ tests = [
   "src/services/error_surface.test.rs",
   "src/services/globals_budget.test.rs",
   "src/services/i18n.test.rs",
+  "src/services/keys.test.rs",
+  "src/services/lifecycle.test.rs",
   "src/services/telemetry.test.rs",
+  "src/services/theme.test.rs",
   "src/services/undo_stack.test.rs",
   "src/ui/widgets/**/*.test.rs",
 ]
