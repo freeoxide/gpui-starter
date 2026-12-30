@@ -54,7 +54,7 @@ fn spawn_action_pump(rx: flume::Receiver<platform::TrayAction>, cx: &mut App) {
             let Ok(action) = rx.recv_async().await else {
                 break;
             };
-            let _ = cx.update(|cx| platform::apply_action(action, cx));
+            cx.update(|cx| platform::apply_action(action, cx));
         }
     })
     .detach();

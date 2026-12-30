@@ -232,20 +232,20 @@ impl CanvasTool for NodeGraphTool {
         if event.button != MouseButton::Left {
             return;
         }
-        if let Some(hit) = tool_ctx.hit {
-            if let Some(node_ix) = self.node_at_hit(hit) {
-                let rect_id = self.nodes[node_ix].rect_id;
-                if event.modifiers.shift {
-                    state.select_shape(rect_id, true, cx);
-                } else if !state.selected_shape_ids().contains(&rect_id) {
-                    state.select_shape(rect_id, false, cx);
-                }
-                self.node_drag = Some(NodeDrag {
-                    node_ix,
-                    origin: event.doc_position,
-                });
-                return;
+        if let Some(hit) = tool_ctx.hit
+            && let Some(node_ix) = self.node_at_hit(hit)
+        {
+            let rect_id = self.nodes[node_ix].rect_id;
+            if event.modifiers.shift {
+                state.select_shape(rect_id, true, cx);
+            } else if !state.selected_shape_ids().contains(&rect_id) {
+                state.select_shape(rect_id, false, cx);
             }
+            self.node_drag = Some(NodeDrag {
+                node_ix,
+                origin: event.doc_position,
+            });
+            return;
         }
         let start = event.doc_position;
         self.band = Some(Band {

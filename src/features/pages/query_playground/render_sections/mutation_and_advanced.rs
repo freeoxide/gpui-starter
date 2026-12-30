@@ -188,8 +188,8 @@ impl QueryPlaygroundPage {
                     )
                 })
             });
-        let can_next = !loading && last_pg.map_or(true, |n| n < 10);
-        let can_prev = !loading && first_pg.map_or(true, |n| n > 0);
+        let can_next = !loading && last_pg.is_none_or(|n| n < 10);
+        let can_prev = !loading && first_pg.is_none_or(|n| n > 0);
 
         let pages: Vec<(usize, Arc<PlaygroundPage>)> = self
             .infinite_entity
@@ -397,7 +397,7 @@ impl QueryPlaygroundPage {
     pub(in super::super) fn render_imperative_fetch(&mut self, cx: &mut Context<Self>) -> Div {
         let status = query_status(self.imperative_query.as_ref(), cx);
         let data = query_data(self.imperative_query.as_ref(), cx);
-        let signal_cancelled = self.imperative_query.as_ref().map_or(false, |(e, _)| {
+        let signal_cancelled = self.imperative_query.as_ref().is_some_and(|(e, _)| {
             e.read_with(cx, |r, _| {
                 r.signal().map(|s| s.is_cancelled()).unwrap_or(false)
             })

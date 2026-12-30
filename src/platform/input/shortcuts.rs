@@ -353,7 +353,7 @@ fn spawn_hotkey_event_forwarder(cx: &mut App) {
             let Ok(hotkey_id) = rx.recv_async().await else {
                 break;
             };
-            let _ = cx.update(|cx| dispatch_hotkey(hotkey_id, cx));
+            cx.update(|cx| dispatch_hotkey(hotkey_id, cx));
         }
     })
     .detach();
@@ -395,7 +395,7 @@ fn spawn_hotkey_worker() -> Result<(), String> {
                 let mut failure = None;
                 for acc in ACCELERATORS {
                     if let Err(err) = manager.register(crate_hotkey(acc.spec)) {
-                        failure = failure.or_else(|| Some(err));
+                        failure = failure.or(Some(err));
                     }
                 }
                 match failure {

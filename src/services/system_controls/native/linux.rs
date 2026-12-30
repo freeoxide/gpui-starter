@@ -35,19 +35,19 @@ pub(super) fn read_core() -> CoreControlsSnapshot {
 
 pub(super) fn apply(op: SystemOp) -> Result<(), String> {
     match op {
-        SystemOp::SetVolume { level } => with_pulse(|session| {
+        SystemOp::Volume { level } => with_pulse(|session| {
             let sink = session.default_sink_name()?;
             let (mut volumes, _) = session.sink_volumes(&sink)?;
             let target = Volume((level.clamp(0., 1.) * Volume::NORMAL.0 as f32).round() as u32);
             volumes.set(volumes.len(), target);
             session.set_sink_volume(&sink, &volumes)
         }),
-        SystemOp::SetVolumeMuted { muted } => with_pulse(|session| {
+        SystemOp::VolumeMuted { muted } => with_pulse(|session| {
             let sink = session.default_sink_name()?;
             session.set_sink_muted(&sink, muted)
         }),
-        SystemOp::SetBrightness { level } => apply_brightness(level),
-        SystemOp::SetBluetoothPowered { powered } => apply_bluetooth_powered(powered),
+        SystemOp::Brightness { level } => apply_brightness(level),
+        SystemOp::BluetoothPowered { powered } => apply_bluetooth_powered(powered),
     }
 }
 
@@ -304,7 +304,7 @@ fn with_pulse<T>(f: impl FnOnce(&mut PulseSession) -> Result<T, String>) -> Resu
         .map_err(|error| format!("pulse connect failed: {error:?}"))?;
     let mut session = PulseSession { mainloop, context };
     let result = session.wait_ready().and_then(|()| f(&mut session));
-    let _ = session.context.disconnect();
+    session.context.disconnect();
     result
 }
 

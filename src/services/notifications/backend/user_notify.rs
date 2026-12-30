@@ -49,7 +49,7 @@ impl UserNotifyBackend {
             let _ = sink.set(Box::new(|response| {
                 tracing::info!(
                     target: LOG,
-                    action = ?response.action,
+                    action = response.action.as_str(),
                     user_text = ?response.user_text,
                     tag = %response.tag,
                     "native notification response"

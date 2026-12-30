@@ -11,35 +11,35 @@ actions!(gallery_overlays, [ProbeAction]);
 #[derive(Action, Clone, PartialEq, Eq, Deserialize)]
 #[action(namespace = gallery_overlays, no_json)]
 pub(crate) enum DemoToggle {
-    SizeXSmall,
-    SizeSmall,
-    SizeMedium,
-    SizeLarge,
+    XSmall,
+    Small,
+    Medium,
+    Large,
 }
 
 impl DemoToggle {
     pub(crate) fn size(&self) -> Option<Size> {
         match self {
-            DemoToggle::SizeXSmall => Some(Size::XSmall),
-            DemoToggle::SizeSmall => Some(Size::Small),
-            DemoToggle::SizeMedium => Some(Size::Medium),
-            DemoToggle::SizeLarge => Some(Size::Large),
+            DemoToggle::XSmall => Some(Size::XSmall),
+            DemoToggle::Small => Some(Size::Small),
+            DemoToggle::Medium => Some(Size::Medium),
+            DemoToggle::Large => Some(Size::Large),
         }
     }
 }
 
 impl SizeToggle for DemoToggle {
     fn xsmall() -> Self {
-        Self::SizeXSmall
+        Self::XSmall
     }
     fn small() -> Self {
-        Self::SizeSmall
+        Self::Small
     }
     fn medium() -> Self {
-        Self::SizeMedium
+        Self::Medium
     }
     fn large() -> Self {
-        Self::SizeLarge
+        Self::Large
     }
 }
 

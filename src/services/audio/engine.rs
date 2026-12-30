@@ -14,6 +14,8 @@ use super::peaks::WaveformPeaks;
 use super::transport::SharedTransport;
 use crate::ui::waveform::{DEFAULT_RETENTION, SampleProducer, WaveformState};
 
+type LoadedAudio = (Arc<DecodedAudio>, Arc<WaveformPeaks>);
+
 const TICK_INTERVAL: Duration = Duration::from_millis(33);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -217,11 +219,11 @@ impl AudioEngine {
             match action {
                 PlayAction::Pause => {
                     let mut paused = true;
-                    if let Some(session) = &self.session {
-                        if let Err(err) = session.pause() {
-                            self.last_error = Some(err);
-                            paused = false;
-                        }
+                    if let Some(session) = &self.session
+                        && let Err(err) = session.pause()
+                    {
+                        self.last_error = Some(err);
+                        paused = false;
                     }
                     if paused {
                         if let Some(load) = &self.load {
@@ -232,10 +234,10 @@ impl AudioEngine {
                     }
                 }
                 PlayAction::Resume | PlayAction::RestartAndResume => {
-                    if matches!(action, PlayAction::RestartAndResume) {
-                        if let Some(load) = &self.load {
-                            load.transport.set_cursor(0);
-                        }
+                    if matches!(action, PlayAction::RestartAndResume)
+                        && let Some(load) = &self.load
+                    {
+                        load.transport.set_cursor(0);
                     }
                     if self.resume_session(cx) {
                         self.last_error = None;
@@ -254,10 +256,10 @@ impl AudioEngine {
     pub fn stop(&mut self, cx: &mut Context<Self>) {
         #[cfg(not(target_family = "wasm"))]
         {
-            if let Some(session) = &self.session {
-                if let Err(err) = session.pause() {
-                    self.last_error = Some(err);
-                }
+            if let Some(session) = &self.session
+                && let Err(err) = session.pause()
+            {
+                self.last_error = Some(err);
             }
             self.session_generation += 1;
             self.pending_play = false;
@@ -437,10 +439,10 @@ impl AudioEngine {
                 .is_some_and(|status| status != PlaybackStatus::Stopped)
         {
             #[cfg(not(target_family = "wasm"))]
-            if let Some(session) = &self.session {
-                if let Err(err) = session.pause() {
-                    self.last_error = Some(err);
-                }
+            if let Some(session) = &self.session
+                && let Err(err) = session.pause()
+            {
+                self.last_error = Some(err);
             }
             self.status = Some(PlaybackStatus::Stopped);
             changed = true;
@@ -458,11 +460,7 @@ impl AudioEngine {
         live
     }
 
-    fn start_load(
-        &mut self,
-        cx: &mut Context<Self>,
-        task: Task<Result<(Arc<DecodedAudio>, Arc<WaveformPeaks>), AudioError>>,
-    ) {
+    fn start_load(&mut self, cx: &mut Context<Self>, task: Task<Result<LoadedAudio, AudioError>>) {
         self.load_generation += 1;
         let generation = self.load_generation;
         self.last_error = None;
@@ -484,7 +482,7 @@ impl AudioEngine {
     fn finish_load(
         &mut self,
         generation: u64,
-        result: Result<(Arc<DecodedAudio>, Arc<WaveformPeaks>), AudioError>,
+        result: Result<LoadedAudio, AudioError>,
         cx: &mut Context<Self>,
     ) {
         if generation != self.load_generation {
@@ -830,7 +828,7 @@ impl AudioEngine {
     }
 }
 
-fn with_peaks(decoded: DecodedAudio) -> (Arc<DecodedAudio>, Arc<WaveformPeaks>) {
+fn with_peaks(decoded: DecodedAudio) -> LoadedAudio {
     let peaks = Arc::new(WaveformPeaks::from_interleaved(
         decoded.samples(),
         decoded.channels(),

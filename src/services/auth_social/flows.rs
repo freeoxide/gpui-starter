@@ -248,10 +248,10 @@ impl SocialFlows {
                     return;
                 }
                 self.open_authorization_url(kind, url, cx);
-                if self.redirect_modes.get(&kind) == Some(&RedirectMode::Loopback) {
-                    if let Some((receiver, abort)) = self.take_pending_redirect(kind) {
-                        self.spawn_drain(kind, receiver, abort, cx);
-                    }
+                if self.redirect_modes.get(&kind) == Some(&RedirectMode::Loopback)
+                    && let Some((receiver, abort)) = self.take_pending_redirect(kind)
+                {
+                    self.spawn_drain(kind, receiver, abort, cx);
                 }
             }
             AuthEvent::FlowCompleted => {

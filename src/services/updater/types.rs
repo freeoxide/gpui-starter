@@ -3,19 +3,17 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Default)]
 pub enum UpdateStatus {
+    #[default]
     Idle,
     Checking,
     UpToDate,
-    Available { version: String, notes: String },
+    Available {
+        version: String,
+        notes: String,
+    },
     Error(String),
-}
-
-impl Default for UpdateStatus {
-    fn default() -> Self {
-        Self::Idle
-    }
 }
 
 #[derive(Clone, Debug, Default, Serialize)]

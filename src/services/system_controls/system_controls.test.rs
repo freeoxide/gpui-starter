@@ -534,7 +534,7 @@ async fn set_volume_clamps_mirrors_then_reconciles(cx: &TestAppContext) {
 
     let recorded = ops.lock().unwrap().clone();
     assert_eq!(recorded.len(), 1);
-    assert!(matches!(recorded[0], SystemOp::SetVolume { level } if level == 1.0));
+    assert!(matches!(recorded[0], SystemOp::Volume { level } if level == 1.0));
     assert_eq!(
         current_snapshot(cx).volume,
         ControlState::Ready(VolumeStatus {
@@ -564,7 +564,7 @@ async fn set_volume_applies_even_without_a_ready_mirror(cx: &TestAppContext) {
 
     let recorded = ops.lock().unwrap().clone();
     assert_eq!(recorded.len(), 1, "volume applies unconditionally");
-    assert!(matches!(recorded[0], SystemOp::SetVolume { level } if level == 0.5));
+    assert!(matches!(recorded[0], SystemOp::Volume { level } if level == 0.5));
     assert!(
         current_snapshot(cx).volume.is_ready(),
         "the reconciling read brings the track back Ready"
@@ -593,10 +593,7 @@ async fn set_volume_muted_mirrors_the_switch_and_applies(cx: &TestAppContext) {
 
     let recorded = ops.lock().unwrap().clone();
     assert_eq!(recorded.len(), 1);
-    assert!(matches!(
-        recorded[0],
-        SystemOp::SetVolumeMuted { muted: true }
-    ));
+    assert!(matches!(recorded[0], SystemOp::VolumeMuted { muted: true }));
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -632,7 +629,7 @@ async fn set_brightness_waits_for_a_ready_control(cx: &TestAppContext) {
 
     let recorded = ops.lock().unwrap().clone();
     assert_eq!(recorded.len(), 1);
-    assert!(matches!(recorded[0], SystemOp::SetBrightness { level } if level == 1.0));
+    assert!(matches!(recorded[0], SystemOp::Brightness { level } if level == 1.0));
     assert_eq!(
         current_snapshot(cx).brightness,
         ControlState::Ready(BrightnessStatus { level: 0.75 }),
@@ -664,7 +661,7 @@ async fn set_bluetooth_powered_applies_through_an_open_gate(cx: &TestAppContext)
     assert_eq!(recorded.len(), 1);
     assert!(matches!(
         recorded[0],
-        SystemOp::SetBluetoothPowered { powered: true }
+        SystemOp::BluetoothPowered { powered: true }
     ));
 }
 

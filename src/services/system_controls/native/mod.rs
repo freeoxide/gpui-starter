@@ -1,16 +1,16 @@
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SystemOp {
-    SetVolume {
+    Volume {
         level: f32,
     },
-    SetVolumeMuted {
+    VolumeMuted {
         muted: bool,
     },
-    SetBrightness {
+    Brightness {
         level: f32,
     },
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    SetBluetoothPowered {
+    BluetoothPowered {
         powered: bool,
     },
 }

@@ -8,6 +8,7 @@ use gpui_kit::component::{
 use gpui_kit::{prelude::*, *};
 
 use crate::accessibility::A11yExt as _;
+use crate::ui::floating::ViewFactory;
 
 use super::persistence;
 use super::state::{ASSET_PRESETS, COLOR_PRESETS, PaletteId, PaletteSyncState, rgba_to_hex};
@@ -187,7 +188,7 @@ impl Render for StickyNoteView {
     }
 }
 
-pub(crate) fn palette_view_factory(id: PaletteId) -> Rc<dyn Fn(&mut Window, &mut App) -> AnyView> {
+pub(crate) fn palette_view_factory(id: PaletteId) -> ViewFactory {
     match id {
         PaletteId::Color => {
             Rc::new(|window, cx| cx.new(|cx| ColorPaletteView::new(window, cx)).into())

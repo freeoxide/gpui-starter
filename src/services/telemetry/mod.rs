@@ -175,7 +175,7 @@ pub fn flush(cx: &mut App) {
                 Ok(()) => None,
                 Err(err) => Some(err.to_string()),
             };
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 cx.update_global::<TelemetrySnapshot, _>(|snap, _cx| snap.last_error = outcome);
                 set_capability(&snapshot(cx), cx);
             });

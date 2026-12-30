@@ -52,10 +52,10 @@ impl GalleryPage {
     fn apply_search(&mut self, cx: &mut Context<Self>) {
         let query = self.query(cx);
         self.matches = self.matching_indexes(&query);
-        if !self.matches.contains(&self.active_ix) {
-            if let Some(&first) = self.matches.first() {
-                self.active_ix = first;
-            }
+        if !self.matches.contains(&self.active_ix)
+            && let Some(&first) = self.matches.first()
+        {
+            self.active_ix = first;
         }
         cx.notify();
     }

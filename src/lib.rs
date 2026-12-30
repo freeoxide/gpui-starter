@@ -1,25 +1,6 @@
 // why: auto-trait analysis of wgpu 29 exceeds the default 128 on nightly (rust-lang/rust#159228).
 #![recursion_limit = "256"]
-#![allow(
-    clippy::map_unwrap_or,
-    clippy::let_unit_value,
-    clippy::explicit_auto_deref,
-    clippy::unnecessary_sort_by,
-    clippy::type_complexity,
-    clippy::derivable_impls,
-    clippy::collapsible_if,
-    clippy::if_same_then_else,
-    clippy::too_many_arguments,
-    clippy::let_and_return,
-    clippy::map_flatten,
-    clippy::new_ret_no_self,
-    clippy::enum_variant_names,
-    clippy::unnecessary_map_or,
-    clippy::needless_borrow,
-    clippy::new_without_default,
-    clippy::unneeded_wildcard_pattern,
-    clippy::redundant_closure_call
-)]
+#![allow(clippy::too_many_arguments)]
 
 // why: rust_i18n::t! resolves crate::_rust_i18n_t! relative to this module, so it stays at the crate root.
 rust_i18n::i18n!("locales", fallback = "en");

@@ -89,45 +89,27 @@ impl HttpFetchKind {
     }
 }
 
+type UserNames = MappedQueryResource<Vec<PlaygroundUser>, Vec<String>, QueryError>;
+type Subscribed<T> = (Entity<T>, Subscription);
+
 pub struct QueryPlaygroundPage {
     pub(super) _subscriptions: Vec<Subscription>,
-    pub(super) simple_query: Option<(
-        Entity<QueryResource<PlaygroundUser, QueryError>>,
-        Subscription,
-    )>,
-    pub(super) nocache_query: Option<(
-        Entity<QueryResource<PlaygroundUser, QueryError>>,
-        Subscription,
-    )>,
-    pub(super) ttl_query: Option<(
-        Entity<QueryResource<PlaygroundUser, QueryError>>,
-        Subscription,
-    )>,
-    pub(super) swr_query: Option<(
-        Entity<QueryResource<PlaygroundUser, QueryError>>,
-        Subscription,
-    )>,
-    pub(super) latest_wins_query: Option<(Entity<QueryResource<String, QueryError>>, Subscription)>,
-    pub(super) ignore_query: Option<(Entity<QueryResource<String, QueryError>>, Subscription)>,
-    pub(super) retry_query: Option<(Entity<QueryResource<String, QueryError>>, Subscription)>,
-    pub(super) mutation_entity: Option<(
-        Entity<MutationResource<String, String, QueryError>>,
-        Subscription,
-    )>,
+    pub(super) simple_query: Option<Subscribed<QueryResource<PlaygroundUser, QueryError>>>,
+    pub(super) nocache_query: Option<Subscribed<QueryResource<PlaygroundUser, QueryError>>>,
+    pub(super) ttl_query: Option<Subscribed<QueryResource<PlaygroundUser, QueryError>>>,
+    pub(super) swr_query: Option<Subscribed<QueryResource<PlaygroundUser, QueryError>>>,
+    pub(super) latest_wins_query: Option<Subscribed<QueryResource<String, QueryError>>>,
+    pub(super) ignore_query: Option<Subscribed<QueryResource<String, QueryError>>>,
+    pub(super) retry_query: Option<Subscribed<QueryResource<String, QueryError>>>,
+    pub(super) mutation_entity: Option<Subscribed<MutationResource<String, String, QueryError>>>,
     pub(super) mutation_input_state: Entity<InputState>,
-    pub(super) infinite_entity: Option<(
-        Entity<InfiniteQueryResource<PlaygroundPage, QueryError>>,
-        Subscription,
-    )>,
+    pub(super) infinite_entity:
+        Option<Subscribed<InfiniteQueryResource<PlaygroundPage, QueryError>>>,
     pub(super) select_source: Option<Entity<QueryResource<Vec<PlaygroundUser>, QueryError>>>,
-    pub(super) select_mapped:
-        Option<Entity<MappedQueryResource<Vec<PlaygroundUser>, Vec<String>, QueryError>>>,
+    pub(super) select_mapped: Option<Entity<UserNames>>,
     pub(super) _select_subs: Option<(Subscription, Subscription)>,
-    pub(super) imperative_query: Option<(Entity<QueryResource<String, QueryError>>, Subscription)>,
-    pub(super) http_query: Option<(
-        Entity<QueryResource<HttpFetchResult, QueryError>>,
-        Subscription,
-    )>,
+    pub(super) imperative_query: Option<Subscribed<QueryResource<String, QueryError>>>,
+    pub(super) http_query: Option<Subscribed<QueryResource<HttpFetchResult, QueryError>>>,
     pub(super) activity_log: Vec<String>,
     pub(super) log_scroll_handle: VirtualListScrollHandle,
     pub(super) log_size_cache: ItemSizeCache,
@@ -238,7 +220,7 @@ impl Render for QueryPlaygroundPage {
         let title = crate::i18n::localize("query_playground_title");
         let intro = crate::i18n::localize("query_playground_intro");
 
-        let page = v_flex()
+        v_flex()
             .id("query-playground-page")
             .min_h_full()
             .p_6()
@@ -283,8 +265,6 @@ impl Render for QueryPlaygroundPage {
             .child(self.render_select_transform(cx))
             .child(self.render_imperative_fetch(cx))
             .child(self.render_http_fetching(cx))
-            .child(self.render_activity_log(cx));
-
-        page
+            .child(self.render_activity_log(cx))
     }
 }

@@ -678,13 +678,13 @@ impl TableDelegate for StockTableDelegate {
 
         match col.key.as_ref() {
             "id" => self
-                .value_cell(&col)
+                .value_cell(col)
                 .text_color(cx.theme().muted_foreground)
                 .when(col.align == TextAlign::Center, |this| this.justify_center())
                 .child(stock.id.to_string())
                 .into_any_element(),
             "market" => self
-                .value_cell(&col)
+                .value_cell(col)
                 .map(|this| {
                     if stock.counter.market == "US" {
                         this.text_color(cx.theme().blue)
@@ -695,32 +695,32 @@ impl TableDelegate for StockTableDelegate {
                 .child(stock.counter.market.clone())
                 .into_any_element(),
             "symbol" => self
-                .value_cell(&col)
+                .value_cell(col)
                 .font_medium()
                 .child(stock.counter.symbol_code())
                 .into_any_element(),
             "name" => self
-                .value_cell(&col)
+                .value_cell(col)
                 .child(div().truncate().child(stock.counter.name.clone()))
                 .into_any_element(),
             "price" => {
                 let text = self.cell_string(stock, &col.key).unwrap_or_default();
-                self.value_cell(&col)
+                self.value_cell(col)
                     .font_semibold()
                     .child(text)
                     .into_any_element()
             }
-            "change" => self.render_change(&col, stock.change, cx),
-            "change_percent" => self.render_percent(&col, stock.change_percent, cx),
-            "year_change_percent" => self.render_percent(&col, stock.year_change_percent, cx),
-            "pre_market_percent" => self.render_percent(&col, stock.pre_market_percent, cx),
-            "pre_market_change" => self.render_change(&col, stock.pre_market_change, cx),
-            "post_market_percent" => self.render_percent(&col, stock.post_market_percent, cx),
-            "post_market_change" => self.render_change(&col, stock.post_market_change, cx),
+            "change" => self.render_change(col, stock.change, cx),
+            "change_percent" => self.render_percent(col, stock.change_percent, cx),
+            "year_change_percent" => self.render_percent(col, stock.year_change_percent, cx),
+            "pre_market_percent" => self.render_percent(col, stock.pre_market_percent, cx),
+            "pre_market_change" => self.render_change(col, stock.pre_market_change, cx),
+            "post_market_percent" => self.render_percent(col, stock.post_market_percent, cx),
+            "post_market_change" => self.render_change(col, stock.post_market_change, cx),
             _ => match self.cell_string(stock, &col.key) {
-                Some(text) => self.render_number(&col, text),
+                Some(text) => self.render_number(col, text),
                 None => self
-                    .value_cell(&col)
+                    .value_cell(col)
                     .text_color(cx.theme().muted_foreground)
                     .child("--")
                     .into_any_element(),
@@ -818,7 +818,7 @@ impl TableDelegate for StockTableDelegate {
         self._load_task = cx.spawn(async move |view, cx| {
             cx.background_executor().timer(Duration::from_secs(1)).await;
 
-            _ = cx.update(|cx| {
+            cx.update(|cx| {
                 let _ = view.update(cx, |view, cx| {
                     view.delegate_mut().stocks.extend(random_stocks(200));
                     view.delegate_mut().loading = false;

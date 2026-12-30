@@ -275,10 +275,10 @@ impl BrushSection {
                             }
                         }
 
-                        if let Some(ref stroke) = current_stroke {
-                            if let Some(path) = build_stroke_path(stroke, origin) {
-                                window.paint_path(path, stroke.color);
-                            }
+                        if let Some(ref stroke) = current_stroke
+                            && let Some(path) = build_stroke_path(stroke, origin)
+                        {
+                            window.paint_path(path, stroke.color);
                         }
                     },
                 )

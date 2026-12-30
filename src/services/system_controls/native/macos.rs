@@ -28,12 +28,12 @@ pub(super) fn read_core() -> CoreControlsSnapshot {
 
 pub(super) fn apply(op: SystemOp) -> Result<(), String> {
     match op {
-        SystemOp::SetVolume { level } => set_volume(level),
-        SystemOp::SetVolumeMuted { muted } => set_volume_muted(muted),
-        SystemOp::SetBrightness { level } => Err(format!(
+        SystemOp::Volume { level } => set_volume(level),
+        SystemOp::VolumeMuted { muted } => set_volume_muted(muted),
+        SystemOp::Brightness { level } => Err(format!(
             "macOS has no public brightness API (requested level {level})"
         )),
-        SystemOp::SetBluetoothPowered { .. } => {
+        SystemOp::BluetoothPowered { .. } => {
             Err("bluetooth power is read-only on macOS".to_string())
         }
     }

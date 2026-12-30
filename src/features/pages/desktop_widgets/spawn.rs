@@ -1,10 +1,10 @@
 use std::rc::Rc;
 
-use gpui_kit::{AnyView, App, Window};
+use gpui_kit::App;
 
 use crate::ui::floating::{
     FloatAnchor, FloatLevel, FloatingSpec, FloatingWindowId, LayerShellSpec, Placement9,
-    WidgetLayer, close_floating, floating_snapshot, set_floating_always_on_top,
+    ViewFactory, WidgetLayer, close_floating, floating_snapshot, set_floating_always_on_top,
     set_floating_click_through, spawn_floating, spawn_floating_after_displays,
 };
 
@@ -48,9 +48,7 @@ pub(crate) fn widget_spec(kind: WidgetKind, persisted: &PersistedWidget, cx: &Ap
     spec
 }
 
-pub(crate) fn widget_view_factory(
-    kind: WidgetKind,
-) -> Rc<dyn Fn(&mut Window, &mut App) -> AnyView> {
+pub(crate) fn widget_view_factory(kind: WidgetKind) -> ViewFactory {
     match kind {
         WidgetKind::Clock => Rc::new(|window, cx| ClockWidget::view(window, cx).into()),
         WidgetKind::Battery => Rc::new(|window, cx| BatteryWidget::view(window, cx).into()),

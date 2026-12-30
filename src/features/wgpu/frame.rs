@@ -61,6 +61,12 @@ impl FpsTracker {
     }
 }
 
+impl Default for FpsTracker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 #[path = "frame.test.rs"]
 mod frame_test;

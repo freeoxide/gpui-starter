@@ -289,7 +289,7 @@ fn spawn_keyring_demo(
     let exec = cx.background_executor().clone();
     cx.spawn(async move |cx| {
         let (snapshot_write, message) = exec.spawn(async move { op() }).await;
-        let _ = cx.update(|cx| {
+        cx.update(|cx| {
             if let Some(last_error) = snapshot_write {
                 secure_storage::update_last_error(last_error, cx);
             }

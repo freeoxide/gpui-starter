@@ -247,19 +247,19 @@ impl CanvasTool for ShapeEditTool {
                 .and_then(|ids| ids.iter().position(|id| *id == hit));
             if let Some(handle_ix) = handle_ix {
                 let selected = state.selected_shape_ids();
-                if selected.len() == 1 {
-                    if let Some(shape) = state.document().shape(selected[0]) {
-                        let path_snapshot = match shape {
-                            CanvasShape::Path { points, .. } => Some(points.clone()),
-                            _ => None,
-                        };
-                        self.resize_drag = Some(ResizeDrag {
-                            handle_ix,
-                            start_bounds: shape.doc_bounds(),
-                            shape_id: selected[0],
-                            path_snapshot,
-                        });
-                    }
+                if selected.len() == 1
+                    && let Some(shape) = state.document().shape(selected[0])
+                {
+                    let path_snapshot = match shape {
+                        CanvasShape::Path { points, .. } => Some(points.clone()),
+                        _ => None,
+                    };
+                    self.resize_drag = Some(ResizeDrag {
+                        handle_ix,
+                        start_bounds: shape.doc_bounds(),
+                        shape_id: selected[0],
+                        path_snapshot,
+                    });
                 }
                 self.sync_handles(state, cx);
                 return;

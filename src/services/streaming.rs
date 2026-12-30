@@ -49,18 +49,18 @@ where
 {
     cx.spawn(async move |_this: WeakEntity<T>, cx: &mut AsyncApp| {
         while let Ok(token) = rx.recv_async().await {
-            let _ = cx.update(|cx: &mut App| {
+            cx.update(|cx: &mut App| {
                 if let Some(this) = weak.upgrade() {
-                    let _ = this.update(cx, |this, cx| {
+                    this.update(cx, |this, cx| {
                         on_token(this, &token);
                         cx.notify();
                     });
                 }
             });
         }
-        let _ = cx.update(|cx: &mut App| {
+        cx.update(|cx: &mut App| {
             if let Some(this) = weak.upgrade() {
-                let _ = this.update(cx, |_, cx| {
+                this.update(cx, |_, cx| {
                     cx.notify();
                 });
             }

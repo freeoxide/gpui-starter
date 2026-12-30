@@ -41,7 +41,7 @@ pub fn initialize(cx: &mut App) {
                 let health = bg
                     .spawn(async move { health_backend.health_check().await })
                     .await;
-                let _ = cx.update(|cx| {
+                cx.update(|cx| {
                     cx.set_global(StorageRuntime { backend });
                     let updated = cx.update_global::<StorageSnapshot, _>(|snap, _cx| {
                         snap.available = true;
@@ -62,7 +62,7 @@ pub fn initialize(cx: &mut App) {
             }
             Err(err) => {
                 let error = err.to_string();
-                let _ = cx.update(|cx| {
+                cx.update(|cx| {
                     let updated = cx.update_global::<StorageSnapshot, _>(|snap, _cx| {
                         snap.last_error = Some(error.clone());
                         snap.last_migration_result = Some("migration failed".to_string());
@@ -244,7 +244,7 @@ pub fn run_health_check(cx: &mut App) {
             (health, version)
         };
 
-        let _ = cx.update(|cx| {
+        cx.update(|cx| {
             let updated = cx.update_global::<StorageSnapshot, _>(|snap, _cx| {
                 match result {
                     Ok(()) => {
@@ -280,7 +280,7 @@ pub fn run_maintenance(cx: &mut App) {
         #[cfg(target_family = "wasm")]
         let result = backend.maintenance().await;
 
-        let _ = cx.update(|cx| {
+        cx.update(|cx| {
             let updated = cx.update_global::<StorageSnapshot, _>(|snap, _cx| {
                 match result {
                     Ok(()) => {

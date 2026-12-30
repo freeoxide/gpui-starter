@@ -147,7 +147,7 @@ impl WgpuPage {
                     });
                 }
                 Err(err) => {
-                    let _ = cx.update(|cx| {
+                    cx.update(|cx| {
                         crate::capabilities::set(
                             Capability::WGPU_EMBED,
                             crate::capabilities::CapabilityStatus::error(err.to_string()),
@@ -543,7 +543,7 @@ async fn frame_task(
             match created {
                 Ok(renderer) => {
                     let renderer = Arc::new(std::sync::Mutex::new(renderer));
-                    let _ = page.update(cx, |p, _| p.renderer = Some(renderer.clone()));
+                    page.update(cx, |p, _| p.renderer = Some(renderer.clone()));
                     renderer
                 }
                 Err(err) => {
@@ -587,7 +587,7 @@ async fn frame_task(
 
 #[cfg(not(target_family = "wasm"))]
 fn frame_failed(state: &Entity<WgpuPageState>, err: anyhow::Error, cx: &mut AsyncApp) {
-    let _ = cx.update(|cx| {
+    cx.update(|cx| {
         crate::capabilities::set(
             Capability::WGPU_EMBED,
             crate::capabilities::CapabilityStatus::degraded(err.to_string()),

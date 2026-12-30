@@ -76,13 +76,13 @@ fn cached_registry_rows(
 
     match sort_by {
         QuerySort::Key => queries.sort_by(|a, b| a.key.cmp(&b.key)),
-        QuerySort::Status => queries.sort_by(|a, b| a.status.cmp(&b.status)),
+        QuerySort::Status => queries.sort_by_key(|query| query.status),
         QuerySort::CacheAge => queries.sort_by(|a, b| {
             b.cache_age_ms
                 .unwrap_or(0)
                 .cmp(&a.cache_age_ms.unwrap_or(0))
         }),
-        QuerySort::CacheHits => queries.sort_by(|a, b| b.cache_hits.cmp(&a.cache_hits)),
+        QuerySort::CacheHits => queries.sort_by_key(|query| std::cmp::Reverse(query.cache_hits)),
     }
 
     let rows: Vec<RegistryRow> = queries

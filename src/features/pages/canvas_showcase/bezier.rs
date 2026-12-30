@@ -215,10 +215,10 @@ impl CanvasTool for BezierEditTool {
         if event.button != MouseButton::Left {
             return;
         }
-        if let Some(hit) = tool_ctx.hit {
-            if let Some(ix) = self.handle_ids.iter().position(|id| *id == hit) {
-                self.dragging = Some(ix);
-            }
+        if let Some(hit) = tool_ctx.hit
+            && let Some(ix) = self.handle_ids.iter().position(|id| *id == hit)
+        {
+            self.dragging = Some(ix);
         }
     }
 

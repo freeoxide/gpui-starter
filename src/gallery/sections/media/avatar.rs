@@ -28,10 +28,10 @@ const AVATARS: [&str; 11] = [
 #[derive(Action, Clone, PartialEq, Eq, Deserialize)]
 #[action(namespace = gallery_media_avatar, no_json)]
 enum AvatarToggle {
-    SizeXSmall,
-    SizeSmall,
-    SizeMedium,
-    SizeLarge,
+    XSmall,
+    Small,
+    Medium,
+    Large,
 }
 
 fn size_dropdown(size: Size) -> DropdownButton {
@@ -41,22 +41,18 @@ fn size_dropdown(size: Size) -> DropdownButton {
             menu.menu_with_check(
                 "XSmall",
                 size == Size::XSmall,
-                Box::new(AvatarToggle::SizeXSmall),
+                Box::new(AvatarToggle::XSmall),
             )
-            .menu_with_check(
-                "Small",
-                size == Size::Small,
-                Box::new(AvatarToggle::SizeSmall),
-            )
+            .menu_with_check("Small", size == Size::Small, Box::new(AvatarToggle::Small))
             .menu_with_check(
                 "Medium",
                 size == Size::Medium,
-                Box::new(AvatarToggle::SizeMedium),
+                Box::new(AvatarToggle::Medium),
             )
             .menu_with_check(
                 "Large",
                 size == Size::Large,
-                Box::new(AvatarToggle::SizeLarge),
+                Box::new(AvatarToggle::Large),
             )
         })
 }
@@ -80,10 +76,10 @@ impl Render for AvatarSection {
             .p_4()
             .on_action(cx.listener(|this, action: &AvatarToggle, _, cx| {
                 this.size = match action {
-                    AvatarToggle::SizeXSmall => Size::XSmall,
-                    AvatarToggle::SizeSmall => Size::Small,
-                    AvatarToggle::SizeMedium => Size::Medium,
-                    AvatarToggle::SizeLarge => Size::Large,
+                    AvatarToggle::XSmall => Size::XSmall,
+                    AvatarToggle::Small => Size::Small,
+                    AvatarToggle::Medium => Size::Medium,
+                    AvatarToggle::Large => Size::Large,
                 };
                 cx.notify();
             }))

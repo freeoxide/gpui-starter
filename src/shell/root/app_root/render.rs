@@ -93,9 +93,7 @@ impl Render for AppRoot {
                 SidebarGroup::new(crate::i18n::localize("sidebar_navigation")).children(
                     Page::all().iter().enumerate().map(|(ix, page)| {
                         let page = *page;
-                        let context_menu: Rc<
-                            dyn Fn(PopupMenu, &mut Window, &mut App) -> PopupMenu,
-                        > = Rc::new(move |menu, _window, _cx| {
+                        let context_menu: NavContextMenu = Rc::new(move |menu, _window, _cx| {
                             menu.menu_with_icon(
                                 crate::i18n::localize("menu_navigate"),
                                 Icon::new(IconName::ArrowRight),
@@ -293,6 +291,9 @@ impl Render for AppRoot {
     }
 }
 
+type NavClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type NavContextMenu = Rc<dyn Fn(PopupMenu, &mut Window, &mut App) -> PopupMenu>;
+
 #[derive(Clone)]
 struct NavItem {
     page: Page,
@@ -300,8 +301,8 @@ struct NavItem {
     collapsed: bool,
     position: usize,
     total: usize,
-    on_click: Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>,
-    context_menu: Rc<dyn Fn(PopupMenu, &mut Window, &mut App) -> PopupMenu>,
+    on_click: NavClick,
+    context_menu: NavContextMenu,
 }
 
 impl Collapsible for NavItem {

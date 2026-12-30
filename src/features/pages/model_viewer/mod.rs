@@ -125,7 +125,7 @@ impl ModelViewerPage {
                 .file_name()
                 .map(|name| name.to_string_lossy().to_string())
                 .unwrap_or_default();
-            let _ = state.update(cx, |s, cx| s.set_loading(true, cx));
+            state.update(cx, |s, cx| s.set_loading(true, cx));
             let bytes = cx
                 .background_spawn(async move { std::fs::read(path).map_err(|e| e.to_string()) })
                 .await;
@@ -502,10 +502,10 @@ async fn frame_task(
     match frame {
         Ok(bytes) => {
             let image = crate::features::wgpu::rgba_to_render_image(width, height, bytes);
-            let _ = state.update(cx, |s, cx| s.frame_done(Instant::now(), image, cx));
+            state.update(cx, |s, cx| s.frame_done(Instant::now(), image, cx));
         }
         Err(err) => {
-            let _ = state.update(cx, |s, cx| s.frame_failed(err.to_string(), cx));
+            state.update(cx, |s, cx| s.frame_failed(err.to_string(), cx));
         }
     }
 }

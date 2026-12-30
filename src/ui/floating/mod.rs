@@ -14,6 +14,7 @@ pub mod spec;
 pub use layer_shell::{FloatSurface, LayerShellSpec, WidgetLayer, spawn_floating_after_displays};
 pub use overlay_host::OverlayFloatHost;
 pub use probe::{FloatingPlatformInfo, NotchGeometry, probe};
+pub(crate) use registry::ViewFactory;
 pub use registry::{
     FloatingHandle, FloatingWindowEntry, FloatingWindowRegistry, floating_snapshot, is_open,
 };

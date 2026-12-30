@@ -165,7 +165,7 @@ fn open_floating_window(
     };
     cx.spawn(async move |cx| {
         let opened = open_float(&opening, how, cx).await;
-        let _ = cx.update(|cx| finish_open(&opening, opened, cx));
+        cx.update(|cx| finish_open(&opening, opened, cx));
     })
     .detach();
     Ok(FloatingHandle::Overlay(id))

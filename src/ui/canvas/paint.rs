@@ -261,8 +261,8 @@ pub(crate) fn paint_shape(
             let radius_x = shape_bounds.size.width * zoom * 0.5;
             let radius_y = shape_bounds.size.height * zoom * 0.5;
             let center = bounds.origin + transform.to_screen(shape_bounds.center());
-            if let Some(fill_color) = style.fill() {
-                if let Some(path) = caches.slot(fill_slot).get_path(
+            if let Some(fill_color) = style.fill()
+                && let Some(path) = caches.slot(fill_slot).get_path(
                     generation,
                     || shape_key(shape, zoom),
                     center,
@@ -271,12 +271,12 @@ pub(crate) fn paint_shape(
                         ellipse_outline_into(&mut builder, radius_x, radius_y);
                         builder
                     },
-                ) {
-                    window.paint_path(path, fill_color);
-                }
+                )
+            {
+                window.paint_path(path, fill_color);
             }
-            if let Some(stroke) = style.stroke() {
-                if let Some(path) = caches.slot(stroke_slot).get_path(
+            if let Some(stroke) = style.stroke()
+                && let Some(path) = caches.slot(stroke_slot).get_path(
                     generation,
                     || shape_key(shape, zoom),
                     center,
@@ -285,9 +285,9 @@ pub(crate) fn paint_shape(
                         ellipse_outline_into(&mut builder, radius_x, radius_y);
                         builder
                     },
-                ) {
-                    window.paint_path(path, stroke.color);
-                }
+                )
+            {
+                window.paint_path(path, stroke.color);
             }
         }
         CanvasShape::Triangle {
@@ -297,8 +297,8 @@ pub(crate) fn paint_shape(
             let width = shape_bounds.size.width * zoom;
             let height = shape_bounds.size.height * zoom;
             let origin = bounds.origin + transform.to_screen(shape_bounds.origin);
-            if let Some(fill_color) = style.fill() {
-                if let Some(path) = caches.slot(fill_slot).get_path(
+            if let Some(fill_color) = style.fill()
+                && let Some(path) = caches.slot(fill_slot).get_path(
                     generation,
                     || shape_key(shape, zoom),
                     origin,
@@ -307,12 +307,12 @@ pub(crate) fn paint_shape(
                         triangle_outline_into(&mut builder, width, height);
                         builder
                     },
-                ) {
-                    window.paint_path(path, fill_color);
-                }
+                )
+            {
+                window.paint_path(path, fill_color);
             }
-            if let Some(stroke) = style.stroke() {
-                if let Some(path) = caches.slot(stroke_slot).get_path(
+            if let Some(stroke) = style.stroke()
+                && let Some(path) = caches.slot(stroke_slot).get_path(
                     generation,
                     || shape_key(shape, zoom),
                     origin,
@@ -321,9 +321,9 @@ pub(crate) fn paint_shape(
                         triangle_outline_into(&mut builder, width, height);
                         builder
                     },
-                ) {
-                    window.paint_path(path, stroke.color);
-                }
+                )
+            {
+                window.paint_path(path, stroke.color);
             }
         }
         CanvasShape::Path { points, style } => {

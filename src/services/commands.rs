@@ -78,6 +78,10 @@ fn run_handler(id: CommandId, cx: &mut App) {
     }
 }
 
+#[allow(
+    clippy::match_like_matches_macro,
+    reason = "cfg! expands to a literal, so a build without features looks like matches!"
+)]
 pub const fn is_included(id: CommandId) -> bool {
     match id {
         CommandId::OpenForm => cfg!(feature = "form"),

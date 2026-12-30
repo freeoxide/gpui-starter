@@ -28,10 +28,10 @@ pub(super) fn read_bluetooth() -> ControlState<BluetoothStatus> {
 
 pub(super) fn apply(op: SystemOp) -> Result<(), String> {
     match op {
-        SystemOp::SetVolume { level } => set_volume(level),
-        SystemOp::SetVolumeMuted { muted } => set_volume_muted(muted),
-        SystemOp::SetBrightness { level } => apply_brightness(level),
-        SystemOp::SetBluetoothPowered { .. } => {
+        SystemOp::Volume { level } => set_volume(level),
+        SystemOp::VolumeMuted { muted } => set_volume_muted(muted),
+        SystemOp::Brightness { level } => apply_brightness(level),
+        SystemOp::BluetoothPowered { .. } => {
             Err("no supported bluetooth backend for Windows".to_string())
         }
     }

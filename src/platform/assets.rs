@@ -92,6 +92,12 @@ impl CombinedAssets {
     }
 }
 
+impl Default for CombinedAssets {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AssetSource for CombinedAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         // why: debug rust-embed reads the live fs, so traversal segments must be rejected.

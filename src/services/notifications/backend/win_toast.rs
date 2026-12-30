@@ -21,18 +21,26 @@ const MESSAGE_GROUP: &str = "gpui-starter";
 
 pub type ResponseSink = Arc<OnceLock<Box<dyn Fn(ToastResponse) + Send + Sync + 'static>>>;
 
-#[derive(Debug)]
 pub struct ToastResponse {
     pub tag: String,
     pub action: ResponseAction,
     pub user_text: Option<String>,
 }
 
-#[derive(Debug)]
 pub enum ResponseAction {
     Default,
     Dismiss,
     Other(String),
+}
+
+impl ResponseAction {
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Default => "default",
+            Self::Dismiss => "dismiss",
+            Self::Other(arguments) => arguments,
+        }
+    }
 }
 
 fn toast_xml(request: &NotificationRequest) -> String {

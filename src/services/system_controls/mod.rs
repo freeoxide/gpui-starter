@@ -109,7 +109,7 @@ impl BluetoothAccess {
         match state {
             ControlState::Ready(_) => BluetoothAccess::Active,
             ControlState::Unsupported { reason_key } => BluetoothAccess::Denied {
-                reason: crate::i18n::localize(*reason_key).into(),
+                reason: crate::i18n::localize(reason_key).into(),
             },
             ControlState::Unavailable { error } => BluetoothAccess::Denied {
                 reason: error.clone(),
@@ -312,7 +312,7 @@ fn refresh_with(readers: Readers, cx: &mut App) {
         } else {
             None
         };
-        let _ = cx.update(|cx| {
+        cx.update(|cx| {
             let current_generation = cx
                 .try_global::<ControlGate>()
                 .map_or(0, |gate| gate.refresh_generation);
@@ -432,7 +432,7 @@ pub fn set_volume(level: f32, cx: &mut App) {
         if wrote {
             bump_refresh_generation(cx);
         }
-        apply_and_refresh(SystemOp::SetVolume { level }, "system_controls_volume", cx);
+        apply_and_refresh(SystemOp::Volume { level }, "system_controls_volume", cx);
     }
     #[cfg(target_family = "wasm")]
     let _ = (level, cx);
@@ -451,11 +451,7 @@ pub fn set_volume_muted(muted: bool, cx: &mut App) {
         if wrote {
             bump_refresh_generation(cx);
         }
-        apply_and_refresh(
-            SystemOp::SetVolumeMuted { muted },
-            "system_controls_mute",
-            cx,
-        );
+        apply_and_refresh(SystemOp::VolumeMuted { muted }, "system_controls_mute", cx);
     }
     #[cfg(target_family = "wasm")]
     let _ = (muted, cx);
@@ -481,7 +477,7 @@ pub fn set_brightness(level: f32, cx: &mut App) {
         }
         bump_refresh_generation(cx);
         apply_and_refresh(
-            SystemOp::SetBrightness { level },
+            SystemOp::Brightness { level },
             "system_controls_brightness",
             cx,
         );
@@ -511,7 +507,7 @@ pub fn set_bluetooth_powered(powered: bool, cx: &mut App) {
         }
         bump_refresh_generation(cx);
         apply_and_refresh(
-            SystemOp::SetBluetoothPowered { powered },
+            SystemOp::BluetoothPowered { powered },
             "system_controls_powered",
             cx,
         );
@@ -582,7 +578,7 @@ fn control_capability<T>(state: &ControlState<T>) -> crate::capabilities::Capabi
             supported: false,
             enabled: false,
             degraded: false,
-            reason: Some(crate::i18n::localize(*reason_key).into()),
+            reason: Some(crate::i18n::localize(reason_key).into()),
             last_error: None,
         },
         ControlState::Unavailable { error } => {
