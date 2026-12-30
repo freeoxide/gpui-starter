@@ -5,6 +5,9 @@ use anyhow::{Context as _, Result};
 use gpui_kit::RenderImage;
 
 use super::demos::{DEMOS, DemoSpec, ShaderParams, WARP_SOURCE_SIZE, warp_source_bytes};
+use crate::features::wgpu::bindings::{
+    buffer_resource, sampler_entry, texture_entry, uniform_entry,
+};
 use crate::features::wgpu::{WgpuEngine, bgra_to_render_image};
 
 const LOG: &str = "gpui_starter::shader_runtime";
@@ -23,49 +26,6 @@ pub(in crate::features::pages::shaders) struct ShaderRuntime {
     frame_log: AtomicU32,
 }
 
-fn uniform_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Uniform,
-            has_dynamic_offset: false,
-            min_binding_size: None,
-        },
-        count: None,
-    }
-}
-
-fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-            view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled: false,
-        },
-        count: None,
-    }
-}
-
-fn sampler_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-        count: None,
-    }
-}
-
-fn buffer_resource(buffer: &wgpu::Buffer) -> wgpu::BindingResource<'_> {
-    wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-        buffer,
-        offset: 0,
-        size: None,
-    })
-}
-
 fn array_of_four<T>(mut build: impl FnMut(usize) -> T) -> [T; 4] {
     [build(0), build(1), build(2), build(3)]
 }
@@ -82,11 +42,15 @@ impl ShaderRuntime {
 
         let plain_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("shader-canvas-plain-layout"),
-            entries: &[uniform_entry(0)],
+            entries: &[uniform_entry(0, wgpu::ShaderStages::FRAGMENT)],
         });
         let warp_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("shader-canvas-warp-layout"),
-            entries: &[uniform_entry(0), texture_entry(1), sampler_entry(2)],
+            entries: &[
+                uniform_entry(0, wgpu::ShaderStages::FRAGMENT),
+                texture_entry(1),
+                sampler_entry(2),
+            ],
         });
 
         let warp_source = device.create_texture(&wgpu::TextureDescriptor {

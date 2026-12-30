@@ -4,6 +4,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use wgpu::util::DeviceExt as _;
 
+use super::bindings::{buffer_resource, sampler_entry, texture_entry, uniform_entry};
 use super::engine::WgpuEngine;
 use super::math::{self, MESH_VERTEX_STRIDE};
 
@@ -255,19 +256,6 @@ struct Targets {
     out_view: wgpu::TextureView,
 }
 
-fn uniform_entry(binding: u32, visibility: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Uniform,
-            has_dynamic_offset: false,
-            min_binding_size: None,
-        },
-        count: None,
-    }
-}
-
 fn storage_entry(
     binding: u32,
     visibility: wgpu::ShaderStages,
@@ -281,28 +269,6 @@ fn storage_entry(
             has_dynamic_offset: false,
             min_binding_size: None,
         },
-        count: None,
-    }
-}
-
-fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-            view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled: false,
-        },
-        count: None,
-    }
-}
-
-fn sampler_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
         count: None,
     }
 }
@@ -406,14 +372,6 @@ fn color_attachment<'a>(
             load: wgpu::LoadOp::Clear(clear),
             store: wgpu::StoreOp::Store,
         },
-    })
-}
-
-fn buffer_resource(buffer: &wgpu::Buffer) -> wgpu::BindingResource<'_> {
-    wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-        buffer,
-        offset: 0,
-        size: None,
     })
 }
 

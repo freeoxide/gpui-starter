@@ -16,7 +16,7 @@ const INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
 // why: PulseAudio's 1/65536 quantization leaves readback ~5e-6 off the grid; EPSILON misreads it.
 const SYNC_TOLERANCE: f32 = 0.005;
 
-fn should_sync(now: Instant, suppress_until: Option<Instant>) -> bool {
+pub(crate) fn should_sync(now: Instant, suppress_until: Option<Instant>) -> bool {
     suppress_until.is_none_or(|t| now >= t)
 }
 

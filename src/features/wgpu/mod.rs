@@ -1,4 +1,6 @@
 #[cfg(not(target_family = "wasm"))]
+pub(crate) mod bindings;
+#[cfg(not(target_family = "wasm"))]
 mod demos;
 #[cfg(not(target_family = "wasm"))]
 mod engine;

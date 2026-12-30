@@ -2,6 +2,7 @@ use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue}
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::{prelude::*, *};
 
+use crate::features::pages::system_controls::should_sync;
 use crate::platform::clock::Instant;
 use crate::system_controls::{ControlState, SystemControlsSnapshot};
 
@@ -11,10 +12,6 @@ pub(crate) fn percent_of(level: f32) -> f32 {
 
 pub(crate) fn level_of(percent: f32) -> f32 {
     (percent / 100.).clamp(0., 1.)
-}
-
-pub(crate) fn should_sync(now: Instant, suppress_until: Option<Instant>) -> bool {
-    suppress_until.is_none_or(|t| now >= t)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

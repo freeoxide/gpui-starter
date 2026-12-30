@@ -526,7 +526,7 @@ impl ShaderCanvasPage {
                     let _ = window.drop_image(image);
                 }
                 if fit && bounds.size.width > px(0.) && bounds.size.height > px(0.) {
-                    let _ = canvas_entity
+                    canvas_entity
                         .update(cx, |s, cx| s.zoom_to_fit(doc_bounds(spec), bounds.size, cx));
                 }
 
@@ -620,7 +620,7 @@ async fn frame_task(
             if !shader.read_with(cx, |s, _| s.is_playing()) {
                 return;
             }
-            let _ = canvas.update(cx, |s, cx| {
+            canvas.update(cx, |s, cx| {
                 let landed = s.edit_document(cx, |d| {
                     d.update_shape(shape_id, |shape| match shape {
                         CanvasShape::Image { image: slot, .. } => {
@@ -645,7 +645,7 @@ async fn frame_task(
             shader.update(cx, |s, cx| s.frame_done(Instant::now(), image, cx));
         }
         Err(err) => {
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 crate::capabilities::set(
                     Capability::CANVAS_SHADERS,
                     crate::capabilities::CapabilityStatus::degraded(err.to_string()),

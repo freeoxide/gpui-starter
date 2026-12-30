@@ -7,6 +7,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 
+use crate::auth_social::loopback::find_header_end;
+
 const MAX_REQUEST_BYTES: usize = 8 * 1024;
 
 #[derive(Clone, Debug)]
@@ -333,12 +335,6 @@ pub(crate) async fn read_request(stream: &mut TcpStream) -> Option<FullRequest> 
         headers,
         body,
     })
-}
-
-fn find_header_end(buf: &[u8]) -> Option<usize> {
-    buf.windows(4)
-        .position(|window| window == b"\r\n\r\n")
-        .map(|at| at + 4)
 }
 
 async fn write_response(stream: &mut TcpStream, status: &str, body: &str) {
