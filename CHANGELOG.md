@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A browser build with SQLite storage, notifications, clipboard and hash deep links.
 - Screen reader support for the shell, pages and command palette.
 
+### Changed
+
+- The app starts faster. Gallery and Infinite Canvas are built the first time you open them, unless the app reopens on that page.
+- Panning and zooming a canvas with many rectangles takes less work per frame.
+- The Model Viewer and Image Editor convert pixels in the background, so large images no longer hold up the window.
+- An idle app wakes less often. The music player and the canvas HUD run their timers only while they are in use, and the clock and battery widgets repaint only when their text changes.
+
 ### Fixed
 
 - The updater verifies Ed25519 signatures strictly. With the placeholder all-zero public key, it accepted forged signatures.
