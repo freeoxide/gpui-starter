@@ -8,6 +8,8 @@ use crate::desktop_actions;
 #[cfg(feature = "auth-core")]
 use crate::secure_storage;
 
+const SUPPORT_URL: &str = env!("CARGO_PKG_REPOSITORY");
+
 pub fn render_desktop_actions_section(
     cx: &mut Context<super::super::SettingsPage>,
 ) -> impl IntoElement {
@@ -119,14 +121,16 @@ pub fn render_desktop_actions_section(
                             let _ = desktop_actions::unwatch_all(cx);
                         }),
                 )
-                .child(
-                    Button::new("desktop-open-support-url")
-                        .outline()
-                        .label(crate::i18n::localize("settings_open_support_url"))
-                        .on_click(|_, _, cx| {
-                            let _ = desktop_actions::open_url("https://example.com/support", cx);
-                        }),
-                ),
+                .when(!SUPPORT_URL.is_empty(), |row| {
+                    row.child(
+                        Button::new("desktop-open-support-url")
+                            .outline()
+                            .label(crate::i18n::localize("settings_open_support_url"))
+                            .on_click(|_, _, cx| {
+                                let _ = desktop_actions::open_url(SUPPORT_URL, cx);
+                            }),
+                    )
+                }),
         )
 }
 
