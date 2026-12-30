@@ -26,28 +26,39 @@ pub(crate) struct HudMetrics {
     samples: Vec<f32>,
     tick: u64,
     open_huds: usize,
+    ticker: Option<Task<()>>,
 }
 
 impl HudMetrics {
-    pub(crate) fn new(cx: &mut Context<Self>) -> Self {
-        cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor().timer(HUD_TICK).await;
-                if this.update(cx, |metrics, cx| metrics.tick(cx)).is_err() {
-                    break;
-                }
-            }
-        })
-        .detach();
+    pub(crate) fn new(_cx: &mut Context<Self>) -> Self {
         Self {
             samples: Vec::new(),
             tick: 0,
             open_huds: 0,
+            ticker: None,
         }
     }
 
-    pub(crate) fn set_open_huds(&mut self, open_huds: usize) {
+    pub(crate) fn set_open_huds(&mut self, open_huds: usize, cx: &mut Context<Self>) {
         self.open_huds = open_huds;
+        if open_huds == 0 || self.ticker.is_some() {
+            return;
+        }
+        self.ticker = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(HUD_TICK).await;
+                let running = this.update(cx, |metrics, cx| {
+                    metrics.tick(cx);
+                    if metrics.open_huds == 0 {
+                        metrics.ticker = None;
+                    }
+                    metrics.ticker.is_some()
+                });
+                if !running.unwrap_or(false) {
+                    break;
+                }
+            }
+        }));
     }
 
     pub(crate) fn tick(&mut self, cx: &mut Context<Self>) {

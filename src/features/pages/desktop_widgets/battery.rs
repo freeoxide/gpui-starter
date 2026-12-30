@@ -59,17 +59,26 @@ fn charge_icon(battery: &BatteryStatus) -> IconName {
 }
 
 pub(crate) struct BatteryWidget {
+    battery: ControlState<BatteryStatus>,
     _subscriptions: Vec<Subscription>,
 }
 
 impl BatteryWidget {
     pub(crate) fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let battery = crate::system_controls::snapshot(cx).battery;
         let _subscriptions = vec![
-            cx.observe_global::<crate::system_controls::SystemControlsSnapshot>(|_, cx| {
-                cx.notify();
+            cx.observe_global::<crate::system_controls::SystemControlsSnapshot>(|this, cx| {
+                let battery = crate::system_controls::snapshot(cx).battery;
+                if this.battery != battery {
+                    this.battery = battery;
+                    cx.notify();
+                }
             }),
         ];
-        Self { _subscriptions }
+        Self {
+            battery,
+            _subscriptions,
+        }
     }
 
     pub(crate) fn view(window: &mut Window, cx: &mut App) -> Entity<BatteryWidget> {
@@ -79,7 +88,7 @@ impl BatteryWidget {
 
 impl Render for BatteryWidget {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let model = battery_model(&crate::system_controls::snapshot(cx).battery);
+        let model = battery_model(&self.battery);
         let muted = cx.theme().muted_foreground;
         v_flex()
             .size_full()

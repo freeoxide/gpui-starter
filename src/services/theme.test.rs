@@ -215,3 +215,32 @@ fn every_embedded_theme_color_is_a_known_key_and_parses() {
         }
     }
 }
+
+#[test]
+fn the_cached_names_are_every_embedded_theme_name() {
+    let expected: Vec<SharedString> = embedded_theme_names()
+        .into_iter()
+        .flat_map(|(_, names)| names)
+        .collect();
+    assert_eq!(*super::EMBEDDED_THEME_NAMES, expected);
+}
+
+#[gpui_kit::test]
+fn ensure_leaves_a_full_registry_unnotified(cx: &mut gpui_kit::TestAppContext) {
+    cx.update(gpui_kit::component::theme::init);
+    cx.update(super::register_embedded_themes);
+    cx.run_until_parked();
+    let notifications = Rc::new(std::cell::Cell::new(0usize));
+    let counter = notifications.clone();
+    cx.update(|cx| {
+        cx.observe_global::<gpui_kit::component::ThemeRegistry>(move |_| {
+            counter.set(counter.get() + 1);
+        })
+        .detach();
+    });
+
+    cx.update(super::ensure_embedded_themes);
+    cx.run_until_parked();
+
+    assert_eq!(notifications.get(), 0);
+}

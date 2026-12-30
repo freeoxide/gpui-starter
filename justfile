@@ -63,7 +63,7 @@ test:
     cargo test -p collab-server
 
 perf:
-    cargo test -p gpui-starter --all-features --lib infinite_canvas::perf -- --ignored --nocapture
+    cargo test -p gpui-starter --all-features --lib perf -- --ignored --nocapture
 
 demo-full:
     cargo run -p gpui-starter-full

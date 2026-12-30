@@ -25,6 +25,18 @@ fn rgba_to_render_image_swaps_channel_zero_and_two() {
     assert_eq!(image.as_bytes(0), Some(&[30, 20, 10, 40][..]));
 }
 
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn rgba_to_render_image_swizzles_every_pixel_in_the_input_allocation() {
+    let rgba = vec![1, 2, 3, 4, 5, 6, 7, 8];
+    let allocation = rgba.as_ptr();
+
+    let image = rgba_to_render_image(2, 1, rgba);
+
+    assert_eq!(image.as_bytes(0), Some(&[3, 2, 1, 4, 7, 6, 5, 8][..]));
+    assert_eq!(image.as_bytes(0).map(<[u8]>::as_ptr), Some(allocation));
+}
+
 #[test]
 fn fps_tracker_scales_window_to_one_second() {
     let now = Instant::now();

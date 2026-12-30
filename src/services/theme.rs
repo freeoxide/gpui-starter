@@ -1,5 +1,14 @@
+use std::sync::LazyLock;
+
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{App, SharedString};
+
+static EMBEDDED_THEME_NAMES: LazyLock<Vec<SharedString>> = LazyLock::new(|| {
+    crate::platform::assets::embedded_themes()
+        .into_iter()
+        .flat_map(|(file, json)| theme_names(&file, &json))
+        .collect()
+});
 
 pub fn register_embedded_themes(cx: &mut App) {
     let registry = gpui_kit::component::ThemeRegistry::global_mut(cx);
@@ -22,6 +31,13 @@ pub fn ensure_embedded_themes(cx: &mut App) {
 fn dropped_embedded_themes(
     registry: &gpui_kit::component::ThemeRegistry,
 ) -> Vec<(SharedString, String)> {
+    if EMBEDDED_THEME_NAMES
+        .iter()
+        .all(|name| registry.themes().contains_key(name))
+    {
+        return Vec::new();
+    }
+    // why: debug rust-embed reads themes/ from disk, so names taken earlier go stale after an edit.
     crate::platform::assets::embedded_themes()
         .into_iter()
         .filter(|(file, json)| file_has_missing_theme(file, json, registry))
@@ -44,14 +60,17 @@ fn file_has_missing_theme(
     json: &str,
     registry: &gpui_kit::component::ThemeRegistry,
 ) -> bool {
+    theme_names(file, json)
+        .iter()
+        .any(|name| !registry.themes().contains_key(name))
+}
+
+fn theme_names(file: &str, json: &str) -> Vec<SharedString> {
     match serde_json::from_str::<gpui_kit::component::theme::ThemeSet>(json) {
-        Ok(set) => set
-            .themes
-            .iter()
-            .any(|theme| !registry.themes().contains_key(&theme.name)),
+        Ok(set) => set.themes.into_iter().map(|theme| theme.name).collect(),
         Err(err) => {
             tracing::warn!("invalid embedded theme {file}: {err}");
-            false
+            Vec::new()
         }
     }
 }

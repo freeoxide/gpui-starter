@@ -26,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A browser build with SQLite storage, notifications, clipboard and hash deep links.
 - Screen reader support for the shell, pages and command palette.
 
+### Changed
+
+- The app starts faster. Gallery and Infinite Canvas are built the first time you open them, unless the app reopens on that page.
+- Panning and zooming a canvas with many rectangles takes less work per frame.
+- The Model Viewer and Image Editor convert pixels in the background, so large images no longer hold up the window.
+- An idle app wakes less often. The music player and the canvas HUD run their timers only while they are in use, and the clock and battery widgets repaint only when their text changes.
+- The generator writes projects faster, most of all on macOS, where it emptied the drive's cache after every file.
+
 ### Fixed
 
 - The updater verifies Ed25519 signatures strictly. With the placeholder all-zero public key, it accepted forged signatures.
@@ -40,8 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `gpui-starter app` shows its window on macOS. It ran with an invisible window.
 - `gpui-starter app` renders real OS controls (`NSButton`, `NSSegmentedControl`, `NSTextField` on macOS; GTK 4 widgets on Linux; Win32 controls on Windows) instead of `shadcn-nsh`.
 - The wizard cursor no longer starts on a locked row where Space did nothing.
-- The generator writes projects faster, most of all on macOS, where it emptied the drive's cache after every file.
 - `gpui-starter app` shows an alert when a file dialog or "Show in folder" fails. It only wrote to the terminal.
+- Opening an image in the Image Editor while a filter is still running no longer shows the previous image.
 
 ## [0.2.0] - 2026-06-18
 

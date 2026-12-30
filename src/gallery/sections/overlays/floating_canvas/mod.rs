@@ -58,7 +58,7 @@ impl FloatingCanvasSection {
             .filter(|entry| entry.id.0.starts_with(HUD_ID_PREFIX))
             .count();
         self.metrics
-            .update(cx, |metrics, _| metrics.set_open_huds(open_huds));
+            .update(cx, |metrics, cx| metrics.set_open_huds(open_huds, cx));
         cx.notify();
     }
 

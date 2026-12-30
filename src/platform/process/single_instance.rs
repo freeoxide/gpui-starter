@@ -12,7 +12,7 @@ pub(crate) use native::{
     append_forwarded_link, create_forwarder_listener, drain_forwarded_links,
     filesystem_socket_path, forward_deep_link, ipc_name, link_path_for_log, lock_file_path,
     queue_file_path, read_bounded_line, request_raise, resolve_ipc_name, retry_until_single,
-    send_forwarded_link_via_ipc,
+    send_forwarded_link_via_ipc, start_forwarded_link_poller,
 };
 
 #[cfg(not(target_family = "wasm"))]
@@ -318,20 +318,30 @@ mod native {
         link.split('?').next().unwrap_or(link)
     }
 
-    fn start_forwarded_link_poller(queue_file: Option<PathBuf>, cx: &mut App) {
+    pub(crate) fn start_forwarded_link_poller(queue_file: Option<PathBuf>, cx: &mut App) {
         let Some(queue_file) = queue_file else {
             tracing::info!(target: LOG, "no app dirs; queue-file fallback disabled");
             return;
         };
         tracing::info!(target: LOG, queue = %queue_file.display(), "starting deep-link forwarder poller");
         let bg = cx.background_executor().clone();
-        cx.spawn(async move |cx| {
+        let timers = bg.clone();
+        let (tx, rx) = flume::bounded::<Vec<String>>(1);
+        bg.spawn(async move {
             loop {
-                bg.timer(Duration::from_millis(450)).await;
-                let links = drain_forwarded_links(&queue_file);
-                if links.is_empty() {
-                    continue;
+                timers.timer(Duration::from_millis(450)).await;
+                if tx.is_disconnected() {
+                    break;
                 }
+                let links = drain_forwarded_links(&queue_file);
+                if !links.is_empty() && tx.send_async(links).await.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.spawn(async move |cx| {
+            while let Ok(links) = rx.recv_async().await {
                 cx.update(move |cx| {
                     for link in links {
                         tracing::info!(
@@ -621,6 +631,9 @@ mod native {
     }
 
     pub(crate) fn drain_forwarded_links(path: &Path) -> Vec<String> {
+        if fs::symlink_metadata(path).is_err() {
+            return Vec::new();
+        }
         let drained = path.with_extension("drained");
         // why: Windows rename refuses an existing target, so a crashed run's leftover would wedge every drain.
         let _ = fs::remove_file(&drained);

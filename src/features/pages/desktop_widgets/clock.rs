@@ -28,10 +28,7 @@ impl ClockWidget {
                     .await;
                 if this
                     .update(cx, |this, cx| {
-                        let (time, date) = clock_parts(chrono::Local::now());
-                        this.time = time;
-                        this.date = date;
-                        cx.notify();
+                        this.tick(clock_parts(chrono::Local::now()), cx)
                     })
                     .is_err()
                 {
@@ -41,6 +38,14 @@ impl ClockWidget {
         })
         .detach();
         Self { time, date }
+    }
+
+    fn tick(&mut self, (time, date): (SharedString, SharedString), cx: &mut Context<Self>) {
+        if time != self.time || date != self.date {
+            self.time = time;
+            self.date = date;
+            cx.notify();
+        }
     }
 
     pub(crate) fn view(window: &mut Window, cx: &mut App) -> Entity<ClockWidget> {

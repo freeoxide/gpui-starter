@@ -5,6 +5,13 @@ pub use state::AppRoot;
 
 use gpui_kit::*;
 
+#[cfg(test)]
+#[path = "perf.test.rs"]
+mod perf_test;
+#[cfg(test)]
+#[path = "state.test.rs"]
+mod state_test;
+
 impl Focusable for AppRoot {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
