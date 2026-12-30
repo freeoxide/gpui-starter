@@ -1,64 +1,61 @@
 #!/usr/bin/env bash
-
 set -euo pipefail
 
 : "${GH_TOKEN:?GH_TOKEN must be set}"
 
-REPO="${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
-DEFAULT_BRANCH="${DEFAULT_BRANCH:-$(gh repo view "$REPO" --json defaultBranchRef --jq .defaultBranchRef.name)}"
+export GH_REPO="${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
 
 PR_TTL_DAYS="${PR_TTL_DAYS:-3}"
-TAG_TTL_DAYS="${TAG_TTL_DAYS:-14}"
+# why: GitHub deletes a cache that has not been read for 7 days.
 BRANCH_TTL_DAYS="${BRANCH_TTL_DAYS:-7}"
-DEFAULT_TTL_DAYS="${DEFAULT_TTL_DAYS:-30}"
-RETIRED_KEY_PREFIXES="${RETIRED_KEY_PREFIXES:-sccache/}"
+KEEP_PER_FAMILY="${KEEP_PER_FAMILY:-1}"
 
-NOW="$(date +%s)"
-DELETED_LOG="$(mktemp)"
-trap 'rm -f "$DELETED_LOG"' EXIT
-
-echo "Cache cleanup for ${REPO} (default branch: ${DEFAULT_BRANCH})"
-echo "TTLs: pr=${PR_TTL_DAYS}d tag=${TAG_TTL_DAYS}d branch=${BRANCH_TTL_DAYS}d default=${DEFAULT_TTL_DAYS}d${DRY_RUN:+ (dry run)}"
-echo "Retired key prefixes: ${RETIRED_KEY_PREFIXES//,/ }"
-echo
-
-gh api --paginate "repos/${REPO}/actions/caches?per_page=100" \
-  --jq '.actions_caches[] | [.id, (.ref // ""), .last_accessed_at, .key] | @tsv' |
-while IFS=$'\t' read -r id ref accessed key; do
-  retired=0
-  for prefix in ${RETIRED_KEY_PREFIXES//,/ }; do
-    case "$key" in "$prefix"*) retired=1; break ;; esac
-  done
-
-  if (( retired )); then
-    echo "delete retired             ${ref:-<no-ref>}   ${key}"
-    if [ -z "${DRY_RUN:-}" ]; then
-      gh api -X DELETE "repos/${REPO}/actions/caches/${id}" >/dev/null
-    fi
-    echo "$key" >>"$DELETED_LOG"
-    continue
+for value in "$PR_TTL_DAYS" "$BRANCH_TTL_DAYS" "$KEEP_PER_FAMILY"; do
+  if [[ ! "$value" =~ ^[0-9]+$ ]]; then
+    echo "invalid number: $value" >&2
+    exit 1
   fi
-
-  age_days=$(( (NOW - "$(date -d "$accessed" +%s)") / 86400 ))
-
-  case "$ref" in
-    refs/pull/*) ttl="$PR_TTL_DAYS" ;;
-    refs/tags/*) ttl="$TAG_TTL_DAYS" ;;
-    "refs/heads/$DEFAULT_BRANCH") ttl="$DEFAULT_TTL_DAYS" ;;
-    *) ttl="$BRANCH_TTL_DAYS" ;;
-  esac
-
-  if (( age_days < ttl )); then
-    echo "keep   ${age_days}d < ${ttl}d   ${ref:-<no-ref>}   ${key}"
-    continue
-  fi
-
-  echo "delete ${age_days}d >= ${ttl}d   ${ref:-<no-ref>}   ${key}"
-  if [ -z "${DRY_RUN:-}" ]; then
-    gh api -X DELETE "repos/${REPO}/actions/caches/${id}" >/dev/null
-  fi
-  echo "$key" >>"$DELETED_LOG"
 done
 
-echo
-echo "Deleted $(wc -l <"$DELETED_LOG") cache(s)${DRY_RUN:+ (dry run: nothing was actually deleted)}"
+echo "Cache cleanup for ${GH_REPO}: newest ${KEEP_PER_FAMILY} per family, pr=${PR_TTL_DAYS}d branch=${BRANCH_TTL_DAYS}d${DRY_RUN:+ (dry run)}"
+
+selected="$(gh cache list --limit 1000 --json id,ref,key,createdAt,lastAccessedAt,sizeInBytes |
+  jq -r \
+    --argjson pr_ttl "$PR_TTL_DAYS" \
+    --argjson branch_ttl "$BRANCH_TTL_DAYS" \
+    --argjson keep "$KEEP_PER_FAMILY" '
+    def family: .key | sub("(-[0-9a-f]{8,})+$"; "");
+    def idle_days: (now - (.lastAccessedAt | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601)) / 86400;
+    def ttl: if .ref | startswith("refs/pull/") then $pr_ttl else $branch_ttl end;
+    group_by([.ref, family])[]
+    | sort_by(.createdAt) | reverse | to_entries[]
+    | (if .key >= $keep then "superseded" elif (.value | idle_days >= ttl) then "stale" else "keep" end) as $verdict
+    | [$verdict, .value.id, .value.sizeInBytes, .value.ref, .value.key]
+    | @tsv')"
+
+failed=0
+deleted=0
+while IFS=$'\t' read -r verdict id size ref key; do
+  [ -n "$id" ] || continue
+  printf '%-10s %6d MiB  %s  %s\n' "$verdict" "$((size / 1048576))" "$ref" "$key"
+  if [ "$verdict" = keep ]; then
+    continue
+  fi
+  deleted=$((deleted + 1))
+  if [ -n "${DRY_RUN:-}" ]; then
+    continue
+  fi
+  if error="$(gh cache delete "$id" 2>&1)"; then
+    continue
+  fi
+  case "$error" in
+    *"HTTP 404"* | *"Could not find a cache"*) echo "already gone: $key" ;;
+    *)
+      echo "could not delete $key: $error" >&2
+      failed=1
+      ;;
+  esac
+done <<<"$selected"
+
+echo "Selected ${deleted} cache(s) for deletion"
+exit "$failed"

@@ -106,7 +106,7 @@ Run the gates for each package you touched:
 | Demo wrappers | `cargo check -p gpui-starter-full`, then `cargo check -p gpui-starter-simple` in a separate invocation (CI `Linux`) |
 
 `just fmt` is write-mode formatting, not a check. CI jobs (app checks, rolling
-`latest` builds on `master`, generator checks, nightly matrix, and weekly cache
+`latest` builds on `master`, generator checks, nightly matrix, and daily cache
 cleanup) are defined in `.github/workflows/ci.yml`. Release builds are described
 in [docs/releasing.md](docs/releasing.md).
 

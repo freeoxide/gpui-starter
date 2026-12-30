@@ -7,7 +7,7 @@ on:
     branches: [master]
   schedule:
     - cron: "23 3 * * *"
-    - cron: "17 4 * * 1"
+    - cron: "17 4 * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -84,7 +84,7 @@ jobs:
           cleanup=false
 
           if [ "$EVENT_NAME" = "schedule" ]; then
-            if [ "$SCHEDULE" = "17 4 * * 1" ]; then
+            if [ "$SCHEDULE" = "17 4 * * *" ]; then
               cleanup=true
             else
               cli=true
@@ -802,9 +802,9 @@ jobs:
           "$cli" new minimal-app --preset minimal --yes
           bash -c 'cd "$GITHUB_WORKSPACE" && source ./scripts/wasm-cc-env.sh && cd "$RUNNER_TEMP/generated-wasm" && cargo +"$RUST_TOOLCHAIN" check --target wasm32-unknown-unknown --manifest-path minimal-app/Cargo.toml --lib'
 
-      - name: Check showcase wasm (root --all-features)
+      - name: Check showcase wasm (root --features full)
         run: |
-          bash -c 'source ./scripts/wasm-cc-env.sh && cargo +"$RUST_TOOLCHAIN" check --locked --target wasm32-unknown-unknown -p gpui-starter --lib --all-features'
+          bash -c 'source ./scripts/wasm-cc-env.sh && cargo +"$RUST_TOOLCHAIN" check --locked --target wasm32-unknown-unknown -p gpui-starter --lib --features full'
 
   generated-os:
     name: Generated (minimal and standard, OS nightly)
