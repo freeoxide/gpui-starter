@@ -22,11 +22,15 @@ pub(crate) fn size_label(size: Size) -> &'static str {
     }
 }
 
-pub(crate) trait SizeToggle: Sized {
-    fn xsmall() -> Self;
-    fn small() -> Self;
-    fn medium() -> Self;
-    fn large() -> Self;
+pub(crate) trait SizeToggle: PartialEq + Sized + 'static {
+    const SIZES: [(Size, Self); 4];
+
+    fn size(&self) -> Option<Size> {
+        Self::SIZES
+            .into_iter()
+            .find(|(_, toggle)| toggle == self)
+            .map(|(size, _)| size)
+    }
 }
 
 pub(crate) fn size_dropdown<T: SizeToggle + Action>(
@@ -36,10 +40,9 @@ pub(crate) fn size_dropdown<T: SizeToggle + Action>(
     DropdownButton::new(id)
         .button(Button::new(format!("{id}-trigger")).label(format!("Size: {}", size_label(size))))
         .dropdown_menu(move |menu, _, _| {
-            menu.menu_with_check("XSmall", size == Size::XSmall, Box::new(T::xsmall()))
-                .menu_with_check("Small", size == Size::Small, Box::new(T::small()))
-                .menu_with_check("Medium", size == Size::Medium, Box::new(T::medium()))
-                .menu_with_check("Large", size == Size::Large, Box::new(T::large()))
+            T::SIZES.into_iter().fold(menu, |menu, (option, toggle)| {
+                menu.menu_with_check(size_label(option), size == option, Box::new(toggle))
+            })
         })
 }
 

@@ -27,31 +27,13 @@ enum DemoToggle {
     SizeLarge,
 }
 
-impl DemoToggle {
-    fn size(&self) -> Option<Size> {
-        match self {
-            Self::SizeXSmall => Some(Size::XSmall),
-            Self::SizeSmall => Some(Size::Small),
-            Self::SizeMedium => Some(Size::Medium),
-            Self::SizeLarge => Some(Size::Large),
-            _ => None,
-        }
-    }
-}
-
 impl SizeToggle for DemoToggle {
-    fn xsmall() -> Self {
-        Self::SizeXSmall
-    }
-    fn small() -> Self {
-        Self::SizeSmall
-    }
-    fn medium() -> Self {
-        Self::SizeMedium
-    }
-    fn large() -> Self {
-        Self::SizeLarge
-    }
+    const SIZES: [(Size, Self); 4] = [
+        (Size::XSmall, Self::SizeXSmall),
+        (Size::Small, Self::SizeSmall),
+        (Size::Medium, Self::SizeMedium),
+        (Size::Large, Self::SizeLarge),
+    ];
 }
 
 #[derive(Clone, Copy)]

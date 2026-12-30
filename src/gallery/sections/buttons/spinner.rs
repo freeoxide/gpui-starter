@@ -6,6 +6,7 @@ use gpui_kit::{
     Styled, Window, bounce, ease_in_out, ease_out_quint, linear, px,
 };
 
+use crate::gallery::demo::SizeToggle as _;
 use crate::gallery::registry::GallerySection;
 
 use super::demo::{DemoToggle, demo_toolbar, section, size_dropdown};

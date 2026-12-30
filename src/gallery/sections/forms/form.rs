@@ -14,6 +14,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{prelude::FluentBuilder as _, *};
 
+use crate::gallery::demo::SizeToggle as _;
 use crate::gallery::registry::GallerySection;
 
 use super::demo::{FormToggle, demo_toolbar, size_dropdown};

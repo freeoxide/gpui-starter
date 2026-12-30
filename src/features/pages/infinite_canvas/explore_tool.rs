@@ -1,7 +1,7 @@
-use gpui_kit::{Context, CursorStyle, MouseButton, Pixels, Point, ScrollDelta, point, px};
+use gpui_kit::{Context, CursorStyle, Point, ScrollDelta, point, px};
 
 use crate::ui::canvas::{
-    CanvasPointerEvent, CanvasScrollEvent, CanvasState, CanvasTool, ToolContext,
+    CanvasPointerEvent, CanvasScrollEvent, CanvasState, CanvasTool, PanTool, ToolContext,
 };
 
 pub(crate) const PAGE_MIN_ZOOM: f32 = 0.1;
@@ -30,15 +30,13 @@ pub(crate) fn lines(delta: &ScrollDelta) -> Point<f32> {
 }
 
 pub(crate) struct ExploreTool {
-    dragging: bool,
-    last_screen: Option<Point<Pixels>>,
+    pan: PanTool,
 }
 
 impl ExploreTool {
     pub(crate) fn new() -> Self {
         Self {
-            dragging: false,
-            last_screen: None,
+            pan: PanTool::new(),
         }
     }
 }
@@ -55,30 +53,21 @@ impl CanvasTool for ExploreTool {
     fn pointer_down(
         &mut self,
         event: &CanvasPointerEvent,
-        _: &ToolContext,
-        _: &mut CanvasState,
-        _: &mut Context<CanvasState>,
+        tool: &ToolContext,
+        state: &mut CanvasState,
+        cx: &mut Context<CanvasState>,
     ) {
-        if event.button == MouseButton::Left {
-            self.dragging = true;
-            self.last_screen = Some(event.screen_position);
-        }
+        self.pan.pointer_down(event, tool, state, cx);
     }
 
     fn pointer_move(
         &mut self,
         event: &CanvasPointerEvent,
-        _: &ToolContext,
+        tool: &ToolContext,
         state: &mut CanvasState,
         cx: &mut Context<CanvasState>,
     ) {
-        if !self.dragging {
-            return;
-        }
-        if let Some(last) = self.last_screen {
-            state.pan_by(event.screen_position - last, cx);
-        }
-        self.last_screen = Some(event.screen_position);
+        self.pan.pointer_move(event, tool, state, cx);
     }
 
     fn pointer_up(
@@ -88,8 +77,7 @@ impl CanvasTool for ExploreTool {
         _: &mut CanvasState,
         _: &mut Context<CanvasState>,
     ) {
-        self.dragging = false;
-        self.last_screen = None;
+        self.pan = PanTool::new();
     }
 
     fn scroll(

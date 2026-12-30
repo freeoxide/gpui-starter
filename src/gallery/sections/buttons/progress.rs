@@ -9,6 +9,7 @@ use gpui_kit::{prelude::FluentBuilder as _, *};
 use serde::Deserialize;
 use std::time::Duration;
 
+use crate::gallery::demo::SizeToggle as _;
 use crate::gallery::registry::GallerySection;
 
 use super::demo::{DemoToggle, demo_toolbar, section, size_dropdown};

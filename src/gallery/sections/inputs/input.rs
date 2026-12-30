@@ -14,6 +14,7 @@ use gpui_kit::component::{
 use gpui_kit::*;
 use regex::Regex;
 
+use crate::gallery::demo::SizeToggle as _;
 use crate::gallery::registry::GallerySection;
 
 use super::demo::{DemoToggle, demo_toolbar, section, size_dropdown};

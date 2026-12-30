@@ -31,18 +31,12 @@ impl DemoToggle {
 }
 
 impl SizeToggle for DemoToggle {
-    fn xsmall() -> Self {
-        Self::SizeXSmall
-    }
-    fn small() -> Self {
-        Self::SizeSmall
-    }
-    fn medium() -> Self {
-        Self::SizeMedium
-    }
-    fn large() -> Self {
-        Self::SizeLarge
-    }
+    const SIZES: [(Size, Self); 4] = [
+        (Size::XSmall, Self::SizeXSmall),
+        (Size::Small, Self::SizeSmall),
+        (Size::Medium, Self::SizeMedium),
+        (Size::Large, Self::SizeLarge),
+    ];
 }
 
 pub(crate) fn size_dropdown(id: &'static str, size: Size) -> DropdownButton {

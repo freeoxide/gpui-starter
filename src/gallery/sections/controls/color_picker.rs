@@ -8,6 +8,7 @@ use gpui_kit::{
     ParentElement, Render, Styled, Subscription, Window, div, prelude::FluentBuilder as _, rems,
 };
 
+use crate::gallery::demo::SizeToggle as _;
 use crate::gallery::registry::GallerySection;
 
 use super::demo::{DemoToggle, demo_toolbar, section, size_dropdown};

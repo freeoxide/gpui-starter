@@ -17,31 +17,13 @@ pub(crate) enum FormToggle {
     MultipleColumns,
 }
 
-impl FormToggle {
-    pub(crate) fn size(&self) -> Option<Size> {
-        match self {
-            FormToggle::SizeXSmall => Some(Size::XSmall),
-            FormToggle::SizeSmall => Some(Size::Small),
-            FormToggle::SizeMedium => Some(Size::Medium),
-            FormToggle::SizeLarge => Some(Size::Large),
-            _ => None,
-        }
-    }
-}
-
 impl SizeToggle for FormToggle {
-    fn xsmall() -> Self {
-        Self::SizeXSmall
-    }
-    fn small() -> Self {
-        Self::SizeSmall
-    }
-    fn medium() -> Self {
-        Self::SizeMedium
-    }
-    fn large() -> Self {
-        Self::SizeLarge
-    }
+    const SIZES: [(Size, Self); 4] = [
+        (Size::XSmall, Self::SizeXSmall),
+        (Size::Small, Self::SizeSmall),
+        (Size::Medium, Self::SizeMedium),
+        (Size::Large, Self::SizeLarge),
+    ];
 }
 
 pub(crate) fn size_dropdown(id: &'static str, size: Size) -> DropdownButton {

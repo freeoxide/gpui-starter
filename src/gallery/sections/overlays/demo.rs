@@ -17,30 +17,13 @@ pub(crate) enum DemoToggle {
     Large,
 }
 
-impl DemoToggle {
-    pub(crate) fn size(&self) -> Option<Size> {
-        match self {
-            DemoToggle::XSmall => Some(Size::XSmall),
-            DemoToggle::Small => Some(Size::Small),
-            DemoToggle::Medium => Some(Size::Medium),
-            DemoToggle::Large => Some(Size::Large),
-        }
-    }
-}
-
 impl SizeToggle for DemoToggle {
-    fn xsmall() -> Self {
-        Self::XSmall
-    }
-    fn small() -> Self {
-        Self::Small
-    }
-    fn medium() -> Self {
-        Self::Medium
-    }
-    fn large() -> Self {
-        Self::Large
-    }
+    const SIZES: [(Size, Self); 4] = [
+        (Size::XSmall, Self::XSmall),
+        (Size::Small, Self::Small),
+        (Size::Medium, Self::Medium),
+        (Size::Large, Self::Large),
+    ];
 }
 
 pub(crate) fn size_dropdown(id: &'static str, size: Size) -> DropdownButton {
