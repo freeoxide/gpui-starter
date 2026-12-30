@@ -243,7 +243,7 @@ Running the AppImage needs FUSE 2. Ubuntu 22.04 and later do not install it by d
 
 ### Flatpak
 
-The Flatpak is a local bundle, not a Flathub package. Publishing to Flathub would need a different app id (see open decisions).
+The Flatpak is a local bundle, not a Flathub package. Publishing to Flathub would need a different app id; see [the packaging limits](decisions.md#release-and-packaging-limits).
 
 The manifest is `packaging/flatpak/com.gpui-starter.app.yml`. It uses runtime `org.freedesktop.Platform` 25.08 and builds with `--features notifications-portal`, so notifications go through the XDG portal. The bundle embeds the Flathub runtime repo, so `flatpak install --user` can fetch the runtime. The build is x86_64 only, and the bundle is unsigned.
 
