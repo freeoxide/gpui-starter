@@ -269,7 +269,7 @@ The known updater gap on Windows, and the Azure Artifact Signing path, are descr
 
 ## Runtime icon behavior
 
-The icon sources are `assets/app-icon/` (the hicolor set, `.icns` and `.ico`), `resources/gpui-starter.png` and `wasm/icons/`.
+The master is `assets/app-icon/gpui-starter.svg`. `scripts/gen-icons.sh` renders the hicolor set, `.icns`, `.ico`, `resources/gpui-starter.png` and most of `wasm/icons/` from it. The maskable and apple-touch icons have their own padding, so redraw those two by hand.
 
 - Linux notifications: the notify-rust backend sends the `desktop-entry` hint and an icon path. It uses the first existing file from `../share/icons/hicolor` (deb, rpm and AppImage layouts), `hicolor/` beside the binary (tarball), then `resources/gpui-starter.png`.
 - Flatpak notifications: the `notifications-portal` feature sends them through the XDG portal.
