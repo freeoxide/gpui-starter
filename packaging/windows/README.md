@@ -37,7 +37,7 @@ The exe icon comes from `build.rs`, which embeds `assets/app-icon/gpui-starter.i
 
 ## Code signing
 
-Release builds are unsigned. The release also publishes `SHA256SUMS.txt` and a `manifest.json` with an Ed25519 signature for each file. Unsigned exes show a SmartScreen warning until the download builds reputation.
+Release builds are unsigned. The release also publishes `SHA256SUMS.txt` and a `manifest.json` with Ed25519 signatures for the macOS DMG and the Windows exe. Unsigned exes show a SmartScreen warning until the download builds reputation.
 
 To turn signing on, pass `/DSignToolName=<name>` and `/S<name>=<sign command>` to ISCC. Use a certificate that Windows trusts, such as one from Azure Artifact Signing. A self-made certificate adds warnings and builds no reputation.
 

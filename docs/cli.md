@@ -162,7 +162,7 @@ Flags can appear before, between, or after the command and its arguments. `--fla
 
 ### Confirmation and dry runs
 
-`new`, `add`, `remove`, `regen`, and wizard apply print `Apply? [y/N]` on stderr before writing. The prompt is skipped with `--yes`, with `--dry-run`, or when the plan is a no-op. Only `y` or `yes` applies the plan. Wizard apply has no extra prompt, because Enter already confirmed it.
+`new`, `add`, `remove`, and `regen` print `Apply? [y/N]` on stderr before writing. The prompt is skipped with `--yes`, with `--dry-run`, or when the plan is a no-op. Only `y` or `yes` applies the plan. Wizard apply has no extra prompt, because Enter already confirmed it.
 
 Without `--yes`, non-interactive stdin exits 2, except for dry-run and no-op plans. With `--json`, a mutating plan that is not a no-op needs `--yes` or `--dry-run`.
 
