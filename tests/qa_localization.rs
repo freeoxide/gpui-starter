@@ -42,7 +42,7 @@ fn parse_catalog(text: &str, path: &str) -> BTreeSet<String> {
             parent = name.to_string();
             continue;
         }
-        assert_quoted_scalar(&value, &location, raw_line);
+        assert_quoted_scalar(value, &location, raw_line);
         if raw_line.starts_with(' ') {
             assert!(
                 !parent.is_empty(),
@@ -157,9 +157,7 @@ fn scan_string_literal(bytes: &[u8], cursor: &mut usize) -> Option<String> {
                         break;
                     }
                     literal.push(b'"');
-                    for _ in 0..matched {
-                        literal.push(b'#');
-                    }
+                    literal.extend(std::iter::repeat_n(b'#', matched));
                     *cursor += matched;
                 }
             },

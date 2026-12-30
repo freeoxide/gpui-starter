@@ -15,8 +15,9 @@ pub use page::WgpuPage;
 
 pub use frame::FpsTracker;
 
+#[cfg(feature = "model-viewer")]
 pub(crate) use math::encode_f32_rows;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(feature = "model-viewer", not(target_family = "wasm")))]
 pub(crate) use math::{
     MESH_VERTEX_STRIDE, Mat4, mat4_look_at, mat4_mul, mat4_rotate_y, perspective,
 };

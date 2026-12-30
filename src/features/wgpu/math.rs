@@ -45,6 +45,7 @@ pub(crate) fn mat4_translate(x: f32, y: f32, z: f32) -> Mat4 {
     ]
 }
 
+#[cfg(any(feature = "model-viewer", test))]
 pub(crate) fn mat4_look_at(eye: [f32; 3], center: [f32; 3], up: [f32; 3]) -> Mat4 {
     let forward = normalize([center[0] - eye[0], center[1] - eye[1], center[2] - eye[2]]);
     let side = normalize(cross(forward, up));
