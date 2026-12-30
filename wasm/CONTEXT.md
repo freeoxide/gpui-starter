@@ -4,7 +4,9 @@
 
 - The root library, built with the `full` feature by default.
 - `index.html`, `sw.js`, `manifest.webmanifest` and `icons/`.
-- `sqlite/`: vendored SQLite and its worker. Do not edit it by hand.
+- `sqlite/worker.js`: our storage worker. It speaks the protocol in
+  `../src/services/storage/protocol.rs`.
+- `sqlite/sqlite3*`: vendored SQLite. Do not edit it by hand.
 
 ## Process
 

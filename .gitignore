@@ -1,40 +1,31 @@
 target
 .nsh/
 
-# Website
 node_modules
 dist
 *.tgz
 package-lock.json
 .astro
 
-# Environment
 .env
 .env.development.local
 .env.test.local
 .env.production.local
 .env.local
 
-# OS
 .DS_Store
 
-# Runtime artifacts (macOS single-instance lock lands in cwd)
 com.gpui-starter.app.instance
 
-# IDE
 .idea
 
-# Claude
 .claude/worktrees/
 .claude/scheduled_tasks.lock
 
-# Cache
 .cache
 *.tsbuildinfo
 .xwin-cache/
 
-
-# Local working artifacts (UI-audit captures and session reports)
 /out/
 
 .playwright-*/
@@ -46,9 +37,6 @@ tests/snapshots/
 .gpui-starter.journal.json
 .gpui-starter.lock
 
-# Wasm harness build artifacts (wasm-bindgen output, precompressed
-# siblings, version.json — all under pkg/) + serve PID + precompressed
-# HTML and vendored-sqlite siblings
 wasm/pkg/
 wasm/serve.pid
 wasm/index.html.gz
@@ -62,20 +50,14 @@ __pycache__/
 /states/
 MC.out
 
-# z-workflow orchestration state
 .z-workflow/
 
-# z-proflow orchestration state
 .z-proflow/
 
-# z-gpui-workflow orchestration state
 .z-gpui-workflow/
 
-# commandcode
 .commandcode
 
-# z-flashflow orchestration state
 .z-flashflow/
 
-# zcode orchestration state
 .zcode/

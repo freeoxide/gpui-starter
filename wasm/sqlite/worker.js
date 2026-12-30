@@ -1,37 +1,4 @@
-/*! gpui-starter storage worker — SQLite on OPFS for the wasm build.
- *
- * Classic script on purpose (no import maps, no ES-module worker): the
- * harness serves COOP/COEP on every response and same-origin classic
- * scripts dodge the cross-origin fetch quirks module loading can hit under
- * COEP. It hosts the vendored @sqlite.org/sqlite-wasm classic build
- * (sqlite3.js + sqlite3.wasm, see LICENSE-SQLITE-WASM.md) with the OPFS
- * VFS, which requires the cross-origin isolation the harness provides.
- *
- * Protocol: JSON strings both ways, defined by
- * src/services/storage/protocol.rs (whose tests lock the exact op names —
- * keep both sides in sync):
- *   app → worker:  {"op":"schema-version","id":1}
- *                  {"op":"persist-error-record","id":2,"record":{...}}
- *                  {"op":"mark-crash-report-uploaded","id":3,
- *                   "reportId":"...","uploadedAt":"..."}  …
- *   worker → app:  {"op":"schema-version","id":1,"version":3}
- *                  {"op":"error","id":2,"message":"…"}     …
- * Every request is answered exactly once, correlated by `id`.
- *
- * Requests that arrive before the engine is ready are queued and flushed
- * after init; if init fails (no OPFS, engine load error) every queued and
- * future request answers {"op":"error"} with the init failure text — the
- * app side then degrades to its unavailable-storage behavior.
- */
-
 "use strict";
-
-// ---------------------------------------------------------------------------
-// Schema parity: mirrors init_db DDL in src/services/storage/runtime.rs,
-// i.e. migrations 1-3 of src/persistence/sqlite/db_migrations.rs
-// (kv_store, error_log, crash_reports). journal_mode stays at the OPFS VFS
-// default — WAL is a desktop-throughput knob, not part of the schema.
-// ---------------------------------------------------------------------------
 
 const MIGRATIONS = [
   {
@@ -90,28 +57,16 @@ const SCHEMA_MIGRATIONS_TABLE = `
       applied_at TEXT NOT NULL
   );`;
 
-// OPFS path of the database. The OPFS namespace is per-origin; a flat name
-// avoids depending on VFS parent-directory creation.
 const DB_PATH = "/gpui-starter-app.db";
 
-// ---------------------------------------------------------------------------
-// State
-// ---------------------------------------------------------------------------
-
-let db = null; // sqlite3.oo1.OpfsDb once ready
+let db = null;
 let ready = false;
 let initError = null;
-const queue = []; // requests received before the engine settled
-
-// ---------------------------------------------------------------------------
-// Engine boot
-// ---------------------------------------------------------------------------
+const queue = [];
 
 importScripts("./sqlite3.js");
 
 self.sqlite3InitModule({
-  // Route engine diagnostics somewhere visible without spamming the
-  // console in the happy path.
   print: () => {},
   printErr: (text) => console.warn("[storage-worker:sqlite]", text),
 }).then(onEngineReady, (err) => {
@@ -139,8 +94,6 @@ function onEngineReady(sqlite3) {
   db = database;
   try {
     db.exec(SCHEMA_MIGRATIONS_TABLE);
-    // Mirrors run_migrations in db_migrations.rs (skip applied, one tx
-    // per migration); OR IGNORE, unlike native, tolerates a two-tab race.
     let currentVersion =
       db.selectValue("SELECT COALESCE(MAX(version), 0) FROM schema_migrations");
     for (const migration of MIGRATIONS) {
@@ -151,6 +104,7 @@ function onEngineReady(sqlite3) {
       try {
         db.exec({ sql: migration.sql });
         db.exec({
+          // why: another tab of the same origin can run this migration at the same time.
           sql: "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, datetime('now'))",
           bind: [migration.version],
         });
@@ -159,7 +113,6 @@ function onEngineReady(sqlite3) {
         try {
           db.exec("ROLLBACK");
         } catch {
-          // Best-effort rollback; the migration error is what propagates.
         }
         throw err;
       }
@@ -179,23 +132,18 @@ function onEngineReady(sqlite3) {
     try {
       db.close();
     } catch {
-      // Best-effort close on a failed init.
     }
     db = null;
   }
   flushQueue();
 }
 
-// ---------------------------------------------------------------------------
-// Message loop
-// ---------------------------------------------------------------------------
-
 self.onmessage = (event) => {
   let message;
   try {
     message = JSON.parse(event.data);
   } catch {
-    return; // Not our protocol; nothing to correlate a reply to.
+    return;
   }
   if (!message || typeof message !== "object" || typeof message.id !== "number") {
     return;
@@ -233,11 +181,6 @@ function reply(payload) {
 function replyError(id, message) {
   reply({ op: "error", id, message });
 }
-
-// ---------------------------------------------------------------------------
-// Ops — one per StorageBackend trait method
-// (src/services/storage/mod.rs)
-// ---------------------------------------------------------------------------
 
 function handleOp(message) {
   switch (message.op) {
