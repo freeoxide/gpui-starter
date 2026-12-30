@@ -11,6 +11,7 @@ use gpui_kit::{
 
 use crate::accessibility::A11yExt as _;
 use crate::auth_ui::AuthUiSnapshot;
+use crate::features::tour_target;
 
 #[derive(Action, Clone, PartialEq, Eq, serde::Deserialize)]
 #[action(namespace = account, no_json)]
@@ -43,7 +44,7 @@ impl AccountMenu {
 impl Render for AccountMenu {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let snapshot = crate::auth_ui::snapshot(cx);
-        target(
+        tour_target(
             "titlebar-account",
             div()
                 .id("account-menu")
@@ -64,17 +65,6 @@ impl Render for AccountMenu {
                 }))
                 .child(render_trigger(&snapshot)),
         )
-    }
-}
-
-fn target(_key: &'static str, child: impl IntoElement) -> AnyElement {
-    #[cfg(feature = "tutorial")]
-    {
-        crate::features::tutorial::target(_key, child).into_any_element()
-    }
-    #[cfg(not(feature = "tutorial"))]
-    {
-        child.into_any_element()
     }
 }
 

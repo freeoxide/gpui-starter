@@ -8,6 +8,7 @@ use gpui_kit::component::{
 use gpui_kit::{prelude::*, *};
 
 use crate::accessibility::A11yExt as _;
+use crate::features::tour_target;
 
 pub struct HomePage;
 
@@ -39,7 +40,7 @@ impl Render for HomePage {
             .items_center()
             .justify_center()
             .gap_6()
-            .child(target(
+            .child(tour_target(
                 "home-heading",
                 div()
                     .id("home-title")
@@ -56,7 +57,7 @@ impl Render for HomePage {
                     .text_color(cx.theme().muted_foreground)
                     .child(subtitle),
             )
-            .child(target(
+            .child(tour_target(
                 "home-cta",
                 Button::new("get-started")
                     .primary()
@@ -195,15 +196,5 @@ impl Render for HomePage {
                         ),
                 )
             })
-    }
-}
-fn target(_key: &'static str, child: impl IntoElement) -> AnyElement {
-    #[cfg(feature = "tutorial")]
-    {
-        crate::features::tutorial::target(_key, child).into_any_element()
-    }
-    #[cfg(not(feature = "tutorial"))]
-    {
-        child.into_any_element()
     }
 }

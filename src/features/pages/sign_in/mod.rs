@@ -11,6 +11,7 @@ use gpui_kit::component::{
 use gpui_kit::{Action, prelude::*, *};
 
 use crate::accessibility::A11yExt as _;
+use crate::features::tour_target;
 
 pub(crate) mod form;
 pub(crate) mod providers;
@@ -218,7 +219,7 @@ impl SignInPage {
                     .aria_level(2)
                     .child(heading.clone()),
             )
-            .child(target(
+            .child(tour_target(
                 "signin-providers",
                 v_flex()
                     .id("sign-in-provider-list")
@@ -458,7 +459,7 @@ impl SignInPage {
                     .child(self.render_field(SignInField::Email, danger))
                     .child(self.render_field(SignInField::Password, danger))
                     .child(
-                        field().label_indent(false).child(target(
+                        field().label_indent(false).child(tour_target(
                             "signin-submit",
                             h_flex()
                                 .gap_3()
@@ -530,7 +531,7 @@ impl Render for SignInPage {
                 this.mode = Mode::Choose;
                 cx.notify();
             }))
-            .child(target(
+            .child(tour_target(
                 "signin-title",
                 div()
                     .id("sign-in-title")
@@ -557,17 +558,6 @@ impl Render for SignInPage {
                     Mode::Email => self.render_form(&snapshot, cx).into_any_element(),
                 },
             })
-    }
-}
-
-fn target(_key: &'static str, child: impl IntoElement) -> AnyElement {
-    #[cfg(feature = "tutorial")]
-    {
-        crate::features::tutorial::target(_key, child).into_any_element()
-    }
-    #[cfg(not(feature = "tutorial"))]
-    {
-        child.into_any_element()
     }
 }
 

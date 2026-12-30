@@ -9,3 +9,16 @@ mod palette;
 pub mod tutorial;
 #[cfg(feature = "wgpu")]
 pub mod wgpu;
+
+use gpui_kit::{AnyElement, IntoElement};
+
+pub(crate) fn tour_target(_key: &'static str, child: impl IntoElement) -> AnyElement {
+    #[cfg(feature = "tutorial")]
+    {
+        crate::features::tutorial::target(_key, child).into_any_element()
+    }
+    #[cfg(not(feature = "tutorial"))]
+    {
+        child.into_any_element()
+    }
+}
