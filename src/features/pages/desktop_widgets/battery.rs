@@ -88,7 +88,7 @@ impl BatteryWidget {
 
 impl Render for BatteryWidget {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let model = battery_model(&crate::system_controls::snapshot(cx).battery);
+        let model = battery_model(&self.battery);
         let muted = cx.theme().muted_foreground;
         v_flex()
             .size_full()
