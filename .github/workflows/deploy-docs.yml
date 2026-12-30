@@ -14,6 +14,7 @@ on:
       - "src/features/pages/settings/notifications_section.rs"
       - "src/shell/route.rs"
       - ".github/actions/setup-web/**"
+      - ".github/workflows/ci.yml"
       - ".github/workflows/deploy-docs.yml"
   pull_request:
     branches: [master]
@@ -28,6 +29,7 @@ on:
       - "src/features/pages/settings/notifications_section.rs"
       - "src/shell/route.rs"
       - ".github/actions/setup-web/**"
+      - ".github/workflows/ci.yml"
       - ".github/workflows/deploy-docs.yml"
   workflow_dispatch:
 
