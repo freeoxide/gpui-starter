@@ -338,7 +338,7 @@ impl Wizard {
         let removed_modules: Vec<String> = removed_modules_set.iter().cloned().collect();
         let mut kept: BTreeMap<String, FileEntry> = BTreeMap::new();
         let mut deletes: Vec<String> = Vec::new();
-        let cfg_driven = crate::render::is_cfg_driven(self.source.as_ref());
+        let cfg_driven = crate::render::is_cfg_driven(self.source.as_ref())?;
         if let Some(state) = &self.current {
             for (path, entry) in &state.files {
                 if rendered_map.contains_key(path) {

@@ -57,24 +57,19 @@ fn is_always_generated(path: &str) -> bool {
     false
 }
 
-pub fn is_cfg_driven(source: &dyn Source) -> bool {
-    source
-        .read_file("src/shell/page.rs")
-        .ok()
-        .flatten()
-        .map(|bytes| String::from_utf8_lossy(&bytes).contains("#[cfg(feature"))
-        .unwrap_or(false)
+pub fn is_cfg_driven(source: &dyn Source) -> GenResult<bool> {
+    let page = source.read_file("src/shell/page.rs")?;
+    Ok(page.is_some_and(|bytes| String::from_utf8_lossy(&bytes).contains("#[cfg(feature")))
 }
 
-fn fallback_render_set(source: &dyn Source, _listing: &[String]) -> BTreeSet<String> {
-    let cfg_driven = is_cfg_driven(source);
-    if cfg_driven {
-        return BTreeSet::new();
+fn fallback_render_set(source: &dyn Source) -> GenResult<BTreeSet<String>> {
+    if is_cfg_driven(source)? {
+        return Ok(BTreeSet::new());
     }
-    FALLBACK_WIRING_PATHS
+    Ok(FALLBACK_WIRING_PATHS
         .iter()
         .map(|path| path.to_string())
-        .collect()
+        .collect())
 }
 
 pub fn rust_str(value: &str) -> String {
@@ -1513,7 +1508,7 @@ pub fn render_all(
 ) -> GenResult<(Vec<RenderedFile>, Vec<String>)> {
     let mut warnings: Vec<String> = Vec::new();
     let listing = source.list_files()?;
-    let fallback_render = fallback_render_set(source, &listing);
+    let fallback_render = fallback_render_set(source)?;
     if fallback_render.is_empty() {
         warnings.push("source wiring is cfg-driven; copying page and AppRoot as-is".to_string());
     }
