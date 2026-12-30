@@ -38,7 +38,7 @@ fn outln(args: std::fmt::Arguments<'_>) {
     }
 }
 
-fn errln(args: std::fmt::Arguments<'_>) {
+pub(crate) fn errln(args: std::fmt::Arguments<'_>) {
     use std::io::Write;
     let mut stderr = std::io::stderr().lock();
     let _ = writeln!(stderr, "{args}");

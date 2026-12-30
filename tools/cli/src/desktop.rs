@@ -13,6 +13,7 @@ use nsh_platform_macos::{AppOptions, AppSource, Bundle, run_app, set_components,
 use nsh_platform_windows::{AppOptions, AppSource, Bundle, run_app, set_components, set_ui_sets};
 
 use crate::apply;
+use crate::cli::errln;
 use crate::error::{GenError, GenResult};
 use crate::icon::AppIcon;
 use crate::manifest::{Manifest, ModuleDef, Tier, parse_manifest};
@@ -395,12 +396,20 @@ impl Generator {
     }
 
     pub async fn reveal(path: String) {
-        let _ = reveal_path(PathBuf::from(path)).await;
+        if let Err(error) = reveal_path(PathBuf::from(path)).await {
+            errln(format_args!("show in folder: {error}"));
+        }
     }
 }
 
 async fn chosen(dialog: OpenDialog) -> String {
-    let paths = pick_paths(dialog).await.ok().flatten().unwrap_or_default();
+    let paths = pick_paths(dialog)
+        .await
+        .unwrap_or_else(|error| {
+            errln(format_args!("open file dialog: {error}"));
+            None
+        })
+        .unwrap_or_default();
     text_of(paths.first().map(PathBuf::as_path))
 }
 
