@@ -72,8 +72,7 @@ Terminal=false
 MimeType=x-scheme-handler/gpui-starter;
 DESKTOP
 
-    if [ -f "gpui-starter/gpui-starter.png" ]; then
-        install -Dm644 "gpui-starter/gpui-starter.png" "\${pkgdir}/usr/share/icons/hicolor/512x512/apps/gpui-starter.png"
-    fi
+    install -dm755 "\${pkgdir}/usr/share/icons/hicolor"
+    cp -r gpui-starter/hicolor/. "\${pkgdir}/usr/share/icons/hicolor/"
 }
 PKGBUILD
