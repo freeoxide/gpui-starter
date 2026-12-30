@@ -100,8 +100,8 @@ class HarnessHandler(http.server.SimpleHTTPRequestHandler):
         try:
             with open(os.path.join(DIR, "pkg", "version.json")) as f:
                 version = json.load(f).get("version")
-        except (OSError, ValueError):
-            pass
+        except (OSError, ValueError) as error:
+            self.log_message("sw.js: no build version (%s); serving unversioned", error)
         if version and SW_PLACEHOLDER in body:
             injected = 'var BUILD_VERSION = "%s";' % version
             body = body.replace(SW_PLACEHOLDER, injected.encode(), 1)

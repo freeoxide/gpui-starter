@@ -38,7 +38,6 @@ pub struct UpdateManifest {
     pub platforms: std::collections::HashMap<String, PlatformAsset>,
 }
 
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PlatformAsset {
     pub url: String,
