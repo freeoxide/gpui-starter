@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use gpui_kit::TestAppContext;
-use tokio::io::AsyncWriteExt as _;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use super::*;
 
@@ -51,6 +51,14 @@ impl ProbeServer {
         rt.spawn(async move {
             while let Ok((mut stream, _)) = listener.accept().await {
                 task_hits.fetch_add(1, Ordering::SeqCst);
+                // why: closing a socket with unread bytes sends a reset, and the client then drops the response.
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n")
+                    && stream
+                        .read_buf(&mut request)
+                        .await
+                        .is_ok_and(|read| read > 0)
+                {}
                 if let Some(gate) = hold_first.take() {
                     let _ = gate.await;
                 }
@@ -68,7 +76,6 @@ impl ProbeServer {
 }
 
 #[gpui_kit::test]
-#[ignore = "environment-flaky: cross-runtime wake race in the test scheduler"]
 async fn stale_probe_result_cannot_clobber_a_fresher_one(cx: &mut TestAppContext) {
     // why: probes finish on tokio threads, and gpui's deterministic scheduler rejects those wakes.
     cx.executor().allow_parking();
