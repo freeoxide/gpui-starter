@@ -23,3 +23,7 @@ pub mod tabs;
 pub mod text;
 pub mod theme;
 pub mod welcome;
+
+#[cfg(test)]
+#[path = "mod.test.rs"]
+mod mod_test;

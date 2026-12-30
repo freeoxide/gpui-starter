@@ -4,6 +4,8 @@ use gpui_kit::{
     WindowOptions, div, point, px, size,
 };
 
+use crate::gallery::registry::GallerySection;
+
 struct Blank;
 
 impl Render for Blank {
@@ -40,14 +42,16 @@ fn open_sized<V: Render>(
     handle
 }
 
-#[gpui_kit::test]
-fn every_section_renders_a_frame(cx: &mut TestAppContext) {
+fn every_section_renders_a_frame(
+    cx: &mut TestAppContext,
+    register: fn(&mut Vec<GallerySection>, &mut Window, &mut App),
+) {
     cx.update(gpui_kit::init);
     let window = open_sized(cx, 800., 600., |_, cx| cx.new(|_| Blank));
     let sections = window
-        .update(cx, |_, window, cx| {
+        .update(cx, move |_, window, cx| {
             let mut sections = vec![];
-            super::register(&mut sections, window, cx);
+            register(&mut sections, window, cx);
             sections
         })
         .expect("family registers its sections");
@@ -61,4 +65,24 @@ fn every_section_renders_a_frame(cx: &mut TestAppContext) {
         host.update(cx, |_, window, cx| window.draw(cx).clear(cx))
             .expect("a section must survive its first frame");
     }
+}
+
+#[gpui_kit::test]
+fn buttons_render_a_frame(cx: &mut TestAppContext) {
+    every_section_renders_a_frame(cx, super::buttons::register);
+}
+
+#[gpui_kit::test]
+fn controls_render_a_frame(cx: &mut TestAppContext) {
+    every_section_renders_a_frame(cx, super::controls::register);
+}
+
+#[gpui_kit::test]
+fn inputs_render_a_frame(cx: &mut TestAppContext) {
+    every_section_renders_a_frame(cx, super::inputs::register);
+}
+
+#[gpui_kit::test]
+fn pickers_render_a_frame(cx: &mut TestAppContext) {
+    every_section_renders_a_frame(cx, super::pickers::register);
 }

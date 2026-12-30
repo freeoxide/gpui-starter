@@ -7,7 +7,8 @@ Run them from the repo root, through `just` where a recipe exists.
 | macOS app | `macos-dev-app.sh`, `run-macos-dev-app.sh` | `just mac` |
 | macOS release | `create-release-app.sh` | `release.yml`, `ci.yml` |
 | macOS disk image | `create-dmg.sh` | `release.yml` |
-| Linux packages | `build-deb.sh`, `build-rpm.sh`, `build-appimage.sh`, `build-flatpak.sh`, `gen-pkgbuild.sh` | `release.yml`, `just` |
+| Linux packages | `build-deb.sh`, `build-rpm.sh`, `build-appimage.sh`, `build-flatpak.sh` | `release.yml`, `just` |
+| Arch package | `gen-pkgbuild.sh` | `release.yml` |
 | Linux setup | `install-linux-deps.sh` (build packages), `install-linux.sh` (shipped in the tarball) | CI, users |
 | Windows packages | `build-windows-portable.sh`, `build-windows-installer.sh` | `release.yml`, `just` |
 | Cross-check for Windows | `windows-dev-env.sh` | by hand |
